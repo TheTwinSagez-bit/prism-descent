@@ -10,10 +10,15 @@ fs.mkdirSync(OUT, { recursive: true });
 
 let pass = 0, fail = 0;
 const results = [];
+const LIMIT = Number(process.env.TEST_TIMEOUT || 150000);
+const log = (line) => { results.push(line); console.log(line); };
 async function t(name, fn) {
   const t0 = Date.now();
-  try { await fn(); pass++; results.push(`ok   ${name} (${Date.now() - t0} ms)`); }
-  catch (e) { fail++; results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
+  let timer;
+  const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${LIMIT} ms`)), LIMIT); });
+  try { await Promise.race([fn(), to]); pass++; log(`ok   ${name} (${Date.now() - t0} ms)`); }
+  catch (e) { fail++; log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
+  finally { clearTimeout(timer); }
 }
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
 const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL/i;
@@ -334,7 +339,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await wait(500);
     const h1 = await ev(() => { if (window.gc) gc(); return performance.memory ? performance.memory.usedJSHeapSize : 0; });
     const counts = await ev(() => ({ geo: Render.renderer.info.memory.geometries, tex: Render.renderer.info.memory.textures }));
-    results.push(`     heap ${(h0 / 1e6).toFixed(1)} MB -> ${(h1 / 1e6).toFixed(1)} MB; GPU geometries ${counts.geo}, textures ${counts.tex}`);
+    log(`     heap ${(h0 / 1e6).toFixed(1)} MB -> ${(h1 / 1e6).toFixed(1)} MB; GPU geometries ${counts.geo}, textures ${counts.tex}`);
     ok(!h0 || h1 < h0 * 2.5 + 30e6, 'heap growth');
     ok(counts.geo < 200, 'geometry leak ' + counts.geo);
     await ev(() => { Main.autopilot = false; }); await toMenu();
@@ -350,13 +355,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.autopilot = false; Main.quitToMenu();
       return { update: u / N };
     });
-    results.push(`     Main.update JS time (simulation + Render.frame command submission; GPU time excluded) avg ${r.update.toFixed(2)} ms/frame`);
+    log(`     Main.update JS time (simulation + Render.frame command submission; GPU time excluded) avg ${r.update.toFixed(2)} ms/frame`);
   });
 
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 
   await browser.close();
-  console.log(results.join('\n'));
   console.log(`browser: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
