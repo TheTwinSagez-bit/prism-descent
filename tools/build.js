@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Prism Descent build: inlines vendor/three.min.js, src/style.css and src/*.js (in ORDER)
+// into one self-contained HTML file. Output: index.html (GitHub Pages) and
+// dist/PrismDescent.html (standalone download, works from file:// and offline).
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const ORDER = [
+  'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'physics.js',
+  'render.js', 'modes.js', 'progression.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
+];
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const SCRIPT_END = '<' + '/script';
+
+function build() {
+  const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
+  const three = read('vendor/three.min.js');
+  if (three.toLowerCase().includes(SCRIPT_END)) throw new Error('three.min.js contains a script end tag');
+  const parts = [];
+  ORDER.forEach((f, i) => {
+    const code = read('src/' + f);
+    if (code.toLowerCase().includes(SCRIPT_END)) throw new Error(`src/${f} contains a literal script end tag; split the string`);
+    const pct = Math.round(30 + 70 * (i + 1) / ORDER.length);
+    parts.push(`<script>/* ${f} */\n${code}\n;PD_LOAD(${pct},${JSON.stringify(f)});</script>`);
+  });
+  const shell = read('src/shell.html');
+  const css = read('src/style.css');
+  const make = (standalone) => shell
+    .split('{{VERSION}}').join(version)
+    .replace('{{CSS}}', () => css)
+    .replace('{{STANDALONE}}', standalone ? 'true' : 'false')
+    .replace('{{HEADLINKS}}', standalone ? '' : '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png">')
+    .replace('{{THREE}}', () => `<script>/* three.js r149 (MIT) */\n${three}\n;PD_LOAD(30,'three.js');</script>`)
+    .replace('{{SCRIPTS}}', () => parts.join('\n'));
+  fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'index.html'), make(false));
+  fs.writeFileSync(path.join(ROOT, 'dist/PrismDescent.html'), make(true));
+  // keep the service worker cache name in step with the version
+  const swPath = path.join(ROOT, 'sw.js');
+  if (fs.existsSync(swPath)) {
+    const sw = read('sw.js').replace(/const CACHE = '[^']*'/, `const CACHE = 'prism-descent-${version}'`);
+    fs.writeFileSync(swPath, sw);
+  }
+  const kb = (fs.statSync(path.join(ROOT, 'index.html')).size / 1024).toFixed(0);
+  console.log(`built Prism Descent v${version}: index.html + dist/PrismDescent.html (${kb} KB)`);
+}
+if (require.main === module) build();
+module.exports = { build, ORDER };

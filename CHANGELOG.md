@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
+
+## [0.9.0] — 2026-12-14 — feature-complete beta (first commit)
+
+The project was developed in one working session and is committed here for the first time as a feature-complete beta. Everything below exists and is covered by the automated suites unless ROADMAP.md says otherwise.
+
+### Added
+- Rolling-sphere physics: fixed 120 Hz step with sub-steps, momentum steering scaled with speed, slope gravity, ramps, flight with 35 % air control, landings, perfect landings, wall crashes, void falls, collapsing tiles, boost pads, shards.
+- Seeded procedural course with 25 segment types, difficulty tiers, speed-window-sized jumps, a guaranteed safe corridor, a post-pass that clears obstacles off the corridor, and a static verifier.
+- Three.js renderer: instanced tiles / obstacles / hazards, sphere shader with 12 materials × 10 patterns, 11 trail styles, particles, shatter fragments, sky gradient, skyline, stars, tunnels, fog, optional bloom and motion blur, floating origin, Ultra Low → Ultra presets plus Automatic resolution scaling.
+- Customisation studio, 29 themes, theme codes (`PD1.`) and JSON import/export, contrast warnings and protection.
+- Modes: Classic, Hardcore, Zen, Time Trial (30/60/90/180 s), Practice, Daily Challenge, Custom.
+- Scoring with combo multiplier, XP and levels, 51 achievements, statistics, local leaderboards, previous-run comparison.
+- Synthesised audio and generative music.
+- Menus: main, modes, themes, achievements, statistics, leaderboards, settings (graphics, audio, controls, accessibility, data), how to play, credits, pause, countdown, results, tutorial, WebGL-unavailable and error screens.
+- Remappable keyboard with conflict detection, gamepad, touch zones/buttons, auto-pause on blur.
+- Versioned save (v2) with validation, migration, corruption backup, export/import, reset.
+- PWA (manifest, service worker, icons), one-file standalone build, screenshots, share cards, seed links, theater mode, developer tools.
+- Test suites: `tests/unit.js`, `tests/reach.js`, `tests/browser.js`; CI and GitHub Pages workflows.
+
+### Fixed during QA (before first commit)
+- Touch steering, gamepad "is playing" detection and the anti-aliasing canvas rebind never ran: they tested `window.Main` / `window.UI`, which top-level `const` globals don't create.
+- Floating-islands exit could leave the corridor just past the track edge on narrow (Custom width 0.7) courses.
+- Developer panel and route view stayed visible during competitive runs.
+- Safari fullscreen showed a false "not allowed" toast.
+- Toasts could pile up; now capped at three and de-duplicated.

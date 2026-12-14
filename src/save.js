@@ -1,0 +1,158 @@
+// save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
+'use strict';
+const SAVE_KEY = 'prism-descent-save';
+const SAVE_VERSION = 2;
+
+const DEFAULT_KEYS = {
+  left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], start: ['Space', 'Enter'], pause: ['Escape', 'KeyP'],
+  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'],
+};
+const DEFAULT_SAVE = {
+  v: SAVE_VERSION,
+  settings: {
+    gfx: {
+      preset: 'auto', scale: 1, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true,
+      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
+    },
+    audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
+    controls: { keys: DEFAULT_KEYS, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
+    tutorialDone: false, timeTrial: 60, zenSpeed: 30,
+    practice: { startSpeed: 22, accel: 1, gravity: 1, invincible: false, checkpoints: true, segments: [] },
+    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
+  },
+  theme: { current: 'prism', custom: [], favorites: [], recent: [], locks: [], draft: null },
+  cosmetics: COSMETIC_DEFAULT,
+  progress: { xp: 0, achievements: {}, seenThemes: [], seenModes: [] },
+  stats: {
+    runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
+    themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
+    bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
+  },
+  records: {}, // mode key -> {best, dist, time, date, seed}
+  boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
+  daily: { date: '', best: 0, attempts: 0, history: {} },
+  lastRun: null,
+};
+
+const Save = {
+  data: null,
+  status: 'ok', // ok | new | recovered | unavailable
+  _timer: 0,
+  // Recursively merge `val` onto `def`, keeping only well-typed values.
+  merge(def, val) {
+    if (Array.isArray(def)) return Array.isArray(val) ? val.slice(0, 500) : deepClone(def);
+    if (def && typeof def === 'object') {
+      if (!val || typeof val !== 'object' || Array.isArray(val)) return deepClone(def);
+      const keys = Object.keys(def);
+      if (!keys.length) { // dictionary: keep plain entries
+        const o = {};
+        for (const k of Object.keys(val).slice(0, 2000)) if (val[k] !== undefined && typeof val[k] !== 'function') o[k] = val[k];
+        return o;
+      }
+      const o = {};
+      for (const k of keys) o[k] = Save.merge(def[k], val[k]);
+      return o;
+    }
+    if (def === null) return val && typeof val === 'object' ? val : null;
+    if (typeof def === 'number') return typeof val === 'number' && Number.isFinite(val) ? val : def;
+    if (typeof def === 'boolean') return typeof val === 'boolean' ? val : def;
+    if (typeof def === 'string') return typeof val === 'string' ? val.slice(0, 200) : def;
+    return def;
+  },
+  migrate(o) {
+    if (!o || typeof o !== 'object') return o;
+    let v = Number(o.v) || 0;
+    if (v < 1) { // pre-release layout: flat volume + flat theme id
+      o.settings = o.settings || {};
+      if (typeof o.volume === 'number') o.settings.audio = { master: o.volume };
+      if (typeof o.themeId === 'string') o.theme = { current: o.themeId };
+      v = 1;
+    }
+    if (v < 2) { // v1 stored a single best per mode as a number
+      if (o.records && typeof o.records === 'object') {
+        for (const k of Object.keys(o.records)) if (typeof o.records[k] === 'number') o.records[k] = { best: o.records[k], dist: o.records[k], time: 0, date: 0, seed: '' };
+      }
+      v = 2;
+    }
+    o.v = v;
+    return o;
+  },
+  validate(o) {
+    const d = Save.merge(DEFAULT_SAVE, Save.migrate(o));
+    d.v = SAVE_VERSION;
+    // controls: every action needs an array of strings
+    const keys = {};
+    for (const a of Object.keys(DEFAULT_KEYS)) {
+      const k = d.settings.controls.keys[a];
+      keys[a] = Array.isArray(k) ? k.filter((x) => typeof x === 'string').slice(0, 3) : DEFAULT_KEYS[a].slice();
+    }
+    d.settings.controls.keys = keys;
+    const g = d.settings.gfx;
+    g.scale = clamp(g.scale, 0.35, 2); g.dist = clamp(g.dist, 60, 320); g.particles = clamp(g.particles, 0, 2);
+    g.detail = clamp(Math.round(g.detail), 0, 3); g.fov = clamp(g.fov, 55, 100); g.fpsLimit = [0, 30, 60, 120].includes(g.fpsLimit) ? g.fpsLimit : 0;
+    if (!['ultralow', 'low', 'medium', 'high', 'ultra', 'auto', 'custom'].includes(g.preset)) g.preset = 'auto';
+    const au = d.settings.audio; for (const k of ['master', 'music', 'sfx', 'ui']) au[k] = clamp(au[k], 0, 1);
+    const ac = d.settings.access; ac.textSize = clamp(ac.textSize, 0.8, 1.5); ac.hudScale = clamp(ac.hudScale, 0.6, 1.6);
+    const c = d.settings.controls; c.sensitivity = clamp(c.sensitivity, 0.3, 2.5); c.touchSens = clamp(c.touchSens, 0.3, 2.5); c.deadzone = clamp(c.deadzone, 0.05, 0.6);
+    if (!['auto', 'on', 'off'].includes(c.touchButtons)) c.touchButtons = 'auto';
+    d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
+    d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
+    const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2);
+    P.segments = P.segments.filter((s) => typeof s === 'string');
+    const C = d.settings.custom; C.startSpeed = clamp(C.startSpeed, 10, 70); C.maxSpeed = clamp(C.maxSpeed, C.startSpeed, 90); C.accel = clamp(C.accel, 0, 3);
+    C.gravity = clamp(C.gravity, 0.4, 2); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
+    C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
+    // themes
+    d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, 60).map((t) => {
+      const s = Themes.sanitize(t); s.id = typeof t.id === 'string' && t.id.startsWith('custom-') ? t.id : 'custom-' + hashStr(JSON.stringify(t) + Math.random()).toString(36); return s;
+    });
+    const ids = new Set(d.theme.custom.map((t) => t.id));
+    if (d.theme.draft && typeof d.theme.draft === 'object') { const dr = Themes.sanitize(d.theme.draft); dr.id = 'draft'; d.theme.draft = dr; ids.add('draft'); } else d.theme.draft = null;
+    if (!PRESET_BY_ID[d.theme.current] && !ids.has(d.theme.current)) d.theme.current = 'prism';
+    d.theme.favorites = d.theme.favorites.filter(Color.valid).slice(0, 24);
+    d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
+    d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
+    d.cosmetics = Cosmetics.sanitize(d.cosmetics);
+    d.progress.xp = Math.max(0, d.progress.xp);
+    for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
+    d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
+    d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
+    for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
+    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; }
+    for (const k of Object.keys(d.boards)) {
+      d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && Number.isFinite(e.score)).slice(0, 10) : [];
+    }
+    for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k])) delete d.daily.history[k];
+    return d;
+  },
+  load() {
+    if (!Store.ok) Save.status = 'unavailable';
+    const raw = Store.raw(SAVE_KEY);
+    if (raw == null) { Save.data = Save.validate({}); if (Save.status === 'ok') Save.status = 'new'; return Save.data; }
+    let o = null;
+    try { o = JSON.parse(raw); } catch (e) { o = null; }
+    if (!o || typeof o !== 'object') {
+      Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000));
+      Save.status = 'recovered';
+      Save.data = Save.validate({});
+      Save.write();
+      return Save.data;
+    }
+    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.status = 'recovered'; Save.data = Save.validate({}); }
+    return Save.data;
+  },
+  write() { if (Save.data) Store.set(SAVE_KEY, Save.data); },
+  // debounced save
+  touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
+  exportText() { return JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data }); },
+  importText(text) {
+    let o;
+    try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
+    if (!o || o.format !== 'prism-descent-save' || typeof o.save !== 'object') throw new Error('That file is not a Prism Descent save export');
+    Save.data = Save.validate(o.save);
+    Save.write();
+    return Save.data;
+  },
+  reset() { Save.data = Save.validate({}); Save.write(); },
+};

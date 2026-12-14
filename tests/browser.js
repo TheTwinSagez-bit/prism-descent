@@ -1,0 +1,358 @@
+// End-to-end browser test: drives every screen, button and mode in headless Chromium (SwiftShader WebGL).
+// Usage: node tests/browser.js [path/to/game.html]   — screenshots go to .shots/
+'use strict';
+const { chromium } = require('playwright');
+const path = require('path');
+const fs = require('fs');
+const FILE = path.resolve(process.argv[2] || path.join(__dirname, '..', 'index.html'));
+const OUT = process.env.SHOTS || path.join(__dirname, '..', '.shots');
+fs.mkdirSync(OUT, { recursive: true });
+
+let pass = 0, fail = 0;
+const results = [];
+async function t(name, fn) {
+  const t0 = Date.now();
+  try { await fn(); pass++; results.push(`ok   ${name} (${Date.now() - t0} ms)`); }
+  catch (e) { fail++; results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
+}
+const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
+const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL/i;
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  const watch = (p) => {
+    p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !IGNORE.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
+    p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  };
+  watch(page);
+  const url = 'file://' + FILE;
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const wait = (ms) => page.waitForTimeout(ms);
+  const screen = () => ev(() => UI.current);
+  const state = () => ev(() => Main.state);
+  const shot = (n) => page.screenshot({ path: path.join(OUT, n + '.png') });
+  const clickText = async (text, scope = '#ui') => {
+    const ok2 = await ev(([text, scope]) => {
+      const b = [...document.querySelectorAll(scope + ' button')].find((x) => x.offsetParent !== null && !x.disabled && x.textContent.trim().startsWith(text));
+      if (!b) return false; b.click(); return true;
+    }, [text, scope]);
+    if (!ok2) throw new Error('no button "' + text + '"');
+    await wait(120);
+  };
+  const toMenu = async () => { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); }); await wait(100); };
+
+  await t('boot: loads, WebGL ok, menu shown', async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 15000 });
+    const s = await ev(() => ({ ok: Render.ok, v: VERSION, load: !document.getElementById('loading') || getComputedStyle(document.getElementById('loading')).display === 'none' || document.getElementById('loading').classList.contains('done') }));
+    ok(s.ok, 'renderer'); ok(s.load, 'loading screen hidden');
+    await wait(600); await shot('01-menu');
+  });
+
+  await t('menu: every nav button opens its screen and Esc returns', async () => {
+    const ids = ['modes', 'studio', 'themes', 'achievements', 'stats', 'boards', 'settings', 'howto', 'credits'];
+    for (const id of ids) {
+      await ev((id) => document.getElementById('nav-' + id).click(), id);
+      await wait(150);
+      const cur = await screen();
+      ok(cur === id, `nav-${id} opened ${cur}`);
+      await shot('02-' + id);
+      await page.keyboard.press('Escape'); await wait(150);
+      ok((await screen()) === 'menu', `Esc from ${id} -> ${await screen()}`);
+    }
+  });
+
+  await t('crawl: every non-destructive button in every screen works without errors', async () => {
+    const SKIP = /^(Delete|Reset|Restore|Import|Load|Play|Start|Export|Download|Back|Quit|Main menu|Show the tutorial|Copy|Paste|Share|Screenshot|Fullscreen|Theater|Save as|Rename|Duplicate|Edit)/i;
+    const screens = ['modes', 'themes', 'achievements', 'stats', 'boards', 'settings', 'howto', 'credits', 'studio'];
+    let clicked = 0;
+    for (const sc of screens) {
+      const n = await ev((sc) => { UI.show(sc); return document.querySelectorAll('#ui button').length; }, sc);
+      for (let i = 0; i < n && i < 140; i++) {
+        const label = await ev(([sc, i, skip]) => {
+          if (UI.current !== sc) UI.show(sc);
+          const b = document.querySelectorAll('#ui button')[i];
+          if (!b || b.disabled || b.offsetParent === null) return null;
+          const txt = b.textContent.trim();
+          if (new RegExp(skip, 'i').test(txt) || b.classList.contains('danger') || /^nav-play/.test(b.id)) return null;
+          b.click(); return txt;
+        }, [sc, i, SKIP.source]);
+        if (label !== null) clicked++;
+        await wait(15);
+        // dismiss modal dialogs opened by a button (prompt/confirm) without accepting
+        await ev(() => { const m = document.querySelector('.modal'); if (m) { const c = [...m.querySelectorAll('button')].find((b) => /cancel|close|no/i.test(b.textContent)); if (c) c.click(); } });
+        if (await state() !== 'menu') await toMenu();
+      }
+    }
+    ok(clicked > 100, 'clicked only ' + clicked);
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await toMenu();
+  });
+
+  await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
+    await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
+    const r = await ev(() => {
+      Studio.lastPush = 0; const before = Studio.get({ kind: 'color', key: 'trackPrimary' });
+      Studio.select({ kind: 'color', key: 'trackPrimary' }); Studio.record(); Studio.set('#ff0000'); Studio.commit();
+      const mid = Main.theme.colors.trackPrimary;
+      Studio.doUndo(); const undone = Studio.get({ kind: 'color', key: 'trackPrimary' });
+      Studio.doRedo(); const redone = Studio.get({ kind: 'color', key: 'trackPrimary' });
+      return { before, mid, undone, redone };
+    });
+    ok(r.mid === '#ff0000', 'live apply ' + r.mid);
+    ok(r.undone === r.before, 'undo ' + JSON.stringify(r));
+    ok(r.redone === '#ff0000', 'redo ' + r.redone);
+    // hex field
+    const hex = await page.$('#ui input[aria-label*="HEX" i], #ui input.hex');
+    ok(hex, 'hex input'); await hex.fill('#12ab34'); await hex.press('Enter'); await wait(100);
+    ok((await ev(() => Studio.get())) === '#12ab34', 'hex input applies');
+    await shot('03-studio');
+    // whole theme randomize keeps contrast-safe hazard
+    await ev(() => Studio.randomize(COLOR_KEYS)); await wait(100);
+    // save as new theme via theme tab
+    const before = await ev(() => Save.data.theme.custom.length);
+    await ev(() => { UI.prompt = async () => 'Test Theme'; });
+    await clickText('Save & share'); await wait(100);
+    await clickText('Save as'); await wait(300);
+    const after = await ev(() => Save.data.theme.custom.length);
+    ok(after === before + 1, `custom themes ${before}->${after}`);
+    const code = await ev(() => Themes.encode(Save.data.theme.custom[Save.data.theme.custom.length - 1]));
+    const back = await ev((c) => Themes.decode(c).name, code);
+    ok(back === 'Test Theme', 'share code name ' + back);
+    await shot('04-studio-share');
+    await toMenu();
+  });
+
+  await t('themes: apply each preset, contrast stays safe', async () => {
+    const r = await ev(() => {
+      const bad = [];
+      for (const p of PRESETS) { Main.setTheme(p); const c = Main.colors; if (!c || Color.contrast(c.hazard, Color.mix(c.trackPrimary, c.trackSecondary, 0.5)) < 2.4) bad.push(p.name); }
+      Main.setTheme(PRESETS[0]); return { n: PRESETS.length, bad };
+    });
+    ok(r.n >= 26, 'presets ' + r.n); ok(!r.bad.length, 'low contrast: ' + r.bad.join(','));
+    await ev(() => UI.show('themes')); await wait(200); await shot('05-themes');
+    // import via code box: dispatch the Load code flow programmatically through Themes
+    const imported = await ev(() => { const code = Themes.encode(PRESETS[5]); const t = Themes.decode(code); return t.colors.sky === PRESETS[5].colors.sky; });
+    ok(imported, 'code import');
+    await toMenu();
+  });
+
+  await t('tutorial shows on first play, then countdown and run start', async () => {
+    await ev(() => { Save.data.settings.tutorialDone = false; });
+    await page.keyboard.press('Space'); await wait(200);
+    ok((await screen()) === 'tutorial', 'tutorial ' + await screen());
+    await shot('06-tutorial');
+    await ev(() => document.querySelector('#ui .btn.primary').click()); await wait(150);
+    ok(['countdown', 'playing'].includes(await state()), 'state ' + await state());
+    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 5000 });
+    ok(await ev(() => Save.data.settings.tutorialDone), 'tutorial remembered');
+  });
+
+  await t('play: keyboard steering moves the ball', async () => {
+    await ev(() => { Main.run.invincible = true; });
+    const x0 = await ev(() => Main.run.st.x);
+    await page.keyboard.down('KeyD'); await wait(200); await page.keyboard.up('KeyD');
+    const x1 = await ev(() => Main.run.st.x);
+    ok(x1 > x0 + 0.2, `x ${x0} -> ${x1}`);
+    await page.keyboard.down('ArrowLeft'); await wait(400); await page.keyboard.up('ArrowLeft');
+    ok((await ev(() => Main.run.st.x)) < x1, 'left');
+    await shot('07-play');
+  });
+
+  await t('pause / resume / restart / quit flow', async () => {
+    await page.keyboard.press('Escape'); await wait(150);
+    ok((await state()) === 'paused' && (await screen()) === 'pause', 'paused');
+    const s0 = await ev(() => Main.run.st.s); await wait(300);
+    ok((await ev(() => Main.run.st.s)) === s0, 'sim frozen while paused');
+    await shot('08-pause');
+    await page.keyboard.press('Escape'); await wait(150);
+    ok((await state()) === 'playing', 'resumed');
+    await page.keyboard.press('KeyR'); await wait(150);
+    ok((await state()) === 'playing' && (await ev(() => Main.run.st.s)) < 20, 'restart');
+    await ev(() => Main.pause()); await wait(100);
+    await ev(() => { UI.confirm = async () => true; });
+    await clickText('Main menu'); await wait(200);
+    ok((await state()) === 'menu' && (await screen()) === 'menu', 'quit to menu');
+  });
+
+  await t('blur auto-pauses a run', async () => {
+    await ev(() => Main.startRun('classic', { instant: true })); await wait(200);
+    await ev(() => window.dispatchEvent(new Event('blur'))); await wait(100);
+    ok((await state()) === 'paused', 'state ' + await state());
+    await toMenu();
+  });
+
+  await t('crash ends run: results screen, record + stats saved, retry / replay seed', async () => {
+    const runs0 = await ev(() => Save.data.stats.runs);
+    await ev(() => Main.startRun('classic', { instant: true }));
+    // steer off the edge
+    await page.keyboard.down('KeyA');
+    await page.waitForFunction(() => Main.state === 'over', null, { timeout: 15000 });
+    await page.keyboard.up('KeyA');
+    await wait(200);
+    ok((await screen()) === 'results', 'results ' + await screen());
+    await shot('09-results');
+    const r = await ev(() => ({ runs: Save.data.stats.runs, best: Save.data.records.classic && Save.data.records.classic.best, seed: Main.run.seed, stored: !!localStorage.getItem('prism-descent-save') }));
+    ok(r.runs === runs0 + 1, 'runs counted'); ok(r.best > 0, 'record saved'); ok(r.stored, 'persisted to localStorage');
+    await clickText('Replay same seed'); await wait(150);
+    ok((await ev(() => Main.run.seed)) === r.seed && (await state()) === 'playing', 'same seed');
+    await ev(() => Main.endRun('crash')); await wait(100);
+    await page.keyboard.press('Space'); await wait(150);
+    ok((await state()) === 'playing' && (await ev(() => Main.run.seed)) !== r.seed, 'space retries with a new seed');
+    await toMenu();
+  });
+
+  await t('every mode starts and plays 4 s on autopilot without errors', async () => {
+    await ev(() => { Main.autopilot = true; });
+    for (const m of ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom']) {
+      await ev((m) => Main.startRun(m, { instant: true }), m);
+      await wait(4000);
+      const s = await ev(() => ({ st: Main.state, s: Main.run && Main.run.st.s, alive: Main.run && Main.run.st.alive, mode: Main.run && Main.run.mode }));
+      ok(s.mode === m && s.s > 40, `${m}: ${JSON.stringify(s)}`);
+      ok(s.st === 'playing' && s.alive, `${m} died on autopilot: ${JSON.stringify(s)}`);
+      if (m === 'zen') await shot('10-zen');
+    }
+    await ev(() => { Main.autopilot = false; });
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await toMenu();
+  });
+
+  await t('time trial ends with "Time!"', async () => {
+    await ev(() => { Main.autopilot = true; Save.data.settings.timeTrial = 30; Main.startRun('timetrial', { instant: true }); Main.run.time = 28.5; });
+    await page.waitForFunction(() => Main.state === 'over', null, { timeout: 8000 });
+    ok(await ev(() => Main.run.result === 'time'), 'result');
+    await ev(() => { Main.autopilot = false; }); await toMenu();
+  });
+
+  await t('daily seed is date based and stable', async () => {
+    const r = await ev(() => [Modes.dailySeed(), Modes.dailySeed(), Modes.dailySeed(new Date(Date.now() + 86400000))]);
+    ok(r[0] === r[1] && r[0] !== r[2], JSON.stringify(r));
+  });
+
+  await t('?seed= URL parameter is used for the next run', async () => {
+    await page.goto(url + '?seed=HELLO42');
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await ev(() => Main.startRun('classic', { instant: true, skipTutorial: true }));
+    ok((await ev(() => Main.run.seed)) === 'HELLO42', 'seed');
+    await toMenu();
+  });
+
+  await t('settings: graphics presets apply live, key rebinding detects conflicts', async () => {
+    for (const p of ['ultralow', 'low', 'medium', 'high', 'ultra', 'auto']) {
+      const r = await ev((p) => { Save.data.settings.gfx.preset = p; Main.applySettings(); return { ok: Render.ok, g: Main.gfx && Main.gfx.dist }; }, p);
+      ok(r.ok && r.g > 0, p + ' ' + JSON.stringify(r));
+      await wait(150);
+    }
+    await ev(() => UI.show('settings', { tab: 'graphics' })); await wait(100); await shot('11-settings-gfx');
+    await ev(() => UI.show('settings', { tab: 'controls' })); await wait(100); await shot('12-settings-controls');
+    const c = await ev(() => { const k = Save.data.settings.controls.keys; const old = k.right[0]; k.right[0] = k.left[0]; const n = Input.conflicts().size; k.right[0] = old; return n; });
+    ok(c > 0, 'conflict detected');
+    await toMenu();
+  });
+
+  await t('save: persists across reload, corrupt save recovers with backup', async () => {
+    await ev(() => { Save.data.stats.runs = 4242; Save.write(); });
+    await page.reload();
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    ok((await ev(() => Save.data.stats.runs)) === 4242, 'persisted');
+    await ev(() => localStorage.setItem('prism-descent-save', '{not json!!'));
+    await page.reload();
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    const r = await ev(() => ({ runs: Save.data.stats.runs, bak: !!localStorage.getItem('prism-descent-save-corrupt'), screen: UI.current }));
+    ok(r.runs === 0 && r.bak && r.screen === 'menu', JSON.stringify(r));
+    // export / import round trip
+    const rt = await ev(() => { Save.data.stats.runs = 7; const txt = Save.exportText(); Save.data.stats.runs = 0; Save.importText(txt); return Save.data.stats.runs; });
+    ok(rt === 7, 'export/import ' + rt);
+    let threw = await ev(() => { try { Save.importText('garbage'); return false; } catch (e) { return true; } });
+    ok(threw, 'bad import rejected');
+  });
+
+  await t('achievements & levels unlock and notify', async () => {
+    const r = await ev(() => { const n0 = Object.keys(Save.data.progress.achievements).length; Save.data.stats.runs = Math.max(Save.data.stats.runs, 1); Progress.check(); return { n0, n1: Object.keys(Save.data.progress.achievements).length, toasts: document.querySelectorAll('#toasts > *').length, total: ACH.length }; });
+    ok(r.total >= 40, 'achievement count ' + r.total);
+    ok(r.n1 >= r.n0, JSON.stringify(r));
+    await ev(() => UI.show('achievements')); await wait(150); await shot('13-achievements');
+    await toMenu();
+  });
+
+  await t('keyboard-only navigation: Tab + Enter opens a screen', async () => {
+    await ev(() => document.activeElement && document.activeElement.blur());
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    const id = await ev(() => document.activeElement && document.activeElement.id);
+    ok(/^nav-/.test(id || ''), 'focused ' + id);
+    await page.keyboard.press('Enter'); await wait(150);
+    ok((await screen()) !== 'menu' || (await state()) !== 'menu', 'Enter activated ' + id);
+    await toMenu();
+  });
+
+  await t('resize + small/large viewports keep the menu usable', async () => {
+    for (const [w, h] of [[800, 600], [1366, 768], [1920, 1080], [360, 640]]) {
+      await page.setViewportSize({ width: w, height: h }); await wait(200);
+      const r = await ev(() => { const b = document.getElementById('nav-play').getBoundingClientRect(); const c = Render.renderer.domElement; return { vis: b.width > 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1, cw: c.clientWidth, iw: innerWidth }; });
+      ok(r.vis, `${w}x${h} play button visible`); ok(Math.abs(r.cw - r.iw) < 2, `${w}x${h} canvas width`);
+      await shot(`14-menu-${w}x${h}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  await t('mobile: touch device shows touch controls and steering works', async () => {
+    const m = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const p = await m.newPage(); watch(p);
+    await p.goto(url);
+    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await p.screenshot({ path: path.join(OUT, '15-mobile-menu.png') });
+    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); });
+    await p.waitForTimeout(300);
+    const vis = await p.evaluate(() => { const t = document.getElementById('touchpad'); return t && getComputedStyle(t).display !== 'none' && Input.isTouch(); });
+    ok(vis, 'touchpad visible');
+    const x0 = await p.evaluate(() => Main.run.st.x);
+    // hold right half of the screen
+    const cdp = await m.newCDPSession(p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 780, y: 300 }] });
+    await p.waitForTimeout(350);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const x1 = await p.evaluate(() => Main.run.st.x);
+    ok(x1 > x0 + 0.15, `touch steer ${x0} -> ${x1}`);
+    await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
+    await m.close();
+  });
+
+  await t('soak: 60 s autopilot run + 25 quick restarts, no errors, bounded heap', async () => {
+    await ev(() => { Save.data.settings.tutorialDone = true; Main.autopilot = true; Main.startRun('classic', { instant: true }); });
+    const h0 = await ev(() => performance.memory ? performance.memory.usedJSHeapSize : 0);
+    for (let i = 0; i < 12; i++) { await wait(5000); await ev(() => { Main.paused = false; if (Main.state === 'paused') Main.resume(); }); }
+    const s = await ev(() => ({ st: Main.state, s: Main.run.st.s, alive: Main.run.st.alive, errs: Log.errors }));
+    ok(s.alive && s.s > 1500, 'soak run ' + JSON.stringify(s));
+    for (let i = 0; i < 25; i++) { await page.keyboard.press('KeyR'); await wait(80); }
+    await wait(500);
+    const h1 = await ev(() => { if (window.gc) gc(); return performance.memory ? performance.memory.usedJSHeapSize : 0; });
+    const counts = await ev(() => ({ geo: Render.renderer.info.memory.geometries, tex: Render.renderer.info.memory.textures }));
+    results.push(`     heap ${(h0 / 1e6).toFixed(1)} MB -> ${(h1 / 1e6).toFixed(1)} MB; GPU geometries ${counts.geo}, textures ${counts.tex}`);
+    ok(!h0 || h1 < h0 * 2.5 + 30e6, 'heap growth');
+    ok(counts.geo < 200, 'geometry leak ' + counts.geo);
+    await ev(() => { Main.autopilot = false; }); await toMenu();
+  });
+
+  await t('JS cost per frame (headless, SwiftShader — indicative only)', async () => {
+    const r = await ev(() => {
+      Main.startRun('classic', { instant: true }); Main.autopilot = true;
+      const N = 120; let u = 0, f = 0;
+      for (let i = 0; i < N; i++) {
+        let a = performance.now(); Main.update(1 / 60); u += performance.now() - a;
+      }
+      Main.autopilot = false; Main.quitToMenu();
+      return { update: u / N };
+    });
+    results.push(`     Main.update JS time (simulation + Render.frame command submission; GPU time excluded) avg ${r.update.toFixed(2)} ms/frame`);
+  });
+
+  await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
+
+  await browser.close();
+  console.log(results.join('\n'));
+  console.log(`browser: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

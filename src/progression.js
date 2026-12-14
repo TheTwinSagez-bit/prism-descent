@@ -1,0 +1,160 @@
+// progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
+'use strict';
+const KMH = 3.6; // display speeds as km/h (1 unit = 1 m)
+
+// icon glyphs (original 24x24 SVG paths)
+const ICONS = {
+  dist: 'M3 5l18 6-18 8 5-7z', speed: 'M3 6l7 6-7 6zM12 6l7 6-7 6z', time: 'M12 3a9 9 0 110 18 9 9 0 010-18zm-1 4v6l5 3 1-1.6-4-2.4V7z',
+  runs: 'M12 4V1L7 6l5 5V7a6 6 0 11-6 6H4a8 8 0 108-9z', total: 'M2 20l7-12 4 6 3-4 6 10z', near: 'M13 2L4 14h6l-1 8 9-12h-6z',
+  land: 'M12 2a10 10 0 110 20 10 10 0 010-20zm0 4a6 6 0 100 12 6 6 0 000-12zm0 3a3 3 0 110 6 3 3 0 010-6z', combo: 'M4 4l6 6-6 6h4l6-6-6-6zm8 0l6 6-6 6h4l6-6-6-6z',
+  theme: 'M12 3a9 9 0 000 18c1.5 0 2-1 2-2s-1-1.5-1-2.5S14 15 15 15h2a4 4 0 004-4c0-4.4-4-8-9-8zM7 12a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-4a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm5 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z',
+  eye: 'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z', modes: 'M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z',
+  daily: 'M5 4h2V2h2v2h6V2h2v2h2a1 1 0 011 1v15a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zm-1 6v10h16V10z', hard: 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z',
+  hidden: 'M12 2a10 10 0 110 20 10 10 0 010-20zm-1 14v2h2v-2zm1-10a4 4 0 00-4 4h2a2 2 0 114 0c0 2-3 1.8-3 5h2c0-2.3 3-2.5 3-5a4 4 0 00-4-4z',
+  shard: 'M12 2l7 9-7 11-7-11z',
+};
+// [id, name, description, icon, tier(1-3), progress(D, run) -> [value, target], hidden]
+const ACH = [
+  ['first', 'First Descent', 'Finish your first run.', 'runs', 1, (D) => [D.stats.runs, 1]],
+  ['d500', 'Warming Up', 'Travel 500 m in one run.', 'dist', 1, (D) => [D.stats.bestDistance, 500]],
+  ['d1000', 'Kilometre Club', 'Travel 1,000 m in one run.', 'dist', 1, (D) => [D.stats.bestDistance, 1000]],
+  ['d2500', 'Long Way Down', 'Travel 2,500 m in one run.', 'dist', 2, (D) => [D.stats.bestDistance, 2500]],
+  ['d5000', 'Deep Descent', 'Travel 5,000 m in one run.', 'dist', 3, (D) => [D.stats.bestDistance, 5000]],
+  ['d10000', 'Bottomless', 'Travel 10,000 m in one run.', 'dist', 3, (D) => [D.stats.bestDistance, 10000]],
+  ['v150', 'Picking Up Pace', 'Reach 150 km/h.', 'speed', 1, (D) => [D.stats.maxSpeed * KMH, 150]],
+  ['v220', 'Blur', 'Reach 220 km/h.', 'speed', 2, (D) => [D.stats.maxSpeed * KMH, 220]],
+  ['v280', 'Terminal Velocity', 'Reach 280 km/h.', 'speed', 3, (D) => [D.stats.maxSpeed * KMH, 280]],
+  ['v320', 'Light Bender', 'Reach 320 km/h.', 'speed', 3, (D) => [D.stats.maxSpeed * KMH, 320]],
+  ['t60', 'One Minute', 'Survive 60 seconds in one run.', 'time', 1, (D) => [D.stats.longestRun, 60]],
+  ['t180', 'Three Minutes', 'Survive 3 minutes in one run.', 'time', 2, (D) => [D.stats.longestRun, 180]],
+  ['t300', 'Five Minutes Flat', 'Survive 5 minutes in one run.', 'time', 3, (D) => [D.stats.longestRun, 300]],
+  ['r10', 'Persistent', 'Play 10 runs.', 'runs', 1, (D) => [D.stats.runs, 10]],
+  ['r50', 'Dedicated', 'Play 50 runs.', 'runs', 2, (D) => [D.stats.runs, 50]],
+  ['r250', 'Unstoppable', 'Play 250 runs.', 'runs', 3, (D) => [D.stats.runs, 250]],
+  ['td10k', 'Explorer', 'Travel 10 km in total.', 'total', 1, (D) => [D.stats.distance, 10000]],
+  ['td50k', 'Voyager', 'Travel 50 km in total.', 'total', 2, (D) => [D.stats.distance, 50000]],
+  ['td250k', 'Odyssey', 'Travel 250 km in total.', 'total', 3, (D) => [D.stats.distance, 250000]],
+  ['nm10', 'Close Shave', 'Make 10 near misses.', 'near', 1, (D) => [D.stats.nearMisses, 10]],
+  ['nm100', 'Daredevil', 'Make 100 near misses.', 'near', 2, (D) => [D.stats.nearMisses, 100]],
+  ['nm500', 'Hair’s Breadth', 'Make 500 near misses.', 'near', 3, (D) => [D.stats.nearMisses, 500]],
+  ['nmrun', 'Threading the Needle', 'Make 10 near misses in one run.', 'near', 2, (D, r) => [r ? r.nearMisses : 0, 10]],
+  ['pl10', 'Stuck the Landing', 'Make 10 perfect landings.', 'land', 1, (D) => [D.stats.perfectLandings, 10]],
+  ['pl50', 'Featherweight', 'Make 50 perfect landings.', 'land', 2, (D) => [D.stats.perfectLandings, 50]],
+  ['plrun', 'Gymnast', 'Make 5 perfect landings in one run.', 'land', 2, (D, r) => [r ? r.perfects : 0, 5]],
+  ['c5', 'Combo', 'Chain 5 bonuses into one combo.', 'combo', 1, (D) => [D.stats.bestCombo, 5]],
+  ['c10', 'Chain Reaction', 'Chain 10 bonuses into one combo.', 'combo', 2, (D) => [D.stats.bestCombo, 10]],
+  ['c20', 'Unbroken', 'Chain 20 bonuses into one combo.', 'combo', 3, (D) => [D.stats.bestCombo, 20]],
+  ['th1', 'Painter', 'Save your first custom theme.', 'theme', 1, (D) => [D.stats.themesCreated, 1]],
+  ['th5', 'Palette Collector', 'Save 5 custom themes.', 'theme', 2, (D) => [D.stats.themesCreated, 5]],
+  ['thimp', 'Borrowed Light', 'Import a theme from a code or file.', 'theme', 1, (D) => [D.stats.themesImported, 1]],
+  ['thshare', 'Show and Tell', 'Copy a theme share code.', 'theme', 1, (D) => [D.stats.themesShared, 1]],
+  ['edits', 'Colour Theorist', 'Change 50 colours in the studio.', 'theme', 2, (D) => [D.stats.colorEdits, 50]],
+  ['see5', 'Window Shopping', 'Try 5 different themes.', 'eye', 1, (D) => [D.progress.seenThemes.length, 5]],
+  ['see15', 'Spectrum', 'Try 15 different themes.', 'eye', 2, (D) => [D.progress.seenThemes.length, 15]],
+  ['seeall', 'Full Prism', 'Try every built-in theme.', 'eye', 3, (D) => [PRESETS.filter((p) => D.progress.seenThemes.includes(p.id)).length, PRESETS.length]],
+  ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
+  ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
+  ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
+  ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
+  ['daily7', 'Habit Forming', 'Play 7 Daily Challenges.', 'daily', 2, (D) => [D.stats.dailyPlayed, 7]],
+  ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
+  ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).dist || 0, 3000]],
+  ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
+  ['shards25', 'Shard Hoarder', 'Collect 25 shards in one run.', 'shard', 2, (D, r) => [r ? r.shards : 0, 25], true],
+  ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
+  ['owl', 'Night Owl', 'Play a run between midnight and 4 a.m.', 'hidden', 1, (D, r) => [r && new Date().getHours() < 4 ? 1 : 0, 1], true],
+  ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
+  ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && Save.data.settings.controls.invert ? r.dist : 0, 500], true],
+  ['air', 'Frequent Flyer', 'Spend 60 seconds airborne in total.', 'hidden', 2, (D) => [D.stats.airTime, 60], true],
+];
+const ACH_XP = [0, 100, 250, 500];
+
+const Session = { runs: 0, best: 0, distance: 0, time: 0, bestDist: 0 };
+
+const Progress = {
+  onUnlock: null, onLevel: null,
+  get D() { return Save.data; },
+  level() { return Modes.level(Save.data.progress.xp); },
+  levelInfo() {
+    const xp = Save.data.progress.xp, L = Modes.level(xp), a = Modes.xpFor(L), b = Modes.xpFor(L + 1);
+    return { level: L, xp, into: xp - a, need: b - a, pct: clamp((xp - a) / Math.max(1, b - a), 0, 1) };
+  },
+  addXP(n) {
+    const before = Progress.level();
+    Save.data.progress.xp += Math.max(0, Math.round(n));
+    const after = Progress.level();
+    if (after > before && Progress.onLevel) Progress.onLevel(after, before);
+    return after > before;
+  },
+  // evaluate achievements; returns newly unlocked definitions
+  check(run) {
+    const D = Save.data, got = D.progress.achievements, out = [];
+    for (const a of ACH) {
+      if (got[a[0]]) continue;
+      let v = [0, 1];
+      try { v = a[5](D, run); } catch (e) { continue; }
+      if (v[0] >= v[1]) { got[a[0]] = Date.now(); out.push(a); }
+    }
+    if (out.length) {
+      for (const a of out) Progress.addXP(ACH_XP[a[4]]);
+      Save.touch();
+      if (Progress.onUnlock) out.forEach((a) => Progress.onUnlock(a));
+    }
+    return out;
+  },
+  progressOf(a, run) { try { const [v, t] = a[5](Save.data, run); return [Math.min(v, t), t]; } catch (e) { return [0, 1]; } },
+  completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
+  markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
+  markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
+  stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
+  // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.
+  finishRun(run) {
+    const D = Save.data, S = D.stats;
+    const score = Scoring.score(run), dist = Math.floor(run.dist);
+    const counts = run.mode !== 'practice'; // practice never touches statistics
+    if (counts) {
+      S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
+      S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
+      S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
+      if (!run.st.alive) { if (run.st.cause === 'fall') S.falls++; else S.crashes++; }
+      S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
+      if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
+      if (run.mode === 'daily') S.dailyPlayed++;
+      Session.runs++; Session.distance += dist; Session.time += run.time; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
+    }
+    Progress.markMode(run.mode);
+    const key = run.key;
+    const prev = D.records[key] ? D.records[key].best : 0;
+    let newBest = false;
+    const keepRecord = run.mode !== 'practice' && !run.debugUsed;
+    if (keepRecord && score > prev) {
+      D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      newBest = prev > 0 || score > 0;
+    } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
+    if (keepRecord && run.competitive) {
+      const b = D.boards[key] || (D.boards[key] = []);
+      b.push({ score, dist, time: Math.round(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
+      b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
+    }
+    if (run.mode === 'daily') {
+      const dk = localDateKey();
+      if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
+      D.daily.attempts++;
+      if (score > D.daily.best) D.daily.best = score;
+      D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
+    }
+    const last = D.lastRun;
+    const xp = Scoring.xp(run);
+    const lvlBefore = Progress.level();
+    Progress.addXP(xp);
+    const ach = Progress.check(run);
+    D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
+    Save.write();
+    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
+  },
+  icon(a, size = 40, unlocked = true) {
+    const tier = a[4];
+    const ring = ['#888', '#c98b4c', '#cfd6e0', '#ffd34d'][tier];
+    return `<svg class="ach-ic${unlocked ? '' : ' locked'}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8l10.4 6v10.4L12 23.2 1.6 17.2V6.8z" fill="none" stroke="${ring}" stroke-width="1.3"/><g transform="translate(5.4 5.4) scale(.55)"><path d="${ICONS[a[3]] || ICONS.hidden}" fill="currentColor"/></g></svg>`;
+  },
+};

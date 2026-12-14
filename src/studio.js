@@ -1,0 +1,357 @@
+// studio.js — the customisation studio: every colour, gradients, rainbow cycling, locks, undo/redo,
+// favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
+'use strict';
+const Studio = {
+  draft: null, cat: 'player', tab: 'colors', target: null, undo: [], redo: [], lastPush: 0, base: null, from: null,
+  hsv: [0, 0, 1], clip: null,
+
+  open() {
+    const D = Save.data;
+    let t = Main.theme;
+    // editing a built-in preset creates a working draft; custom themes are edited in place
+    if (t.builtIn) {
+      t = Themes.sanitize(t, t);
+      t.id = 'draft'; t.name = (Main.theme.name + ' (edited)').slice(0, 40); t.base = Main.theme.id;
+      Studio.isDraft = true;
+    } else Studio.isDraft = t.id === 'draft';
+    Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false;
+    Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
+    if (!Studio.target) Studio.select({ kind: 'color', key: 'ballPrimary' });
+  },
+  close() {
+    if (Studio.dirty) Studio.persist();
+    if (Studio.from === 'pause' && Main.state === 'paused') UI.show('pause'); else UI.show('menu');
+  },
+  // keep edits: drafts are stored as the working theme; custom themes are already in the list
+  persist() {
+    const D = Save.data, t = Studio.draft;
+    if (t.id === 'draft') { D.theme.draft = deepClone(t); D.theme.current = 'draft'; }
+    else D.theme.current = t.id;
+    Save.touch();
+  },
+  apply() { Studio.dirty = true; Main.setTheme(Studio.draft, false); Studio.persistSoon(); },
+  persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(Studio.persist, 500); },
+  snapshot() { const t = Studio.draft; return JSON.stringify({ colors: t.colors, ranges: t.ranges, gradient: t.gradient, rainbow: t.rainbow, cos: Save.data.cosmetics }); },
+  restore(s) {
+    const o = JSON.parse(s), t = Studio.draft;
+    t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
+    Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics();
+    Studio.apply(); Studio.render();
+  },
+  // call before any change; coalesces rapid changes (drags) into one undo step
+  record() {
+    const now = performance.now();
+    if (now - Studio.lastPush > 700) { Studio.undo.push(Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
+    Studio.lastPush = now;
+  },
+  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; },
+  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; },
+
+  // ---- picker target ----
+  get(tg = Studio.target) {
+    if (!tg) return '#ffffff';
+    if (tg.kind === 'color') return Studio.draft.colors[tg.key];
+    if (tg.kind === 'grad') return (Studio.draft.gradient[tg.i] || {}).c || '#000000';
+    if (tg.kind === 'sgrad') return (Save.data.cosmetics.gradient[tg.i] || {}).c || '#ffffff';
+    return '#ffffff';
+  },
+  set(hex, tg = Studio.target, live = true) {
+    hex = Color.norm(hex, Studio.get(tg));
+    if (tg.kind === 'color') Studio.draft.colors[tg.key] = hex;
+    else if (tg.kind === 'grad') { if (Studio.draft.gradient[tg.i]) Studio.draft.gradient[tg.i].c = hex; }
+    else if (tg.kind === 'sgrad') { if (Save.data.cosmetics.gradient[tg.i]) Save.data.cosmetics.gradient[tg.i].c = hex; Main.applyCosmetics(); Save.touch(); }
+    if (live) Studio.apply();
+    Studio.refreshBits();
+  },
+  label(tg = Studio.target) {
+    if (!tg) return '';
+    if (tg.kind === 'color') return (THEME_COLORS.find((c) => c[0] === tg.key) || [0, tg.key])[1];
+    if (tg.kind === 'grad') return `Background gradient stop ${tg.i + 1}`;
+    return `Sphere gradient stop ${tg.i + 1}`;
+  },
+  select(tg) {
+    Studio.target = tg;
+    const h = Studio.get(tg); Studio.base = h; Studio.hsv = Color.hsv(h);
+  },
+  commit() {
+    const h = Studio.get(); const R = Save.data.theme.recent;
+    const i = R.indexOf(h); if (i >= 0) R.splice(i, 1); R.unshift(h); R.length = Math.min(R.length, 16);
+    Studio.base = h; Save.data.stats.colorEdits++; Save.touch();
+    Progress.check();
+    Studio.refreshPalettes();
+  },
+  randomize(keys) {
+    Studio.record();
+    const locks = Save.data.theme.locks;
+    const hue = Math.random() * 360;
+    for (const k of keys) {
+      if (locks.includes(k)) continue;
+      // harmonious random: analogous / complementary around a base hue
+      const [, , L0] = Color.hsl(Studio.draft.colors[k]);
+      const hh = hue + [0, 30, 180, 210, 330][Math.floor(Math.random() * 5)] + (Math.random() - 0.5) * 30;
+      Studio.draft.colors[k] = Color.fromHsl(hh, 50 + Math.random() * 50, clamp(L0 + (Math.random() - 0.5) * 30, 8, 92));
+    }
+    Studio.select(Studio.target); Studio.apply(); Studio.render();
+  },
+  resetKeys(keys) {
+    Studio.record();
+    const base = PRESET_BY_ID[Studio.draft.base] || PRESETS[0];
+    for (const k of keys) Studio.draft.colors[k] = base.colors[k];
+    Studio.select(Studio.target); Studio.apply(); Studio.render();
+  },
+
+  // ---------------------------------------------------------------- view
+  el: null,
+  render() {
+    if (UI.current !== 'studio' || !Studio.el) return;
+    const body = Studio.el.querySelector('.side .body');
+    const scroll = body.scrollTop;
+    body.textContent = '';
+    if (Studio.tab === 'colors') body.append(...Studio.colorsTab());
+    else if (Studio.tab === 'sphere') body.append(...Studio.sphereTab());
+    else if (Studio.tab === 'trail') body.append(...Studio.trailTab());
+    else body.append(...Studio.themeTab());
+    body.scrollTop = scroll;
+    Studio.refreshBits();
+  },
+  build() {
+    Studio.open();
+    const tabs = W.tabs([['colors', 'Colours'], ['sphere', 'Sphere'], ['trail', 'Trail'], ['theme', 'Save & share']], Studio.tab, (t) => { Studio.tab = t; Studio.render(); });
+    const camBtn = el('button', { class: 'btn sm', onclick: () => { UI.studioCam = !UI.studioCam; camBtn.textContent = UI.studioCam ? 'Chase view' : 'Orbit view'; } }, UI.studioCam ? 'Chase view' : 'Orbit view');
+    const node = el('div', { id: 'studio' },
+      el('div', { class: 'studio' },
+        el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' }))),
+        el('div', { class: 'side panel' },
+          el('div', { class: 'head' }, el('h2', { text: 'Customisation' }),
+            el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
+            el('button', { class: 'btn sm', id: 'st-redo', 'aria-label': 'Redo', onclick: () => Studio.doRedo() }, '↷'),
+            el('button', { class: 'btn sm', onclick: () => UI.back() }, 'Done')),
+          tabs, el('div', { class: 'body' }))));
+    Studio.el = node;
+    node.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !Input._typing(e)) { e.preventDefault(); if (e.shiftKey) Studio.doRedo(); else Studio.doUndo(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !Input._typing(e)) { e.preventDefault(); Studio.doRedo(); }
+    });
+    setTimeout(() => Studio.render(), 0);
+    return node;
+  },
+
+  // ---- Colours tab ----
+  colorsTab() {
+    const t = Studio.draft;
+    const warn = Themes.warnings(t);
+    const catSeg = W.seg(THEME_CATS, Studio.cat, (c) => { Studio.cat = c; const k = THEME_COLORS.find((x) => x[2] === c); if (k) Studio.select({ kind: 'color', key: k[0] }); Studio.render(); });
+    const keys = THEME_COLORS.filter((c) => c[2] === Studio.cat);
+    const locks = Save.data.theme.locks;
+    const list = el('div', { class: 'swatches' }, keys.map(([k, label]) => {
+      const sel = Studio.target && Studio.target.kind === 'color' && Studio.target.key === k;
+      const locked = locks.includes(k), rb = t.rainbow.keys.includes(k);
+      return el('div', { class: 'sw' + (sel ? ' sel' : ''), role: 'button', tabindex: '0', 'data-key': k,
+        onclick: (e) => { if (e.target.closest('.lockbtn')) return; Studio.select({ kind: 'color', key: k }); Studio.render(); },
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Studio.select({ kind: 'color', key: k }); Studio.render(); } } },
+        el('span', { class: 'chip', style: { background: t.colors[k] }, 'data-chip': k }),
+        el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') })),
+        el('button', { class: 'lockbtn' + (locked ? ' on' : ''), 'aria-label': (locked ? 'Unlock ' : 'Lock ') + label, title: 'Lock during randomise', 'aria-pressed': String(locked),
+          onclick: () => { const i = locks.indexOf(k); if (i >= 0) locks.splice(i, 1); else locks.push(k); Save.touch(); Studio.render(); } }, locked ? '🔒︎' : '🔓︎'));
+    }));
+    const ranges = THEME_RANGES.filter((r) => r[2] === Studio.cat).map(([k, label, , lo, hi, step]) =>
+      W.slider(label, t.ranges[k], lo, hi, step, (v) => { Studio.record(); t.ranges[k] = v; Studio.apply(); }, (v) => k === 'fogDensity' ? (v * 1000).toFixed(1) : Math.round(v * 100) + '%'));
+    const out = [
+      warn.length ? el('div', { class: 'warn' }, el('b', null, 'Readability: '), warn.join('; '), '.', Save.data.settings.access.contrastProtect ? ' Contrast protection is fixing this in play.' : ' Turn on contrast protection in Accessibility to fix it automatically.') : null,
+      Studio.picker(),
+      el('h3', { text: 'Colours' }), catSeg,
+      el('div', { style: { height: '8px' } }), list, ...ranges,
+      Studio.cat === 'env' ? Studio.gradientEditor('Background gradient', t.gradient, 'grad', 6, () => Studio.apply()) : null,
+      el('div', { class: 'row', style: { marginTop: '10px' } },
+        el('button', { class: 'btn sm', onclick: () => Studio.randomize(keys.map((k) => k[0])) }, `Randomise ${THEME_CATS.find((c) => c[0] === Studio.cat)[1].toLowerCase()}`),
+        el('button', { class: 'btn sm', onclick: () => Studio.resetKeys(keys.map((k) => k[0])) }, 'Reset category')),
+      el('h3', { text: 'Whole theme' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn sm', onclick: () => Studio.randomize(COLOR_KEYS) }, 'Randomise everything'),
+        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.target); Studio.apply(); Studio.render(); } } }, 'Reset everything')),
+      W.slider('Rainbow cycling speed', t.rainbow.speed, 0.05, 3, 0.05, (v) => { Studio.record(); t.rainbow.speed = v; Studio.apply(); }, (v) => '×' + v.toFixed(2)),
+      el('p', { class: 'small muted', text: `${t.rainbow.keys.length} colour${t.rainbow.keys.length === 1 ? '' : 's'} cycling. Toggle rainbow for the selected colour in the picker above.` }),
+      W.toggle('Automatic contrast protection', Save.data.settings.access.contrastProtect, (v) => { Save.data.settings.access.contrastProtect = v; Save.touch(); Main.refreshColors(); Studio.render(); }),
+    ];
+    return out.filter(Boolean);
+  },
+  picker() {
+    const tg = Studio.target;
+    const hex = Studio.get();
+    const sv = el('div', { class: 'sv' }, el('canvas', { width: 240, height: 140 }), el('span', { class: 'dot' }));
+    const hue = el('div', { class: 'hue', role: 'slider', 'aria-label': 'Hue', tabindex: '0' }, el('span', { class: 'dot' }));
+    const hexIn = el('input', { type: 'text', value: hex, maxlength: 7, 'aria-label': 'HEX colour', 'data-role': 'hex' });
+    const rgbIn = ['R', 'G', 'B'].map((c, i) => el('input', { type: 'number', min: 0, max: 255, value: Color.rgb(hex)[i], 'aria-label': c, 'data-role': 'rgb' + i }));
+    const bright = el('input', { type: 'range', min: -60, max: 60, step: 1, value: 0, 'aria-label': 'Brightness' });
+    const sat = el('input', { type: 'range', min: -100, max: 100, step: 1, value: 0, 'aria-label': 'Saturation' });
+    const setHex = (h) => { Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
+    hexIn.addEventListener('change', () => { const h = Color.norm(hexIn.value, null); if (h) { setHex(h); Studio.commit(); } else { hexIn.value = Studio.get(); Sound.play('error'); } });
+    rgbIn.forEach((inp) => inp.addEventListener('change', () => { const v = rgbIn.map((x) => clamp(Number(x.value) || 0, 0, 255)); setHex(Color.hex(...v)); Studio.commit(); }));
+    const adj = () => { Studio.record(); const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
+    bright.addEventListener('input', adj); sat.addEventListener('input', adj);
+    const done = () => { bright.value = 0; sat.value = 0; Studio.commit(); };
+    bright.addEventListener('change', done); sat.addEventListener('change', done);
+    const drag = (node, fn) => {
+      const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); };
+      node.addEventListener('pointerdown', (e) => { Studio.record(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
+      node.addEventListener('pointerup', () => Studio.commit());
+    };
+    drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
+    drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
+    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.record(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); } });
+    const rb = tg && tg.kind === 'color' && Studio.draft.rainbow.keys.includes(tg.key);
+    const tools = el('div', { class: 'row' },
+      el('button', { class: 'btn sm', onclick: () => { setHex(Color.random()); Studio.commit(); } }, 'Random'),
+      el('button', { class: 'btn sm', onclick: async () => { Studio.clip = Studio.get(); const ok = await copyText(Studio.clip); UI.toast(`Copied ${Studio.clip}${ok ? '' : ' (inside the studio only)'}`); } }, 'Copy'),
+      el('button', { class: 'btn sm', onclick: async () => { let v = Studio.clip; try { const t = await navigator.clipboard.readText(); if (Color.norm(t, null)) v = Color.norm(t); } catch (e) { /* clipboard read may be blocked */ } if (v) { setHex(v); Studio.commit(); } else UI.toast('Nothing to paste — copy a colour first'); } }, 'Paste'),
+      el('button', { class: 'btn sm', onclick: () => { const F = Save.data.theme.favorites, h = Studio.get(); if (!F.includes(h)) { F.unshift(h); F.length = Math.min(F.length, 24); Save.touch(); Studio.refreshPalettes(); UI.toast(`${h} added to favourites`); } } }, '☆ Favourite'),
+      tg && tg.kind === 'color' ? el('button', { class: 'btn sm' + (rb ? ' on' : ''), 'aria-pressed': String(rb), onclick: () => { Studio.record(); const K = Studio.draft.rainbow.keys, i = K.indexOf(tg.key); if (i >= 0) K.splice(i, 1); else K.push(tg.key); Studio.apply(); Studio.render(); } }, 'Rainbow') : null,
+      tg && tg.kind === 'color' ? el('button', { class: 'btn sm', onclick: () => Studio.resetKeys([tg.key]) }, 'Reset') : null);
+    const node = el('div', { class: 'picker', 'data-picker': '1' },
+      el('div', { class: 'row' }, el('span', { class: 'chip', 'data-cur': '1', style: { background: hex } }), el('b', { text: Studio.label() }), el('span', { class: 'spacer' }), hexIn),
+      sv, hue,
+      el('div', { class: 'rgb' }, ...rgbIn.map((inp, i) => el('label', null, ['Red', 'Green', 'Blue'][i], inp)), el('label', null, 'HEX', el('span', { class: 'small', 'data-hexlabel': '1', text: hex }))),
+      el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Brightness' }), el('span'), bright),
+      el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Saturation' }), el('span'), sat),
+      tools,
+      el('div', null, el('div', { class: 'small muted', text: 'Recent' }), el('div', { class: 'palette', 'data-pal': 'recent' })),
+      el('div', null, el('div', { class: 'row small muted' }, 'Favourites', el('span', { class: 'spacer' }), el('button', { class: 'btn sm ghost', onclick: () => { Save.data.theme.favorites = []; Save.touch(); Studio.refreshPalettes(); } }, 'Clear')), el('div', { class: 'palette', 'data-pal': 'fav' })));
+    Studio.pk = { node, sv, hue, hexIn, rgbIn };
+    setTimeout(() => { Studio.drawSV(); Studio.refreshPalettes(); }, 0);
+    return node;
+  },
+  drawSV() {
+    const P = Studio.pk; if (!P || !P.sv.isConnected) return;
+    const cv = P.sv.querySelector('canvas'), g = cv.getContext('2d');
+    if (!g) return;
+    const w = cv.width, h = cv.height;
+    g.fillStyle = Color.fromHsv(Studio.hsv[0], 1, 1); g.fillRect(0, 0, w, h);
+    const a = g.createLinearGradient(0, 0, w, 0); a.addColorStop(0, '#fff'); a.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = a; g.fillRect(0, 0, w, h);
+    const b = g.createLinearGradient(0, 0, 0, h); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(1, '#000'); g.fillStyle = b; g.fillRect(0, 0, w, h);
+    Studio.posDots();
+  },
+  posDots() {
+    const P = Studio.pk; if (!P) return;
+    const d = P.sv.querySelector('.dot'); d.style.left = Studio.hsv[1] * 100 + '%'; d.style.top = (1 - Studio.hsv[2]) * 100 + '%';
+    const hd = P.hue.querySelector('.dot'); hd.style.left = Studio.hsv[0] / 360 * 100 + '%';
+    P.hue.setAttribute('aria-valuenow', Math.round(Studio.hsv[0]));
+  },
+  // update small bits without rebuilding (live while dragging)
+  refreshBits() {
+    const P = Studio.pk; if (!P || !P.node.isConnected) return;
+    const h = Studio.get();
+    if (document.activeElement !== P.hexIn) P.hexIn.value = h;
+    Color.rgb(h).forEach((v, i) => { if (document.activeElement !== P.rgbIn[i]) P.rgbIn[i].value = v; });
+    P.node.querySelector('[data-cur]').style.background = h;
+    P.node.querySelector('[data-hexlabel]').textContent = h;
+    const tg = Studio.target;
+    if (tg && tg.kind === 'color') {
+      const chip = Studio.el.querySelector(`[data-chip="${tg.key}"]`); if (chip) chip.style.background = h;
+      const lab = Studio.el.querySelector(`[data-hex="${tg.key}"]`); if (lab) lab.textContent = h + (Studio.draft.rainbow.keys.includes(tg.key) ? ' · rainbow' : '');
+    } else if (tg) {
+      const chip = Studio.el.querySelector(`[data-gchip="${tg.kind}${tg.i}"]`); if (chip) chip.style.background = h;
+      const bar = Studio.el.querySelector(`[data-gbar="${tg.kind}"]`); if (bar) bar.style.background = Studio.gradCss(tg.kind === 'grad' ? Studio.draft.gradient : Save.data.cosmetics.gradient);
+    }
+    const u = Studio.el.querySelector('#st-undo'), r = Studio.el.querySelector('#st-redo');
+    if (u) u.disabled = !Studio.undo.length; if (r) r.disabled = !Studio.redo.length;
+  },
+  refreshPalettes() {
+    const P = Studio.pk; if (!P) return;
+    const fill = (name, list) => {
+      const box = P.node.querySelector(`[data-pal="${name}"]`); if (!box) return;
+      box.textContent = '';
+      if (!list.length) box.append(el('span', { class: 'small muted', text: name === 'fav' ? 'Press ☆ to keep colours here.' : 'Colours you use appear here.' }));
+      for (const c of list) box.append(el('button', { style: { background: c }, title: c, 'aria-label': `Use ${c}`, onclick: () => { Studio.record(); Studio.hsv = Color.hsv(c); Studio.set(c); Studio.drawSV(); Studio.commit(); } }));
+    };
+    fill('recent', Save.data.theme.recent); fill('fav', Save.data.theme.favorites);
+  },
+  gradCss(stops) { return 'linear-gradient(90deg,' + stops.map((s) => `${s.c} ${Math.round(s.p * 100)}%`).join(',') + ')'; },
+  gradientEditor(title, stops, kind, max, onChange) {
+    const wrap = el('div');
+    wrap.append(el('h3', { text: title }), el('div', { class: 'gradbar', 'data-gbar': kind, style: { background: Studio.gradCss(stops) } }));
+    const list = el('div', { class: 'gstops', style: { marginTop: '8px' } });
+    stops.forEach((s, i) => {
+      const pos = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: s.p, 'aria-label': `Stop ${i + 1} position` });
+      pos.addEventListener('input', () => { Studio.record(); s.p = Number(pos.value); stops.sort((a, b) => a.p - b.p); onChange(); wrap.querySelector('.gradbar').style.background = Studio.gradCss(stops); });
+      pos.addEventListener('change', () => Studio.render());
+      list.append(el('div', { class: 'row' },
+        el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); Studio.render(); Studio.el.querySelector('.side .body').scrollTop = 0; } }),
+        el('div', { style: { flex: 1 } }, pos),
+        el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => { Studio.record(); stops.splice(i, 1); if (Studio.target && Studio.target.kind === kind) Studio.select({ kind: 'color', key: 'sky' }); onChange(); Studio.render(); } }, '✕')));
+    });
+    wrap.append(list, el('button', { class: 'btn sm', style: { marginTop: '6px' }, disabled: stops.length >= max, onclick: () => {
+      Studio.record(); let gi = 0, gap = 0;
+      for (let i = 0; i < stops.length - 1; i++) if (stops[i + 1].p - stops[i].p > gap) { gap = stops[i + 1].p - stops[i].p; gi = i; }
+      stops.splice(gi + 1, 0, { p: (stops[gi].p + stops[gi + 1].p) / 2, c: Color.mix(stops[gi].c, stops[gi + 1].c, 0.5) }); onChange(); Studio.render();
+    } }, '+ Add stop'));
+    return wrap;
+  },
+
+  // ---- Sphere tab ----
+  sphereTab() {
+    const C = Save.data.cosmetics, L = Progress.level();
+    const grid = (list, cur, key) => el('div', { class: 'mats' }, list.map((m) => {
+      const ok = Cosmetics.unlocked(m, L);
+      return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : `Unlocks at level ${m[2]}`,
+        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : `Level ${m[2]}` }));
+    }));
+    const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
+    return [
+      el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up — they are purely cosmetic and never change the sphere's size or handling.` }),
+      el('h3', { text: 'Material' }), grid(MATERIALS, C.material, 'material'),
+      el('h3', { text: 'Pattern' }), grid(PATTERNS, C.pattern, 'pattern'),
+      C.pattern === 'gradient' ? Studio.gradientEditor('Custom sphere gradient', C.gradient, 'sgrad', 4, () => { Main.applyCosmetics(); Save.touch(); }) : null,
+      (Studio.target && Studio.target.kind === 'sgrad') ? Studio.picker() : null,
+      el('h3', { text: 'Sphere colours' }),
+      el('div', { class: 'row' }, quick.map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
+        el('span', { class: 'chip sm', style: { background: Studio.draft.colors[k] } }), THEME_COLORS.find((c) => c[0] === k)[1]))),
+      ...THEME_RANGES.filter((r) => r[0] === 'ballAlpha' || r[0] === 'ballGlowAmt').map(([k, label, , lo, hi, step]) => W.slider(label, Studio.draft.ranges[k], lo, hi, step, (v) => { Studio.record(); Studio.draft.ranges[k] = v; Studio.apply(); }, (v) => Math.round(v * 100) + '%')),
+    ].filter(Boolean);
+  },
+  // ---- Trail tab ----
+  trailTab() {
+    const C = Save.data.cosmetics, L = Progress.level();
+    return [
+      el('h3', { text: 'Trail style' }),
+      el('div', { class: 'mats' }, TRAILS.map((m) => {
+        const ok = Cosmetics.unlocked(m, L);
+        return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
+          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
+      })),
+      el('h3', { text: 'Trail & effect colours' }),
+      el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
+        el('span', { class: 'chip sm', style: { background: Studio.draft.colors[k] } }), THEME_COLORS.find((c) => c[0] === k)[1]))),
+    ];
+  },
+  // ---- Save & share tab ----
+  themeTab() {
+    const t = Studio.draft, D = Save.data;
+    const code = el('textarea', { readonly: true, 'aria-label': 'Theme code' }); code.value = Themes.encode(t);
+    const inCode = el('input', { type: 'text', placeholder: 'Paste a PD1. theme code', 'aria-label': 'Paste theme code', style: { flex: 1 } });
+    return [
+      el('p', null, 'Editing: ', el('b', { text: t.name }), t.id === 'draft' ? el('span', { class: 'muted', text: ' (unsaved working copy)' }) : null),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', onclick: async () => {
+          const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
+          if (!n) return;
+          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = n.slice(0, 40); c.base = t.base;
+          D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
+          Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
+        } }, 'Save as new theme'),
+        t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
+        el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),
+      el('h3', { text: 'Share code' }), code,
+      el('div', { class: 'row', style: { marginTop: '8px' } },
+        el('button', { class: 'btn', onclick: async () => { const ok = await copyText(code.value); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Select the code above and copy it'); } }, 'Copy code'),
+        el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
+      el('h3', { text: 'Load a code into the editor' }),
+      el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
+        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
+      } }, 'Load')),
+    ];
+  },
+};
+SCREENS.studio = () => Studio.build();
+UI.Studio = Studio;

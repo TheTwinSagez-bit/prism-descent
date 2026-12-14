@@ -1,0 +1,392 @@
+// main.js — boot, state machine, fixed-timestep loop, run events → score / FX / audio.
+'use strict';
+const Main = {
+  state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
+  deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
+  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [],
+  params: new URLSearchParams(location.search),
+
+  boot() {
+    if (Main.booted) return;
+    Main.booted = true;
+    PD_LOAD(100, 'boot');
+    Save.load();
+    const S = Save.data.settings;
+    Input.init(S.controls);
+    Input.onAction = Main.onAction;
+    Sound.cfg = S.audio;
+    const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
+    UI.init();
+    Main.applySettings();
+    Main.setTheme(Main.findTheme(Save.data.theme.current), false);
+    Main.applyCosmetics();
+    Input.bindTouch($('#stage'));
+    // unlock audio on the first gesture (autoplay rules)
+    const unlock = () => { Sound.init(); Sound.apply(Save.data.settings.audio); };
+    window.addEventListener('pointerdown', unlock, { once: false, passive: true });
+    window.addEventListener('keydown', unlock, { once: false });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) Main.autoPause(); });
+    window.addEventListener('blur', Main.autoPause);
+    window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
+    window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
+    if (Main.params.get('debug') === '1') Main.debug = true;
+    setTimeout(() => $('#loading').classList.add('done'), 250);
+    if (!ok) { UI.show('nogl'); return; }
+    Main.state = 'menu';
+    Main.startDemo();
+    const seed = cleanSeed(Main.params.get('seed') || '');
+    UI.show('menu');
+    if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
+    if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
+    if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
+    Main.last = performance.now();
+    requestAnimationFrame(Main.loop);
+    Main.registerSW();
+  },
+  registerSW() {
+    if (window.PD_STANDALONE || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    navigator.serviceWorker.register('sw.js').catch((e) => Log.err(e, 'sw'));
+  },
+  rebindCanvas() { /* touch listeners live on #stage, so a new canvas needs nothing */ },
+  playing() { return Main.state === 'playing' || Main.state === 'countdown'; },
+
+  // ------------------------------------------------------------ settings / theme
+  applySettings() {
+    const S = Save.data.settings, root = document.documentElement;
+    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? 'medium' : S.gfx.preset] || {});
+    if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
+    g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
+    Main.gfx = g;
+    Render.applyGfx(g);
+    Sound.apply(S.audio);
+    root.style.setProperty('--fs', S.access.textSize);
+    root.style.setProperty('--hs', S.access.hudScale);
+    root.classList.toggle('hc', S.access.highContrast);
+    root.classList.toggle('reduced', S.gfx.reducedMotion);
+    Input.cfg = S.controls;
+    UI.touchButtons();
+    if (Main.theme) Main.refreshColors();
+  },
+  findTheme(id) { if (id === 'draft' && Save.data.theme.draft) return Save.data.theme.draft; return PRESET_BY_ID[id] || Save.data.theme.custom.find((t) => t.id === id) || PRESETS[0]; },
+  // apply a theme object (preset or custom, possibly an unsaved studio draft)
+  setTheme(t, remember = true) {
+    Main.theme = t;
+    if (remember && t.id) { Save.data.theme.current = t.id; Save.touch(); if (t.id !== 'draft') Progress.markTheme(t.id); }
+    Main.refreshColors();
+  },
+  refreshColors() {
+    const t = Main.theme, S = Save.data.settings;
+    const protect = S.access.contrastProtect || S.access.highContrast;
+    const c = Themes.resolve(t, Main.time, protect);
+    if (S.access.highContrast) { c.hazardEdge = Color.lum(c.hazard) > 0.4 ? '#000000' : '#ffffff'; c.trackBorder = Color.ensureContrast(c.trackBorder, c.trackPrimary, 3); }
+    Main.colors = c;
+    Render.applyTheme(c, t.ranges, Main._grad(t));
+    UI.applyColors(c, t.ranges);
+  },
+  _grad(t) {
+    if (!t.rainbow || !t.rainbow.keys.includes('horizon') && !t.rainbow.keys.includes('sky')) return t.gradient;
+    const c = Main.colors; return [{ p: 0, c: c.horizon }, { p: 0.5, c: Color.mix(c.horizon, c.sky, 0.6) }, { p: 1, c: c.sky }];
+  },
+  applyCosmetics() { Render.applyCosmetics(Save.data.cosmetics); },
+
+  // ------------------------------------------------------------ demo (menu background)
+  startDemo() {
+    const P = { v0: 30, vmax: 30, accel: 0, fixedSpeed: true, obstacles: 0.8, lethal: false };
+    Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
+    Main.demo = { st: Physics.create(Track.P), P: Track.P };
+    Main.run = null;
+    Render.resetTrail(); Render.clearParticles();
+    Main._snap = true;
+    Music.set('menu');
+  },
+
+  // ------------------------------------------------------------ runs
+  startRun(mode, opts = {}) {
+    Sound.init();
+    const S = Save.data.settings;
+    if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
+    let seed = opts.seed || null;
+    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    const debugOn = Main.debug && !MODES[mode].competitive;
+    Main.run = createRun(mode, S, seed, { debug: debugOn });
+    Main.demo = null;
+    Main.lastMode = mode;
+    Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
+    Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.timeScale = 1;
+    Input.down.clear();
+    UI.hud(true);
+    Music.set(mode === 'zen' ? 'zen' : 'run');
+    if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
+    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count'); }
+    if (Main.debug) UI.debugPanel(!MODES[mode].competitive);
+    if (Render.T && Render.T.corr) Render.T.corr.visible = !!(debugOn && Main.dbg.corridor);
+  },
+  restart(sameSeed) {
+    if (!Main.run && !Main.lastMode) return;
+    const mode = Main.run ? Main.run.mode : Main.lastMode;
+    const seed = sameSeed && Main.run ? Main.run.seed : null;
+    if (Main.run && Main.state === 'playing' && Main.run.mode !== 'practice') Progress.stat('restarts');
+    Main.startRun(mode, { seed, instant: true, skipTutorial: true });
+  },
+  restartCheckpoint() {
+    const run = Main.run; if (!run || run.mode !== 'practice') return;
+    const cp = run.cps[run.cps.length - 1];
+    const st = run.st;
+    Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.vs = cp.vs; st.t = run.time;
+    for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
+      const r = Track.row(i); if (!r) continue;
+      for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
+      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; }
+      for (const p of r.pads) p.used = false;
+    }
+    Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
+    UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
+  },
+  pause() {
+    if (Main.state !== 'playing' && Main.state !== 'countdown') return;
+    Main.prevState = Main.state; Main.state = 'paused';
+    UI.show('pause'); Sound.update(0, false, false);
+  },
+  resume() {
+    if (Main.state !== 'paused') return;
+    Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
+    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    Main.last = performance.now();
+  },
+  autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
+  quitToMenu() {
+    Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
+    Main.startDemo(); UI.show('menu');
+  },
+  endRun(result) {
+    const run = Main.run; if (!run || run.over) return;
+    run.over = true; run.result = result;
+    Main.state = 'over';
+    const sum = Progress.finishRun(run);
+    Main.lastSummary = sum;
+    if (sum.newBest) Sound.play('record');
+    UI.hud(false);
+    UI.show('results', { run, sum });
+  },
+
+  // ------------------------------------------------------------ input actions
+  onAction(a) {
+    const st = Main.state, scr = UI.current;
+    if (a === 'fullscreen') { UI.fullscreen(); return; }
+    if (a === 'mute') { const au = Save.data.settings.audio; au.muted = !au.muted; Sound.apply(au); Save.touch(); UI.toast(au.muted ? 'Sound muted' : 'Sound on'); return; }
+    if (a === 'pause') {
+      if (st === 'playing' || st === 'countdown') return Main.pause();
+      if (st === 'paused' && scr === 'pause') return Main.resume();
+      return UI.back();
+    }
+    if (a === 'restart') {
+      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.run && Main.run.mode === 'practice' && Main.run.checkpoints && st !== 'over') return Main.restartCheckpoint(); return Main.restart(false); }
+      return false;
+    }
+    if (a === 'start') {
+      if (st === 'over' || st === 'dying') return Main.restart(false);
+      if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
+      if (st === 'paused' && scr === 'pause') return Main.resume();
+      return false;
+    }
+    if (a === 'customize') { if (st === 'menu' || st === 'over') { if (st === 'over') Main.quitToMenu(); UI.show('studio'); } return; }
+    return false;
+  },
+
+  // ------------------------------------------------------------ events from physics
+  handle(run, e) {
+    const st = run.st, c = Main.colors, g = Main.gfx;
+    const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
+    switch (e[0]) {
+      case 'land': {
+        const air = e[1], impact = e[2], tile = e[3];
+        if (air > 0.25) {
+          run.landings++;
+          Sound.play('land', impact);
+          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * 0.02);
+          Render.emit(10 + impact, wp[0], wp[1] - PHYS.R, wp[2], c.landFx, { spread: 6, up: 2.5, life: 0.5, size: 0.16 });
+          const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
+          const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
+          if (air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
+            run.perfects++;
+            const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
+            UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');
+          }
+        }
+        break;
+      }
+      case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'nearmiss': {
+        run.nearMisses++;
+        const pts = Scoring.bonus(run, Scoring.NEAR, 'near');
+        UI.pop(`Near miss +${pts}`); Sound.play('nearmiss');
+        Render.emit(8, wp[0], wp[1], wp[2], c.particles, { spread: 5, up: 2, life: 0.4, size: 0.12 });
+        break;
+      }
+      case 'boost': {
+        run.boosts++; Scoring.bonus(run, Scoring.BOOST, 'boost');
+        UI.pop('Boost!'); Sound.play('boost'); if (!g.reducedMotion) Render.fovKick = 8;
+        Render.emit(16, wp[0], wp[1] - 0.3, wp[2], c.boost, { spread: 4, up: 3, life: 0.5, size: 0.15 });
+        break;
+      }
+      case 'shard': {
+        run.shards++;
+        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard');
+        UI.pop(`Shard +${pts}`); Sound.play('shard');
+        Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
+        break;
+      }
+      case 'bump': Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.3); break;
+      case 'recover': run.recovers++; Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
+      case 'die': Main.die(run, e[1], wp); break;
+    }
+  },
+  die(run, cause, wp) {
+    const c = Main.colors, st = run.st, S = Save.data.settings;
+    Main.state = 'dying'; Main.deadT = 0;
+    if (cause === 'crash' || cause === 'wall') {
+      Sound.play('crash');
+      Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
+      const o = st.hitObs;
+      if (o) {
+        o.broken = true;
+        const r = Track.rowAt(st.s);
+        const os = r ? r.s0 + o.so : st.s;
+        const op = Track.world(os + (Track.rowAt(os) ? 0 : 0), Physics._obsX(o, st.t), o.hb + o.ht / 2, [0, 0, 0]);
+        Render.shatter(op[0], op[1], op[2], [c.hazard, c.hazard2, c.hazardEdge], 26, 12, 0.24);
+      }
+      Render.emit(40, wp[0], wp[1], wp[2], c.deathFx, { spread: 14, up: 8, life: 0.9, size: 0.2 });
+      if (!(S.gfx.reducedMotion)) Render.shake = 1;
+      if (!S.access.flashReduce) UI.flash(c.deathFx);
+    } else {
+      Sound.play('fall');
+      Render.emit(20, wp[0], wp[1], wp[2], c.deathFx, { spread: 4, up: 1, life: 1.2, size: 0.14, grav: 3 });
+    }
+  },
+
+  // ------------------------------------------------------------ loop
+  loop(now) {
+    requestAnimationFrame(Main.loop);
+    let dt = (now - Main.last) / 1000;
+    Main.last = now;
+    if (!(dt > 0)) return;
+    const lim = Main.gfx && Main.gfx.fpsLimit;
+    if (lim && now - Main.lastRender < 1000 / lim - 2) { Main.last = now - dt * 1000; Main.lastSkip = true; return; }
+    if (Main.lastSkip) { dt = (now - Main.lastRender) / 1000; Main.lastSkip = false; }
+    Main.lastRender = now;
+    dt = Math.min(dt, 0.1); // clamp long stalls
+    try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30) { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } }
+    Main.measure(dt);
+  },
+  measure(dt) {
+    Main.fpsAcc += dt; Main.fpsN++;
+    if (Main.fpsAcc >= 0.5) { Main.fps = Main.fpsN / Main.fpsAcc; Main.fpsAcc = 0; Main.fpsN = 0; }
+    // automatic performance scaling
+    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') return;
+    Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
+    if (Main.perfT >= 2.5) {
+      const avg = Main.perfAcc / Main.perfN;
+      if (avg > 1 / 48 && Render.autoScale > 0.5) { Render.autoScale = Math.max(0.5, Render.autoScale * 0.86); Render.resize(); }
+      else if (avg < 1 / 58 && Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+      Main.perfAcc = Main.perfN = Main.perfT = 0;
+    }
+  },
+  update(dt) {
+    Main.time += dt;
+    Main.frameN++;
+    Input.pollPad();
+    const t = Main.theme;
+    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0) Main.refreshColors();
+    const S = Save.data.settings;
+    const run = Main.run;
+    let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };
+    Main._snap = false;
+    if (Main.state === 'menu' || !run) {
+      // attract mode
+      const D = Main.demo || (Main.startDemo(), Main.demo);
+      st = D.st;
+      const steps = Math.min(30, Math.round(dt / SIM_DT));
+      for (let i = 0; i < steps; i++) { Physics.step(st, Bot.steer(st, D.P), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
+      if (!st.alive) Physics.recover(st);
+      Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(st.s - 30);
+      Sound.update(0, false, false);
+    } else {
+      st = run.st;
+      if (Main.state === 'countdown') {
+        Main.cdT += dt;
+        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
+      } else if (Main.state === 'playing') {
+        const scale = Main.debug && Main.dbg.slow ? 0.35 : 1;
+        Main.acc += dt * scale;
+        const steer = Input.steer();
+        const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
+        // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
+        const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        let n = 0;
+        while (Main.acc >= SIM_DT && n++ < 40) {
+          Physics.step(st, auto ? Bot.steer(st, run.P) : steer, SIM_DT, run.P, opts, Main.ev);
+          Main.acc -= SIM_DT;
+          for (const e of Main.ev) Main.handle(run, e);
+          Main.ev.length = 0;
+          if (!st.alive) break;
+        }
+        run.time += dt * scale;
+        run.dist = Math.max(0, st.s - 4);
+        if (!st.grounded) { run.airTime += dt; }
+        Scoring.tick(run, dt);
+        if (run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); }
+        if (run.checkpoints && st.s > run.nextCp && st.grounded) {
+          const r = Track.rowAt(st.s);
+          if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
+        }
+        // keep enough track behind for checkpoints in practice
+        Track.ensure(st.s + Main.gfx.dist + 40);
+        Track.trim(run.checkpoints ? Math.min(st.s - 30, run.cps[run.cps.length - 1].s - 20) : st.s - 30);
+      } else if (Main.state === 'dying') {
+        Main.deadT += dt;
+        view.dead = true; view.showDead = st.cause === 'fall';
+        if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
+        else view.hideBall = true;
+        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
+      } else if (Main.state === 'over' || Main.state === 'paused') {
+        view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
+        if (Main.state === 'paused') view.dt = 0;
+      }
+      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
+      UI.updateHud(run, Main.fps);
+    }
+    if (Main.debug) Main.dbgFrame(st);
+    Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.frame(st, view);
+    if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
+  },
+  takeScreenshot() {
+    const url = Render.screenshot();
+    if (!url) { UI.toast('Screenshot failed'); return; }
+    const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    Progress.stat('screenshots');
+    UI.toast(ok ? 'Screenshot saved to your downloads' : 'Your browser blocked the download');
+  },
+  // ------------------------------------------------------------ developer tools
+  toggleDebug() {
+    if (Main.run && Main.run.competitive && Main.playing()) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    Main.debug = !Main.debug;
+    UI.debugPanel(Main.debug);
+    if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }
+  },
+  dbgFrame(st) {
+    if (!UI.dbgEl || Main.frameN % 6) return;
+    const r = Track.rowAt(st.s), R = Render.stats;
+    UI.dbgEl.querySelector('.dbg-info').textContent = [
+      `FPS ${Main.fps.toFixed(0)}  frame ${(1000 / Math.max(1, Main.fps)).toFixed(1)} ms`,
+      `draw calls ${R.calls}  tris ${R.tris}`, `objects ${R.objects}  rows ${Track.rows.length}`,
+      `pos s=${st.s.toFixed(1)} x=${st.x.toFixed(2)} h=${st.h.toFixed(2)}`,
+      `vel v=${st.vs.toFixed(1)} vx=${st.vx.toFixed(1)} vh=${st.vh.toFixed(1)}`,
+      `seed ${Track.seed}`, `segment ${r ? r.seg : '-'}  difficulty ${(Track.G ? Track.G.d : 0).toFixed(2)}`,
+      `corridor ${r ? r.safe0.toFixed(2) + '…' + r.safe1.toFixed(2) : '-'}`, `scale ${Render.autoScale.toFixed(2)}  errors ${Log.errors.length}`,
+    ].join('\n');
+  },
+};
+
+window.addEventListener('DOMContentLoaded', () => { try { Main.boot(); } catch (e) { Log.err(e, 'boot'); try { UI.show('error', { msg: String(e && e.stack || e) }); } catch (x) { document.body.textContent = 'Prism Descent failed to start: ' + e; } } });
+if (document.readyState !== 'loading') setTimeout(() => { if (!Main.booted) { try { Main.boot(); } catch (e) { Log.err(e, 'boot'); } } }, 0);

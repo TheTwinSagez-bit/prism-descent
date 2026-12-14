@@ -1,0 +1,613 @@
+// ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
+'use strict';
+const UI = {
+  current: null, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
+  init() {
+    UI.root = $('#ui'); UI.hudEl = $('#hud');
+    UI.buildHud();
+    UI.ready = true;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
+    document.addEventListener('fullscreenchange', () => Render.resize());
+    // UI sounds
+    document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
+    window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !Input._typing(e)) Main.toggleDebug(); });
+  },
+  // ---------------------------------------------------------------- screen management
+  show(name, data) {
+    if (UI.modal) { UI.modal.remove(); UI.modal = null; }
+    UI.root.textContent = '';
+    UI.current = name;
+    if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
+    if (!name) return;
+    const build = SCREENS[name];
+    if (!build) return;
+    let node;
+    try { node = build(data || {}); } catch (e) { Log.err(e, 'screen ' + name); node = SCREENS.error({ msg: `The ${name} screen failed to open: ${e.message}` }); }
+    node.classList.add('screen');
+    node.id = node.id || name;
+    UI.root.append(node);
+    const f = node.querySelector('[autofocus]') || node.querySelector('.btn.primary, .btn');
+    if (f && !Input.isTouch()) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 30);
+  },
+  back() {
+    const c = UI.current;
+    Sound.play('back');
+    if (UI.modal) { UI.modal.remove(); UI.modal = null; return; }
+    if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
+    if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
+    if (c === 'results') { Main.quitToMenu(); return; }
+    if (c === 'tutorial') { UI.show('menu'); return; }
+    if (c && c !== 'menu' && Main.state !== 'playing') UI.show('menu');
+  },
+  // a back/close header used by most screens
+  header(title, extra) {
+    return el('div', { class: 'head' }, el('h2', { text: title }), extra || null,
+      el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
+  },
+  wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
+  toast(msg, title) {
+    const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
+    for (const o of $('#toasts').children) if (o.textContent === t.textContent) o.remove();
+    $('#toasts').append(t);
+    setTimeout(() => t.remove(), 4200);
+    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+  },
+  toastAch(a) {
+    const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] })));
+    $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
+    Sound.play('achieve');
+  },
+  confirm(msg, ok = 'Confirm', danger = true) {
+    return new Promise((res) => {
+      const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
+        el('div', { class: 'panel dialog' }, el('p', { text: msg }),
+          el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
+      if (UI.modal) UI.modal.remove();
+      UI.modal = m; UI.root.append(m);
+      setTimeout(() => m.querySelector('.btn').focus(), 20);
+    });
+  },
+  prompt(title, value, okLabel = 'Save') {
+    return new Promise((res) => {
+      const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
+      const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); if (e.key === 'Escape') close(null); });
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
+        el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
+          el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
+      if (UI.modal) UI.modal.remove();
+      UI.modal = m; UI.root.append(m);
+      setTimeout(() => { inp.focus(); inp.select(); }, 20);
+    });
+  },
+  flash(color) {
+    const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
+    $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
+  },
+  fullscreen() {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else { const a = $('#app'); const fn = a.requestFullscreen || a.webkitRequestFullscreen; if (!fn) throw new Error('no fullscreen'); const r = fn.call(a); if (r && r.catch) r.catch(() => UI.toast('Fullscreen is not allowed here — open the game in its own tab.')); }
+    } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
+  },
+  applyColors(c, r) {
+    const s = document.documentElement.style;
+    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', c.hudAccent); s.setProperty('--btn', c.button);
+    s.setProperty('--score', c.score); s.setProperty('--speedo', c.speedo); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
+    s.setProperty('--ui-alpha', r.uiAlpha);
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
+  },
+  touchButtons() {
+    const mode = Save.data.settings.controls.touchButtons;
+    UI.showTouch = mode === 'on' || (mode === 'auto' && Input.isTouch());
+    $('#touchpad').hidden = !(UI.showTouch && Main.playing());
+  },
+  // gamepad focus navigation
+  padNav(dir) {
+    const scr = UI.modal || UI.root.lastElementChild; if (!scr) return;
+    const items = $$('button:not([disabled]), input, select, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
+    if (!items.length) return;
+    let i = items.indexOf(document.activeElement);
+    if (document.activeElement && document.activeElement.type === 'range' && Math.abs(dir) === 1 && (dir === -1 || dir === 1) && false) return;
+    i = i < 0 ? 0 : clamp(i + dir, 0, items.length - 1);
+    items[i].focus(); items[i].scrollIntoView({ block: 'nearest' });
+  },
+  padActivate() { const a = document.activeElement; if (a && a !== document.body && UI.root.contains(a)) { a.click(); return true; } return false; },
+
+  // ---------------------------------------------------------------- HUD
+  buildHud() {
+    const H = UI._hud;
+    H.score = el('div', { class: 'sc' }, '0'); H.sub = el('div', { class: 'sub' }); H.pb = el('div', { class: 'pb' });
+    H.left = el('div', { class: 'hud-left' }); H.timer = el('div', { class: 'timer' }); H.fps = el('div', { class: 'fps' });
+    H.pause = el('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => Main.pause() }, 'II');
+    H.v = el('span', { class: 'v' }, '0'); H.vbar = el('i');
+    H.combo = el('div', { class: 'combo' });
+    H.pops = el('div', { id: 'pops' });
+    UI.hudEl.append(
+      el('div', { class: 'hud-top' }, el('div', { class: 'hud-left' }, H.timer, H.left, H.fps), el('div', { class: 'hud-score' }, H.score, H.sub, H.pb), el('div', { class: 'hud-right' }, H.pause)),
+      el('div', { class: 'speedo' }, el('div', null, H.v, el('span', { class: 'u' }, ' km/h')), el('div', { class: 'bar' }, H.vbar)),
+      H.combo, H.pops);
+  },
+  hud(on) {
+    UI.hudEl.hidden = !on;
+    UI._hud.cache = {};
+    $('#touchpad').hidden = !(on && UI.showTouch);
+    $('#app').classList.toggle('theater', !!Save.data.settings.theater);
+  },
+  _set(k, node, v) { const c = UI._hud.cache || (UI._hud.cache = {}); if (c[k] !== v) { c[k] = v; node.textContent = v; } },
+  updateHud(run, fps) {
+    if (UI.hudEl.hidden) return;
+    const H = UI._hud, st = run.st;
+    const score = Scoring.score(run);
+    UI._set('score', H.score, fmtNum(score));
+    UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
+    const rec = Save.data.records[run.key];
+    const pb = rec ? rec.best : 0;
+    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
+    UI._set('left', H.left, run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : '');
+    const kmh = Math.round(st.vs * KMH);
+    UI._set('v', H.v, String(kmh));
+    const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
+    if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
+    UI._set('combo', H.combo, run.combo > 1 ? `×${run.mult.toFixed(2)}` : '');
+    UI._set('fps', H.fps, Save.data.settings.gfx.showFps ? `${Math.round(fps)} FPS` : '');
+  },
+  pop(text, big) {
+    const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
+    UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
+    while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
+  },
+  debugPanel(on) {
+    if (UI.dbgEl) { UI.dbgEl.remove(); UI.dbgEl = null; }
+    if (!on) return;
+    const D = Main.dbg;
+    const tog = (k, label, fn) => el('button', { class: 'btn' + (D[k] ? ' on' : ''), onclick: (e) => { D[k] = !D[k]; e.currentTarget.classList.toggle('on', D[k]); if (fn) fn(D[k]); } }, label);
+    const segSel = el('select', { 'aria-label': 'Spawn segment' }, SEGMENTS.map((s) => el('option', { value: s.id, text: s.name })));
+    UI.dbgEl = el('div', { id: 'debug' },
+      el('b', null, 'Developer tools'), el('pre', { class: 'dbg-info', style: { margin: '6px 0', whiteSpace: 'pre-wrap' } }),
+      el('div', { class: 'row' },
+        tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v; }),
+        tog('invincible', 'Invincible'), tog('slow', 'Slow motion'), tog('autopilot', 'Autopilot')),
+      el('div', { class: 'row', style: { marginTop: '6px' } },
+        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.min(st.vs + 10, 150); } }, 'Speed +10'),
+        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.max(8, st.vs - 10); } }, 'Speed −10'),
+        el('button', { class: 'btn', onclick: () => { if (Main.run && Main.run.mode === 'practice') Main.restartCheckpoint(); else UI.toast('Checkpoint teleport works in Practice'); } }, 'Last checkpoint')),
+      el('div', { class: 'row', style: { marginTop: '6px' } }, segSel,
+        el('button', { class: 'btn', onclick: () => { const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
+      el('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Press ` to close. Disabled during competitive runs.'));
+    $('#app').append(UI.dbgEl);
+  },
+};
+
+// ---------------------------------------------------------------- small builders
+const W = {
+  slider(label, val, min, max, step, onInput, fmt = (v) => v) {
+    const out = el('span', { class: 'val', text: fmt(val) });
+    const inp = el('input', { type: 'range', min, max, step, value: val, 'aria-label': label });
+    inp.addEventListener('input', () => { const v = Number(inp.value); out.textContent = fmt(v); onInput(v); });
+    return el('label', { class: 'f' }, el('span', { class: 'lab', text: label }), out, inp);
+  },
+  toggle(label, val, onChange, hint) {
+    const inp = el('input', { type: 'checkbox', class: 'switch', checked: !!val, 'aria-label': label });
+    inp.addEventListener('change', () => onChange(inp.checked));
+    return el('label', { class: 'f' }, el('span', null, el('span', { class: 'lab', text: label }), hint ? el('div', { class: 'small muted', text: hint }) : null), inp);
+  },
+  seg(options, val, onPick) {
+    const wrap = el('div', { class: 'seg', role: 'group' });
+    for (const [v, label] of options) {
+      const b = el('button', { class: 'btn sm' + (v === val ? ' on' : ''), 'aria-pressed': v === val ? 'true' : 'false', onclick: () => { $$('.btn', wrap).forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); }); b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); onPick(v); } }, label);
+      wrap.append(b);
+    }
+    return wrap;
+  },
+  field(label, ctl) { return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl); },
+  tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
+  segPicker(list, onChange) {
+    const wrap = el('div', { class: 'seg' });
+    for (const s of SEGMENTS) {
+      const on = list.includes(s.id);
+      const b = el('button', { class: 'btn sm' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { const i = list.indexOf(s.id); if (i >= 0) list.splice(i, 1); else list.push(s.id); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(list.includes(s.id))); onChange(list); } }, s.name);
+      wrap.append(b);
+    }
+    return el('div', null, el('p', { class: 'small muted', text: 'None selected = every segment, introduced as difficulty rises.' }), wrap);
+  },
+};
+
+const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M32 6 58 54H6z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 30 60 41v6L31 37z" fill="var(--accent)"/><path d="M31 37 60 47v5L32 43z" fill="var(--hud)"/><path d="M32 43 60 52v4L33 48z" fill="var(--speedo)"/><circle cx="21" cy="44" r="5" fill="var(--score)"/></svg>`;
+
+// ---------------------------------------------------------------- screens
+const SCREENS = {
+  menu() {
+    const D = Save.data, L = Progress.levelInfo();
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice').map(([, r]) => r.best || 0));
+    const nav = [
+      ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
+      ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
+      ['themes', 'Themes', () => UI.show('themes')], ['achievements', 'Achievements', () => UI.show('achievements')],
+      ['stats', 'Statistics', () => UI.show('stats')], ['boards', 'Leaderboards', () => UI.show('boards')],
+      ['settings', 'Settings', () => UI.show('settings')], ['howto', 'How to play', () => UI.show('howto')], ['credits', 'Credits', () => UI.show('credits')],
+    ];
+    const lastName = MODES[Main.lastMode || 'classic'].name;
+    return el('div', { id: 'menu', class: '' },
+      el('div', { class: 'menu-wrap' },
+        el('div', { class: 'menu-left panel' },
+          el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
+          el('div', { class: 'ver' }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+          el('div', { class: 'nav' }, nav.map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : ''), id: 'nav-' + id, onclick: fn },
+            id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
+          el('div', { class: 'menu-stats' },
+            el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
+            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
+            el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
+          el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
+        el('div', { class: 'menu-right' })));
+  },
+  modes() {
+    const S = Save.data.settings, D = Save.data;
+    const card = (m) => {
+      const M = MODES[m], key = Modes.key(m, S), rec = D.records[key];
+      const opts = el('div');
+      if (m === 'timetrial') opts.append(W.field('Duration', W.seg([[30, '30 s'], [60, '60 s'], [90, '90 s'], [180, '180 s']], S.timeTrial, (v) => { S.timeTrial = v; Save.touch(); UI.show('modes'); })));
+      if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
+      if (m === 'daily') {
+        const cd = el('span', { class: 'tag' });
+        const tick = () => { if (!cd.isConnected) return clearInterval(iv); const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
+        const iv = setInterval(tick, 1000); tick();
+        const today = D.daily.date === localDateKey();
+        opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
+          el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
+      }
+      if (m === 'practice') {
+        const P = S.practice;
+        opts.append(el('details', null, el('summary', { text: 'Practice options' }),
+          W.slider('Starting speed', P.startSpeed, 10, 70, 1, (v) => { P.startSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
+          W.slider('Acceleration', P.accel, 0, 3, 0.1, (v) => { P.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
+          W.slider('Gravity', P.gravity, 0.4, 2, 0.05, (v) => { P.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.toggle('Invincibility', P.invincible, (v) => { P.invincible = v; Save.touch(); }),
+          W.toggle('Checkpoints', P.checkpoints, (v) => { P.checkpoints = v; Save.touch(); }, 'Saved every 300 m; press R to return to the last one.'),
+          W.field('Track segments', W.segPicker(P.segments, () => Save.touch()))));
+      }
+      if (m === 'custom') {
+        const C = S.custom;
+        const seed = el('input', { type: 'text', value: C.seed, placeholder: 'Random', maxlength: 24, 'aria-label': 'Course seed' });
+        seed.addEventListener('change', () => { C.seed = cleanSeed(seed.value); seed.value = C.seed; Save.touch(); });
+        opts.append(el('details', null, el('summary', { text: 'Custom rules' }),
+          W.slider('Starting speed', C.startSpeed, 10, 70, 1, (v) => { C.startSpeed = v; if (C.maxSpeed < v) C.maxSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
+          W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
+          W.slider('Acceleration', C.accel, 0, 3, 0.1, (v) => { C.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
+          W.slider('Gravity', C.gravity, 0.4, 2, 0.05, (v) => { C.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Track width', C.width, 0.6, 1.6, 0.05, (v) => { C.width = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Obstacle density', C.obstacles, 0, 2, 0.1, (v) => { C.obstacles = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
+          W.slider('Jump frequency', C.jumps, 0, 2, 0.1, (v) => { C.jumps = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
+          W.slider('Moving obstacle frequency', C.moving, 0, 2, 0.1, (v) => { C.moving = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
+          W.field('Course seed', el('div', { class: 'row' }, seed, el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = randomSeed(); Save.touch(); } }, 'Random'), el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = ''; Save.touch(); } }, 'Clear'))),
+          W.field('Track segments', W.segPicker(C.segments, () => Save.touch()))));
+      }
+      return el('div', { class: 'card' + (Main.lastMode === m ? ' sel' : '') },
+        el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
+        el('p', { class: 'small muted', text: M.desc }),
+        rec && m !== 'practice' ? el('p', { class: 'small', text: `Best ${fmtNum(rec.best)} · ${fmtNum(rec.dist)} m` }) : null,
+        opts, el('div', { class: 'spacer' }),
+        el('button', { class: 'btn primary', onclick: () => Main.startRun(m) }, `Play ${M.name}`));
+    };
+    return UI.wide('Game modes', el('div', { class: 'grid' }, MODE_ORDER.map(card)));
+  },
+  themes() {
+    const D = Save.data;
+    const apply = (t) => { Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`); };
+    const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
+      PRESETS.map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
+        Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
+    const customs = D.theme.custom;
+    const customGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))' } },
+      customs.length ? customs.map((t) => el('div', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : '') },
+        el('button', { class: 'btn ghost', style: { padding: 0, border: 0, display: 'block' }, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` }, Themes.thumb(t)),
+        el('span', { class: 'nm', text: t.name }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn sm primary', onclick: () => apply(t) }, 'Apply'),
+          el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
+          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
+          el('button', { class: 'btn sm', onclick: () => { const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = (t.name + ' copy').slice(0, 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
+          el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
+          el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
+          el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))
+        : el('p', { class: 'muted', text: 'No custom themes yet. Open Customisation, change some colours and press “Save as theme”.' }));
+    const code = el('textarea', { placeholder: 'Paste a theme code (PD1.…) or theme JSON', 'aria-label': 'Theme code or JSON' });
+    const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    const importText = (txt) => {
+      try {
+        txt = txt.trim();
+        const list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        for (const t of list) { t.id = 'custom-' + hashStr(Math.random() + t.name).toString(36); customs.push(t); }
+        D.stats.themesImported += list.length; Save.touch(); Progress.check();
+        Main.setTheme(list[0]); UI.show('themes'); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
+      } catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
+    };
+    file.addEventListener('change', () => { const f = file.files[0]; if (!f) return; if (f.size > 500000) { UI.toast('That file is too large to be a theme'); return; } f.text().then(importText); });
+    return UI.wide('Themes',
+      el('h3', { text: 'Built-in themes' }), presetGrid,
+      el('h3', { text: 'Your themes' }), customGrid,
+      el('h3', { text: 'Import' }), code,
+      el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn primary', onclick: () => importText(code.value) }, 'Import code / JSON'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file,
+        el('button', { class: 'btn', onclick: () => { downloadText('prism-descent-themes.json', JSON.stringify({ format: 'prism-descent-theme', version: 1, themes: customs.map((t) => JSON.parse(Themes.toJSON(t))) }, null, 2)); } , disabled: !customs.length }, 'Export all')));
+  },
+  achievements(data) {
+    const filter = data.filter || 'all', got = Save.data.progress.achievements, comp = Progress.completion();
+    const list = ACH.filter((a) => filter === 'all' || (filter === 'got' ? got[a[0]] : !got[a[0]]));
+    return UI.wide('Achievements',
+      el('div', { class: 'row' }, el('b', { text: `${comp.n} / ${comp.total} unlocked (${Math.round(comp.pct * 100)}%)` }), el('div', { class: 'spacer' }),
+        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v }))),
+      el('div', { class: 'bar', style: { margin: '10px 0 14px' } }, el('i', { style: { width: comp.pct * 100 + '%' } })),
+      el('div', { class: 'list' }, list.map((a) => {
+        const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
+        return el('div', { class: 'ach' + (u ? ' got' : '') },
+          el('span', { html: Progress.icon(a, 40, !!u) }),
+          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] }),
+            !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
+          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(v)} / ${fmtNum(t)}`, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
+      })));
+  },
+  stats() {
+    const S = Save.data.stats, D = Save.data;
+    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { text: v }), el('span', { text: k }))));
+    const recRows = Object.entries(D.records).sort();
+    const last = D.lastRun;
+    return UI.wide('Statistics',
+      el('h3', { text: 'This session' }),
+      kv([['Runs', fmtNum(Session.runs)], ['Best score', fmtNum(Session.best)], ['Best distance', fmtNum(Session.bestDist) + ' m'], ['Distance', fmtNum(Session.distance) + ' m'], ['Time played', fmtTime(Session.time)]]),
+      el('h3', { text: 'Lifetime' }),
+      kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
+        ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
+        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Jumps', fmtNum(S.jumps)], ['Air time', fmtTime(S.airTime)],
+        ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
+        ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
+      el('h3', { text: 'Records by mode' }),
+      recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
+        el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
+          el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
+          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }) }, 'Race seed') : null))))))
+        : el('p', { class: 'muted', text: 'No records yet — go play!' }),
+      last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
+  },
+  boards(data) {
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'daily'];
+    const cur = data.key || 'classic';
+    const rows = Save.data.boards[cur] || [];
+    return UI.wide('Leaderboards',
+      el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
+      W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
+      rows.length ? el('div', { class: 'scroll' }, el('table', null,
+        el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
+        el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
+          el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
+          el('td', null, cur !== 'daily' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
+        : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
+  },
+  settings(data) {
+    const tab = data.tab || 'graphics';
+    const S = Save.data.settings;
+    const apply = () => { Save.touch(); Main.applySettings(); };
+    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']], tab, (t) => UI.show('settings', { tab: t }));
+    const body = el('div');
+    const G = S.gfx;
+    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
+    if (tab === 'graphics') {
+      const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
+        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; }
+        apply(); UI.show('settings', { tab: 'graphics' });
+      });
+      presetSeg.id = 'gfx-preset';
+      body.append(W.field('Quality preset', presetSeg),
+        el('p', { class: 'small muted', text: 'Automatic starts at Medium and lowers the resolution if the frame rate drops. Low and Ultra Low suit Chromebooks.' }),
+        W.slider('Render resolution', G.scale, 0.35, 2, 0.05, custom((v) => { G.scale = v; }), (v) => Math.round(v * 100) + '%'),
+        W.slider('Render distance', G.dist, 60, 320, 10, custom((v) => { G.dist = v; }), (v) => v + ' m'),
+        W.slider('Particle density', G.particles, 0, 2, 0.1, custom((v) => { G.particles = v; }), (v) => Math.round(v * 100) + '%'),
+        W.toggle('Anti-aliasing', G.aa, custom((v) => { G.aa = v; })),
+        W.toggle('Bloom', G.bloom, custom((v) => { G.bloom = v; }), 'Post-processing glow. Costly on Chromebooks.'),
+        W.toggle('Glow', G.glow, custom((v) => { G.glow = v; })),
+        W.toggle('Shadows', G.shadows, custom((v) => { G.shadows = v; })),
+        W.toggle('Reflections', G.reflections, custom((v) => { G.reflections = v; })),
+        W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
+        W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
+        W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
+        W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
+        W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
+        W.toggle('FPS counter', G.showFps, (v) => { G.showFps = v; apply(); }),
+        W.toggle('Reduced motion', G.reducedMotion, (v) => { G.reducedMotion = v; apply(); }, 'No camera shake, speed zoom or motion blur; calmer menus.'));
+    } else if (tab === 'audio') {
+      const A = S.audio;
+      const sa = () => { Sound.init(); Sound.apply(A); Save.touch(); };
+      body.append(W.toggle('Mute all', A.muted, (v) => { A.muted = v; sa(); }),
+        W.slider('Master volume', A.master, 0, 1, 0.01, (v) => { A.master = v; sa(); }, (v) => Math.round(v * 100) + '%'),
+        W.slider('Music volume', A.music, 0, 1, 0.01, (v) => { A.music = v; sa(); }, (v) => Math.round(v * 100) + '%'),
+        W.slider('Effects volume', A.sfx, 0, 1, 0.01, (v) => { A.sfx = v; sa(); }, (v) => Math.round(v * 100) + '%'),
+        W.slider('Interface volume', A.ui, 0, 1, 0.01, (v) => { A.ui = v; sa(); Sound.play('click'); }, (v) => Math.round(v * 100) + '%'),
+        W.toggle('Music', A.musicOn, (v) => { A.musicOn = v; sa(); }), W.toggle('Sound effects', A.sfxOn, (v) => { A.sfxOn = v; sa(); }),
+        W.toggle('Interface sounds', A.uiOn, (v) => { A.uiOn = v; sa(); }), W.toggle('Rolling sound', A.rollOn, (v) => { A.rollOn = v; sa(); }),
+        W.toggle('Wind sound', A.windOn, (v) => { A.windOn = v; sa(); }),
+        el('p', { class: 'small muted', text: 'All music and sound is generated live by your browser. Audio starts after your first click or key press.' }));
+    } else if (tab === 'controls') {
+      const C = S.controls, dup = Input.conflicts();
+      const rows = ACTIONS.map(([a, label]) => {
+        const keys = C.keys[a];
+        const slot = (i) => {
+          const code = keys[i];
+          return el('button', { class: 'btn sm' + (code && dup.has(code) ? ' danger' : ''), 'aria-label': `${label} key ${i + 1}: ${keyName(code)}`, onclick: (e) => {
+            const b = e.currentTarget; b.textContent = 'Press a key…';
+            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
+          } }, keyName(code));
+        };
+        return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
+      });
+      body.append(dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
+        el('p', { class: 'small muted', text: 'Click a key slot, then press the new key. Backspace clears a slot, Escape cancels.' }),
+        el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Action' }), el('th', { text: 'Key 1' }), el('th', { text: 'Key 2' }))), el('tbody', null, rows))),
+        el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
+        W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+        W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
+        W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+        W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
+        W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
+        W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
+        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' }));
+    } else if (tab === 'access') {
+      const A = S.access;
+      body.append(W.toggle('High-contrast mode', A.highContrast, (v) => { A.highContrast = v; apply(); }, 'Solid panels, stronger outlines, guaranteed hazard contrast.'),
+        W.toggle('Automatic contrast protection', A.contrastProtect, (v) => { A.contrastProtect = v; apply(); }, 'Quietly adjusts hazards, the sphere and text if a theme makes them hard to see.'),
+        W.toggle('Reduced motion', S.gfx.reducedMotion, (v) => { S.gfx.reducedMotion = v; apply(); }),
+        W.toggle('Camera shake', S.gfx.shake, (v) => { S.gfx.shake = v; apply(); }),
+        W.toggle('Flash reduction', A.flashReduce, (v) => { A.flashReduce = v; apply(); }, 'No full-screen flashes on crashes.'),
+        W.slider('Text size', A.textSize, 0.8, 1.5, 0.05, (v) => { A.textSize = v; apply(); }, (v) => Math.round(v * 100) + '%'),
+        W.slider('HUD scale', A.hudScale, 0.6, 1.6, 0.05, (v) => { A.hudScale = v; apply(); }, (v) => Math.round(v * 100) + '%'),
+        W.toggle('Theater mode', !!S.theater, (v) => { S.theater = v; Save.touch(); $('#app').classList.toggle('theater', v); }, 'Hides the HUD during runs for a clean view — handy for embeds and recording.'),
+        W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
+        el('p', { class: 'small muted', text: 'Hazards always carry diagonal stripes and pulsing markers, so they can be recognised without relying on colour.' }));
+    } else if (tab === 'data') {
+      const txt = el('textarea', { placeholder: 'Paste exported save data here', 'aria-label': 'Save data' });
+      const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+      const doImport = async (t) => {
+        if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
+        try { Save.importText(t); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
+      };
+      file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
+      body.append(
+        el('p', { text: Store.ok ? 'Progress is saved automatically in this browser.' : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
+          el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(Save.exportText())) ? 'Save data copied' : 'Copy failed') }, 'Copy save data')),
+        el('h3', { text: 'Import save' }), txt,
+        el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
+        el('h3', { text: 'Reset' }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress and themes are kept.', 'Restore settings', false)) { Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
+        el('h3', { text: 'Offline & install' }),
+        el('div', { class: 'row' },
+          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
+          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
+        el('h3', { text: 'Developer tools' }),
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => Main.toggleDebug() }, Main.debug ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
+    }
+    return UI.wide('Settings', tabs, body);
+  },
+  howto() {
+    const k = (a) => Save.data.settings.controls.keys[a].map((c) => el('kbd', { text: keyName(c) }));
+    const row = (label, keys) => el('tr', null, el('td', { text: label }), el('td', null, ...keys.flatMap((x) => [x, ' '])));
+    return UI.wide('How to play',
+      el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
+      el('h3', { text: 'Controls' }),
+      el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
+        row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
+      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen. Gamepad: stick or D-pad.' }),
+      el('h3', { text: 'Reading the track' }),
+      el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
+        'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.']
+        .map((t) => el('li', { text: t }))),
+      el('h3', { text: 'Scoring' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
+      el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
+  },
+  credits() {
+    return UI.wide('Credits',
+      el('p', null, el('b', null, 'Prism Descent'), ` v${VERSION}`),
+      el('p', { text: 'Designed and developed by TheTwinSagez.' }),
+      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets, trackers or accounts.' }),
+      el('p', { class: 'small muted', text: 'An original arcade game in the endless-downhill genre.' }));
+  },
+  pause() {
+    const run = Main.run;
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow' },
+      el('h2', { text: 'Paused' }),
+      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(run.dist)} m` }) : null,
+      el('div', { class: 'nav' },
+        el('button', { class: 'btn primary', autofocus: true, onclick: () => Main.resume() }, 'Resume'),
+        run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
+        el('button', { class: 'btn', onclick: () => Main.restart(false) }, 'Restart'),
+        el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
+        el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
+        el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
+  },
+  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  results(d) {
+    const { run, sum } = d;
+    const cause = run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
+    const kv = (k, v) => el('div', null, el('b', { text: v }), el('span', { text: k }));
+    const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
+      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
+      el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Survival time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
+        kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Level ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
+        kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo))),
+      el('p', { class: 'small muted', text: `Course seed ${run.seed}` }),
+      el('div', { class: 'btn-grid' },
+        el('button', { class: 'btn primary', autofocus: true, onclick: () => Main.restart(false) }, 'Retry'),
+        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Replay same seed'),
+        el('button', { class: 'btn', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
+        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Main menu'),
+        el('button', { class: 'btn', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
+        el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot')),
+      el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
+  },
+  tutorial(d) {
+    const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
+    const k = (a) => keyName(Save.data.settings.controls.keys[a][0]);
+    const step = (icon, title, text) => el('div', { class: 'card' }, el('div', { html: icon, style: { color: 'var(--accent)' } }), el('b', { text: title }), el('span', { class: 'small', text: text }));
+    const svg = (p) => `<svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>`;
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel', style: { width: 'min(760px, 100%)' } },
+      el('h2', { text: 'Welcome to Prism Descent' }),
+      el('p', { class: 'muted', text: 'The sphere rolls by itself and speeds up. You only steer.' }),
+      el('div', { class: 'grid' },
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Hold the left or right half of the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
+        step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
+        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, shards and boosts chain into combos.')),
+      el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', autofocus: true, onclick: done }, 'Got it — let’s go'))));
+  },
+  nogl() {
+    return el('div', { class: 'center' }, el('div', { class: 'panel err' },
+      el('h2', { text: '3D graphics are unavailable' }),
+      el('p', { text: 'Prism Descent needs WebGL, which this browser has turned off or does not support.' }),
+      el('ul', null, ['Turn on hardware acceleration (Chrome: Settings → System → “Use graphics acceleration when available”), then restart the browser.', 'Update your browser, or try Chrome, Edge, Firefox or Safari.', 'On a school or work device, WebGL may be blocked by policy.'].map((t) => el('li', { text: t }))),
+      el('div', { class: 'row' }, el('button', { class: 'btn primary', onclick: () => location.reload() }, 'Try again'))));
+  },
+  error(d) {
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel err' },
+      el('h2', { text: 'Something went wrong' }),
+      el('p', { text: 'The game hit an unexpected error. Your progress up to the last run is saved.' }),
+      el('pre', { text: String(d.msg || Log.errors.join('\n')).slice(0, 2000) }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', onclick: () => location.reload() }, 'Reload'),
+        el('button', { class: 'btn', onclick: () => { Save.data.settings.gfx = Object.assign(Save.data.settings.gfx, GFX_PRESETS.low, { preset: 'low' }); Save.write(); location.reload(); } }, 'Lower graphics and reload'),
+        el('button', { class: 'btn danger', onclick: () => { const keep = Save.data; keep.settings = Save.validate({}).settings; Save.write(); location.reload(); } }, 'Reset settings and reload'))));
+  },
+};
+
+// shareable results card (PNG) + text
+UI.shareCard = function (run, sum) {
+  const c = Main.colors, w = 1200, h = 630;
+  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  g.fillStyle = c.trackPrimary; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.lineTo(w * 0.35, h); g.fill();
+  g.strokeStyle = c.trackBorder; g.lineWidth = 6; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.35, h); g.moveTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.stroke();
+  g.fillStyle = c.ballPrimary; g.beginPath(); g.arc(w * 0.68, h * 0.8, 42, 0, TAU); g.fill();
+  g.fillStyle = c.panel; g.globalAlpha = 0.85; g.fillRect(40, 40, 620, 550); g.globalAlpha = 1;
+  g.fillStyle = c.menuAccent; g.font = '800 44px system-ui, sans-serif'; g.fillText('Prism Descent', 80, 110);
+  g.fillStyle = c.text; g.font = '600 26px system-ui, sans-serif'; g.fillText(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''), 80, 155);
+  g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
+  g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
+  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.round(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.round(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
+  let ok = false;
+  try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
+  copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
+};

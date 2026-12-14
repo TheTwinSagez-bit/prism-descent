@@ -1,0 +1,36 @@
+# Testing
+
+Run everything:
+
+```bash
+bash tests/run-all.sh
+```
+
+CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request.
+
+## Automated suites
+
+| Suite | Command | What it covers |
+|---|---|---|
+| Build sync | `node tools/build.js` then `git diff --exit-code` (CI) | committed `index.html`, `dist/PrismDescent.html`, `sw.js` match `src/` |
+| Logic | `node tests/unit.js` | colour maths, contrast protection, all presets valid, theme code / JSON round trips and rejection of bad input, save validation / migration / garbage repair, deterministic seeds, every one of the 25 segment types generated and statically verified under three speed profiles, obstacle placement never blocks the route, physics: steering, reduced air control, falls, Zen recovery, no tunnelling at 150 u/s, ramps launch and land, cosmetics sanitising |
+| Reachability | `node tests/reach.js [seeds] [distance]` | the autopilot drives Classic, Hardcore, Zen, low-gravity and high-gravity courses over many seeds; any death or any row whose safe corridor is unsupported / blocked fails the run |
+| Browser (E2E) | `node tests/browser.js [file.html]` | headless Chromium with SwiftShader WebGL: boot and loading screen, every main-menu button and Esc back, a crawler that clicks every non-destructive button on every screen, studio edit + undo/redo + HEX field + save theme + share code, all presets with contrast check, first-run tutorial, keyboard steering, pause/resume/restart/quit, blur auto-pause, crash → results → replay seed → Space retry, all 7 modes played 4 s each, time-trial ending, daily seed, `?seed=` links, graphics presets, key-conflict detection, save persistence across reload, corrupt-save recovery with backup, save export/import, achievements, keyboard-only Tab/Enter navigation, 4 viewport sizes, a touch phone (touch controls visible, touch steering works), 60 s soak + 25 rapid restarts (heap and GPU object counts), JS frame cost, zero console errors |
+
+Screenshots from the browser suite are written to `.shots/` (ignored by git).
+
+## Balance / debugging helpers
+
+- In-game developer tools (\` key, non-competitive modes): route/collision view, invincibility, slow motion, autopilot, speed ±10, spawn a chosen segment next.
+- `Track.check(a, b)` statically verifies rows `a…b`; `Bot.steer` is the autopilot used by tests and the menu attract mode.
+
+## Last recorded results
+
+See the *Test log* section of [DEVELOPMENT.md](DEVELOPMENT.md) for the most recent executed run and its numbers.
+
+## Not covered by automation (needs real hardware / a human)
+
+- Frame rate on real devices (Chromebooks, phones, tablets). Headless SwiftShader rendering is CPU-emulated, so its FPS is meaningless; the suite reports only JS time per frame.
+- Real touchscreens (iOS Safari, Android Chrome), real gamepads, real fullscreen inside a Google Sites embed.
+- Audio quality and mix (the suite only checks that audio code runs without errors).
+- Subjective feel: difficulty curve, steering response, readability of every theme.

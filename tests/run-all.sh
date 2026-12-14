@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Runs every automated check: build sync, logic tests, reachability simulation, browser end-to-end.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+node tools/build.js
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  git diff --quiet -- index.html dist/PrismDescent.html sw.js || echo "note: build outputs changed — commit them"
+fi
+node tests/unit.js
+node tests/reach.js "${REACH_SEEDS:-12}" "${REACH_DIST:-4000}"
+node tests/browser.js
+echo "all tests passed"
