@@ -1,7 +1,7 @@
 # Development status & resume notes
 
 ## Current state
-- **Version:** 0.9.0 (feature-complete beta) · **Branch:** `main` · **Repo:** `TheTwinSagez-bit/prism-descent` (private)
+- **Version:** 0.9.1 (feature-complete beta) · **Branch:** `main` · **Repo:** `TheTwinSagez-bit/prism-descent` (private)
 - All features in the original brief are implemented; see ROADMAP.md for which are verified automatically and which still need a human or real hardware.
 
 ## Test log (executed in a headless Linux container, 2026-12-14)

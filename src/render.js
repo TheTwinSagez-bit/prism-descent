@@ -379,13 +379,13 @@ const Render = {
     g.setIndex(idx);
     const TU = Render.TU = { c1: { value: new THREE.Color() }, c2: { value: new THREE.Color() }, style: { value: 0 }, time: Render.U.time, fade: { value: 1 } };
     const mat = new THREE.ShaderMaterial({
-      uniforms: TU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: TU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute float aT; attribute float aSide; varying float vT; varying float vS; void main(){ vT = aT; vS = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 c1,c2; uniform float style, time, fade; varying float vT; varying float vS;
         ${GLSL_NOISE}
         void main(){ int S = int(style + 0.5); float t = vT; vec3 c = mix(c2, c1, t); float a = t * t * fade; float e = 1.0 - abs(vS);
           if (S == 1) { a *= 0.35 + 0.65 * smoothstep(0.0, 0.25, e) ; c = mix(c, vec3(1.0), smoothstep(0.6, 1.0, e) * 0.5); }
-          else if (S == 2) { float n = vnoise(vec3(vS * 2.0, t * 14.0 - time * 12.0, 1.0)); c = mix(c2, c1, n * t); a *= smoothstep(0.2, 0.7, n + e * 0.6); }
+          else if (S == 2) { float n = vnoise(vec3(vS * 2.0, t * 14.0 - time * 12.0, 1.0)); float h = clamp(n * t * 1.3 + e * 0.25, 0.0, 1.0); vec3 heat = mix(mix(vec3(0.55, 0.04, 0.0), vec3(1.0, 0.42, 0.0), smoothstep(0.0, 0.55, h)), vec3(1.0, 0.92, 0.45), smoothstep(0.55, 1.0, h)); c = mix(heat, mix(c2, c1, n * t), 0.25); a *= smoothstep(0.2, 0.7, n + e * 0.6) * 1.3; }
           else if (S == 3) { float zz = abs(vS - sin(t * 40.0 + time * 50.0) * 0.6); a *= (1.0 - smoothstep(0.05, 0.22, zz)) * 1.6; c = mix(c1, vec3(1.0), 0.4); }
           else if (S == 4) { a *= 0.45 * e * (0.6 + 0.4 * vnoise(vec3(vS * 3.0, t * 8.0 - time * 3.0, 2.0))); }
           else if (S == 5 || S == 6) { a *= 0.5 * e; }
@@ -393,7 +393,7 @@ const Render = {
           else if (S == 8) { float q = floor(t * 14.0) / 14.0; a = q * q * fade * step(0.3, hash13(vec3(floor(t * 14.0), floor(vS * 2.0), floor(time * 8.0)))); }
           else if (S == 9) { a *= 0.4 + 0.6 * smoothstep(0.4, 1.0, sin(t * 30.0 - time * 20.0)); }
           else { a *= e * 0.9 + 0.1; }
-          gl_FragColor = vec4(c * a, a); }`,
+          a = clamp(a, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`,
     });
     const R = Render.R = { N, pts: new Float64Array(N * 3), rights: new Float64Array(N * 3), n: 0, mesh: new THREE.Mesh(g, mat), acc: 0 };
     R.mesh.frustumCulled = false;
@@ -619,7 +619,8 @@ const Render = {
     Render.trailStyle = cos.trail;
     Render.TU.style.value = ti;
     Render.R.mesh.visible = cos.trail !== 'none';
-    Render.R.mesh.material.blending = cos.trail === 'smoke' ? THREE.NormalBlending : THREE.AdditiveBlending;
+    // premultiplied 'over' blending keeps trails visible on light tracks (additive washes out to white)
+    Render.R.mesh.material.blending = cos.trail === 'smoke' ? THREE.NormalBlending : THREE.CustomBlending;
     Render.R.mesh.material.needsUpdate = true;
     // glass/crystal need transparency sorting; others render opaque-ish
     Render.S.mesh.renderOrder = 4;

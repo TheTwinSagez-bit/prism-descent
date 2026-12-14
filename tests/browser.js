@@ -230,6 +230,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('daily seed is date based and stable', async () => {
     const r = await ev(() => [Modes.dailySeed(), Modes.dailySeed(), Modes.dailySeed(new Date(Date.now() + 86400000))]);
     ok(r[0] === r[1] && r[0] !== r[2], JSON.stringify(r));
+    await ev(() => UI.show('modes')); await wait(100);
+    const cd = await ev(() => [...document.querySelectorAll('#ui .tag')].map((x) => x.textContent).find((x) => /Next course in \d+h/.test(x)));
+    ok(cd, 'daily countdown shown');
+    await toMenu();
   });
 
   await t('?seed= URL parameter is used for the next run', async () => {

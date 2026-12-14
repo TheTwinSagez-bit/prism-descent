@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [0.9.1] — 2026-12-14
+
+### Fixed
+- Daily Challenge countdown never appeared (its first tick ran before the card was on screen and cancelled the timer).
+- Trails washed out to white on light-coloured tracks: they now use premultiplied-alpha blending instead of additive, so every trail keeps its colour on every theme.
+- *Fire* trail now uses a real heat ramp (red → orange → yellow), lightly tinted by the theme.
+
+### Tests
+- Browser suite asserts the daily countdown is shown.
+- CI job has a 25-minute timeout.
+
 ## [0.9.0] — 2026-12-14 — feature-complete beta (first commit)
 
 The project was developed in one working session and is committed here for the first time as a feature-complete beta. Everything below exists and is covered by the automated suites unless ROADMAP.md says otherwise.

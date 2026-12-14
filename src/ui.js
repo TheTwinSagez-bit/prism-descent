@@ -254,8 +254,8 @@ const SCREENS = {
       if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
       if (m === 'daily') {
         const cd = el('span', { class: 'tag' });
-        const tick = () => { if (!cd.isConnected) return clearInterval(iv); const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
-        const iv = setInterval(tick, 1000); tick();
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
+        const iv = setInterval(tick, 1000); tick(true);
         const today = D.daily.date === localDateKey();
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
           el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
