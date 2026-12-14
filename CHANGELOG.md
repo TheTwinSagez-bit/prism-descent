@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.0.0-rc.1] — 2026-12-14 — release candidate
+
+All automated suites pass locally and on GitHub Actions. Final 1.0.0 waits on the items in ROADMAP.md that need the deployed site or real hardware.
+
+### Changed
+- Browser test suite prints each result as it finishes and enforces a per-test timeout.
+
 ## [0.9.1] — 2026-12-14
 
 ### Fixed

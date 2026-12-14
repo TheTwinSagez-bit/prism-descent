@@ -6,8 +6,9 @@
 | Version | Scope | Status |
 |---|---|---|
 | 0.9.0 | feature-complete beta, automated suites green | ✅ |
-| 0.9.x | QA passes, performance tuning, docs, deploy pipeline | in progress |
-| 1.0.0 | release: all ✅ below, deployed to GitHub Pages | ⬜ |
+| 0.9.1 | QA fixes (daily countdown, trail blending), CI green | ✅ |
+| 1.0.0-rc.1 | release candidate: all automated suites green locally and in CI | ✅ |
+| 1.0.0 | Pages enabled + live URL checked, real-hardware perf and touch checks signed off | ⬜ |
 
 ## Features
 | Area | Status |
