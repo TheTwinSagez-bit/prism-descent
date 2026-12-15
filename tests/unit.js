@@ -265,6 +265,25 @@ t('ramp lips are launches at any speed: no coyote jump on top, even at 10 u/s', 
     ok(lips >= 3, 'ramp lips at ' + v + ': ' + lips); eq(stacked, 0, 'jumps stacked on a ramp launch at ' + v);
   }
 });
+t('Zen catch inside a collapsing-platform segment: the platforms are rebuilt, no endless fall loop', () => {
+  for (const [frac, v] of [[0.5, 30], [0.75, 50]]) {
+    G.Track.reset('A1', { v0: v, vmax: v, accel: 0, fixedSpeed: true, obstacles: 0.6, lethal: false });
+    const P = G.Track.P, st = G.Physics.create(P);
+    G.Track.ensure(60); G.Track._forceSeg = 'collapse'; G.Track.ensure(800);
+    const rows = G.Track.rows.filter((r) => r.tiles.some((t) => t.kind === 2)); ok(rows.length, 'collapse segment generated');
+    const c0 = rows[0].s0, c1 = rows[rows.length - 1].s0 + G.ROW, ev = []; let recovers = 0, phase = 0;
+    for (let i = 0; i < 120 * 25; i++) {
+      let steer = G.Bot.steer(st, P, false);
+      if (phase === 0 && st.s > c0 + (c1 - c0) * frac) phase = 1;
+      if (phase === 1) steer = 1; // roll off the side once, mid-segment
+      G.Physics.step(st, steer, G.SIM_DT, P, { lethal: false }, ev);
+      for (const e of ev) if (e[0] === 'recover') { recovers++; if (phase === 1) phase = 2; }
+      ev.length = 0;
+      G.Track.ensure(st.s + 200); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+    }
+    ok(recovers >= 1 && recovers <= 3, 'catches at ' + frac + ' / ' + v + ': ' + recovers); ok(st.s > c1, 'rode past the collapse segment at ' + frac + ' / ' + v);
+  }
+});
 t('Reset progress keeps the player settings', () => {
   const prev = G.Save.data; G.Save.data = G.Save.validate({});
   G.Save.data.settings.access.flashReduce = true; G.Save.data.settings.controls.keys.jump = ['KeyK']; G.Save.data.progress.xp = 999; G.Save.data.stats.runs = 7;

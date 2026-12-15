@@ -497,6 +497,28 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass P: a shared seed is kept for the mode it names; importing mid-run ends the open run', async () => {
+    const r = await ev(async () => {
+      Save.data.settings.tutorialDone = true; Main.debug = false;
+      Main.pendingSeed = 'LINKSEED'; Main.pendingSeedMode = 'hardcore';
+      Main.startRun('zen', { instant: true }); const zenSeed = Main.run.seed, kept = Main.pendingSeed;
+      Main.startRun('hardcore', { instant: true }); const hcSeed = Main.run.seed, used = Main.pendingSeed;
+      Main.quitToMenu();
+      const text = Save.exportText();
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60); Main.pause();
+      UI.show('settings', { tab: 'data' });
+      const conf = UI.confirm; UI.confirm = async () => true;
+      document.querySelector('textarea[aria-label="Save data"]').value = text;
+      [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Import pasted data').click();
+      await new Promise((res) => setTimeout(res, 50)); UI.confirm = conf;
+      return { zenSeed, kept, hcSeed, used, run: !!Main.run, state: Main.state };
+    });
+    ok(r.zenSeed !== 'LINKSEED' && r.kept === 'LINKSEED', 'Zen leaves the shared seed alone: ' + JSON.stringify(r));
+    ok(r.hcSeed === 'LINKSEED' && r.used === null, 'the named mode gets the seed: ' + JSON.stringify(r));
+    ok(!r.run && r.state === 'menu', 'import ended the open run: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

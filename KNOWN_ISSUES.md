@@ -214,6 +214,15 @@ The jump buffer and coyote logic was reviewed again and found correct apart from
 | O1 | P3: below about 11 u/s (slow Zen, or Practice/Custom at 10 u/s) a ramp lip left with less than 3 u/s of lift did not count as a launch. A coyote jump could then be stacked on the ramp, and "Ramp launches" undercounted | ✅ 1.9.17 (leaving a ramp tile upward is always a launch; unit test at 10, 14 and 40 u/s) |
 | O2 | P2: *Reset progress* also reset every setting (key bindings, graphics, audio, and accessibility such as flash reduction), although the dialog only mentioned progress | ✅ 1.9.17 (settings are kept and the dialog says so; unit test) |
 
+## Found by regression pass P (independent full review of `src/` on v1.9.17; one P1)
+The jump buffer and coyote logic was reviewed again and found correct, including ramp launches at any speed.
+
+| # | Issue | Status |
+|---|---|---|
+| P1 | P1: in Zen (and invincible Practice), a fall inside a Collapsing-platforms segment was caught before the segment, but the platforms stayed collapsed, so the sphere fell into the same hole forever (Pause → Finish / Quit was the only way out) | ✅ 1.9.18 (a catch rebuilds collapsed platforms ahead, as checkpoints do; unit test; the reviewer's probe now escapes in all 8 settings, before it was stuck in 5) |
+| P2 | P3: a shared `?seed=` link could be used up by Zen, Custom or Practice (which can't reproduce a course) instead of the mode it named | ✅ 1.9.18 (only linkable modes take it, and only the named one if the link names one; browser test) |
+| P3 | P3: importing a save while a run was paused kept that run open, so its record, stats and XP went into the imported profile | ✅ 1.9.18 (import ends the open run without saving it; browser test) |
+
 **Design note for the owner (not a defect, unchanged):**
 - Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
 - If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.

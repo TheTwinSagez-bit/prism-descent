@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.17';
+const VERSION = '1.9.18';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2741,6 +2741,11 @@ const Physics = {
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
     st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
+    // collapsed platforms ahead are rebuilt, as for a checkpoint: otherwise a catch before a collapse segment drops straight back into its hole
+    for (let i = Math.floor(st.s / ROW) - 1; i < Track.base + Track.rows.length; i++) {
+      const rr = Track.row(i); if (!rr) continue;
+      for (const tl of rr.tiles) if (tl.trig >= 0 || tl.fall) { tl.trig = -1; tl.fall = 0; }
+    }
   },
 };
 
@@ -4977,7 +4982,7 @@ const SCREENS = {
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
       const doImport = async (t) => {
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
@@ -5562,7 +5567,7 @@ const Main = {
     if (seed) {
       Main.pendingSeed = seed;
       const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
-      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
+      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; Main.pendingSeedMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
     Main.last = performance.now();
@@ -5646,7 +5651,8 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
-    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    // a shared seed goes only to a mode that can reproduce the course (and to the mode the link names, if it names one)
+    if (!seed && Main.pendingSeed && UI.seedLinkable(mode) && (!Main.pendingSeedMode || Main.pendingSeedMode === mode)) { seed = Main.pendingSeed; Main.pendingSeed = null; Main.pendingSeedMode = null; }
     if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit

@@ -257,6 +257,11 @@ const Physics = {
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
     st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
+    // collapsed platforms ahead are rebuilt, as for a checkpoint: otherwise a catch before a collapse segment drops straight back into its hole
+    for (let i = Math.floor(st.s / ROW) - 1; i < Track.base + Track.rows.length; i++) {
+      const rr = Track.row(i); if (!rr) continue;
+      for (const tl of rr.tiles) if (tl.trig >= 0 || tl.fall) { tl.trig = -1; tl.fall = 0; }
+    }
   },
 };
 

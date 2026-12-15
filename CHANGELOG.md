@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.18] — 2026-12-15 — Review fixes (pass P)
+
+Patch from regression pass P, an independent full review of `src/` on v1.9.17. It found one P1 and two P3 defects (KNOWN_ISSUES P1–P3).
+
+### Fixed
+- **Endless fall loop on collapsing platforms (P1):** in Zen and invincible Practice, a catch now rebuilds the collapsed platforms ahead, as a checkpoint restart does. Before, falling mid-way through a Collapsing-platforms segment could drop the sphere into the same hole after every catch.
+- **Shared seed links:** a `?seed=` link is only used by a mode that can reproduce the course, and only by the mode it names. Playing Zen first no longer uses it up.
+- **Import during a run:** importing a save while a run is paused ends that run without writing it into the imported profile.
+
 ## [1.9.17] — 2026-12-15 — Review fixes (pass O)
 
 Patch from regression pass O, an independent full review of `src/` on v1.9.16. It found one P2 and one P3, with no P0/P1. Details are in KNOWN_ISSUES O1–O2.

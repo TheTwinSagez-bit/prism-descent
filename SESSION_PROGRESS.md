@@ -141,6 +141,12 @@
   - the independent review found one P2 (Reset progress also reset settings) and one P3 (slow ramp lips not counted as launches), KNOWN_ISSUES O1–O2;
   - the count restarts.
 - **v1.9.17, "Review fixes (pass O)":** O1–O2 fixed; local results: unit 65, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 42, deploy 10.
+  - Pushed as `a960382`; CI green, Pages deploy succeeded.
+- **Regression pass P** (v1.9.17):
+  - the fresh-clone suite of `a960382` was green (unit 65, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 42, deploy 10);
+  - the independent review found one P1 (Zen endless fall loop on collapsing platforms) and two P3 (KNOWN_ISSUES P1–P3);
+  - the count restarts.
+- **v1.9.18, "Review fixes (pass P)":** P1–P3 fixed; local results: unit 66, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 43, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
