@@ -53,7 +53,7 @@ const Main = {
     if (seed) {
       Main.pendingSeed = seed;
       const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
-      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; }
+      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
     Main.last = performance.now();

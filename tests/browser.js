@@ -204,7 +204,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { window.__lands = []; const h = Main.handle; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
     const flight = async (hold) => {
       await landed(); await ev(() => { window.__lands.length = 0; });
-      await page.keyboard.press('ArrowUp'); await until(() => !Main.run.st.grounded);
+      // hold S from the jump press itself (it only acts in the air): waiting to see the ball airborne can take
+      // most of a short hop on a slow runner
+      await page.keyboard.press('ArrowUp');
       if (hold) await page.keyboard.down('KeyS');
       await page.waitForFunction(() => window.__lands.length > 0, null, { timeout: 5000 });
       if (hold) await page.keyboard.up('KeyS');

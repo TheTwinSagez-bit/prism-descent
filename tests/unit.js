@@ -501,5 +501,11 @@ t('review pass D fixes: the course never depends on the Manual jump setting; for
   Track._forceSeg = 'broken'; createRun('classic', Save.validate({}).settings, 'FORCE'); eq(Track._forceSeg, null, 'a forced segment is cleared by a new run');
 });
 
+t('review pass I: pick order never changes a Custom course, even when every pick has zero weight', () => {
+  const { Track, createRun, Save } = G;
+  const sig = (segs) => { const S = Save.validate({}).settings; Object.assign(S.custom, { segments: segs, jumps: 0, seed: 'ABC123' }); createRun('custom', S, 'ABC123'); Track.ensure(Track.base + 400); return JSON.stringify(Track.G.hist.slice(0, 20)); };
+  eq(sig(['rampchain', 'launchpad']), sig(['launchpad', 'rampchain']), 'same course for both pick orders');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

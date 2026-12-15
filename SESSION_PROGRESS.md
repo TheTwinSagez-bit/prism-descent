@@ -89,6 +89,15 @@
   - the count restarts.
 - **v1.9.9, "Review fixes (pass H)":** H1–H5 fixed.
   - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 38/38, deploy 10/10.
+  - Pages deploy succeeded on `7b2770e`.
+  - **CI failed once:** the fast-fall check, a timing problem in the 1.9.8 test change (I3).
+- **Regression pass I** (v1.9.9):
+  - the full suite on a fresh clone of `7b2770e` was green (unit 57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 38, deploy 10);
+  - an independent full review found one P2 edge case and one P3 label, with no P0/P1 and no regressions (KNOWN_ISSUES I1–I2);
+  - the count restarts.
+- **v1.9.10, "Review fixes (pass I)":** I1–I3 fixed.
+  - Local results: unit 58/58, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 38/38, deploy 10/10.
+  - The browser suite also passes 38/38 under 2× CPU load.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

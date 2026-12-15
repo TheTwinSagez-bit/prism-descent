@@ -154,6 +154,13 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | H4 | P3: tutorial and How to play said shards build combos | ✅ 1.9.9 |
 | H5 | P3: restarting a developer-tool run counted toward Restarts | ✅ 1.9.9 (browser test) |
 
+## Found by regression pass I (independent full review of `src/` on v1.9.9; no P0/P1, no regressions)
+| # | Issue | Status |
+|---|---|---|
+| I1 | P2: with all picked Custom segments at zero weight, the fallback took the first-picked segment, so pick order changed the course while the code and course best stayed the same | ✅ 1.9.10 (catalogue order; unit test fails on 1.9.9) |
+| I2 | P3: with a `?seed=…&mode=…` link, the menu's Play button still named the previous mode | ✅ 1.9.10 (checked in a browser script) |
+| I3 | CI flake (introduced by the 1.9.8 test change): the fast-fall check waited to see the ball airborne before holding S, which could miss most of a short hop on a slow runner | ✅ 1.9.10 (S held from the jump press; suite passes under 2× CPU load) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.10] — 2026-12-15 — Review fixes (pass I)
+
+Patch from regression pass I, an independent full review of `src/`. It found one P2 edge case and one P3 label, with no P0/P1 and no regressions. It also fixes a CI test flake. Details are in KNOWN_ISSUES I1–I3.
+
+### Fixed
+- **Custom:** when every picked segment has zero weight (for example only jump segments with Jump frequency 0), the pick order no longer changes the course. Before, it did, while the course code and course best stayed the same.
+- **Seed links:** the menu's *Play* button names the mode from the link, matching the toast.
+
+### Tests
+- The fast-fall check holds S from the jump press. Waiting to see the ball airborne first could take most of a short hop on a slow runner, so the v1.9.9 CI run failed once.
+- The browser suite passes 38/38 with every CPU core loaded twice over.
+- New unit test: pick order with zero-weight segments.
+
 ## [1.9.9] — 2026-12-15 — Review fixes (pass H)
 
 Patch from regression pass H, an independent full review of `src/`. It found five P3 defects, no P0–P2 and no regressions. Details are in KNOWN_ISSUES H1–H5.

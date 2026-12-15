@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.9';
+const VERSION = '1.9.10';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1524,7 +1524,7 @@ const Track = {
       let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1) * (bias ? bias[sg.fam] ?? 1 : 1); tot += w; return w; });
       seg = SEG_BY_ID.straight;
       if (tot > 0) { let q = rng.next() * tot; for (let i = 0; i < pool.length; i++) { q -= ws[i]; if (q <= 0) { seg = pool[i]; break; } } }
-      else if (allow && allow.length) seg = SEG_BY_ID[allow[0]] || seg;
+      else if (allow && allow.length) seg = SEGMENTS.find((x) => allow.includes(x.id)) || seg; // catalogue order: pick order must never change the course
     }
     G.last.push(seg.id); if (G.last.length > (P.segments && P.segments.length ? 0 : 2)) G.last.shift();
     G.hist.push(seg.id); if (G.hist.length > 6) G.hist.shift();
@@ -5541,7 +5541,7 @@ const Main = {
     if (seed) {
       Main.pendingSeed = seed;
       const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
-      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; }
+      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
     Main.last = performance.now();

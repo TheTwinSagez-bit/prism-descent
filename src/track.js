@@ -258,7 +258,7 @@ const Track = {
       let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1) * (bias ? bias[sg.fam] ?? 1 : 1); tot += w; return w; });
       seg = SEG_BY_ID.straight;
       if (tot > 0) { let q = rng.next() * tot; for (let i = 0; i < pool.length; i++) { q -= ws[i]; if (q <= 0) { seg = pool[i]; break; } } }
-      else if (allow && allow.length) seg = SEG_BY_ID[allow[0]] || seg;
+      else if (allow && allow.length) seg = SEGMENTS.find((x) => allow.includes(x.id)) || seg; // catalogue order: pick order must never change the course
     }
     G.last.push(seg.id); if (G.last.length > (P.segments && P.segments.length ? 0 : 2)) G.last.shift();
     G.hist.push(seg.id); if (G.hist.length > 6) G.hist.shift();
