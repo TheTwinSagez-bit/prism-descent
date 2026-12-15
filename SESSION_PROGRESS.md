@@ -175,6 +175,13 @@
   - the count restarts.
 - **v1.12.0, "Weekly Challenge":** Weekly mode, two achievements, pass T fixes. local: unit 69, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 50, deploy 10.
 
+- **v1.12.0** pushed as `8153eb2`; CI and Pages succeeded.
+- **Regression pass U** (v1.12.0):
+  - the fresh-clone suite of `8153eb2` was green (unit 69, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 50, deploy 10);
+  - the independent review found no P0–P2 and five P3 (KNOWN_ISSUES U1–U5). It checked `isoWeekKey` against an ISO-8601 reference in 14 time zones from 1999 to 2040 with 0 mismatches;
+  - the count restarts.
+- **v1.12.1, "Review fixes (pass U)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 51, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

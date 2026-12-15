@@ -383,7 +383,8 @@ const SCREENS = {
       if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
       if (m === 'daily') {
         const cd = el('span', { class: 'tag' });
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
+        const day = localDateKey();
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && localDateKey() !== day) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
         const iv = setInterval(tick, 1000); tick(true);
         const today = D.daily.date === localDateKey();
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
@@ -391,7 +392,7 @@ const SCREENS = {
       }
       if (m === 'weekly') {
         const cd = el('span', { class: 'tag' }), wk = isoWeekKey(), tw = Modes.weeklyTwist(wk), W = D.weekly;
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && isoWeekKey() !== wk) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
         const iv = setInterval(tick, 1000); tick(true);
         const now = W.week === wk;
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: tw.name }), cd),
@@ -562,7 +563,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
-        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, or the Daily Challenge on the same day), a translucent sphere replays your best run and the HUD shows the gap.'),
+        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
         W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),

@@ -41,7 +41,8 @@ const Modes = {
   weeklyParams(tw) { return Object.assign({ v0: 26, vmax: 76, accel: 1.1, d0: 0.15 }, JSON.parse(JSON.stringify(tw.p))); },
   weeklySeed(wk = isoWeekKey()) { return 'WEEKLY-' + wk + '-' + COURSE_GEN; },
   weeklyTwist(wk = isoWeekKey()) { const T = Modes.WEEKLY_TWISTS; return T[hashStr('twist-' + wk + '-' + COURSE_GEN) % T.length]; },
-  msToNextWeek(d = new Date()) { const n = new Date(d); n.setHours(0, 0, 0, 0); n.setDate(n.getDate() + 7 - ((n.getDay() + 6) % 7)); return n - d; },
+  // next Monday's local midnight, built from the date (not from today's midnight, which may not exist on a DST day: pass U)
+  msToNextWeek(d = new Date()) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 - ((d.getDay() + 6) % 7)) - d; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },

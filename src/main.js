@@ -207,6 +207,18 @@ const Main = {
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
+  // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
+  // than IN_RANGE within an IN_WINDOW-second window, or fast fall pressed (press edge; jumps count in onAction).
+  // A held or stuck key/stick (range 0) and a drifting, noisy stick (range ~0.01) are idle; gentle corrections are not.
+  // (passes S, T, U)
+  IN_WINDOW: 1.5, IN_RANGE: 0.12,
+  zenActivity(run, raw, drop) {
+    const edge = drop && !run.dropPrev; run.dropPrev = drop;
+    if (run.inT0 == null || run.time - run.inT0 > Main.IN_WINDOW) { run.inT0 = run.time; run.inMin = run.inMax = raw; }
+    if (raw < run.inMin) run.inMin = raw; if (raw > run.inMax) run.inMax = raw;
+    if (run.inMax - run.inMin > Main.IN_RANGE || edge) { run.inT0 = run.time; run.inMin = run.inMax = raw; return true; }
+    return false;
+  },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
@@ -458,12 +470,8 @@ const Main = {
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
         // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
-        // tab does not pile up lifetime distance/time or Zen achievements (pass R). Only changes count as activity:
-        // a held (or stuck) key or stick does not keep it running (pass S), but small stick corrections add up (pass T).
-        const dIn = Math.abs(raw - (run.inPrev || 0)); run.inPrev = raw;
-        if (dIn > 0.005) run.inAcc = (run.inAcc || 0) + dIn; // smooth stick motion changes ~0.01 per frame at 60 fps
-        if ((run.inAcc || 0) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inAcc = 0; }
-        run.dropPrev = st.drop;
+        // tab does not pile up lifetime distance/time or Zen achievements (pass R). See Main.zenActivity.
+        if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {

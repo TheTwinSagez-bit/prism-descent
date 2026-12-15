@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass U (independent full review of `src/` on v1.12.0; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| U1 | P3 | The 1.12.0 Zen idle rule summed per-frame steering changes, so a drifting, noisy gamepad stick (no human input) kept Zen from ever pausing | ✅ fixed in 1.12.1: steering range within a 1.5 s window |
+| U2 | P3 | The same rule depended on frame rate: gentle corrections were ignored on 120/144/240 Hz screens | ✅ fixed in 1.12.1 (tested at 60/120/144/240 fps) |
+| U3 | P3 | The Weekly countdown was one hour late where DST starts at Sunday midnight (e.g. America/Havana, Santiago) | ✅ fixed in 1.12.1 (unit test runs in four time zones) |
+| U4 | P3 | The Weekly (and Daily) card kept the old week/day if the Modes screen stayed open across the rollover | ✅ fixed in 1.12.1 |
+| U5 | P3 | The ghost setting text did not mention the Weekly Challenge | ✅ fixed in 1.12.1 |
+
 ## Found by regression pass T (independent full review of `src/` on v1.11.0; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

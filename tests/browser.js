@@ -591,7 +591,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
       const held = Main.state; Input.steer = realSteer;
       // nearly idle, then pause and resume by hand: it must not pause again a moment later
-      Main.resume(); run.inPrev = 0; run.inAcc = 0; run.lastInput = run.time - Main.ZEN_IDLE + 0.5; Main.pause(); Main.resume();
+      Main.resume(); run.inT0 = null; run.lastInput = run.time - Main.ZEN_IDLE + 0.5; Main.pause(); Main.resume();
       for (let i = 0; i < 60; i++) Main.update(1 / 60);
       const afterResume = Main.state;
       return { held, afterResume };
@@ -607,7 +607,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.startRun('zen', { instant: true }); const run = Main.run;
       const realSteer = Input.steer; let k = 0; Input.steer = () => 0.15 * Math.sin(k++ / 12); // gentle analogue corrections
       for (let i = 0; i < 10; i++) Main.update(1 / 60);
-      run.lastInput = run.time - Main.ZEN_IDLE + 1.5; run.inAcc = 0; // 1.5 s of gentle corrections before the limit
+      run.lastInput = run.time - Main.ZEN_IDLE + 1.5; run.inT0 = null; // 1.5 s of gentle corrections before the limit
       for (let i = 0; i < 240 && Main.state === 'playing'; i++) Main.update(1 / 60);
       const gentle = Main.state; Input.steer = realSteer;
       // preview: a fast run leaves a long draw distance; the menu demo starts again from the preset's
@@ -624,6 +624,34 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.menuDraw <= Math.max(r.base, 40) + 1, 'menu preview restarts from the preset: ' + JSON.stringify(r));
     ok(r.calls.length === 2 && Array.isArray(r.calls[1]), 'the crash pattern is not throttled: ' + JSON.stringify(r));
     await toMenu();
+  });
+
+  await t('review pass U: Zen activity is frame-rate independent; a drifting noisy stick is idle, gentle steering is not', async () => {
+    const r = await ev(() => {
+      // run Main.zenActivity at a given frame rate for 120 s and count idle pauses
+      const sim = (fps, steer) => {
+        const run = { time: 0, lastInput: 0 }; let pauses = 0;
+        for (let i = 0; i < 120 * fps; i++) {
+          run.time += 1 / fps;
+          if (Main.zenActivity(run, steer(run.time, i), false)) run.lastInput = run.time;
+          if (run.time - run.lastInput > Main.ZEN_IDLE) { pauses++; run.lastInput = run.time; run.inT0 = null; }
+        }
+        return pauses;
+      };
+      const cases = {
+        stuck: (t) => 0.3,
+        drift8bit: (t, i) => 0.3 + (i % 2) * 0.0098,
+        noise: (t, i) => 0.3 + 0.003 * Math.sin(i * 12.9898) * 1.7,
+        gentle015: (t) => 0.15 * Math.sin(2 * Math.PI * t / 4),
+        gentle025: (t) => 0.25 * Math.sin(2 * Math.PI * t / 3),
+        keyTaps: (t) => (Math.floor(t / 10) % 2 ? 1 : 0), // a key pressed and released every 10 s
+      };
+      const out = {};
+      for (const [k, f] of Object.entries(cases)) out[k] = [60, 120, 144, 240].map((fps) => sim(fps, f));
+      return out;
+    });
+    for (const k of ['stuck', 'drift8bit', 'noise']) ok(r[k].every((n) => n === 3), k + ' input is idle at every frame rate: ' + JSON.stringify(r));
+    for (const k of ['gentle015', 'gentle025', 'keyTaps']) ok(r[k].every((n) => n === 0), k + ' counts as activity at every frame rate: ' + JSON.stringify(r));
   });
 
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {

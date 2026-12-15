@@ -314,6 +314,18 @@ t('Weekly: ISO week keys, countdown, one twist per week, seed and save validatio
   const old = G.Save.validate({ v: 3, daily: { date: '', best: 0, attempts: 0, history: {} } });
   eq(old.weekly, { week: '', best: 0, attempts: 0, history: {} }); eq(old.stats.weeklyPlayed, 0);
 });
+t('Weekly countdown reaches Monday 00:00 even where DST starts at Sunday midnight (pass U)', () => {
+  const { spawnSync } = require('child_process');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'modes.js'), 'utf8');
+  const fn = src.match(/msToNextWeek\(d = new Date\(\)\) \{([^\n]*)\},/);
+  ok(fn, 'msToNextWeek found');
+  const code = `const f = (d) => {${fn[1]}}; const d = new Date(2020, 2, 8, 6, 30); const m = new Date(+d + f(d)); console.log(JSON.stringify([m.getDay(), m.getHours(), m.getMinutes(), new Date(2020, 2, 8, 0, 0).getHours()]));`;
+  for (const tz of ['America/Havana', 'America/Santiago', 'UTC', 'Europe/London']) {
+    const out = spawnSync(process.execPath, ['-e', code], { env: Object.assign({}, process.env, { TZ: tz }), encoding: 'utf8' });
+    const [day, h, min] = JSON.parse(out.stdout);
+    eq([day, h, min], [1, 0, 0], tz + ' next Monday midnight');
+  }
+});
 t('Daily seeds and ghost keys follow COURSE_GEN, not the version number', () => {
   ok(/^\d+\.\d+$/.test(G.COURSE_GEN), 'COURSE_GEN looks like a generation number');
   const run = G.createRun('daily', JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)));

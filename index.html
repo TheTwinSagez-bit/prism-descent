@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.0';
+const VERSION = '1.12.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3890,7 +3890,8 @@ const Modes = {
   weeklyParams(tw) { return Object.assign({ v0: 26, vmax: 76, accel: 1.1, d0: 0.15 }, JSON.parse(JSON.stringify(tw.p))); },
   weeklySeed(wk = isoWeekKey()) { return 'WEEKLY-' + wk + '-' + COURSE_GEN; },
   weeklyTwist(wk = isoWeekKey()) { const T = Modes.WEEKLY_TWISTS; return T[hashStr('twist-' + wk + '-' + COURSE_GEN) % T.length]; },
-  msToNextWeek(d = new Date()) { const n = new Date(d); n.setHours(0, 0, 0, 0); n.setDate(n.getDate() + 7 - ((n.getDay() + 6) % 7)); return n - d; },
+  // next Monday's local midnight, built from the date (not from today's midnight, which may not exist on a DST day: pass U)
+  msToNextWeek(d = new Date()) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 - ((d.getDay() + 6) % 7)) - d; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
@@ -4848,7 +4849,8 @@ const SCREENS = {
       if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
       if (m === 'daily') {
         const cd = el('span', { class: 'tag' });
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
+        const day = localDateKey();
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && localDateKey() !== day) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
         const iv = setInterval(tick, 1000); tick(true);
         const today = D.daily.date === localDateKey();
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
@@ -4856,7 +4858,7 @@ const SCREENS = {
       }
       if (m === 'weekly') {
         const cd = el('span', { class: 'tag' }), wk = isoWeekKey(), tw = Modes.weeklyTwist(wk), W = D.weekly;
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && isoWeekKey() !== wk) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
         const iv = setInterval(tick, 1000); tick(true);
         const now = W.week === wk;
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: tw.name }), cd),
@@ -5027,7 +5029,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
-        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, or the Daily Challenge on the same day), a translucent sphere replays your best run and the HUD shows the gap.'),
+        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
         W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
@@ -5828,6 +5830,18 @@ const Main = {
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
+  // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
+  // than IN_RANGE within an IN_WINDOW-second window, or fast fall pressed (press edge; jumps count in onAction).
+  // A held or stuck key/stick (range 0) and a drifting, noisy stick (range ~0.01) are idle; gentle corrections are not.
+  // (passes S, T, U)
+  IN_WINDOW: 1.5, IN_RANGE: 0.12,
+  zenActivity(run, raw, drop) {
+    const edge = drop && !run.dropPrev; run.dropPrev = drop;
+    if (run.inT0 == null || run.time - run.inT0 > Main.IN_WINDOW) { run.inT0 = run.time; run.inMin = run.inMax = raw; }
+    if (raw < run.inMin) run.inMin = raw; if (raw > run.inMax) run.inMax = raw;
+    if (run.inMax - run.inMin > Main.IN_RANGE || edge) { run.inT0 = run.time; run.inMin = run.inMax = raw; return true; }
+    return false;
+  },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
@@ -6079,12 +6093,8 @@ const Main = {
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
         // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
-        // tab does not pile up lifetime distance/time or Zen achievements (pass R). Only changes count as activity:
-        // a held (or stuck) key or stick does not keep it running (pass S), but small stick corrections add up (pass T).
-        const dIn = Math.abs(raw - (run.inPrev || 0)); run.inPrev = raw;
-        if (dIn > 0.005) run.inAcc = (run.inAcc || 0) + dIn; // smooth stick motion changes ~0.01 per frame at 60 fps
-        if ((run.inAcc || 0) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inAcc = 0; }
-        run.dropPrev = st.drop;
+        // tab does not pile up lifetime distance/time or Zen achievements (pass R). See Main.zenActivity.
+        if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {

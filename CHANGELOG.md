@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.1] — 2026-12-15 — Review fixes (pass U)
+
+Patch from regression pass U, an independent full review of `src/` on v1.12.0. It found no P0–P2: four P3 and one text item (KNOWN_ISSUES U1–U5).
+
+### Fixed
+- **Zen idle detection, rewritten to be frame-rate independent (U1, U2):**
+  - Activity now means the steering moved by more than 0.12 within a 1.5 s window of run time, or a fast-fall press. Jumps count as before.
+  - A held, stuck, drifting or noisy stick is idle at any frame rate.
+  - Gentle corrections count at 60, 120, 144 and 240 fps alike. The 1.12.0 rule summed per-frame changes, so it let a drifting stick keep Zen running and filtered out slow corrections on high-refresh screens.
+- **Weekly countdown on DST days (U3):** it now targets Monday 00:00 even in time zones where daylight saving starts at Sunday midnight. Before, it was one hour late there.
+- **Mode cards at rollover (U4):** the Daily and Weekly cards redraw when the day or week changes while the Modes screen is open.
+- **Ghost setting text (U5):** it now mentions the Weekly Challenge.
+
 ## [1.12.0] — 2026-12-15 — Weekly Challenge
 
 ### Added
