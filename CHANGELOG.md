@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.6] — 2026-12-15 — Review fixes (pass E)
+
+Patch from regression pass E, an independent full review of `src/`. It found four defects, none P0 or P1. Details are in KNOWN_ISSUES Q1–Q4.
+
+### Fixed
+- **Graphics:**
+  - Switching from *Automatic* to a fixed preset (or Custom) restores full resolution. The automatic down-scaling used to stay in effect until a reload. On a slow device, *Low* could render at about 37 % resolution.
+  - Picking *Automatic* again starts from its first tier.
+- **Touch:** the ▼ fast-fall button stays when *Manual jump* is off. Fast fall still worked, but touch players had no button for it.
+- **Time Trial:** a crash in the very last frame counts as a crash, not as a finished trial.
+- **Game modes:** the Custom card no longer shows the old, frozen Custom record. Custom bests are per course, in the course panel.
+
 ## [1.9.5] — 2026-12-15 — Review fixes (pass D)
 
 Patch from regression pass D, an independent full review of `src/`. Details are in KNOWN_ISSUES Z1–Z8.

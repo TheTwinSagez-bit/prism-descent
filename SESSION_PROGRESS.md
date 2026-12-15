@@ -59,6 +59,13 @@
   - the count restarts.
 - **v1.9.5, "Review fixes (pass D)":** Z1–Z8 fixed. The new course-layout unit test fails on the v1.9.4 generator and passes on the fix.
   - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 34/34, deploy 10/10.
+  - CI green and Pages deploy succeeded on `59521d5`.
+- **Regression pass E** (v1.9.5):
+  - the full suite on a fresh clone of `59521d5` was green (unit 57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 34, deploy 10);
+  - an independent full review of `src/` found four defects, none P0 or P1 (KNOWN_ISSUES Q1–Q4);
+  - the count restarts.
+- **v1.9.6, "Review fixes (pass E)":** Q1–Q4 fixed.
+  - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 35/35, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

@@ -120,6 +120,14 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | Z7 | P3: Custom compared against one record across all rule sets, contrary to its description | ✅ 1.9.5 (course best; browser test) |
 | Z8 | P3: the Rooftop Challenge said "double distance points" for a 13× multiplier | ✅ 1.9.5 |
 
+## Found by regression pass E (independent full review of `src/` on v1.9.5; no P0/P1)
+| # | Issue | Status |
+|---|---|---|
+| Q1 | P2: leaving *Automatic* graphics kept its lowered render scale in every other preset until reload | ✅ 1.9.6 (browser test) |
+| Q2 | P2: on touch, turning *Manual jump* off also removed the ▼ fast-fall button | ✅ 1.9.6 (browser test) |
+| Q3 | P3: a Time Trial crash in the frame where the clock ran out was recorded as a finished trial | ✅ 1.9.6 (guarded by the run being alive and playing; no automated test: needs a crash in one exact frame) |
+| Q4 | P3: the Custom mode card showed a stale Custom record that 1.9.5 no longer updates | ✅ 1.9.6 |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

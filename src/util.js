@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.5';
+const VERSION = '1.9.6';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -162,11 +162,13 @@ const UI = {
     // steering buttons follow the setting; the jump button appears on any touch device (or with buttons forced on)
     const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch());
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
-    UI.showTouch = steerBtns || jumpBtn;
+    // fast fall has its own button: it works with Manual jump off too
+    const dropBtn = Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
+    UI.showTouch = steerBtns || jumpBtn || dropBtn;
     const tp = $('#touchpad');
     const runNoJump = !!(Main.run && Main.run.P && Main.run.P.jump === false); // the No-Jump Challenge
     tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn || runNoJump);
-    tp.classList.toggle('nodrop', !jumpBtn || Save.data.settings.controls.fastFall === false);
+    tp.classList.toggle('nodrop', !dropBtn);
     tp.hidden = !(UI.showTouch && Main.playing());
     $('#app').classList.toggle('touchui', !!UI.showTouch);
   },
@@ -417,7 +419,7 @@ const SCREENS = {
       return el('div', { class: 'card' + (Main.lastMode === m ? ' sel' : '') },
         el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
         el('p', { class: 'small muted', text: M.desc }),
-        rec && m !== 'practice' ? el('p', { class: 'small', text: `Best ${fmtNum(rec.best)} · ${fmtNum(rec.dist)} m` }) : null,
+        rec && m !== 'practice' && m !== 'custom' ? el('p', { class: 'small', text: `Best ${fmtNum(rec.best)} · ${fmtNum(rec.dist)} m` }) : null,
         opts, el('div', { class: 'spacer' }),
         el('button', { class: 'btn primary', onclick: () => Main.startRun(m) }, `Play ${M.name}`));
     };
@@ -522,7 +524,7 @@ const SCREENS = {
     const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
-        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; }
+        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
       });
       presetSeg.id = 'gfx-preset';

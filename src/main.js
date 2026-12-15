@@ -69,6 +69,7 @@ const Main = {
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
+    if (S.gfx.preset !== 'auto') Render.autoScale = 1; // automatic down-scaling belongs to Automatic only
     if (Main.autoTier == null) Main.autoTier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0;
     const autoBase = ['medium', 'medium', 'low', 'ultralow'][Main.autoTier];
     const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
@@ -452,7 +453,7 @@ const Main = {
         if (st.alive) Ghost.sample(run, st, dt * scale);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
-        if (run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); }
+        if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }

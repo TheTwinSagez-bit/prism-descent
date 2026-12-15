@@ -356,6 +356,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
+    const r = await ev(() => {
+      const G = Save.data.settings.gfx; const prev = G.preset;
+      G.preset = 'auto'; Main.applySettings(); Render.autoScale = 0.6;
+      G.preset = 'high'; Object.assign(G, GFX_PRESETS.high); Main.applySettings();
+      const s = Render.autoScale; G.preset = prev; Main.applySettings(); return s;
+    });
+    ok(r === 1, 'autoScale after picking High: ' + r);
+  });
+
   await t('review pass D: Zen can be finished and counts, Custom keeps its own best, finished runs stay finished', async () => {
     const r = await ev(() => {
       Save.data.settings.tutorialDone = true; Main.debug = false; delete Save.data.records.zen;
@@ -589,6 +599,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // changing a setting while paused must not hide the touch controls after Resume
     const vis2 = await p.evaluate(() => { Main.pause(); Main.applySettings(); Main.resume(); const t = document.getElementById('touchpad'); return !t.hidden && getComputedStyle(t).display !== 'none'; });
     ok(vis2, 'touchpad visible after a settings change while paused');
+    // Manual jump off keeps the fast-fall button (fast fall still works)
+    const dd = await p.evaluate(() => { const c = Save.data.settings.controls; c.manualJump = false; c.fastFall = true; UI.touchButtons(); const v = (q) => getComputedStyle(document.querySelector(q)).display !== 'none'; const r = { drop: v('#touchpad .tdrop'), jump: v('#touchpad .tjump') }; c.manualJump = true; UI.touchButtons(); return r; });
+    ok(dd.drop && !dd.jump, 'fast-fall button without manual jump: ' + JSON.stringify(dd));
     const x0 = await p.evaluate(() => Main.run.st.x);
     // hold right half of the screen
     const cdp = await m.newCDPSession(p);
