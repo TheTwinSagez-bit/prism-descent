@@ -339,5 +339,17 @@ t('daily streaks and trail shape', () => {
   if (d) { ok(d.stats.biomesSeen <= 255); ok(d.stats.bestBiomes <= 8); }
 });
 
+t('achievement reward cosmetics', () => {
+  const C = G.Cosmetics, rewards = [...G.PATTERNS, ...G.TRAILS, ...G.MATERIALS].filter((m) => m[4]);
+  ok(rewards.length >= 3, 'at least three rewards');
+  for (const m of rewards) {
+    ok(!C.unlocked(m, 999, {}), m[0] + ' is not unlocked by level');
+    ok(C.unlocked(m, 1, { [m[4]]: Date.now() }), m[0] + ' unlocks with its achievement');
+  }
+  ok(C.unlocked(G.PATTERNS[0], 1, {}) && !C.unlocked(G.MATERIALS.find((m) => m[2] > 1), 1, {}), 'level unlocks unchanged');
+  eq(C.sanitize({ pattern: 'rings', trail: 'aurora' }).pattern, 'rings'); eq(C.sanitize({ trail: 'aurora' }).trail, 'aurora');
+  eq(G.PATTERNS.findIndex((m) => m[0] === 'gradient'), 9, 'pattern shader ids are append-only'); eq(G.TRAILS.findIndex((m) => m[0] === 'none'), 10, 'trail ids are append-only');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

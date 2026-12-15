@@ -290,15 +290,15 @@ const Studio = {
 
   // ---- Sphere tab ----
   sphereTab() {
-    const C = Save.data.cosmetics, L = Progress.level();
+    const C = Save.data.cosmetics, L = Progress.level(), A = Save.data.progress.achievements;
     const grid = (list, cur, key) => el('div', { class: 'mats' }, list.map((m) => {
-      const ok = Cosmetics.unlocked(m, L);
-      return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : `Unlocks at level ${m[2]}`,
-        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : `Level ${m[2]}` }));
+      const ok = Cosmetics.unlocked(m, L, A);
+      return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
+        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
     }));
     const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
     return [
-      el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up — they are purely cosmetic and never change the sphere's size or handling.` }),
+      el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up, and a few are achievement rewards — they are purely cosmetic and never change the sphere's size or handling.` }),
       el('h3', { text: 'Material' }), grid(MATERIALS, C.material, 'material'),
       el('h3', { text: 'Pattern' }), grid(PATTERNS, C.pattern, 'pattern'),
       C.pattern === 'gradient' ? Studio.gradientEditor('Custom sphere gradient', C.gradient, 'sgrad', 4, () => { Main.applyCosmetics(); Save.touch(); }) : null,
@@ -311,13 +311,13 @@ const Studio = {
   },
   // ---- Trail tab ----
   trailTab() {
-    const C = Save.data.cosmetics, L = Progress.level();
+    const C = Save.data.cosmetics, L = Progress.level(), A = Save.data.progress.achievements;
     return [
       el('h3', { text: 'Trail style' }),
       el('div', { class: 'mats' }, TRAILS.map((m) => {
-        const ok = Cosmetics.unlocked(m, L);
-        return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
-          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
+        const ok = Cosmetics.unlocked(m, L, A);
+        return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
+          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : Cosmetics.lockText(m) }));
       })),
       el('h3', { text: 'Trail shape' }),
       ...TRAIL_SHAPE.map(([k, label, lo, hi, step]) => W.slider(label, C.trailShape[k], lo, hi, step, (v) => { Studio.record(); C.trailShape[k] = v; Save.touch(); Main.applyCosmetics(); }, (v) => k === 'width' ? '×' + v.toFixed(2) : Math.round(v * 100) + '%')),
@@ -325,7 +325,7 @@ const Studio = {
       ...[['jumpFx', 'Jump effect'], ['landFx', 'Landing effect']].flatMap(([key, title]) => [
         el('h3', { text: title }),
         el('div', { class: 'mats' }, FX_STYLES.map((m) => {
-          const ok = Cosmetics.unlocked(m, L);
+          const ok = Cosmetics.unlocked(m, L, A);
           return el('button', { class: 'btn' + (C[key] === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C[key] === m[0]),
             onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
         }))]),

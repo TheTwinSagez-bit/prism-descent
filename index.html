@@ -292,6 +292,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 }
 /* wide tables scroll sideways inside their box instead of squashing columns on narrow screens */
 .scroll > table { min-width: max-content; }
+.streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
+.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 </style>
 <script>
 window.PD_STANDALONE = false;
@@ -330,7 +332,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -843,11 +845,14 @@ const PATTERNS = [
   ['grid', 'Standard grid', 1], ['hex', 'Hexagonal', 4], ['stripes', 'Striped', 1], ['checker', 'Checkerboard', 1],
   ['spiral', 'Spiral', 5], ['circuit', 'Circuit board', 10], ['lightning', 'Lightning', 13], ['shards', 'Geometric fragments', 7],
   ['stars', 'Constellations', 16], ['gradient', 'Custom gradient', 1],
+  // achievement rewards: [id, name, level (unused), description, achievement id]
+  ['rings', 'Orbit rings', 0, 'Rings drifting around the sphere', 'biomeall'], ['chevron', 'Chevrons', 0, 'Arrows pointing forward', 'roof100'],
 ];
 const TRAILS = [
   ['standard', 'Standard', 1], ['ribbon', 'Neon ribbon', 1], ['fire', 'Fire', 5], ['electric', 'Electricity', 11],
   ['smoke', 'Smoke', 1], ['comet', 'Comets', 7], ['stardust', 'Stardust', 3], ['rainbow', 'Rainbow', 14],
   ['pixel', 'Pixel particles', 4], ['waves', 'Energy waves', 17], ['none', 'Disabled', 1],
+  ['aurora', 'Aurora', 0, 'Shimmering bands of light', 'streak3'], // achievement reward
 ];
 // jump take-off and landing particle styles (colours come from the theme's Jump / Landing effect colours)
 const FX_STYLES = [['burst', 'Burst', 1], ['ring', 'Shock ring', 1], ['cloud', 'Dust cloud', 1], ['sparks', 'Sparks', 3], ['none', 'Off', 1]];
@@ -864,7 +869,10 @@ const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', 
 
 const Cosmetics = {
   idx(list, id) { const i = list.findIndex((m) => m[0] === id); return i < 0 ? 0 : i; },
-  unlocked(item, level, extra) { return level >= item[2] || (extra && extra.includes(item[0])); },
+  // Level unlocks use item[2]; achievement rewards (item[4]) need that achievement. `ach` is the save's achievements map.
+  unlocked(item, level, ach) { return item[4] ? !!(ach && ach[item[4]]) : level >= item[2]; },
+  // Short text for a locked item: "Level 7" or the achievement's name.
+  lockText(item) { if (!item[4]) return `Level ${item[2]}`; const a = typeof ACH !== 'undefined' && ACH.find((x) => x[0] === item[4]); return a ? `Achievement: ${a[1]}` : 'Achievement reward'; },
   sanitize(c) {
     const o = deepClone(COSMETIC_DEFAULT);
     if (!c || typeof c !== 'object') return o;
@@ -882,12 +890,10 @@ const Cosmetics = {
   },
   // Every unlockable with its level, for the progression screen.
   all() {
+    const row = (kind) => (m) => ({ kind, id: m[0], name: m[1], level: m[4] ? null : m[2], achievement: m[4] || null });
     return [
-      ...MATERIALS.map((m) => ({ kind: 'Material', id: m[0], name: m[1], level: m[2] })),
-      ...PATTERNS.map((m) => ({ kind: 'Pattern', id: m[0], name: m[1], level: m[2] })),
-      ...TRAILS.map((m) => ({ kind: 'Trail', id: m[0], name: m[1], level: m[2] })),
-      ...FX_STYLES.map((m) => ({ kind: 'Jump/landing effect', id: m[0], name: m[1], level: m[2] })),
-    ].sort((a, b) => a.level - b.level);
+      ...MATERIALS.map(row('Material')), ...PATTERNS.map(row('Pattern')), ...TRAILS.map(row('Trail')), ...FX_STYLES.map(row('Jump/landing effect')),
+    ].sort((a, b) => (a.level == null) - (b.level == null) || a.level - b.level);
   },
 };
 
@@ -3131,6 +3137,8 @@ const Render = {
           else if (P == 6) { float n = fbm(q * 3.0 + vec3(0.0, time * 0.3, 0.0)); line = 1.0 - smoothstep(0.0, 0.035, abs(n - 0.5)); two = 0.0; }
           else if (P == 7) { vec2 vd = voro(q * 3.2); line = 1.0 - smoothstep(0.02, 0.07, vd.y - vd.x); two = step(0.5, hash13(floor(q * 3.2))); }
           else if (P == 8) { vec2 vd = voro(q * 5.0); line = 1.0 - smoothstep(0.05, 0.11, vd.x); line = max(line, 0.35 * (1.0 - smoothstep(0.01, 0.03, abs(vd.y - vd.x - 0.25)))); }
+          else if (P == 10) { float d = length(q.xz); float r = fract(d * 5.0 - time * 0.4); line = 1.0 - smoothstep(0.03, 0.09, abs(r - 0.5)); two = step(0.5, fract(d * 2.5 - time * 0.2)); }
+          else if (P == 11) { float c = fract(v * 6.0 + abs(fract(u * 8.0) - 0.5) * 1.6); two = step(0.5, c); line = 1.0 - smoothstep(0.02, 0.06, abs(c - 0.5)); }
           vec3 base = (P == 9) ? grad(1.0 - v) : mix(cP, cS, two);
           base = mix(base, cGrid, line);
           vec3 n = normalize(vN); int M = int(mat + 0.5);
@@ -3197,6 +3205,7 @@ const Render = {
           else if (S == 7) { c = hue2rgb(fract(t * 1.5 - time * 0.5)); }
           else if (S == 8) { float q = floor(t * 14.0) / 14.0; a = q * q * fade * step(0.3, hash13(vec3(floor(t * 14.0), floor(vS * 2.0), floor(time * 8.0)))); }
           else if (S == 9) { a *= 0.4 + 0.6 * smoothstep(0.4, 1.0, sin(t * 30.0 - time * 20.0)); }
+          else if (S == 11) { float band = 0.5 + 0.5 * sin(t * 16.0 - time * 5.0 + vS * 2.5); float sh = 0.5 + 0.5 * vnoise(vec3(vS * 4.0, t * 10.0 - time * 2.0, 3.0)); c = mix(c2, c1, band) + 0.25 * band * sh; a *= (0.35 + 0.65 * e) * (0.45 + 0.55 * band * sh) * 1.2; }
           else { a *= e * 0.9 + 0.1; }
           a = clamp(a, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`,
     });
@@ -3698,7 +3707,7 @@ const Render = {
     R.n = Math.min(N, R.n + 1);
     const pos = R.mesh.geometry.attributes.position.array;
     const TS = Render.trailShape || TRAIL_SHAPE_DEFAULT;
-    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4) * TS.width;
+    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, aurora: 0.75, standard: 0.4 }[style] || 0.4) * TS.width;
     const len = TS.length, taper = TS.taper;
     for (let i = 0; i < N; i++) {
       const j = Math.min(Math.round(i * len), R.n - 1); // a shorter trail samples a shorter stretch of history
@@ -4157,6 +4166,11 @@ const UI = {
     UI.root = $('#ui'); UI.hudEl = $('#hud');
     UI.buildHud();
     UI.ready = true;
+    Progress.onUnlock = (a) => UI.toastAch(a);
+    Progress.onLevel = (lv, before) => {
+      const items = [...MATERIALS, ...PATTERNS, ...TRAILS, ...FX_STYLES].filter((m) => !m[4] && m[2] > before && m[2] <= lv).map((m) => m[1]);
+      UI.toast(items.length ? 'New in the Studio: ' + items.join(', ') : 'Keep going for more unlocks.', `Level ${lv}`);
+    };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
     // UI sounds
@@ -4212,9 +4226,16 @@ const UI = {
     setTimeout(() => t.remove(), 4200);
     while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   },
+  // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
+  streakBadge(n) { return n >= 3 ? el('span', { class: 'streak' + (n >= 7 ? ' gold' : ''), title: `Daily streak: ${n} days in a row`, text: `${n}-day streak` }) : null; },
+  rewards(id) { return [[PATTERNS, 'pattern'], [TRAILS, 'trail'], [MATERIALS, 'material']].flatMap(([list, kind]) => list.filter((m) => m[4] === id).map((m) => `${m[1]} ${kind}`)); },
+  rewardText(id) { const r = UI.rewards(id); return r.length ? ` Reward: ${r.join(', ')}.` : ''; },
   toastAch(a) {
-    const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] })));
+    const rewards = UI.rewards(a[0]);
+    const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] }),
+      rewards.length ? el('small', { style: { display: 'block', opacity: 0.85 }, text: 'Reward: ' + rewards.join(', ') + ' (Studio)' }) : null));
     $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
+    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
@@ -4415,7 +4436,7 @@ function menuCards() {
     const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', 'Jump at the edge: you still have 0.1 s after rolling off.', 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
-      el('div', { class: 'card panel' }, el('h4', { text: 'Daily challenge' }),
+      el('div', { class: 'card panel' }, el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
         el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
         el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily')),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
@@ -4580,7 +4601,7 @@ const SCREENS = {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
         return el('div', { class: 'ach' + (u ? ' got' : '') },
           el('span', { html: Progress.icon(a, 40, !!u) }),
-          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] }),
+          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
             !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
           el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(v)} / ${fmtNum(t)}`, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
       })));
@@ -5148,15 +5169,15 @@ const Studio = {
 
   // ---- Sphere tab ----
   sphereTab() {
-    const C = Save.data.cosmetics, L = Progress.level();
+    const C = Save.data.cosmetics, L = Progress.level(), A = Save.data.progress.achievements;
     const grid = (list, cur, key) => el('div', { class: 'mats' }, list.map((m) => {
-      const ok = Cosmetics.unlocked(m, L);
-      return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : `Unlocks at level ${m[2]}`,
-        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : `Level ${m[2]}` }));
+      const ok = Cosmetics.unlocked(m, L, A);
+      return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
+        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
     }));
     const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
     return [
-      el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up — they are purely cosmetic and never change the sphere's size or handling.` }),
+      el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up, and a few are achievement rewards — they are purely cosmetic and never change the sphere's size or handling.` }),
       el('h3', { text: 'Material' }), grid(MATERIALS, C.material, 'material'),
       el('h3', { text: 'Pattern' }), grid(PATTERNS, C.pattern, 'pattern'),
       C.pattern === 'gradient' ? Studio.gradientEditor('Custom sphere gradient', C.gradient, 'sgrad', 4, () => { Main.applyCosmetics(); Save.touch(); }) : null,
@@ -5169,13 +5190,13 @@ const Studio = {
   },
   // ---- Trail tab ----
   trailTab() {
-    const C = Save.data.cosmetics, L = Progress.level();
+    const C = Save.data.cosmetics, L = Progress.level(), A = Save.data.progress.achievements;
     return [
       el('h3', { text: 'Trail style' }),
       el('div', { class: 'mats' }, TRAILS.map((m) => {
-        const ok = Cosmetics.unlocked(m, L);
-        return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
-          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
+        const ok = Cosmetics.unlocked(m, L, A);
+        return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
+          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : Cosmetics.lockText(m) }));
       })),
       el('h3', { text: 'Trail shape' }),
       ...TRAIL_SHAPE.map(([k, label, lo, hi, step]) => W.slider(label, C.trailShape[k], lo, hi, step, (v) => { Studio.record(); C.trailShape[k] = v; Save.touch(); Main.applyCosmetics(); }, (v) => k === 'width' ? '×' + v.toFixed(2) : Math.round(v * 100) + '%')),
@@ -5183,7 +5204,7 @@ const Studio = {
       ...[['jumpFx', 'Jump effect'], ['landFx', 'Landing effect']].flatMap(([key, title]) => [
         el('h3', { text: title }),
         el('div', { class: 'mats' }, FX_STYLES.map((m) => {
-          const ok = Cosmetics.unlocked(m, L);
+          const ok = Cosmetics.unlocked(m, L, A);
           return el('button', { class: 'btn' + (C[key] === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C[key] === m[0]),
             onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
         }))]),

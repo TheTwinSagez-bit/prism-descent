@@ -393,6 +393,8 @@ const Render = {
           else if (P == 6) { float n = fbm(q * 3.0 + vec3(0.0, time * 0.3, 0.0)); line = 1.0 - smoothstep(0.0, 0.035, abs(n - 0.5)); two = 0.0; }
           else if (P == 7) { vec2 vd = voro(q * 3.2); line = 1.0 - smoothstep(0.02, 0.07, vd.y - vd.x); two = step(0.5, hash13(floor(q * 3.2))); }
           else if (P == 8) { vec2 vd = voro(q * 5.0); line = 1.0 - smoothstep(0.05, 0.11, vd.x); line = max(line, 0.35 * (1.0 - smoothstep(0.01, 0.03, abs(vd.y - vd.x - 0.25)))); }
+          else if (P == 10) { float d = length(q.xz); float r = fract(d * 5.0 - time * 0.4); line = 1.0 - smoothstep(0.03, 0.09, abs(r - 0.5)); two = step(0.5, fract(d * 2.5 - time * 0.2)); }
+          else if (P == 11) { float c = fract(v * 6.0 + abs(fract(u * 8.0) - 0.5) * 1.6); two = step(0.5, c); line = 1.0 - smoothstep(0.02, 0.06, abs(c - 0.5)); }
           vec3 base = (P == 9) ? grad(1.0 - v) : mix(cP, cS, two);
           base = mix(base, cGrid, line);
           vec3 n = normalize(vN); int M = int(mat + 0.5);
@@ -459,6 +461,7 @@ const Render = {
           else if (S == 7) { c = hue2rgb(fract(t * 1.5 - time * 0.5)); }
           else if (S == 8) { float q = floor(t * 14.0) / 14.0; a = q * q * fade * step(0.3, hash13(vec3(floor(t * 14.0), floor(vS * 2.0), floor(time * 8.0)))); }
           else if (S == 9) { a *= 0.4 + 0.6 * smoothstep(0.4, 1.0, sin(t * 30.0 - time * 20.0)); }
+          else if (S == 11) { float band = 0.5 + 0.5 * sin(t * 16.0 - time * 5.0 + vS * 2.5); float sh = 0.5 + 0.5 * vnoise(vec3(vS * 4.0, t * 10.0 - time * 2.0, 3.0)); c = mix(c2, c1, band) + 0.25 * band * sh; a *= (0.35 + 0.65 * e) * (0.45 + 0.55 * band * sh) * 1.2; }
           else { a *= e * 0.9 + 0.1; }
           a = clamp(a, 0.0, 1.0); gl_FragColor = vec4(c * a, a); }`,
     });
@@ -960,7 +963,7 @@ const Render = {
     R.n = Math.min(N, R.n + 1);
     const pos = R.mesh.geometry.attributes.position.array;
     const TS = Render.trailShape || TRAIL_SHAPE_DEFAULT;
-    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4) * TS.width;
+    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, aurora: 0.75, standard: 0.4 }[style] || 0.4) * TS.width;
     const len = TS.length, taper = TS.taper;
     for (let i = 0; i < N; i++) {
       const j = Math.min(Math.round(i * len), R.n - 1); // a shorter trail samples a shorter stretch of history

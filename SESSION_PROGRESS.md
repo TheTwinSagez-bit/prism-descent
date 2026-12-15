@@ -8,6 +8,9 @@
   - A fresh `workflow_dispatch` deploy of `5722347` succeeded.
 - **v1.5.0, "Studio & Stats":** trail designer, grouped statistics with streaks and biome stats, 3 achievements.
   - Local results: unit 48/48, reach 60/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
+  - CI green and Pages deploy succeeded on `1bfa2fa`.
+- **v1.6.0, "Rewards":** achievement-reward cosmetics (Orbit rings, Chevrons, Aurora trail), daily streak badge, level-up toast. Also fixes the achievement-unlock toast, which had never been connected.
+  - Local results: unit 49/49, reach 60/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

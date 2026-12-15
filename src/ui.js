@@ -6,6 +6,11 @@ const UI = {
     UI.root = $('#ui'); UI.hudEl = $('#hud');
     UI.buildHud();
     UI.ready = true;
+    Progress.onUnlock = (a) => UI.toastAch(a);
+    Progress.onLevel = (lv, before) => {
+      const items = [...MATERIALS, ...PATTERNS, ...TRAILS, ...FX_STYLES].filter((m) => !m[4] && m[2] > before && m[2] <= lv).map((m) => m[1]);
+      UI.toast(items.length ? 'New in the Studio: ' + items.join(', ') : 'Keep going for more unlocks.', `Level ${lv}`);
+    };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
     // UI sounds
@@ -61,9 +66,16 @@ const UI = {
     setTimeout(() => t.remove(), 4200);
     while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   },
+  // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
+  streakBadge(n) { return n >= 3 ? el('span', { class: 'streak' + (n >= 7 ? ' gold' : ''), title: `Daily streak: ${n} days in a row`, text: `${n}-day streak` }) : null; },
+  rewards(id) { return [[PATTERNS, 'pattern'], [TRAILS, 'trail'], [MATERIALS, 'material']].flatMap(([list, kind]) => list.filter((m) => m[4] === id).map((m) => `${m[1]} ${kind}`)); },
+  rewardText(id) { const r = UI.rewards(id); return r.length ? ` Reward: ${r.join(', ')}.` : ''; },
   toastAch(a) {
-    const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] })));
+    const rewards = UI.rewards(a[0]);
+    const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] }),
+      rewards.length ? el('small', { style: { display: 'block', opacity: 0.85 }, text: 'Reward: ' + rewards.join(', ') + ' (Studio)' }) : null));
     $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
+    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
@@ -264,7 +276,7 @@ function menuCards() {
     const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', 'Jump at the edge: you still have 0.1 s after rolling off.', 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
-      el('div', { class: 'card panel' }, el('h4', { text: 'Daily challenge' }),
+      el('div', { class: 'card panel' }, el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
         el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
         el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily')),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
@@ -429,7 +441,7 @@ const SCREENS = {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
         return el('div', { class: 'ach' + (u ? ' got' : '') },
           el('span', { html: Progress.icon(a, 40, !!u) }),
-          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] }),
+          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
             !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
           el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(v)} / ${fmtNum(t)}`, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
       })));

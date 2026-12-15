@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.6.0] — 2026-12-15 — Rewards
+
+Purpose: achievements and streaks unlock things worth having, without touching handling.
+
+### Added
+- **Achievement rewards** (purely visual):
+  - the *Orbit rings* sphere pattern (World Tour);
+  - the *Chevrons* sphere pattern (Skyline Sprinter);
+  - the *Aurora* trail (Regular).
+
+  Locked items in the Studio name the achievement that unlocks them, and the achievements screen lists each reward.
+- **Daily streak badge** on the main menu's Daily challenge card from a 3-day streak, gold from 7 days.
+- **Level-up toast** naming the Studio items that the new level unlocks.
+
+### Fixed
+- **Unlock notifications:** achievement-unlocked toasts were never shown. The notification hook was never connected (since 0.9), so unlocks were only visible on the achievements screen. Now each unlock shows a toast, naming its reward if it has one, and at most three toasts are shown at once.
+
+### Changed
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.5.0] — 2026-12-15 — Studio & Stats
 
 Purpose: more ways to make the sphere your own, and statistics that are easy to read.

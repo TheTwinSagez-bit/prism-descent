@@ -17,7 +17,6 @@ Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio �
 - [C] New modes: Rooftop Challenge (score only on roofs), No-Jump Challenge, Precision (narrow-only), Checkpoint Challenge, Weekly seed. Records kept separately.
 - [G] Grind rails (a rideable thin rail with balance steering); wall-ride banks.
 - [G] Secret / branching routes revealed by jumps; vertical transitions between levels.
-- [C] Unlockable sphere designs from achievements (the trail designer shipped in 1.5.0).
 - [U] "Obstacles avoided" statistic (needs an engine hook; near misses already cover close passes).
 - [V] Photo mode (pause, free orbit, hide HUD, screenshot) and a cinematic replay of the last run.
 - [A] Tunnel ambience, wind rising with speed, layered music intensity driven by speed and combo.
@@ -26,7 +25,6 @@ Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio �
 - [G] v2.0 candidates: gravity flips or loops (track-space engine change), dynamic weather (rain streaks and fog), destructible obstacles.
 
 ## Ideas pool (unranked)
-- Daily streak rewards (cosmetic only).
 - Accessibility: one-switch mode (auto-steer, jump only); colour-blind hazard patterns per type.
 - Haptics on mobile (vibration on land and crash, behind a setting).
 - Speed-based dynamic FOV and preview distance on low-end presets (audit P2: Ultra Low shows < 0.8 s of track at top speed).
