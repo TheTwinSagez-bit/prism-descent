@@ -60,6 +60,7 @@ function createRun(mode, S, seed, opts = {}) {
     log: [], sens: S.controls.sensitivity,
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
+  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(S.custom);
   return run;
 }
 
@@ -163,4 +164,45 @@ const Ghost = {
     }
     return out;
   },
+};
+
+// Course codes: Custom-mode rules (+ seed, segment list and a name) as a compact, shareable `PC1.` string.
+// Segment ids are stored by name, so codes survive reordering of SEGMENTS. Every field is clamped on decode.
+const COURSE_FIELDS = [ // [key, min, max, scale] -> one byte each: round((v - min) * scale)
+  ['startSpeed', 10, 70, 4], ['maxSpeed', 10, 90, 3], ['accel', 0, 3, 80], ['gravity', 0.4, 2, 150], ['jumpH', 0.8, 3, 100],
+  ['width', 0.6, 1.6, 250], ['obstacles', 0, 2, 120], ['jumps', 0, 2, 120], ['moving', 0, 2, 120],
+];
+const CourseCode = {
+  PREFIX: 'PC1.',
+  encode(C, name = '') {
+    const bytes = [1];
+    for (const [k, lo, hi, sc] of COURSE_FIELDS) bytes.push(clamp(Math.round((clamp(Number(C[k]) || 0, lo, hi) - lo) * sc), 0, 255));
+    // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
+    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(String(s || '').slice(0, max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
+    str(cleanSeed(C.seed || ''), 24);
+    str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
+    str(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32);
+    return CourseCode.PREFIX + b64uEncode(bytes);
+  },
+  decode(code) {
+    code = String(code || '').trim().replace(/^.*[?&]course=/, '').replace(/[&#].*$/, '');
+    if (!code.startsWith(CourseCode.PREFIX)) throw new Error('Course codes start with "PC1."');
+    const body = code.slice(CourseCode.PREFIX.length);
+    if (!/^[A-Za-z0-9_-]+$/.test(body)) throw new Error('That course code is not valid');
+    const b = b64uDecode(body); let i = 0;
+    const need = (n) => { if (i + n > b.length) throw new Error('That course code is incomplete'); };
+    need(1); if (b[i++] !== 1) throw new Error('Unsupported course code version');
+    const C = {};
+    for (const [k, lo, hi, sc] of COURSE_FIELDS) { need(1); C[k] = clamp(lo + b[i++] / sc, lo, hi); }
+    C.startSpeed = Math.round(C.startSpeed); C.maxSpeed = Math.max(C.startSpeed, Math.round(C.maxSpeed));
+    for (const k of ['accel', 'obstacles', 'jumps', 'moving']) C[k] = Math.round(C[k] * 10) / 10;
+    for (const k of ['gravity', 'jumpH', 'width']) C[k] = Math.round(C[k] * 20) / 20;
+    const str = (wide) => { need(wide ? 2 : 1); const n = wide ? (b[i++] << 8) | b[i++] : b[i++]; need(n); let s = ''; for (let j = 0; j < n; j++) s += String.fromCharCode(b[i + j]); i += n; try { return decodeURIComponent(escape(s)); } catch (e) { throw new Error('That course code is not valid'); } };
+    C.seed = cleanSeed(str());
+    C.segments = [...new Set(str(true).split(',').filter((id) => SEG_BY_ID[id]))];
+    const name = str().replace(/[\u0000-\u001f]/g, '').slice(0, 32);
+    return { custom: C, name };
+  },
+  // identity of a set of rules (name excluded), for per-course bests
+  key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };

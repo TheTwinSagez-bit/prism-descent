@@ -391,5 +391,25 @@ t('ghost race: encode, interpolate, clean, record and race', () => {
   ok(tot <= Gh.MAX_CHARS && Object.keys(D.ghosts).length <= Gh.MAX_GHOSTS && D.ghosts.k29, 'storage bounded, newest kept: ' + tot);
 });
 
+t('course codes: round trip, clamping, bad input, per-rules key', () => {
+  const CC = G.CourseCode;
+  const C = { startSpeed: 31, maxSpeed: 77, accel: 1.7, gravity: 0.85, jumpH: 2.35, width: 1.15, obstacles: 0.4, jumps: 1.9, moving: 0, seed: 'MY-SEED7', segments: ['bridge', 'esses', 'nope', 'tunnel'] };
+  const code = CC.encode(C, 'Ünïcode run'); ok(code.startsWith('PC1.') && code.length < 200, code);
+  const r = CC.decode(code);
+  eq(r.name, 'Ünïcode run');
+  for (const k of ['startSpeed', 'maxSpeed', 'accel', 'gravity', 'jumpH', 'width', 'obstacles', 'jumps', 'moving']) ok(Math.abs(r.custom[k] - C[k]) < 1e-9, k + ' ' + r.custom[k]);
+  eq(r.custom.seed, 'MY-SEED7'); eq(r.custom.segments, ['bridge', 'esses', 'tunnel'], 'unknown segments dropped');
+  eq(CC.decode('https://x.test/game/?course=' + code + '&foo=1').name, 'Ünïcode run', 'link form');
+  const wild = CC.decode(CC.encode({ startSpeed: 999, maxSpeed: -5, accel: 99, gravity: 0, jumpH: 9, width: 0, obstacles: -1, jumps: 5, moving: NaN, segments: 'x' }));
+  ok(wild.custom.startSpeed === 70 && wild.custom.maxSpeed >= wild.custom.startSpeed && wild.custom.accel === 3 && wild.custom.gravity === 0.4 && wild.custom.width === 0.6, JSON.stringify(wild.custom));
+  for (const bad of ['', 'PD1.abc', 'PC1.', 'PC1.!!!!', 'PC1.AgAA', 'PC1.' + 'A'.repeat(3)]) { let threw = false; try { CC.decode(bad); } catch (e) { threw = true; } ok(threw, 'rejects ' + JSON.stringify(bad)); }
+  const all = G.SEGMENTS.map((x) => x.id); eq(CC.decode(CC.encode(Object.assign({}, C, { segments: all }))).custom.segments, all, 'every segment survives (long list)');
+  eq(CC.key(C), CC.key(Object.assign({}, C, { name: 'other' })), 'name does not change the key');
+  ok(CC.key(C) !== CC.key(Object.assign({}, C, { width: 1.2 })), 'rules change the key');
+  const D = G.Save.validate({ courseBests: { [CC.key(C)]: { best: 50, dist: 9, name: 'n' }, bad: { best: 1 }, cX: { best: 'x' } } });
+  eq(Object.keys(D.courseBests), [CC.key(C)], 'course bests validated');
+  const run = G.createRun('custom', Object.assign(D.settings, { custom: Object.assign(D.settings.custom, r.custom) }), 'S1'); eq(run.courseKey, CC.key(r.custom));
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

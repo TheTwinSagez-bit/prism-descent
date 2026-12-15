@@ -368,6 +368,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('course codes: ?course= link loads Custom rules; the panel copies and loads codes', async () => {
+    const code = await ev(() => CourseCode.encode({ startSpeed: 40, maxSpeed: 80, accel: 2, gravity: 1.5, jumpH: 2, width: 0.8, obstacles: 0.5, jumps: 1.5, moving: 0, seed: 'LINKED1', segments: ['bridge', 'curve'] }, 'Link test'));
+    await page.goto(url + '?course=' + code);
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    const c = await ev(() => Object.assign({}, Save.data.settings.custom));
+    ok(c.startSpeed === 40 && c.seed === 'LINKED1' && c.name === 'Link test' && c.segments.join() === 'bridge,curve', JSON.stringify(c));
+    await ev(() => Main.startRun('custom', { instant: true, skipTutorial: true }));
+    ok((await ev(() => Main.run.seed + '|' + !!Main.run.courseKey)) === 'LINKED1|true', 'custom run uses the shared seed and has a course key');
+    await toMenu();
+    // the panel renders inside the Custom card and loading a bad code reports an error without changing the rules
+    const r = await ev(() => { UI.show('modes'); document.querySelectorAll('details').forEach((d) => (d.open = true));
+      const box = [...document.querySelectorAll('summary')].find((s) => s.textContent === 'Course code'); if (!box) return 'no panel';
+      const inp = box.parentElement.querySelector('input[aria-label="Course code to load"]'); inp.value = 'PC1.!!bad';
+      [...box.parentElement.querySelectorAll('button')].find((b) => b.textContent === 'Load').click();
+      return Save.data.settings.custom.seed; });
+    ok(r === 'LINKED1', 'bad code leaves the rules alone: ' + r);
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await ev(() => UI.show('menu'));
+  });
+
   await t('settings: graphics presets apply live, key rebinding detects conflicts', async () => {
     for (const p of ['ultralow', 'low', 'medium', 'high', 'ultra', 'auto']) {
       const r = await ev((p) => { Save.data.settings.gfx.preset = p; Main.applySettings(); return { ok: Render.ok, g: Main.gfx && Main.gfx.dist }; }, p);

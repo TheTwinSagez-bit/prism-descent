@@ -20,7 +20,7 @@ const DEFAULT_SAVE = {
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
-    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
+    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '', name: '' },
   },
   theme: { current: 'prism', custom: [], favorites: [], recent: [], locks: [], draft: null },
   cosmetics: COSMETIC_DEFAULT,
@@ -37,6 +37,7 @@ const DEFAULT_SAVE = {
   daily: { date: '', best: 0, attempts: 0, history: {} },
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
+  courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
 };
 
 const Save = {
@@ -126,6 +127,8 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
+    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? v.name.slice(0, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
+    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = d.settings.custom.name.slice(0, 32);
     d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];

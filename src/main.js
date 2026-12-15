@@ -43,6 +43,11 @@ const Main = {
     UI.show('menu');
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
+    const course = Main.params.get('course');
+    if (course) {
+      try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready in Modes → Custom.`, 'Shared course'); }
+      catch (e) { UI.toast(e.message, 'Shared course not loaded'); }
+    }
     if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
     Main.last = performance.now();
     requestAnimationFrame(Main.loop);

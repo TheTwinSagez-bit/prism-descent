@@ -17,6 +17,7 @@
 | 1.6.0 | Rewards: achievement-unlocked patterns and trail, streak badge, level-up and unlock toasts | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 | 1.7.0 | Challenges: Rooftop Challenge, No-Jump Challenge, Precision; course bias | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel of scoring |
 | 1.8.0 | Ghost Race: best run replayed as a translucent ghost on the same seed, HUD gap, bounded storage | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel |
+| 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 
 ## Features
 | Area | Status |

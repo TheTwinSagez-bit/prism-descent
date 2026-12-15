@@ -20,7 +20,7 @@ Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio �
 - [V] Photo mode (pause, free orbit, hide HUD, screenshot) and a cinematic replay of the last run.
 - [A] Tunnel ambience, wind rising with speed, layered music intensity driven by speed and combo.
 - [Q] Replay-based regression tests (record → replay → identical result).
-- [G] Course editor plus shareable course codes (v1.9 target).
+- [G] Course editor beyond rules: hand-placed segment sequences (shareable course codes for rules shipped in 1.9.0).
 - [G] v2.0 candidates: gravity flips or loops (track-space engine change), dynamic weather (rain streaks and fog), destructible obstacles.
 
 ## Ideas pool (unranked)

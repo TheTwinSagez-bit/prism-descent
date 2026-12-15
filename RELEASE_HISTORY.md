@@ -13,6 +13,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.6.0 | Rewards | 2026-12-15 | Achievement-unlocked patterns and trail, daily streak badge, level-up and unlock toasts (the unlock toast was never connected before) | `471a7f4` | CI green; Pages deploy succeeded. local: unit 49/49, reach 0 deaths, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10 |
 | 1.7.0 | Challenges | 2026-12-15 | Rooftop Challenge, No-Jump Challenge and Precision modes with records and achievements; course bias | `e0d8fcf` | CI green; Pages deploy succeeded. local: unit 50/50, reach 84 runs 0 deaths, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10 |
 | 1.8.0 | Ghost Race | 2026-12-15 | Best run replayed as a ghost on the same seed, HUD gap, bounded ghost storage; notifications clear of the pause button | see SESSION_PROGRESS.md | local: unit 51/51, reach 84 runs 0 deaths, tunnels 192/0, stress 0 failures, browser 30/30, deploy 10/10 |
+| 1.9.0 | Course Codes | 2026-12-15 | Shareable course codes and links for Custom rules, per-course bests; Pages workflow split into build and deploy jobs | see SESSION_PROGRESS.md | local: unit 52/52, reach 84 runs 0 deaths, tunnels 192/0, stress 0 failures, browser 31/31, deploy 10/10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

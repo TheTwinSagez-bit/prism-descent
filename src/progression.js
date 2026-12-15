@@ -155,6 +155,11 @@ const Progress = {
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
       newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
+    if (run.courseKey && !run.debugUsed) {
+      const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];
+      if (!c || score > c.best) cb[run.courseKey] = { best: score, dist, name: D.settings.custom.name || '', date: Date.now() };
+      const keys = Object.keys(cb); if (keys.length > 200) keys.sort((a, b) => cb[a].date - cb[b].date).slice(0, keys.length - 200).forEach((k) => delete cb[k]);
+    }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
       b.push({ score, dist, time: Math.round(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });

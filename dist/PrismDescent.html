@@ -333,7 +333,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -922,7 +922,7 @@ const DEFAULT_SAVE = {
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
-    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
+    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '', name: '' },
   },
   theme: { current: 'prism', custom: [], favorites: [], recent: [], locks: [], draft: null },
   cosmetics: COSMETIC_DEFAULT,
@@ -939,6 +939,7 @@ const DEFAULT_SAVE = {
   daily: { date: '', best: 0, attempts: 0, history: {} },
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
+  courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
 };
 
 const Save = {
@@ -1028,6 +1029,8 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
+    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? v.name.slice(0, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
+    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = d.settings.custom.name.slice(0, 32);
     d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
@@ -3830,6 +3833,7 @@ function createRun(mode, S, seed, opts = {}) {
     log: [], sens: S.controls.sensitivity,
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
+  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(S.custom);
   return run;
 }
 
@@ -3933,6 +3937,47 @@ const Ghost = {
     }
     return out;
   },
+};
+
+// Course codes: Custom-mode rules (+ seed, segment list and a name) as a compact, shareable `PC1.` string.
+// Segment ids are stored by name, so codes survive reordering of SEGMENTS. Every field is clamped on decode.
+const COURSE_FIELDS = [ // [key, min, max, scale] -> one byte each: round((v - min) * scale)
+  ['startSpeed', 10, 70, 4], ['maxSpeed', 10, 90, 3], ['accel', 0, 3, 80], ['gravity', 0.4, 2, 150], ['jumpH', 0.8, 3, 100],
+  ['width', 0.6, 1.6, 250], ['obstacles', 0, 2, 120], ['jumps', 0, 2, 120], ['moving', 0, 2, 120],
+];
+const CourseCode = {
+  PREFIX: 'PC1.',
+  encode(C, name = '') {
+    const bytes = [1];
+    for (const [k, lo, hi, sc] of COURSE_FIELDS) bytes.push(clamp(Math.round((clamp(Number(C[k]) || 0, lo, hi) - lo) * sc), 0, 255));
+    // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
+    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(String(s || '').slice(0, max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
+    str(cleanSeed(C.seed || ''), 24);
+    str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
+    str(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32);
+    return CourseCode.PREFIX + b64uEncode(bytes);
+  },
+  decode(code) {
+    code = String(code || '').trim().replace(/^.*[?&]course=/, '').replace(/[&#].*$/, '');
+    if (!code.startsWith(CourseCode.PREFIX)) throw new Error('Course codes start with "PC1."');
+    const body = code.slice(CourseCode.PREFIX.length);
+    if (!/^[A-Za-z0-9_-]+$/.test(body)) throw new Error('That course code is not valid');
+    const b = b64uDecode(body); let i = 0;
+    const need = (n) => { if (i + n > b.length) throw new Error('That course code is incomplete'); };
+    need(1); if (b[i++] !== 1) throw new Error('Unsupported course code version');
+    const C = {};
+    for (const [k, lo, hi, sc] of COURSE_FIELDS) { need(1); C[k] = clamp(lo + b[i++] / sc, lo, hi); }
+    C.startSpeed = Math.round(C.startSpeed); C.maxSpeed = Math.max(C.startSpeed, Math.round(C.maxSpeed));
+    for (const k of ['accel', 'obstacles', 'jumps', 'moving']) C[k] = Math.round(C[k] * 10) / 10;
+    for (const k of ['gravity', 'jumpH', 'width']) C[k] = Math.round(C[k] * 20) / 20;
+    const str = (wide) => { need(wide ? 2 : 1); const n = wide ? (b[i++] << 8) | b[i++] : b[i++]; need(n); let s = ''; for (let j = 0; j < n; j++) s += String.fromCharCode(b[i + j]); i += n; try { return decodeURIComponent(escape(s)); } catch (e) { throw new Error('That course code is not valid'); } };
+    C.seed = cleanSeed(str());
+    C.segments = [...new Set(str(true).split(',').filter((id) => SEG_BY_ID[id]))];
+    const name = str().replace(/[\u0000-\u001f]/g, '').slice(0, 32);
+    return { custom: C, name };
+  },
+  // identity of a set of rules (name excluded), for per-course bests
+  key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
 ;PD_LOAD(77,"modes.js");</script>
@@ -4094,6 +4139,11 @@ const Progress = {
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
       newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
+    if (run.courseKey && !run.debugUsed) {
+      const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];
+      if (!c || score > c.best) cb[run.courseKey] = { best: score, dist, name: D.settings.custom.name || '', date: Date.now() };
+      const keys = Object.keys(cb); if (keys.length > 200) keys.sort((a, b) => cb[a].date - cb[b].date).slice(0, keys.length - 200).forEach((k) => delete cb[k]);
+    }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
       b.push({ score, dist, time: Math.round(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
@@ -4336,6 +4386,29 @@ const UI = {
     $('#toasts').append(t);
     setTimeout(() => t.remove(), 4200);
     while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+  },
+  // Custom → Course codes: name, per-course best, copy code / link, load a code
+  coursePanel(C) {
+    const name = el('input', { type: 'text', value: C.name || '', placeholder: 'Untitled course', maxlength: 32, 'aria-label': 'Course name' });
+    name.addEventListener('change', () => { C.name = name.value.slice(0, 32); Save.touch(); });
+    const best = Save.data.courseBests[CourseCode.key(C)];
+    const input = el('input', { type: 'text', placeholder: 'Paste a PC1. code or link', 'aria-label': 'Course code to load' });
+    const load = () => {
+      try {
+        const r = CourseCode.decode(input.value);
+        Object.assign(C, r.custom, { name: r.name }); Save.touch();
+        UI.toast(`“${r.name || 'Untitled course'}” loaded into Custom`, 'Course loaded'); UI.show('modes');
+      } catch (e) { UI.toast(e.message, 'Could not load course'); Sound.play('error'); }
+    };
+    const code = () => CourseCode.encode(C, C.name || '');
+    return el('details', null, el('summary', { text: 'Course code' }),
+      el('p', { class: 'small muted', text: 'Share these rules as a code or link. Anyone who opens it gets the same course rules (and the same layout if a seed is set). Each set of rules keeps its own best.' }),
+      W.field('Course name', name),
+      el('p', { class: 'small', text: best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(code())) ? 'Course code copied' : 'Copy failed') }, 'Copy course code'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
+      W.field('Load a course', el('div', { class: 'row' }, input, el('button', { class: 'btn sm', onclick: load }, 'Load'))));
   },
   // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
   streakBadge(n) { return n >= 3 ? el('span', { class: 'streak' + (n >= 7 ? ' gold' : ''), title: `Daily streak: ${n} days in a row`, text: `${n}-day streak` }) : null; },
@@ -4652,7 +4725,8 @@ const SCREENS = {
           W.slider('Jump frequency', C.jumps, 0, 2, 0.1, (v) => { C.jumps = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Moving obstacle frequency', C.moving, 0, 2, 0.1, (v) => { C.moving = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.field('Course seed', el('div', { class: 'row' }, seed, el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = randomSeed(); Save.touch(); } }, 'Random'), el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = ''; Save.touch(); } }, 'Clear'))),
-          W.field('Track segments', W.segPicker(C.segments, () => Save.touch()))));
+          W.field('Track segments', W.segPicker(C.segments, () => Save.touch()))),
+          UI.coursePanel(C));
       }
       return el('div', { class: 'card' + (Main.lastMode === m ? ' sel' : '') },
         el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
@@ -5409,6 +5483,11 @@ const Main = {
     UI.show('menu');
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
+    const course = Main.params.get('course');
+    if (course) {
+      try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready in Modes → Custom.`, 'Shared course'); }
+      catch (e) { UI.toast(e.message, 'Shared course not loaded'); }
+    }
     if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
     Main.last = performance.now();
     requestAnimationFrame(Main.loop);

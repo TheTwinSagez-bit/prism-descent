@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.0] — 2026-12-15 — Course Codes
+
+Purpose: build your own course rules and share them without any server.
+
+### Added
+- **Course codes** (Modes → Custom → *Course code*):
+  - Name your course, then copy it as a compact `PC1.` code or as a `?course=` link. It holds every Custom rule: speeds, acceleration, gravity, jump height, width, obstacle, jump and moving-obstacle densities, the seed and the segment list.
+  - Paste a code or link to load it.
+  - Opening a `?course=` link loads the rules into Custom.
+  - Codes are validated strictly: every value is clamped, unknown segments are dropped, and bad or incomplete codes are rejected with a message without changing anything.
+- **Per-course bests:** each set of rules (the name excluded) keeps its own best, shown in the panel.
+
+### Changed
+- **Pages deploy workflow:** split into build and deploy jobs, as in GitHub's Pages template, and a newer push now waits instead of cancelling a deployment. Deploying in the same job as the upload intermittently failed on GitHub's side (2 of 6 deploys in this cycle).
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.8.0] — 2026-12-15 — Ghost Race
 
 Purpose: race your own best run.

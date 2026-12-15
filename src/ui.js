@@ -66,6 +66,29 @@ const UI = {
     setTimeout(() => t.remove(), 4200);
     while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   },
+  // Custom → Course codes: name, per-course best, copy code / link, load a code
+  coursePanel(C) {
+    const name = el('input', { type: 'text', value: C.name || '', placeholder: 'Untitled course', maxlength: 32, 'aria-label': 'Course name' });
+    name.addEventListener('change', () => { C.name = name.value.slice(0, 32); Save.touch(); });
+    const best = Save.data.courseBests[CourseCode.key(C)];
+    const input = el('input', { type: 'text', placeholder: 'Paste a PC1. code or link', 'aria-label': 'Course code to load' });
+    const load = () => {
+      try {
+        const r = CourseCode.decode(input.value);
+        Object.assign(C, r.custom, { name: r.name }); Save.touch();
+        UI.toast(`“${r.name || 'Untitled course'}” loaded into Custom`, 'Course loaded'); UI.show('modes');
+      } catch (e) { UI.toast(e.message, 'Could not load course'); Sound.play('error'); }
+    };
+    const code = () => CourseCode.encode(C, C.name || '');
+    return el('details', null, el('summary', { text: 'Course code' }),
+      el('p', { class: 'small muted', text: 'Share these rules as a code or link. Anyone who opens it gets the same course rules (and the same layout if a seed is set). Each set of rules keeps its own best.' }),
+      W.field('Course name', name),
+      el('p', { class: 'small', text: best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(code())) ? 'Course code copied' : 'Copy failed') }, 'Copy course code'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
+      W.field('Load a course', el('div', { class: 'row' }, input, el('button', { class: 'btn sm', onclick: load }, 'Load'))));
+  },
   // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
   streakBadge(n) { return n >= 3 ? el('span', { class: 'streak' + (n >= 7 ? ' gold' : ''), title: `Daily streak: ${n} days in a row`, text: `${n}-day streak` }) : null; },
   rewards(id) { return [[PATTERNS, 'pattern'], [TRAILS, 'trail'], [MATERIALS, 'material']].flatMap(([list, kind]) => list.filter((m) => m[4] === id).map((m) => `${m[1]} ${kind}`)); },
@@ -381,7 +404,8 @@ const SCREENS = {
           W.slider('Jump frequency', C.jumps, 0, 2, 0.1, (v) => { C.jumps = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Moving obstacle frequency', C.moving, 0, 2, 0.1, (v) => { C.moving = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.field('Course seed', el('div', { class: 'row' }, seed, el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = randomSeed(); Save.touch(); } }, 'Random'), el('button', { class: 'btn sm', onclick: () => { seed.value = C.seed = ''; Save.touch(); } }, 'Clear'))),
-          W.field('Track segments', W.segPicker(C.segments, () => Save.touch()))));
+          W.field('Track segments', W.segPicker(C.segments, () => Save.touch()))),
+          UI.coursePanel(C));
       }
       return el('div', { class: 'card' + (Main.lastMode === m ? ' sel' : '') },
         el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
