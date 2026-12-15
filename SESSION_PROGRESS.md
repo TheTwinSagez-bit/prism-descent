@@ -147,6 +147,13 @@
   - the independent review found one P1 (Zen endless fall loop on collapsing platforms) and two P3 (KNOWN_ISSUES P1–P3);
   - the count restarts.
 - **v1.9.18, "Review fixes (pass P)":** P1–P3 fixed; local results: unit 66, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 43, deploy 10.
+  - Pushed as `ea14578`; CI green, Pages deploy succeeded.
+- **Regression pass Q** (v1.9.18):
+  - the fresh-clone suite of `ea14578` was green (unit 66, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 43, deploy 10);
+  - the independent review found no P0–P2; it confirmed the jump system with 14,305 random presses and found two display-only P3s in the Custom card (KNOWN_ISSUES Q1–Q2);
+  - the count restarts.
+- **Owner decision (Zen):** Zen counts toward lifetime time and distance and Zen achievements, and keeps separate records. The owner also asked to keep going without stopping for minor decisions, toward a meaningful v2.0.0.
+- **v1.9.19, "Zen records policy and review fixes (pass Q)":** local results: unit 66, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 45, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

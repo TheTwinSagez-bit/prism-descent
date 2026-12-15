@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.18';
+const VERSION = '1.9.19';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -937,7 +937,7 @@ const DEFAULT_SAVE = {
   stats: {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
-    bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
+    bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0, zenTime: 0, zenDistance: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
@@ -3817,7 +3817,7 @@ const MODES = {
     params: () => ({ v0: 24, vmax: 72, accel: 1 }) },
   hardcore: { name: 'Hardcore', desc: 'Faster start, quicker acceleration, narrower track and nastier obstacles. Double score.', competitive: true, mul: 2,
     params: () => ({ v0: 34, vmax: 90, accel: 1.6, width: 0.78, obstacles: 1.5, moving: 1.4, d0: 0.35, rampDist: 3000 }) },
-  zen: { name: 'Zen', desc: 'No lethal obstacles, steady speed you choose, and you are caught if you fall. Just enjoy the view.', competitive: false, mul: 0.5,
+  zen: { name: 'Zen', desc: 'No lethal obstacles, steady speed you choose, and you are caught if you fall. Adds to your time and distance played and keeps its own record.', competitive: false, mul: 0.5,
     params: (S) => ({ v0: S.zenSpeed, vmax: S.zenSpeed, accel: 0, fixedSpeed: true, obstacles: 0.6, lethal: false }) },
   timetrial: { name: 'Time Trial', desc: 'Go as far as you can before the clock runs out: 30, 60, 90 or 180 seconds.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
@@ -4089,6 +4089,8 @@ const ACH = [
   ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
   ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
+  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [(D.records.zen || {}).dist || 0, 5000]],
+  ['zen30', 'Meditation', 'Spend 30 minutes in Zen in total.', 'eye', 2, (D) => [D.stats.zenTime || 0, 1800]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
   ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
   ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
@@ -4166,9 +4168,15 @@ const Progress = {
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
-    const counts = run.mode !== 'practice' && !run.debugUsed; // practice and developer-tool runs never touch statistics
+    // practice and developer-tool runs never touch statistics. Zen adds to lifetime time and distance (and its own
+    // totals) only: runs, skill counters, best-ofs and per-run achievements come from the other modes (owner decision, 1.9.19)
+    const lifetime = run.mode !== 'practice' && !run.debugUsed, counts = lifetime && run.mode !== 'zen';
+    if (lifetime) {
+      S.distance += dist; S.time += run.time; Session.distance += dist; Session.time += run.time;
+      if (run.mode === 'zen') { S.zenTime = (S.zenTime || 0) + run.time; S.zenDistance = (S.zenDistance || 0) + dist; }
+    }
     if (counts) {
-      S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
+      S.runs++; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
       S.hops += run.hops; S.fastFalls += run.fastFalls || 0; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
@@ -4178,7 +4186,7 @@ const Progress = {
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
-      Session.runs++; Session.distance += dist; Session.time += run.time; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
+      Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
     Progress.markMode(run.mode);
     const key = run.key;
@@ -4218,7 +4226,7 @@ const Progress = {
     const lvlBefore = Progress.level();
     if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
-    const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
+    const ach = Progress.check(run.mode === 'practice' || run.mode === 'zen' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
@@ -4448,7 +4456,10 @@ const UI = {
   coursePanel(C) {
     const name = el('input', { type: 'text', value: C.name || '', placeholder: 'Untitled course', maxlength: 32, 'aria-label': 'Course name' });
     name.addEventListener('change', () => { C.name = cpSlice(name.value, 32); name.value = C.name; Save.touch(); });
-    const best = Save.data.courseBests[CourseCode.key(C)];
+    // the best follows the rules as they are edited (sliders, seed, segments): see the Custom card's listeners
+    const bestP = el('p', { class: 'small' });
+    const updBest = () => { const best = Save.data.courseBests[CourseCode.key(C)]; bestP.textContent = best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.'; };
+    updBest(); UI.updateCourseBest = updBest;
     const input = el('input', { type: 'text', placeholder: 'Paste a PC1. code or link', 'aria-label': 'Course code to load' });
     const load = () => {
       try {
@@ -4461,7 +4472,7 @@ const UI = {
     return el('details', null, el('summary', { text: 'Course code' }),
       el('p', { class: 'small muted', text: 'Share these rules as a code or link. Anyone who opens it gets the same course rules (and the same layout if a seed is set). Each set of rules keeps its own best.' }),
       W.field('Course name', name),
-      el('p', { class: 'small', text: best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.' }),
+      bestP,
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(code())) ? 'Course code copied' : 'Copy failed') }, 'Copy course code'),
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
@@ -4648,6 +4659,8 @@ const W = {
     inp.addEventListener('input', () => { const v = Number(inp.value); out.textContent = fmt(v); onInput(v); });
     return el('label', { class: 'f' }, el('span', { class: 'lab', text: label }), out, inp);
   },
+  // show a value a slider's neighbour clamped (e.g. maximum speed raised with the starting speed)
+  setSlider(lab, v, fmt = (x) => x) { lab.querySelector('input').value = v; lab.querySelector('.val').textContent = fmt(v); },
   toggle(label, val, onChange, hint) {
     const inp = el('input', { type: 'checkbox', class: 'switch', checked: !!val, 'aria-label': label });
     inp.addEventListener('change', () => onChange(inp.checked));
@@ -4704,12 +4717,13 @@ function menuCards() {
 UI.statGroups = (S, D) => {
   const n = fmtNum, ds = dailyStreaks(D.daily.history), nb = BIOMES.length, seen = popcount(S.biomesSeen & ((1 << nb) - 1));
   return [
-    ['Overall', [['Runs', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
+    ['Overall', [['Runs (Zen not included)', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
       ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
     ['Skill', [['Near misses', n(S.nearMisses)], ['Perfect landings', n(S.perfectLandings)], ['Best combo', n(S.bestCombo)], ['Shards', n(S.shards)], ['Boosts', n(S.boosts)],
       ['Time trials survived', n(S.ttFinished)]]],
     ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
       ['Air time', fmtTime(S.airTime)], ['Rooftop landings', n(S.roofLandings)], ['Best rooftop chain', n(S.bestRoofChain)], ['Rooftop distance', n(S.roofDistance) + ' m']]],
+    ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n((D.records.zen || {}).dist || 0) + ' m']]],
     ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
     ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
     ['Biomes', [['Biomes discovered', seen + ' / ' + nb], ['Most in one run', n(S.bestBiomes)]]],
@@ -4720,7 +4734,7 @@ UI.statGroups = (S, D) => {
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
-    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom').map(([, r]) => r.best || 0));
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom' && k !== 'zen').map(([, r]) => r.best || 0)); // Zen keeps its own record
     const nav = [
       ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
       ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
@@ -4782,9 +4796,13 @@ const SCREENS = {
         const C = S.custom;
         const seed = el('input', { type: 'text', value: C.seed, placeholder: 'Random', maxlength: 24, 'aria-label': 'Course seed' });
         seed.addEventListener('change', () => { C.seed = cleanSeed(seed.value); seed.value = C.seed; Save.touch(); });
+        const kmh = (v) => Math.round(v * KMH) + ' km/h';
+        const spd0 = W.slider('Starting speed', C.startSpeed, 10, 70, 1, (v) => { C.startSpeed = v; if (C.maxSpeed < v) { C.maxSpeed = v; W.setSlider(spd1, v, kmh); } Save.touch(); }, kmh);
+        const spd1 = W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); if (C.maxSpeed !== v) W.setSlider(spd1, C.maxSpeed, kmh); Save.touch(); }, kmh);
+        const refresh = () => { if (UI.updateCourseBest) UI.updateCourseBest(); };
+        for (const evName of ['input', 'change', 'click']) opts.addEventListener(evName, refresh);
         opts.append(el('details', null, el('summary', { text: 'Custom rules' }),
-          W.slider('Starting speed', C.startSpeed, 10, 70, 1, (v) => { C.startSpeed = v; if (C.maxSpeed < v) C.maxSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
-          W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
+          spd0, spd1,
           W.slider('Acceleration', C.accel, 0, 3, 0.1, (v) => { C.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', C.gravity, 0.4, 2, 0.05, (v) => { C.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
           W.slider('Jump height', C.jumpH, 0.8, 3, 0.05, (v) => { C.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),

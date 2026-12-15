@@ -32,6 +32,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.9.16 | Review fixes (pass N) | 2026-12-15 | One P3 from regression pass N (Restore defaults / Import update the live run's jump and fast-fall); no P0–P2 found | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
 | 1.9.17 | Review fixes (pass O) | 2026-12-15 | One P2 and one P3 from regression pass O (Reset progress keeps settings; slow ramp lips are launches) | see SESSION_PROGRESS.md | local: unit 65/65, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
 | 1.9.18 | Review fixes (pass P) | 2026-12-15 | One P1 and two P3 from regression pass P (Zen collapse-segment fall loop, shared-seed mode, import during a run) | see SESSION_PROGRESS.md | local: unit 66/66, reach 84/0, tunnels 192/0, stress 0 failures, browser 43/43, deploy 10/10 |
+| 1.9.19 | Zen records policy and review fixes (pass Q) | 2026-12-15 | Owner decision: Zen adds lifetime time/distance and Zen achievements, keeps separate records; two new Zen achievements; two display P3 from pass Q | see SESSION_PROGRESS.md | local: unit 66/66, reach 84/0, tunnels 192/0, stress 0 failures, browser 45/45, deploy 10/10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

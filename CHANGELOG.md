@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.19] — 2026-12-15 — Zen records policy and review fixes (pass Q)
+
+### Changed (owner decision)
+- **Zen and records:**
+  - Zen now counts toward lifetime *Time played* and *Total distance*, its own new *Time in Zen* / *Distance in Zen* statistics and Zen-specific achievements.
+  - Zen keeps its own record, separate from the competitive modes. It no longer affects the run count, skill statistics, best-ofs, per-run achievements or the menu's headline *Personal best*.
+  - See KNOWN_ISSUES "Zen and records".
+- **New Zen achievements:** *Still Waters* (5,000 m in one Zen run) and *Meditation* (30 minutes in Zen in total).
+- The statistics screen has a Zen section, and the Zen mode text says how Zen counts.
+
+### Fixed (regression pass Q: no P0–P2; KNOWN_ISSUES Q1–Q2)
+- The Custom card's "Best on these rules" updates as the rules are edited.
+- The Custom speed sliders always show the effective (clamped) values.
+
 ## [1.9.18] — 2026-12-15 — Review fixes (pass P)
 
 Patch from regression pass P, an independent full review of `src/` on v1.9.17. It found one P1 and two P3 defects (KNOWN_ISSUES P1–P3).

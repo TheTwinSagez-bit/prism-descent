@@ -223,10 +223,36 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | P2 | P3: a shared `?seed=` link could be used up by Zen, Custom or Practice (which can't reproduce a course) instead of the mode it named | ✅ 1.9.18 (only linkable modes take it, and only the named one if the link names one; browser test) |
 | P3 | P3: importing a save while a run was paused kept that run open, so its record, stats and XP went into the imported profile | ✅ 1.9.18 (import ends the open run without saving it; browser test) |
 
-**Design note for the owner (not a defect, unchanged):**
-- Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
-- If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.
-- Related: the menu's headline *Personal best* includes the Zen record, which a long idle Zen run can top. If Zen is excluded above, exclude it there too.
+## Found by regression pass Q (independent full review of `src/` on v1.9.18; no P0–P2)
+- **Jump system confirmed:** 14,305 random presses in five modes produced 4,179 jumps (20 coyote jumps). Every jump had a press behind it and each press gave at most one jump. No coyote jump came after a jump, a launch or a recovery.
+- **Save validation:** fuzzing with 20,000 corrupted saves never threw.
+
+| # | Issue | Status |
+|---|---|---|
+| Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
+| Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
+
+## Zen and records (owner decision, 1.9.19)
+
+The owner decided: "Allow Zen mode to contribute toward lifetime playtime, distance traveled, and Zen-specific achievements. However, maintain separate personal records for Zen mode and competitive modes."
+
+How this was implemented:
+
+- **What Zen adds to:**
+  - lifetime *Time played* and *Total distance*;
+  - its own totals: *Time in Zen* and *Distance in Zen*;
+  - its own record (*Zen best distance* and Zen's best score);
+  - Zen-specific achievements: *Inner Peace* (1 km), and the new *Still Waters* (5 km in one run) and *Meditation* (30 minutes in total).
+- **Distance and time achievements:**
+  - lifetime distance achievements (*Explorer*, *Voyager*, *Odyssey*) count Zen distance;
+  - per-run best-of achievements (*Kilometre Club*, *Five Minutes Flat* …) do not.
+- **What stays competitive-only:**
+  - *Runs*, all skill counters and best-ofs (best distance, longest run, top speed, combo, rooftops …);
+  - per-run achievements;
+  - the menu's headline *Personal best*.
+- **Judgement calls:**
+  - Runs are not counted for Zen, because a Zen run can be finished at once, which would make *Play 250 runs* trivial to farm.
+  - Lifetime time and distance can only grow by actually playing.
 
 ## P3
 | # | Issue | Status |

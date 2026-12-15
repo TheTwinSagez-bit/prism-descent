@@ -519,6 +519,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('Zen policy: adds lifetime time and distance and its own totals, never runs, skill stats, best-ofs or the headline best', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; const S = Save.data.stats;
+      const before = { runs: S.runs, dist: S.distance, time: S.time, best: S.bestDistance, longest: S.longestRun, zt: S.zenTime || 0, zd: S.zenDistance || 0, nm: S.nearMisses };
+      Main.startRun('zen', { instant: true }); Main.autopilot = true; for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.autopilot = false;
+      Main.run.dist = 99999; Main.run.time = 9999; Main.run.nearMisses = 50; Main.endRun('finish');
+      const after = { runs: S.runs, dist: S.distance, time: S.time, best: S.bestDistance, longest: S.longestRun, zt: S.zenTime, zd: S.zenDistance, nm: S.nearMisses };
+      const zenRec = (Save.data.records.zen || {}).best || 0;
+      Main.quitToMenu(); const headline = [...document.querySelectorAll('#ui .stat')].find((d) => /Personal best/.test(d.textContent));
+      const shown = headline ? Number(headline.querySelector('b').textContent.replace(/[^0-9]/g, '')) : -1;
+      return { before, after, zenRec, shown, t300: !!Save.data.progress.achievements.t300 && !before.t300 };
+    });
+    const b = r.before, a = r.after;
+    ok(a.dist - b.dist === 99999 && a.time - b.time > 9998, 'Zen adds lifetime distance and time: ' + JSON.stringify(r));
+    ok(a.zd - b.zd === 99999 && a.zt - b.zt > 9998, 'Zen totals: ' + JSON.stringify(r));
+    ok(a.runs === b.runs && a.best === b.best && a.longest === b.longest && a.nm === b.nm, 'runs, best-ofs and skill counters untouched: ' + JSON.stringify(r));
+    ok(r.zenRec > 0 && r.shown >= 0 && r.shown !== r.zenRec, 'headline best excludes the Zen record: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass Q: Custom card keeps the course best and the speed sliders in step with the rules', async () => {
+    const r = await ev(() => {
+      const C = Save.data.settings.custom; const saved = JSON.stringify(C);
+      C.startSpeed = 20; C.maxSpeed = 30; C.obstacles = 1;
+      Save.data.courseBests[CourseCode.key(C)] = { best: 5000, dist: 900, name: '', date: Date.now() };
+      UI.show('modes');
+      const box = [...document.querySelectorAll('#ui details')].find((d) => d.querySelector('summary') && d.querySelector('summary').textContent === 'Custom rules');
+      const set = (label, v) => { const i = box.querySelector(`input[aria-label="${label}"]`); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); return i; };
+      const bestText = () => [...document.querySelectorAll('#ui p.small')].map((p) => p.textContent).find((t) => /on these rules/.test(t)) || '';
+      const before = bestText(); set('Obstacle density', 2); const after = bestText(); set('Obstacle density', 1); const back = bestText();
+      set('Starting speed', 50); const maxShown = Number(box.querySelector('input[aria-label="Maximum speed"]').value);
+      set('Maximum speed', 15); const maxClamped = Number(box.querySelector('input[aria-label="Maximum speed"]').value);
+      const out = { before, after, back, maxShown, maxClamped, eff: C.maxSpeed };
+      Object.assign(C, JSON.parse(saved)); return out;
+    });
+    ok(/5,000/.test(r.before) && /No best/.test(r.after) && /5,000/.test(r.back), 'course best follows the rules: ' + JSON.stringify(r));
+    ok(r.maxShown === 50 && r.maxClamped === 50 && r.eff === 50, 'speed sliders show the effective values: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

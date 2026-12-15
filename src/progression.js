@@ -57,6 +57,8 @@ const ACH = [
   ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
   ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
+  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [(D.records.zen || {}).dist || 0, 5000]],
+  ['zen30', 'Meditation', 'Spend 30 minutes in Zen in total.', 'eye', 2, (D) => [D.stats.zenTime || 0, 1800]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
   ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
   ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
@@ -134,9 +136,15 @@ const Progress = {
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
-    const counts = run.mode !== 'practice' && !run.debugUsed; // practice and developer-tool runs never touch statistics
+    // practice and developer-tool runs never touch statistics. Zen adds to lifetime time and distance (and its own
+    // totals) only: runs, skill counters, best-ofs and per-run achievements come from the other modes (owner decision, 1.9.19)
+    const lifetime = run.mode !== 'practice' && !run.debugUsed, counts = lifetime && run.mode !== 'zen';
+    if (lifetime) {
+      S.distance += dist; S.time += run.time; Session.distance += dist; Session.time += run.time;
+      if (run.mode === 'zen') { S.zenTime = (S.zenTime || 0) + run.time; S.zenDistance = (S.zenDistance || 0) + dist; }
+    }
     if (counts) {
-      S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
+      S.runs++; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
       S.hops += run.hops; S.fastFalls += run.fastFalls || 0; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
@@ -146,7 +154,7 @@ const Progress = {
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
-      Session.runs++; Session.distance += dist; Session.time += run.time; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
+      Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
     Progress.markMode(run.mode);
     const key = run.key;
@@ -186,7 +194,7 @@ const Progress = {
     const lvlBefore = Progress.level();
     if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
-    const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
+    const ach = Progress.check(run.mode === 'practice' || run.mode === 'zen' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };

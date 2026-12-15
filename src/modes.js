@@ -6,7 +6,7 @@ const MODES = {
     params: () => ({ v0: 24, vmax: 72, accel: 1 }) },
   hardcore: { name: 'Hardcore', desc: 'Faster start, quicker acceleration, narrower track and nastier obstacles. Double score.', competitive: true, mul: 2,
     params: () => ({ v0: 34, vmax: 90, accel: 1.6, width: 0.78, obstacles: 1.5, moving: 1.4, d0: 0.35, rampDist: 3000 }) },
-  zen: { name: 'Zen', desc: 'No lethal obstacles, steady speed you choose, and you are caught if you fall. Just enjoy the view.', competitive: false, mul: 0.5,
+  zen: { name: 'Zen', desc: 'No lethal obstacles, steady speed you choose, and you are caught if you fall. Adds to your time and distance played and keeps its own record.', competitive: false, mul: 0.5,
     params: (S) => ({ v0: S.zenSpeed, vmax: S.zenSpeed, accel: 0, fixedSpeed: true, obstacles: 0.6, lethal: false }) },
   timetrial: { name: 'Time Trial', desc: 'Go as far as you can before the clock runs out: 30, 60, 90 or 180 seconds.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },

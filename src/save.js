@@ -28,7 +28,7 @@ const DEFAULT_SAVE = {
   stats: {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
-    bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
+    bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0, zenTime: 0, zenDistance: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
