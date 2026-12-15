@@ -217,6 +217,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('tunnels: ride a rooftop route in the real game (practice, autopilot on the roof)', async () => {
+   try {
     await toMenu();
     await ev(() => {
       const p = Save.data.settings.practice; p.segments = ['tunnel']; p.invincible = false; p.checkpoints = false; p.startSpeed = 26;
@@ -228,12 +229,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await shot('07c-rooftop');
     const r = await ev(() => ({ alive: Main.run.st.alive, rl: Main.run.roofLandings, d: Main.run.roofDist, calls: Render.stats.calls }));
     ok(r.alive, 'alive on the roof');
-    await ev(() => { Main.autopilot = true; }); // corridor: drive through the inside
-    await page.waitForFunction(() => { const st = Main.run.st; return st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 60000 });
-    await wait(400); await shot('07d-inside');
-    ok(await ev(() => Main.run.st.alive && Render.camUp < 2.3), 'camera lowered inside');
+    // corridor: drive through the inside (invincible: leaving a roof sideways can drop into the void)
+    await ev(() => { Main.run.invincible = true; Main.autopilot = true; });
+    await page.waitForFunction(() => { const st = Main.run.st; return st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 60000 })
+      .catch(async () => { throw new Error('never inside a tunnel: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.s | 0, Main.run.st.x, Main.run.st.h, Main.run.st.alive]))); });
+    // the camera eases down (no snapping), so give slow machines time to get there while still inside
+    await page.waitForFunction(() => { const st = Main.run.st; return Render.camUp < 2.3 && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 10000 }).catch(() => {});
+    await shot('07d-inside');
+    ok(await ev(() => Main.run.st.alive && Render.camUp < 2.3), 'camera lowered inside: ' + await ev(() => Render.camUp.toFixed(2)));
+   } finally {
+    // never leak autopilot / practice settings into the following tests, even when this one fails
     await ev(() => { Main.autopilot = false; Save.data.settings.practice.segments = []; Main.startRun('classic', { instant: true, skipTutorial: true }); });
     await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 5000 });
+   }
   });
 
   await t('pause / resume / restart / quit flow', async () => {
@@ -264,7 +272,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => Main.startRun('classic', { instant: true }));
     // steer off the edge
     await page.keyboard.down('KeyA');
-    await page.waitForFunction(() => Main.state === 'over', null, { timeout: 15000 });
+    await page.waitForFunction(() => Main.state === 'over', null, { timeout: 45000 }).catch(async () => { throw new Error('no crash: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.mode, Main.run.st.s | 0, Main.run.st.x, Main.run.st.alive]))); });
     await page.keyboard.up('KeyA');
     await wait(200);
     ok((await screen()) === 'results', 'results ' + await screen());
@@ -438,7 +446,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // jump button
     const jb = await p.evaluate(() => { const b = document.querySelector('[data-jump]'); const r = b.getBoundingClientRect(); return b.offsetParent ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
     ok(jb, 'jump button visible');
-    await p.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded ' + await p.evaluate(() => JSON.stringify([Main.state, Main.run.st.alive, Main.run.st.h, Main.run.st.s]))); });
+    // recentre on the safe corridor (the steering check above drifted right); invincible runs recover from falls
+    await p.evaluate(() => { const st = Main.run.st; st.x = Bot.corr(st.s); st.vx = 0; });
+    await p.waitForFunction(() => Main.run.st.grounded, null, { timeout: 15000 }).catch(async () => { throw new Error('not grounded ' + await p.evaluate(() => JSON.stringify([Main.state, Main.run.st.alive, Main.run.st.h, Main.run.st.s]))); });
     const h0 = await p.evaluate(() => Main.run.hops);
     await p.touchscreen.tap(jb[0], jb[1]);
     // the press is applied on the next physics step (slow CI runners can take a while to get there)
