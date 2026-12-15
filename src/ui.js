@@ -27,9 +27,16 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
-    const f = node.querySelector('[autofocus]') || node.querySelector('.btn.primary, .btn');
-    if (f && !Input.isTouch()) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 30);
+    const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
+    if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
+  // Programmatic focus is only allowed once the player has interacted when the game is embedded
+  // in a cross-origin frame (Google Sites); focusing earlier makes the browser log errors.
+  canFocus() {
+    let top = true; try { top = window.top === window; } catch (e) { top = false; }
+    return top || !navigator.userActivation || navigator.userActivation.hasBeenActive;
+  },
+  focus(node) { if (!node || !UI.canFocus()) return; try { node.focus({ preventScroll: true }); } catch (e) { /* ignore */ } },
   back() {
     const c = UI.current;
     Sound.play('back');
@@ -66,7 +73,7 @@ const UI = {
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
       if (UI.modal) UI.modal.remove();
       UI.modal = m; UI.root.append(m);
-      setTimeout(() => m.querySelector('.btn').focus(), 20);
+      setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
   prompt(title, value, okLabel = 'Save') {
@@ -79,7 +86,7 @@ const UI = {
           el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
       if (UI.modal) UI.modal.remove();
       UI.modal = m; UI.root.append(m);
-      setTimeout(() => { inp.focus(); inp.select(); }, 20);
+      setTimeout(() => { UI.focus(inp); inp.select(); }, 20);
     });
   },
   flash(color) {
@@ -235,7 +242,9 @@ const SCREENS = {
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
           el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
-          el('div', { class: 'ver' }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+          el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
+            el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+            el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen')),
           el('div', { class: 'nav' }, nav.map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : ''), id: 'nav-' + id, onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
@@ -524,12 +533,13 @@ const SCREENS = {
       el('h2', { text: 'Paused' }),
       run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(run.dist)} m` }) : null,
       el('div', { class: 'nav' },
-        el('button', { class: 'btn primary', autofocus: true, onclick: () => Main.resume() }, 'Resume'),
+        el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(false) }, 'Restart'),
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen'),
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
   countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -547,7 +557,7 @@ const SCREENS = {
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo))),
       el('p', { class: 'small muted', text: `Course seed ${run.seed}` }),
       el('div', { class: 'btn-grid' },
-        el('button', { class: 'btn primary', autofocus: true, onclick: () => Main.restart(false) }, 'Retry'),
+        el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Replay same seed'),
         el('button', { class: 'btn', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Main menu'),
@@ -569,7 +579,7 @@ const SCREENS = {
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, shards and boosts chain into combos.')),
-      el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', autofocus: true, onclick: done }, 'Got it — let’s go'))));
+      el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
   },
   nogl() {
     return el('div', { class: 'center' }, el('div', { class: 'panel err' },

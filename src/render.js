@@ -765,7 +765,10 @@ const Render = {
       Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
     }
     Render.shake = Math.max(0, Render.shake - dt * 2.5);
-    const fovT = g.fov + (g.reducedMotion ? 0 : clamp((st.vs - 25) * 0.18, 0, 14) + Render.fovKick);
+    let fovT = g.fov + (g.reducedMotion ? 0 : clamp((st.vs - 25) * 0.18, 0, 14) + Render.fovKick);
+    // portrait / narrow screens: widen the vertical FOV so at least ~62° stays visible horizontally
+    const asp = Render.camera.aspect;
+    if (asp < 1.2) fovT = Math.min(108, Math.max(fovT, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI));
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();

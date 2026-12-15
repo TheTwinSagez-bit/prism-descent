@@ -12,8 +12,9 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 
 | How | What |
 |---|---|
-| Web | the GitHub Pages site (see *Deploy* below) |
-| Offline | download `dist/PrismDescent.html` and open it — everything (game, Three.js, styles) is inside that one file |
+| Web | **https://thetwinsagez-bit.github.io/prism-descent/** |
+| Offline download | **https://thetwinsagez-bit.github.io/prism-descent/dist/PrismDescent.html** (or [`dist/PrismDescent.html`](dist/PrismDescent.html) in this repo) — save it and open it; everything (game, Three.js, styles) is inside that one file |
+| Install | open the web version in Chrome → ⋮ menu → *Install Prism Descent* (works offline after the first visit) |
 | Local dev | open `index.html` directly from disk (`file://` works) |
 
 ### Controls (all remappable in Settings → Controls)
@@ -47,18 +48,29 @@ Touch: hold the left or right half of the screen (optional on-screen buttons). G
 ## Deploy
 
 ### GitHub Pages
-1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Push to `main`. `.github/workflows/deploy.yml` publishes `index.html`, `manifest.webmanifest`, `sw.js`, `icons/` and `dist/`.
-3. The site appears at `https://<owner>.github.io/prism-descent/`.
+Deployment is automatic: every push to `main` runs `.github/workflows/deploy.yml`, which checks the build, assembles the site with `node tools/site.js` and publishes it.
 
-> GitHub Pages for a **private** repository needs a paid GitHub plan. On a free account, make the repository public first (Settings → General → Danger zone → Change visibility).
+One-time setup (repository owner): **Settings → Pages → Build and deployment → Source: GitHub Actions**. The workflow also tries to switch this on by itself; if its first run fails at *configure-pages*, set it manually and re-run the workflow (**Actions → Deploy to GitHub Pages → Run workflow**).
+
+The site is served at `https://thetwinsagez-bit.github.io/prism-descent/`. All paths are relative, so it also works from any other folder or host.
 
 ### Google Sites
-1. Edit your site → **Insert → Embed → By URL** and paste the GitHub Pages URL, **or** choose **Embed code** and paste:
-   ```html
-   <iframe src="https://<owner>.github.io/prism-descent/" style="width:100%;height:100%;border:0" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>
-   ```
-2. Resize the embed box to at least 800 × 500. Click into the frame to give it the keyboard. The game pauses automatically when the frame loses focus, only captures the arrow keys while a run is in progress, and the fullscreen button works when the embed allows it (the `allowfullscreen` attribute above). *Theater mode* (Settings → Accessibility) hides the HUD for a clean embedded view.
+1. Open your site in the Google Sites editor.
+2. **Insert → Embed → By URL**, paste `https://thetwinsagez-bit.github.io/prism-descent/` and choose **Whole page**, then **Insert**.
+   - Or use **Insert → Embed → Embed code** and paste:
+     ```html
+     <iframe src="https://thetwinsagez-bit.github.io/prism-descent/" style="width:100%;height:100%;border:0" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe>
+     ```
+3. Drag the embed box's corners to make it big — at least about 800 × 500 on desktop. 16:9 looks best.
+4. **Publish** the site, open the published page (not the editor) and test it.
+
+How it behaves inside Google Sites (verified with a simulated cross-origin, sandboxed embed in `tests/deploy.js`):
+- Click once inside the game to give it the keyboard; the arrow keys then steer without scrolling the page.
+- It pauses by itself when you click outside the frame or switch tabs.
+- Progress is saved inside the embed when the browser allows it. If the browser blocks storage for embedded pages, the game still runs, but progress lasts only until the page is closed. For permanent saves, play on the full site or use *Settings → Data → Export*.
+- Offline caching is not available inside an embed. Use the full site or the download for offline play.
+- Fullscreen (**F** or the button) works when the embed allows it. If a browser refuses, the game tells you, and opening the site in its own tab always works.
+- *Settings → Accessibility → Theater mode* hides the HUD for a clean view.
 
 ## Develop
 

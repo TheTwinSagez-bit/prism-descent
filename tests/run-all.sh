@@ -9,4 +9,5 @@ fi
 node tests/unit.js
 node tests/reach.js "${REACH_SEEDS:-12}" "${REACH_DIST:-4000}"
 node tests/browser.js
+node tests/deploy.js
 echo "all tests passed"

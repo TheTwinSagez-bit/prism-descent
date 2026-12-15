@@ -26,13 +26,10 @@ jobs:
           node tools/build.js
           git diff --exit-code -- index.html dist/PrismDescent.html sw.js
       - name: Assemble site
-        run: |
-          mkdir -p _site/dist _site/icons
-          cp index.html manifest.webmanifest sw.js _site/
-          cp dist/PrismDescent.html _site/dist/
-          cp icons/* _site/icons/
-          touch _site/.nojekyll
+        run: node tools/site.js _site
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

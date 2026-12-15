@@ -2,6 +2,24 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.0.0] — 2026-12-15 — stable release
+
+### Fixed
+- **Embeds:** the game showed its error screen instead of starting inside an iframe that forbids service workers (strict-sandbox embeds). Offline-cache registration is now optional and can never stop the game from starting.
+- **Embeds:** inside a cross-origin iframe (Google Sites), the game no longer focuses buttons before the player has clicked; the browser had been logging errors for that.
+- **Portrait phones:** the camera keeps at least ~62° of horizontal view on tall screens, so the whole track width stays visible.
+- **Touch devices:** fullscreen was only reachable with the F key; the main menu and pause menu now have a Fullscreen button.
+
+### Added (release engineering)
+- `tools/site.js` assembles the GitHub Pages site (used by the deploy workflow) and checks that every pre-cached file exists.
+- `tests/deploy.js` serves the assembled site over HTTP. It checks relative paths, the manifest and icons, playability, service-worker offline reload, three kinds of cross-origin embed (Google-Sites-style sandbox, plain, strict sandbox with storage blocked), a portrait phone with touch, and the standalone download with no network.
+- Browser suite: remapped keys steer, *Restore defaults* works, the mute key and volume settings reach the audio graph, and the menu fullscreen button enters and leaves fullscreen.
+- Deploy workflow asks GitHub to enable Pages automatically (`enablement: true`).
+
+### Docs
+- README: live URL, download link, step-by-step Google Sites embedding.
+- DEVELOPMENT.md: a hardware verification checklist.
+
 ## [1.0.0-rc.1] — 2026-12-14 — release candidate
 
 All automated suites pass locally and on GitHub Actions. Final 1.0.0 waits on the items in ROADMAP.md that need the deployed site or real hardware.

@@ -262,6 +262,47 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('controls: a remapped key steers, restoring defaults works', async () => {
+    await ev(() => { Save.data.settings.controls.keys.right = ['KeyL']; Input.cfg = Save.data.settings.controls; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
+    await wait(150);
+    const x0 = await ev(() => Main.run.st.x);
+    await page.keyboard.down('KeyD'); await wait(200); await page.keyboard.up('KeyD');
+    const x1 = await ev(() => Main.run.st.x);
+    await page.keyboard.down('KeyL'); await wait(250); await page.keyboard.up('KeyL');
+    const x2 = await ev(() => Main.run.st.x);
+    ok(Math.abs(x1 - x0) < 0.15, `old key still steers ${x0}->${x1}`); ok(x2 > x1 + 0.2, `new key ${x1}->${x2}`);
+    await toMenu();
+    await ev(() => UI.show('settings', { tab: 'controls' })); await wait(100);
+    await clickText('Restore defaults');
+    ok(await ev(() => Save.data.settings.controls.keys.right.includes('KeyD')), 'defaults restored');
+    await toMenu();
+  });
+
+  await t('audio: mute key and volume settings reach the audio graph', async () => {
+    await page.mouse.click(5, 5); // a user gesture unlocks Web Audio
+    const r0 = await ev(() => { Sound.init(); return { ok: Sound.ok, muted: Save.data.settings.audio.muted }; });
+    ok(r0.ok, 'audio context');
+    await page.keyboard.press('KeyM'); await wait(300);
+    const g1 = await ev(() => ({ muted: Save.data.settings.audio.muted, gain: Sound.master.gain.value }));
+    ok(g1.muted !== r0.muted, 'M toggles mute');
+    if (g1.muted) ok(g1.gain < 0.05, 'muted gain ' + g1.gain);
+    await page.keyboard.press('KeyM'); await wait(300);
+    await ev(() => { Save.data.settings.audio.master = 0.3; Sound.apply(Save.data.settings.audio); }); await wait(400);
+    const g2 = await ev(() => Sound.master.gain.value);
+    ok(Math.abs(g2 - 0.3) < 0.05, 'master volume ' + g2);
+    await ev(() => { Save.data.settings.audio.master = 0.8; Sound.apply(Save.data.settings.audio); });
+  });
+
+  await t('fullscreen: menu button enters and leaves fullscreen', async () => {
+    await toMenu();
+    const b = await (await page.$('#menu-fullscreen')).boundingBox();
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await wait(400);
+    ok(await ev(() => !!document.fullscreenElement), 'entered fullscreen');
+    const b2 = await (await page.$('#menu-fullscreen')).boundingBox();
+    await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2); await wait(400);
+    ok(await ev(() => !document.fullscreenElement), 'left fullscreen');
+  });
+
   await t('save: persists across reload, corrupt save recovers with backup', async () => {
     await ev(() => { Save.data.stats.runs = 4242; Save.write(); });
     await page.reload();

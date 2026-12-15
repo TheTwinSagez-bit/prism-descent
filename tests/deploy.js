@@ -1,0 +1,170 @@
+// Deployment test: assembles the GitHub Pages site, serves it over HTTP and checks what a real visitor
+// (or a Google Sites embed) would hit: relative assets, service worker + offline reload, cross-origin
+// sandboxed iframes, blocked storage, portrait phones and the standalone download.
+// Usage: node tests/deploy.js
+'use strict';
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const SITE = path.join(ROOT, '.shots', 'site');
+const OUT = process.env.SHOTS || path.join(ROOT, '.shots');
+execFileSync(process.execPath, [path.join(ROOT, 'tools', 'site.js'), SITE], { stdio: 'inherit' });
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const hits = [];
+function serve(dir, extra = {}) {
+  const srv = http.createServer((req, res) => {
+    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    hits.push(u);
+    if (extra[u]) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(extra[u]); }
+    let f = path.join(dir, u.endsWith('/') ? u + 'index.html' : u);
+    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  return new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv)));
+}
+
+let pass = 0, fail = 0;
+const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL/i;
+async function t(name, fn) {
+  const t0 = Date.now();
+  let timer; const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), 120000); });
+  try { await Promise.race([fn(), to]); pass++; console.log(`ok   ${name} (${Date.now() - t0} ms)`); }
+  catch (e) { fail++; console.log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
+  finally { clearTimeout(timer); }
+}
+const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
+const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'menu' && UI.current === 'menu'";
+
+(async () => {
+  const site = await serve(SITE);
+  const SITE_URL = `http://127.0.0.1:${site.address().port}/`;
+  const sitesSandbox = 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox allow-downloads allow-modals';
+  const frame = (sandbox) => `<!doctype html><title>host</title><body style="margin:0;background:#fff">
+    <p>Host page (simulated Google Sites)</p>
+    <iframe id="g" src="${SITE_URL}" ${sandbox ? `sandbox="${sandbox}"` : ''} allow="fullscreen; autoplay; gamepad" allowfullscreen style="width:960px;height:540px;border:0"></iframe>`;
+  // a second server = a different origin, like sites.google.com embedding github.io
+  const host = await serve(SITE, { '/sites.html': frame(sitesSandbox), '/strict.html': frame('allow-scripts'), '/plain.html': frame('') });
+  const HOST_URL = `http://127.0.0.1:${host.address().port}/`;
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const errs = [];
+  const watch = (p, tag) => {
+    p.on('console', (m) => { if ((m.type() === 'error') && !IGNORE.test(m.text())) errs.push(`${tag} ${m.type()}: ${m.text()}`); });
+    p.on('pageerror', (e) => errs.push(`${tag} pageerror: ${e.message}`));
+  };
+
+  await t('site: all files present, relative paths only', async () => {
+    const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+    const refs = [...html.matchAll(/(?:href|src)="([^"#][^"]*)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:'));
+    ok(refs.every((u) => !/^(https?:)?\/\//.test(u) && !u.startsWith('/')), 'absolute reference: ' + refs.filter((u) => /^(https?:)?\/\//.test(u) || u.startsWith('/')).join(', '));
+    for (const u of refs) ok(fs.existsSync(path.join(SITE, u)), 'missing ' + u);
+    ok(!/https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\//i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/xmlns(:\w+)?="[^"]*"/g, '').match(/<head[\s\S]*?<\/head>/)[0]), 'external URL in <head>');
+  });
+
+  let ctx, page;
+  await t('HTTP: boots from the site URL, manifest + icons load, no errors', async () => {
+    ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    page = await ctx.newPage(); watch(page, 'site');
+    const bad = [];
+    page.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); });
+    await page.goto(SITE_URL);
+    await page.waitForFunction(ready, null, { timeout: 20000 });
+    const man = await page.evaluate(async () => { const r = await fetch(document.querySelector('link[rel=manifest]').href); const j = await r.json(); return Promise.all(j.icons.map((i) => fetch(new URL(i.src, r.url)).then((x) => x.status))); });
+    ok(man.every((s) => s === 200), 'icons ' + man.join(','));
+    ok(!bad.length, bad.join(' | '));
+    await page.screenshot({ path: path.join(OUT, 'deploy-site.png') });
+  });
+
+  await t('HTTP: a run can be played (Space → countdown → playing, steering moves)', async () => {
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 8000 });
+    await page.evaluate(() => { Main.run.invincible = true; });
+    const x0 = await page.evaluate(() => Main.run.st.x);
+    await page.keyboard.down('KeyD'); await page.waitForTimeout(250); await page.keyboard.up('KeyD');
+    ok((await page.evaluate(() => Main.run.st.x)) > x0 + 0.2, 'steer');
+  });
+
+  await t('PWA: service worker installs and the game reloads offline', async () => {
+    await page.waitForFunction(() => navigator.serviceWorker.controller || navigator.serviceWorker.ready.then(() => true), null, { timeout: 15000 });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload(); await page.waitForFunction(ready, null, { timeout: 20000 });
+    ok(await page.evaluate(() => !!navigator.serviceWorker.controller), 'page controlled by SW');
+    await ctx.setOffline(true);
+    await page.reload(); await page.waitForFunction(ready, null, { timeout: 20000 });
+    ok(await page.evaluate(() => Render.ok), 'renders offline');
+    await ctx.setOffline(false);
+    await ctx.close();
+  });
+
+  for (const [file, label, storage] of [['sites.html', 'Google-Sites-style sandboxed iframe (cross-origin)', true], ['plain.html', 'plain cross-origin iframe', true], ['strict.html', 'strict sandbox (scripts only, storage blocked)', false]]) {
+    await t(`embed: ${label} boots, takes keyboard focus on click, steers, pauses on blur`, async () => {
+      const c = await browser.newContext({ viewport: { width: 1100, height: 700 } });
+      const p = await c.newPage(); watch(p, file);
+      await p.goto(HOST_URL + file);
+      const f = await (await p.waitForSelector('#g')).contentFrame();
+      await f.waitForFunction(ready, null, { timeout: 20000 });
+      const info = await f.evaluate(() => ({ store: Store.ok, embedded: window.top !== window, gl: Render.ok }));
+      ok(info.gl && info.embedded, JSON.stringify(info));
+      ok(info.store === storage, 'storage available: ' + info.store);
+      await f.evaluate(() => { Save.data.settings.tutorialDone = true; });
+      // the player clicks into the embed, then plays with the keyboard
+      await p.mouse.click(700, 400);
+      await p.keyboard.press('Space');
+      await f.waitForFunction(() => Main.state === 'playing', null, { timeout: 8000 });
+      await f.evaluate(() => { Main.run.invincible = true; });
+      const x0 = await f.evaluate(() => Main.run.st.x);
+      await p.keyboard.down('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.up('ArrowRight');
+      ok((await f.evaluate(() => Main.run.st.x)) > x0 + 0.2, 'steer in iframe');
+      // host page must not scroll from arrow keys while playing
+      ok((await p.evaluate(() => scrollY)) === 0, 'host scrolled');
+      await f.evaluate(() => window.dispatchEvent(new Event('blur')));
+      ok((await f.evaluate(() => Main.state)) === 'paused', 'auto-pause on blur');
+      // fullscreen request must not throw inside the frame
+      await f.evaluate(() => UI.fullscreen()); await p.waitForTimeout(200);
+      await p.screenshot({ path: path.join(OUT, `deploy-${file.replace('.html', '')}.png`) });
+      await c.close();
+    });
+  }
+
+  await t('portrait phone (390×844, touch): menu fits, run playable, touch steers', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const p = await c.newPage(); watch(p, 'portrait');
+    await p.goto(SITE_URL); await p.waitForFunction(ready, null, { timeout: 20000 });
+    const fit = await p.evaluate(() => { const b = document.getElementById('nav-play').getBoundingClientRect(); return b.width > 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1; });
+    ok(fit, 'play button visible');
+    await p.screenshot({ path: path.join(OUT, 'deploy-portrait-menu.png') });
+    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
+    await p.waitForTimeout(300);
+    const x0 = await p.evaluate(() => Main.run.st.x);
+    const cdp = await c.newCDPSession(p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 360, y: 600 }] });
+    await p.waitForTimeout(300);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    ok((await p.evaluate(() => Main.run.st.x)) > x0 + 0.15, 'touch steer');
+    const hud = await p.evaluate(() => [...document.querySelectorAll('#hud *')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).length);
+    ok(hud === 0, hud + ' HUD elements overflow');
+    await p.screenshot({ path: path.join(OUT, 'deploy-portrait-play.png') });
+    await c.close();
+  });
+
+  await t('standalone download (dist/PrismDescent.html) runs from file:// with no network', async () => {
+    const c = await browser.newContext({ viewport: { width: 1024, height: 600 } });
+    await c.route('**/*', (r) => (r.request().url().startsWith('file:') || r.request().url().startsWith('data:') ? r.continue() : r.abort()));
+    const p = await c.newPage(); watch(p, 'standalone');
+    await p.goto('file://' + path.join(SITE, 'dist', 'PrismDescent.html'));
+    await p.waitForFunction(ready, null, { timeout: 20000 });
+    ok(await p.evaluate(() => Render.ok && !!window.PD_STANDALONE), 'standalone flag');
+    await c.close();
+  });
+
+  await t('no console errors in any context', async () => { ok(!errs.length, errs.slice(0, 4).join(' | ')); });
+
+  await browser.close(); site.close(); host.close();
+  console.log(`deploy: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

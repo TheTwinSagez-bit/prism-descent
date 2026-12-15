@@ -44,8 +44,11 @@ const Main = {
     Main.registerSW();
   },
   registerSW() {
-    if (window.PD_STANDALONE || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
-    navigator.serviceWorker.register('sw.js').catch((e) => Log.err(e, 'sw'));
+    // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
+    try {
+      if (window.PD_STANDALONE || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+      navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache unavailable; the game still runs */ });
+    } catch (e) { /* service workers unavailable here (e.g. sandboxed iframe): play online only */ }
   },
   rebindCanvas() { /* touch listeners live on #stage, so a new canvas needs nothing */ },
   playing() { return Main.state === 'playing' || Main.state === 'countdown'; },

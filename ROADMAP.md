@@ -8,7 +8,7 @@
 | 0.9.0 | feature-complete beta, automated suites green | ✅ |
 | 0.9.1 | QA fixes (daily countdown, trail blending), CI green | ✅ |
 | 1.0.0-rc.1 | release candidate: all automated suites green locally and in CI | ✅ |
-| 1.0.0 | Pages enabled + live URL checked, real-hardware perf and touch checks signed off | ⬜ |
+| 1.0.0 | stable release: embed/portrait/fullscreen fixes, deployment tests, GitHub Pages workflow | ✅ code · 🟡 live URL and real-hardware checks (see DEVELOPMENT.md checklist) |
 
 ## Features
 | Area | Status |
@@ -21,12 +21,12 @@
 | Achievements, XP, statistics | ✅ (browser, partial — not every achievement is triggered by a test) |
 | Save versioning, corruption recovery, export/import | ✅ (unit + browser) |
 | Keyboard remap, conflicts, keyboard-only menus | ✅ (browser) |
-| Touch controls | ✅ emulated touch · 🟡 real iOS / Android devices |
+| Touch controls | ✅ emulated touch, landscape + portrait · 🟡 real iOS / Android devices |
 | Gamepad | 🟡 needs a real controller |
 | Audio / music | ✅ runs without errors · 🟡 listening test |
 | Performance on Chromebooks / phones | 🟡 needs real hardware (Automatic preset scales resolution from measured frame time) |
-| Offline PWA install | 🟡 needs a real browser on the deployed site |
-| Google Sites embed | 🟡 needs the deployed site |
+| Offline PWA | ✅ service worker + offline reload over HTTP (deploy test) · 🟡 *Install* prompt on a real device |
+| Google Sites embed | ✅ simulated cross-origin sandboxed embeds (deploy test) · 🟡 real Google Sites page |
 
 ## Ideas after 1.0
 - Optional ghost replay of your best run.
