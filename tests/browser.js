@@ -231,12 +231,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.alive, 'alive on the roof');
     // corridor: drive through the inside (invincible: leaving a roof sideways can drop into the void)
     await ev(() => { Main.run.invincible = true; Main.autopilot = true; });
-    await page.waitForFunction(() => { const st = Main.run.st; return st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 60000 })
+    // freeze the run the moment the sphere is inside a tube, then step the renderer at 60 fps: on slow machines the
+    // sphere can cross a whole tunnel in a couple of rendered frames, so wall-clock waits are not reliable here
+    await page.waitForFunction(() => { const st = Main.run.st; const inside = st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; if (inside) Main.pause(); return inside; }, null, { timeout: 60000 })
       .catch(async () => { throw new Error('never inside a tunnel: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.s | 0, Main.run.st.x, Main.run.st.h, Main.run.st.alive]))); });
-    // the camera eases down (no snapping), so give slow machines time to get there while still inside
-    await page.waitForFunction(() => { const st = Main.run.st; return Render.camUp < 2.3 && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 10000 }).catch(() => {});
+    const cam = await ev(() => {
+      const st = Main.run.st, ups = [];
+      for (let i = 0; i < 60; i++) { Render.frame(st, { dt: 1 / 60, time: Main.time + i / 60, snap: false, dead: false, showDead: false }); ups.push(Render.camUp); }
+      const steps = ups.slice(1).map((u, i) => Math.abs(u - ups[i]));
+      return { alive: st.alive, up: Render.camUp, maxStep: Math.max(...steps) };
+    });
     await shot('07d-inside');
-    ok(await ev(() => Main.run.st.alive && Render.camUp < 2.3), 'camera lowered inside: ' + await ev(() => Render.camUp.toFixed(2)));
+    ok(cam.alive && cam.up < 2.3, 'camera lowered inside: ' + JSON.stringify(cam));
+    ok(cam.maxStep < 0.2, 'camera eases (no snapping): ' + JSON.stringify(cam));
    } finally {
     // never leak autopilot / practice settings into the following tests, even when this one fails
     await ev(() => { Main.autopilot = false; Save.data.settings.practice.segments = []; Main.startRun('classic', { instant: true, skipTutorial: true }); });
