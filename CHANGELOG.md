@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.11] — 2026-12-15 — Review fixes (pass J)
+
+Patch from regression pass J, an independent full review of `src/`. It found one P2 and three P3 defects, with no P0/P1 and no regressions. Details are in KNOWN_ISSUES J1–J4.
+
+### Fixed
+- **Practice checkpoints after a crash:** the results screen of a Practice run with checkpoints has *Restart from checkpoint*, and R there goes to the checkpoint too.
+  - Before, the checkpoint was lost once the results appeared, and touch players could never use it after a crash.
+  - The developer *Last checkpoint* on a finished run now reopens it as a normal run, replacing the 1.9.5 guard; the next crash shows results again.
+- **Theater mode** follows *Restore default settings* and *Import save* immediately.
+- **Level cap:** the menu shows "Max level" at level 99 instead of an ever-growing "5,000 / 1,144 XP".
+- **Developer-tool runs** no longer show "Experience +N" on the results screen; they earn none.
+
 ## [1.9.10] — 2026-12-15 — Review fixes (pass I)
 
 Patch from regression pass I, an independent full review of `src/`. It found one P2 edge case and one P3 label, with no P0/P1 and no regressions. It also fixes a CI test flake. Details are in KNOWN_ISSUES I1–I3.

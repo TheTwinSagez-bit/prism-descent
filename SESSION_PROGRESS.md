@@ -98,7 +98,14 @@
 - **v1.9.10, "Review fixes (pass I)":** I1–I3 fixed.
   - Local results: unit 58/58, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 38/38, deploy 10/10.
   - The browser suite also passes 38/38 under 2× CPU load.
-  - CI and Pages results are recorded below once checked.
+  - CI green and Pages deploy succeeded on `641a689`.
+- **Regression pass J** (v1.9.10):
+  - the full suite on a fresh clone of `641a689` was green (unit 58, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 38, deploy 10);
+  - an independent full review found one P2 and three P3 defects, with no P0/P1 and no regressions (KNOWN_ISSUES J1–J4);
+  - the count restarts.
+- **Owner instruction received (mid-pass):** finish this task, then implement a tuned jump buffer (100 ms) and coyote time (50 ms) as a new roadmap task, then continue the roadmap.
+- **v1.9.11, "Review fixes (pass J)":** J1–J4 fixed.
+  - Local full suite: unit 58, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (10,005 segments, 1,000 jumps, 100 restarts), browser 39, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

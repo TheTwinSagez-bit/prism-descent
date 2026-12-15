@@ -362,7 +362,7 @@ const SCREENS = {
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
             el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
-            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
+            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
         el('div', { class: 'menu-right' }, menuCards())));
@@ -684,6 +684,7 @@ const SCREENS = {
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
+        Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),

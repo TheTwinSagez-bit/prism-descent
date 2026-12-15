@@ -161,6 +161,14 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | I2 | P3: with a `?seed=…&mode=…` link, the menu's Play button still named the previous mode | ✅ 1.9.10 (checked in a browser script) |
 | I3 | CI flake (introduced by the 1.9.8 test change): the fast-fall check waited to see the ball airborne before holding S, which could miss most of a short hop on a slow runner | ✅ 1.9.10 (S held from the jump press; suite passes under 2× CPU load) |
 
+## Found by regression pass J (independent full review of `src/` on v1.9.10; no P0/P1, no regressions)
+| # | Issue | Status |
+|---|---|---|
+| J1 | P2: a crashed Practice run lost its checkpoint once the results screen appeared; touch players had no way back to it | ✅ 1.9.11 (results-screen button and R; browser test) |
+| J2 | P3: Theater mode was not refreshed after Restore default settings / Import | ✅ 1.9.11 (browser test) |
+| J3 | P3: at level 99 the XP text grew without limit | ✅ 1.9.11 ("Max level") |
+| J4 | P3: results showed "Experience +N" for developer-tool runs that earn no XP | ✅ 1.9.11 (browser test) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

@@ -97,6 +97,7 @@ const Progress = {
   level() { return Modes.level(Save.data.progress.xp); },
   levelInfo() {
     const xp = Save.data.progress.xp, L = Modes.level(xp), a = Modes.xpFor(L), b = Modes.xpFor(L + 1);
+    if (L >= 99) return { level: L, xp, into: 0, need: 0, pct: 1, max: true }; // level cap
     return { level: L, xp, into: xp - a, need: b - a, pct: clamp((xp - a) / Math.max(1, b - a), 0, 1) };
   },
   addXP(n) {
@@ -186,7 +187,7 @@ const Progress = {
     const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
-    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
+    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp: run.debugUsed ? 0 : xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
   },
   icon(a, size = 40, unlocked = true) {
     const tier = a[4];

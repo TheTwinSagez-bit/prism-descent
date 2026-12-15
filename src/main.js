@@ -90,6 +90,7 @@ const Main = {
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
+    $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
@@ -170,8 +171,11 @@ const Main = {
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
   },
+  // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
+  canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
-    const run = Main.run; if (!run || run.mode !== 'practice' || run.over || !run.cps.length) return;
+    const run = Main.run; if (!Main.canCheckpoint()) return;
+    if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
@@ -225,7 +229,7 @@ const Main = {
       return UI.back();
     }
     if (a === 'restart') {
-      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.run && Main.run.mode === 'practice' && Main.run.checkpoints && st !== 'over') return Main.restartCheckpoint(); return Main.restart(false); }
+      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
     if (a === 'jump' || (a === 'start' && (st === 'playing' || st === 'countdown'))) {

@@ -355,7 +355,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // Esc inside a confirmation dialog on the pause menu
       Main.pause(); const before = Main.state + '/' + UI.current; const dlg = document.createElement('div'); let cancelled = false; UI._openModal(dlg, () => { dlg.remove(); cancelled = true; }); const hadModal = !!UI.modal; const esc = (Main.onAction('pause'), { before, hadModal, cancelled, state: Main.state, modal: !!UI.modal }); // UI.confirm is stubbed by an earlier test
       // practice checkpoint saved on a raised surface
-      Main.resume(); Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Main.resume(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
       Main.run.cps.push({ s: Main.run.st.s + 4, x: 0, h: 0.8, vs: 20, t: 0 }); Main.restartCheckpoint();
       return { kept, esc, h: Main.run.st.h };
     });
@@ -418,6 +418,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass J: checkpoint after a crash, theater after restore, no XP shown for developer runs', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Save.data.settings.practice.checkpoints = true; Save.data.settings.practice.invincible = false;
+      Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.run.cps.push({ s: Main.run.st.s + 10, x: 0, h: 0, vs: 20, t: 0 }); Main.endRun('crash');
+      const btn = [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Restart from checkpoint');
+      if (btn) btn.click(); const cp = { btn: !!btn, state: Main.state, over: Main.run.over };
+      Save.data.settings.theater = true; Main.applySettings(); Save.data.settings.theater = false; Main.applySettings();
+      const theater = document.getElementById('app').classList.contains('theater');
+      Main.startRun('zen', { instant: true }); Main.run.debugUsed = true; for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.endRun('finish');
+      return { cp, theater, xp: Main.lastSummary.xp };
+    });
+    ok(r.cp.btn && r.cp.state === 'playing' && !r.cp.over, 'checkpoint from the results screen: ' + JSON.stringify(r.cp));
+    ok(!r.theater, 'theater class follows the restored setting');
+    ok(r.xp === 0, 'developer run shows no XP: ' + r.xp);
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;
@@ -436,9 +454,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.pause(); const btn = [...document.querySelectorAll('#app button')].find((b) => b.textContent === 'Finish run');
       if (btn) btn.click();
       const zen = { seen, btn: !!btn, state: Main.state, screen: UI.current, rec: !!Save.data.records.zen };
-      // a finished run ignores Restart from checkpoint
+      // a finished Practice run reopened at its checkpoint is a live run again: the next crash shows results (no soft-lock)
+      Save.data.settings.practice.checkpoints = true;
       Main.startRun('practice', { instant: true }); Main.run.cps.push({ s: Main.run.st.s, x: 0, h: 0, vs: 20, t: 0 }); Main.endRun('crash');
-      Main.restartCheckpoint(); const cp = Main.state;
+      Main.restartCheckpoint(); Main.endRun('crash'); const cp = Main.state + '/' + UI.current;
       // Custom: the results compare with this course's best, not a global Custom record
       Save.data.records.custom = { best: 1e9, dist: 0, time: 0, date: 0, seed: 'X' };
       Main.startRun('custom', { instant: true, seed: 'CUSTOMPB' }); for (let i = 0; i < 60; i++) Main.update(1 / 60);
@@ -447,7 +466,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return { zen, cp, custom };
     });
     ok(r.zen.seen && r.zen.btn && r.zen.state === 'over' && r.zen.screen === 'results' && r.zen.rec, 'Zen finish: ' + JSON.stringify(r.zen));
-    ok(r.cp === 'over', 'checkpoint restart ignored on a finished run: ' + r.cp);
+    ok(r.cp === 'over/results', 'reopened checkpoint run ends normally again: ' + r.cp);
     ok(r.custom.newBest && r.custom.prev === 0 && r.custom.rec === 1e9, 'Custom course best: ' + JSON.stringify(r.custom));
     await toMenu();
   });

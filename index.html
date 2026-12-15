@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.10';
+const VERSION = '1.9.11';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4107,6 +4107,7 @@ const Progress = {
   level() { return Modes.level(Save.data.progress.xp); },
   levelInfo() {
     const xp = Save.data.progress.xp, L = Modes.level(xp), a = Modes.xpFor(L), b = Modes.xpFor(L + 1);
+    if (L >= 99) return { level: L, xp, into: 0, need: 0, pct: 1, max: true }; // level cap
     return { level: L, xp, into: xp - a, need: b - a, pct: clamp((xp - a) / Math.max(1, b - a), 0, 1) };
   },
   addXP(n) {
@@ -4196,7 +4197,7 @@ const Progress = {
     const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
-    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
+    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp: run.debugUsed ? 0 : xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
   },
   icon(a, size = 40, unlocked = true) {
     const tier = a[4];
@@ -4715,7 +4716,7 @@ const SCREENS = {
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
             el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
-            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
+            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
         el('div', { class: 'menu-right' }, menuCards())));
@@ -5037,6 +5038,7 @@ const SCREENS = {
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
+        Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
@@ -5578,6 +5580,7 @@ const Main = {
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
+    $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
@@ -5658,8 +5661,11 @@ const Main = {
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
   },
+  // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
+  canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
-    const run = Main.run; if (!run || run.mode !== 'practice' || run.over || !run.cps.length) return;
+    const run = Main.run; if (!Main.canCheckpoint()) return;
+    if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
@@ -5713,7 +5719,7 @@ const Main = {
       return UI.back();
     }
     if (a === 'restart') {
-      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.run && Main.run.mode === 'practice' && Main.run.checkpoints && st !== 'over') return Main.restartCheckpoint(); return Main.restart(false); }
+      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
     if (a === 'jump' || (a === 'start' && (st === 'playing' || st === 'countdown'))) {
