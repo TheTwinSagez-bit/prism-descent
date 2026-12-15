@@ -80,6 +80,9 @@ const ACH = [
   ['roof3', 'Roof Runner', 'Land on 3 tunnel roofs in a row.', 'roof', 2, (D) => [D.stats.bestRoofChain, 3]],
   ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
   ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
+  ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
+  ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
+  ['streak3', 'Regular', 'Play the Daily Challenge 3 days in a row.', 'daily', 2, (D) => [dailyStreaks(D.daily.history).best, 3]],
 ];
 const ACH_XP = [0, 100, 250, 500];
 
@@ -136,6 +139,7 @@ const Progress = {
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
+      if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.distance += dist; Session.time += run.time; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
     Progress.markMode(run.mode);

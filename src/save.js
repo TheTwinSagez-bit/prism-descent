@@ -30,6 +30,7 @@ const DEFAULT_SAVE = {
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
+    ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -129,6 +130,7 @@ const Save = {
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
     d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
+    d.stats.biomesSeen = (d.stats.biomesSeen | 0) & 0xff; d.stats.bestBiomes = Math.min(Math.floor(d.stats.bestBiomes), 8);
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
     const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });

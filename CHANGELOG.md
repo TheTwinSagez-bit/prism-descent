@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.5.0] — 2026-12-15 — Studio & Stats
+
+Purpose: more ways to make the sphere your own, and statistics that are easy to read.
+
+### Added
+- **Trail designer** (Studio → Trail → Trail shape): width (×0.3–×2.5), length, taper, opacity and sparkle particles, on top of any trail style. *Reset trail shape* restores the defaults. Changes can be undone, are saved, and are purely visual.
+- **New statistics:** total deaths, daily-challenge current and best streak, days played, biomes discovered and the most biomes in one run.
+- **Three achievements:** Sightseer (discover 3 biomes), World Tour (discover every biome) and Regular (play the Daily Challenge 3 days in a row).
+
+### Changed
+- **Statistics are grouped:** Overall, Skill, Air & rooftops, Wipeouts, Daily challenge, Biomes and Customisation. Counters that were tracked but never shown are now listed: themes imported, themes shared, colour edits, screenshots and time trials survived.
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.4.0] — 2026-12-15 — Biomes
 
 Purpose: long runs travel through visibly different places, without ever replacing the player's own colour theme.

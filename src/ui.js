@@ -272,6 +272,23 @@ function menuCards() {
       el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
   }
 
+// Lifetime statistics, grouped. Every tracked counter appears somewhere here.
+UI.statGroups = (S, D) => {
+  const n = fmtNum, ds = dailyStreaks(D.daily.history), nb = BIOMES.length, seen = popcount(S.biomesSeen & ((1 << nb) - 1));
+  return [
+    ['Overall', [['Runs', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
+      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
+    ['Skill', [['Near misses', n(S.nearMisses)], ['Perfect landings', n(S.perfectLandings)], ['Best combo', n(S.bestCombo)], ['Shards', n(S.shards)], ['Boosts', n(S.boosts)],
+      ['Time trials survived', n(S.ttFinished)]]],
+    ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
+      ['Air time', fmtTime(S.airTime)], ['Rooftop landings', n(S.roofLandings)], ['Best rooftop chain', n(S.bestRoofChain)], ['Rooftop distance', n(S.roofDistance) + ' m']]],
+    ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
+    ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
+    ['Biomes', [['Biomes discovered', seen + ' / ' + nb], ['Most in one run', n(S.bestBiomes)]]],
+    ['Customisation', [['Themes created', n(S.themesCreated)], ['Themes imported', n(S.themesImported)], ['Themes shared', n(S.themesShared)], ['Colour edits', n(S.colorEdits)], ['Screenshots', n(S.screenshots)]]],
+  ];
+};
+
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
@@ -425,13 +442,7 @@ const SCREENS = {
     return UI.wide('Statistics',
       el('h3', { text: 'This session' }),
       kv([['Runs', fmtNum(Session.runs)], ['Best score', fmtNum(Session.best)], ['Best distance', fmtNum(Session.bestDist) + ' m'], ['Distance', fmtNum(Session.distance) + ' m'], ['Time played', fmtTime(Session.time)]]),
-      el('h3', { text: 'Lifetime' }),
-      kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
-        ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Fast-fall landings', fmtNum(S.fastFalls)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
-        ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
-        ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
-        ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
+      ...UI.statGroups(S, D).flatMap(([title, rows]) => [el('h3', { text: title }), kv(rows)]),
       el('h3', { text: 'Records by mode' }),
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),

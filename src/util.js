@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -153,6 +153,18 @@ function fmtTime(sec) {
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
+function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } return c; }
+// Daily-challenge streaks from the {YYYY-MM-DD: score} history: the current streak (ending today, or yesterday if today
+// is not played yet), the best streak ever and the number of days played.
+function dailyStreaks(history, today = new Date()) {
+  const days = Object.keys(history || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  const num = (k) => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
+  let best = 0, run = 0, prev = null;
+  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
+  const t = num(localDateKey(today));
+  const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
+  return { current, best, days: days.length };
+}
 function localDateKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
 function downloadText(name, text, type = 'application/json') {

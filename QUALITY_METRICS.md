@@ -2,28 +2,28 @@
 
 Recorded for every release. Only executed results are recorded here.
 
-| Metric | 1.1.0 | 1.2.0 | 1.3.0 | 1.4.0 |
-|---|---|---|---|---|
-| Unit tests | 42 / 42 | 46 / 46 | 46 / 46 | 47 / 47 |
-| Browser E2E tests (SwiftShader) | 29 / 29 | 29 / 29 (plus a context-survival check inside the graphics test) | 29 / 29 | 29 / 29 |
-| Deployment tests | 10 / 10 | 10 / 10 | 10 / 10 | 10 / 10 |
-| Reachability: autopilot deaths (12 seeds × 5 profiles × 4 km) | 0 | 0 | 0 | 0 |
-| Tunnels: variant × profile × seed failures (12 × 8 × 2, 1.4 km) | 0 / 192 | 0 / 192 | 0 / 192 | 0 / 192 |
-| Hop-near-tunnel lethal offsets (5 variants × 4 settings × 71 offsets) | 5–17 / 40 per mouth (audit probe) | 0 (unit test) | 0 | 0 |
-| Practice (accel 0): launches overshooting the landing | 23 / 32 (audit probe) | 0 | not re-measured | not re-measured |
-| Longest ramp flight (any profile) | 5.4 s | 1.75 s | not re-measured | not re-measured |
-| Presets failing their own readability check | 5 / 29 | 0 / 29 (unit test) | 0 / 29 | 0 / 50 |
-| WebGL contexts leaked per anti-aliasing toggle | 1 | 0 | 0 (browser test) | 0 (browser test) |
-| Heap drift over a 60 s soak + 25 restarts | 0 MB | 0 MB | 0 MB | 0 MB |
-| `Main.update` JS per frame (soak average, SwiftShader) | not recorded | 0.20–0.34 ms (two runs) | 0.51 ms (one run; an interleaved A/B against 1.2.0 showed no regression) | 0.59 ms (one soak run); interleaved A/B median 14.5 ms against 18.7 ms for 1.3.0 |
-| Console errors in all suites | 0 | 0 | 0 | 0 |
-| Open P0 / P1 defects (KNOWN_ISSUES) | 2 / 16 (found by the 1.2 audit) | 0 / 0 | 0 / 0 | 0 / 0 |
-| Segment types / course variations | 25 / 36 | 25 / 36 | 39 / 50 | 39 / 50 |
-| Stress: segments generated and checked, static problems | — | — | 10,004, 0 | 10,004, 0 |
-| Stress: manual jumps by a hopping bot, deaths | — | 1,000, 2 (both skipped a launch ramp) | 1,000, 0 | 1,000, 0 |
-| Stress: tunnel transitions, failures | — | — | 1,003, 0 | 1,003, 0 |
-| Stress: restart cycles reproducing identical runs | — | — | 100 / 100 | 100 / 100 |
-| Rows in dead stretches (8+ plain rows) | — | 36.4 % | 32.6 % | 32.6 % |
-| Longest run of hard segments | — | 5 | 3 | 3 |
+| Metric | 1.1.0 | 1.2.0 | 1.3.0 | 1.4.0 | 1.5.0 |
+|---|---|---|---|---|---|
+| Unit tests | 42 / 42 | 46 / 46 | 46 / 46 | 47 / 47 | 48 / 48 |
+| Browser E2E tests (SwiftShader) | 29 / 29 | 29 / 29 (plus a context-survival check inside the graphics test) | 29 / 29 | 29 / 29 | 29 / 29 |
+| Deployment tests | 10 / 10 | 10 / 10 | 10 / 10 | 10 / 10 | 10 / 10 |
+| Reachability: autopilot deaths (12 seeds × 5 profiles × 4 km) | 0 | 0 | 0 | 0 | 0 |
+| Tunnels: variant × profile × seed failures (12 × 8 × 2, 1.4 km) | 0 / 192 | 0 / 192 | 0 / 192 | 0 / 192 | 0 / 192 |
+| Hop-near-tunnel lethal offsets (5 variants × 4 settings × 71 offsets) | 5–17 / 40 per mouth (audit probe) | 0 (unit test) | 0 | 0 | 0 |
+| Practice (accel 0): launches overshooting the landing | 23 / 32 (audit probe) | 0 | not re-measured | not re-measured | not re-measured |
+| Longest ramp flight (any profile) | 5.4 s | 1.75 s | not re-measured | not re-measured | not re-measured |
+| Presets failing their own readability check | 5 / 29 | 0 / 29 (unit test) | 0 / 29 | 0 / 50 | 0 / 50 |
+| WebGL contexts leaked per anti-aliasing toggle | 1 | 0 | 0 (browser test) | 0 (browser test) | 0 (browser test) |
+| Heap drift over a 60 s soak + 25 restarts | 0 MB | 0 MB | 0 MB | 0 MB | 0 MB |
+| `Main.update` JS per frame (soak average, SwiftShader) | not recorded | 0.20–0.34 ms (two runs) | 0.51 ms (one run; an interleaved A/B against 1.2.0 showed no regression) | 0.59 ms (one soak run); interleaved A/B median 14.5 ms against 18.7 ms for 1.3.0 | 0.50 ms (one soak run) |
+| Console errors in all suites | 0 | 0 | 0 | 0 | 0 |
+| Open P0 / P1 defects (KNOWN_ISSUES) | 2 / 16 (found by the 1.2 audit) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Segment types / course variations | 25 / 36 | 25 / 36 | 39 / 50 | 39 / 50 | 39 / 50 |
+| Stress: segments generated and checked, static problems | — | — | 10,004, 0 | 10,004, 0 | 10,004, 0 |
+| Stress: manual jumps by a hopping bot, deaths | — | 1,000, 2 (both skipped a launch ramp) | 1,000, 0 | 1,000, 0 | 1,000, 0 |
+| Stress: tunnel transitions, failures | — | — | 1,003, 0 | 1,003, 0 | 1,003, 0 |
+| Stress: restart cycles reproducing identical runs | — | — | 100 / 100 | 100 / 100 | 100 / 100 |
+| Rows in dead stretches (8+ plain rows) | — | 36.4 % | 32.6 % | 32.6 % | 32.6 % |
+| Longest run of hard segments | — | 5 | 3 | 3 | 3 |
 
 Values for 1.1.0 marked "audit probe" were measured on the 1.1.0 code during the 1.2 audit.

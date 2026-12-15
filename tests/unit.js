@@ -323,5 +323,21 @@ t('save migration gives old saves a free jump binding', () => {
   eq(f.settings.controls.keys.drop, ['ArrowDown'], 'S is taken by steering'); ok(f.settings.controls.fastFall === true);
 });
 
+t('daily streaks and trail shape', () => {
+  const ds = G.dailyStreaks;
+  const today = new Date(2026, 11, 15);
+  eq(ds({}, today), { current: 0, best: 0, days: 0 });
+  eq(ds({ '2026-12-13': 5, '2026-12-14': 9, '2026-12-15': 1 }, today), { current: 3, best: 3, days: 3 }, 'run ending today');
+  eq(ds({ '2026-12-13': 5, '2026-12-14': 9 }, today), { current: 2, best: 2, days: 2 }, 'today not played yet keeps the streak');
+  eq(ds({ '2026-12-01': 1, '2026-12-02': 1, '2026-12-03': 1, '2026-12-10': 1 }, today), { current: 0, best: 3, days: 4 }, 'broken streak');
+  eq(ds({ '2026-02-28': 1, '2026-03-01': 1, junk: 3 }, new Date(2026, 2, 1)), { current: 2, best: 2, days: 2 }, 'month boundary, junk keys ignored');
+  eq(G.popcount(0b101101), 4);
+  const c = G.Cosmetics.sanitize({ trailShape: { width: 99, length: -1, taper: 'x', opacity: 0.5 } });
+  eq(c.trailShape.width, 2.5); eq(c.trailShape.length, 0.2); eq(c.trailShape.taper, G.TRAIL_SHAPE_DEFAULT.taper); eq(c.trailShape.opacity, 0.5); eq(c.trailShape.sparkle, 0);
+  eq(G.Cosmetics.sanitize(null).trailShape, G.TRAIL_SHAPE_DEFAULT, 'defaults');
+  const d = G.Save.validate ? G.Save.validate(JSON.parse(JSON.stringify(Object.assign({}, G.DEFAULT_SAVE, { stats: Object.assign({}, G.DEFAULT_SAVE.stats, { biomesSeen: 1e12, bestBiomes: 40 }) })))) : null;
+  if (d) { ok(d.stats.biomesSeen <= 255); ok(d.stats.bestBiomes <= 8); }
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

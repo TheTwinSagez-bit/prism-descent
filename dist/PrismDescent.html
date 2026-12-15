@@ -330,7 +330,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -483,6 +483,18 @@ function fmtTime(sec) {
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
+function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } return c; }
+// Daily-challenge streaks from the {YYYY-MM-DD: score} history: the current streak (ending today, or yesterday if today
+// is not played yet), the best streak ever and the number of days played.
+function dailyStreaks(history, today = new Date()) {
+  const days = Object.keys(history || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  const num = (k) => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
+  let best = 0, run = 0, prev = null;
+  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
+  const t = num(localDateKey(today));
+  const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
+  return { current, best, days: days.length };
+}
 function localDateKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
 function downloadText(name, text, type = 'application/json') {
@@ -839,7 +851,16 @@ const TRAILS = [
 ];
 // jump take-off and landing particle styles (colours come from the theme's Jump / Landing effect colours)
 const FX_STYLES = [['burst', 'Burst', 1], ['ring', 'Shock ring', 1], ['cloud', 'Dust cloud', 1], ['sparks', 'Sparks', 3], ['none', 'Off', 1]];
-const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
+// trail designer: [key, label, min, max, step, default]. Multipliers on top of the chosen trail style; purely visual.
+const TRAIL_SHAPE = [
+  ['width', 'Width', 0.3, 2.5, 0.05, 1],
+  ['length', 'Length', 0.2, 1, 0.05, 1],
+  ['taper', 'Taper', 0, 1, 0.05, 0.65],
+  ['opacity', 'Opacity', 0.2, 1, 0.05, 1],
+  ['sparkle', 'Sparkle particles', 0, 1, 0.05, 0],
+];
+const TRAIL_SHAPE_DEFAULT = Object.fromEntries(TRAIL_SHAPE.map((r) => [r[0], r[5]]));
+const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }], trailShape: TRAIL_SHAPE_DEFAULT };
 
 const Cosmetics = {
   idx(list, id) { const i = list.findIndex((m) => m[0] === id); return i < 0 ? 0 : i; },
@@ -852,6 +873,7 @@ const Cosmetics = {
     if (TRAILS.some((m) => m[0] === c.trail)) o.trail = c.trail;
     if (FX_STYLES.some((m) => m[0] === c.jumpFx)) o.jumpFx = c.jumpFx;
     if (FX_STYLES.some((m) => m[0] === c.landFx)) o.landFx = c.landFx;
+    if (c.trailShape && typeof c.trailShape === 'object') for (const [k, , lo, hi] of TRAIL_SHAPE) { const v = Number(c.trailShape[k]); if (Number.isFinite(v)) o.trailShape[k] = clamp(v, lo, hi); }
     if (Array.isArray(c.gradient)) {
       const g = c.gradient.filter((s) => s && typeof s === 'object').slice(0, 4).map((s) => ({ p: clamp(Number(s.p) || 0, 0, 1), c: Color.norm(s.c, '#ffffff') }));
       if (g.length >= 2) o.gradient = g.sort((a, b) => a.p - b.p);
@@ -903,6 +925,7 @@ const DEFAULT_SAVE = {
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
+    ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -1002,6 +1025,7 @@ const Save = {
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
     d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
+    d.stats.biomesSeen = (d.stats.biomesSeen | 0) & 0xff; d.stats.bestBiomes = Math.min(Math.floor(d.stats.bestBiomes), 8);
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
     const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });
@@ -3418,7 +3442,7 @@ const Render = {
     S.gN.value = Math.min(4, g.length);
     for (let i = 0; i < 4; i++) { const st = g[Math.min(i, g.length - 1)]; S.gC.value[i].set(st.c); S.gP.value[i] = st.p; }
     const ti = Cosmetics.idx(TRAILS, cos.trail);
-    Render.trailStyle = cos.trail;
+    Render.trailStyle = cos.trail; Render.trailShape = cos.trailShape || TRAIL_SHAPE_DEFAULT;
     Render.TU.style.value = ti;
     Render.R.mesh.visible = cos.trail !== 'none';
     // premultiplied 'over' blending keeps trails visible on light tracks (additive washes out to white)
@@ -3673,11 +3697,13 @@ const Render = {
     R.pts[0] = bx; R.pts[1] = by - PHYS.R * 0.6; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
     R.n = Math.min(N, R.n + 1);
     const pos = R.mesh.geometry.attributes.position.array;
-    const width = { smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4;
+    const TS = Render.trailShape || TRAIL_SHAPE_DEFAULT;
+    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4) * TS.width;
+    const len = TS.length, taper = TS.taper;
     for (let i = 0; i < N; i++) {
-      const j = Math.min(i, R.n - 1);
+      const j = Math.min(Math.round(i * len), R.n - 1); // a shorter trail samples a shorter stretch of history
       const t = 1 - i / (N - 1); // 1 at the sphere
-      const w = width * (style === 'smoke' ? (1.6 - t) : (0.35 + 0.65 * t));
+      const w = width * (style === 'smoke' ? (1.6 - t) : (1 - taper + taper * t));
       const k = (N - 1 - i) * 2; // aT increases toward the sphere
       const px = R.pts[j * 3] - O[0], py = R.pts[j * 3 + 1] - O[1], pz = R.pts[j * 3 + 2] - O[2];
       const qx = R.rights[j * 3], qy = R.rights[j * 3 + 1], qz = R.rights[j * 3 + 2];
@@ -3685,7 +3711,7 @@ const Render = {
       pos[k * 3 + 3] = px + qx * w; pos[k * 3 + 4] = py + qy * w; pos[k * 3 + 5] = pz + qz * w;
     }
     R.mesh.geometry.attributes.position.needsUpdate = true;
-    Render.TU.fade.value = clamp(st.vs / 30, 0.3, 1);
+    Render.TU.fade.value = clamp(st.vs / 30, 0.3, 1) * TS.opacity;
     // particle trails
     R.acc += dt;
     const c = Render.colors;
@@ -3696,6 +3722,7 @@ const Render = {
       else if (style === 'pixel') Render.emit(2, bx, by - 0.2, bz, c.trail, { spread: 1, up: 1, life: 0.6, size: 0.2, grav: 2 });
       else if (style === 'fire') Render.emit(2, bx, by, bz, c.trail2, { spread: 1.2, up: 2.5, life: 0.4, size: 0.25, grav: -3 });
       else if (style === 'electric' && Math.random() < 0.3) Render.emit(3, bx, by, bz, c.trail, { spread: 7, up: 4, life: 0.18, size: 0.1, grav: 0 });
+      if (TS.sparkle > 0 && Math.random() < TS.sparkle) Render.emit(1, bx, by - 0.2, bz, Math.random() < 0.5 ? c.trail : c.trail2, { spread: 1.5, up: 1.2, life: 0.5, size: 0.14, grav: 1.5, jit: 0.4 });
     }
   },
   // world point for a track-space position (absolute coords)
@@ -3876,6 +3903,9 @@ const ACH = [
   ['roof3', 'Roof Runner', 'Land on 3 tunnel roofs in a row.', 'roof', 2, (D) => [D.stats.bestRoofChain, 3]],
   ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
   ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
+  ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
+  ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
+  ['streak3', 'Regular', 'Play the Daily Challenge 3 days in a row.', 'daily', 2, (D) => [dailyStreaks(D.daily.history).best, 3]],
 ];
 const ACH_XP = [0, 100, 250, 500];
 
@@ -3932,6 +3962,7 @@ const Progress = {
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
+      if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.distance += dist; Session.time += run.time; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
     Progress.markMode(run.mode);
@@ -4392,6 +4423,23 @@ function menuCards() {
       el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
   }
 
+// Lifetime statistics, grouped. Every tracked counter appears somewhere here.
+UI.statGroups = (S, D) => {
+  const n = fmtNum, ds = dailyStreaks(D.daily.history), nb = BIOMES.length, seen = popcount(S.biomesSeen & ((1 << nb) - 1));
+  return [
+    ['Overall', [['Runs', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
+      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
+    ['Skill', [['Near misses', n(S.nearMisses)], ['Perfect landings', n(S.perfectLandings)], ['Best combo', n(S.bestCombo)], ['Shards', n(S.shards)], ['Boosts', n(S.boosts)],
+      ['Time trials survived', n(S.ttFinished)]]],
+    ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
+      ['Air time', fmtTime(S.airTime)], ['Rooftop landings', n(S.roofLandings)], ['Best rooftop chain', n(S.bestRoofChain)], ['Rooftop distance', n(S.roofDistance) + ' m']]],
+    ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
+    ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
+    ['Biomes', [['Biomes discovered', seen + ' / ' + nb], ['Most in one run', n(S.bestBiomes)]]],
+    ['Customisation', [['Themes created', n(S.themesCreated)], ['Themes imported', n(S.themesImported)], ['Themes shared', n(S.themesShared)], ['Colour edits', n(S.colorEdits)], ['Screenshots', n(S.screenshots)]]],
+  ];
+};
+
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
@@ -4545,13 +4593,7 @@ const SCREENS = {
     return UI.wide('Statistics',
       el('h3', { text: 'This session' }),
       kv([['Runs', fmtNum(Session.runs)], ['Best score', fmtNum(Session.best)], ['Best distance', fmtNum(Session.bestDist) + ' m'], ['Distance', fmtNum(Session.distance) + ' m'], ['Time played', fmtTime(Session.time)]]),
-      el('h3', { text: 'Lifetime' }),
-      kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
-        ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Fast-fall landings', fmtNum(S.fastFalls)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
-        ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
-        ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
-        ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
+      ...UI.statGroups(S, D).flatMap(([title, rows]) => [el('h3', { text: title }), kv(rows)]),
       el('h3', { text: 'Records by mode' }),
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
@@ -5135,6 +5177,9 @@ const Studio = {
         return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
           onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
       })),
+      el('h3', { text: 'Trail shape' }),
+      ...TRAIL_SHAPE.map(([k, label, lo, hi, step]) => W.slider(label, C.trailShape[k], lo, hi, step, (v) => { Studio.record(); C.trailShape[k] = v; Save.touch(); Main.applyCosmetics(); }, (v) => k === 'width' ? '×' + v.toFixed(2) : Math.round(v * 100) + '%')),
+      el('button', { class: 'btn sm', onclick: () => { Studio.record(); C.trailShape = deepClone(TRAIL_SHAPE_DEFAULT); Save.touch(); Main.applyCosmetics(); Studio.render(); } }, 'Reset trail shape'),
       ...[['jumpFx', 'Jump effect'], ['landFx', 'Landing effect']].flatMap(([key, title]) => [
         el('h3', { text: title }),
         el('div', { class: 'mats' }, FX_STYLES.map((m) => {
@@ -5643,6 +5688,7 @@ const Main = {
     // announce a new biome once it dominates the view
     if (Main.run && Main.state === 'playing' && Render.biome != null) {
       const run = Main.run;
+      if (Render.biomesOn) run.biomeMask = (run.biomeMask || 0) | (1 << Render.biome);
       if (run.biome == null) run.biome = Render.biome;
       else if (Render.biome !== run.biome) { run.biome = Render.biome; run.biomes = (run.biomes || 1) + 1; if (Render.biomesOn) UI.pop(Biomes.name(Render.biome)); }
     }

@@ -28,7 +28,16 @@ const TRAILS = [
 ];
 // jump take-off and landing particle styles (colours come from the theme's Jump / Landing effect colours)
 const FX_STYLES = [['burst', 'Burst', 1], ['ring', 'Shock ring', 1], ['cloud', 'Dust cloud', 1], ['sparks', 'Sparks', 3], ['none', 'Off', 1]];
-const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
+// trail designer: [key, label, min, max, step, default]. Multipliers on top of the chosen trail style; purely visual.
+const TRAIL_SHAPE = [
+  ['width', 'Width', 0.3, 2.5, 0.05, 1],
+  ['length', 'Length', 0.2, 1, 0.05, 1],
+  ['taper', 'Taper', 0, 1, 0.05, 0.65],
+  ['opacity', 'Opacity', 0.2, 1, 0.05, 1],
+  ['sparkle', 'Sparkle particles', 0, 1, 0.05, 0],
+];
+const TRAIL_SHAPE_DEFAULT = Object.fromEntries(TRAIL_SHAPE.map((r) => [r[0], r[5]]));
+const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }], trailShape: TRAIL_SHAPE_DEFAULT };
 
 const Cosmetics = {
   idx(list, id) { const i = list.findIndex((m) => m[0] === id); return i < 0 ? 0 : i; },
@@ -41,6 +50,7 @@ const Cosmetics = {
     if (TRAILS.some((m) => m[0] === c.trail)) o.trail = c.trail;
     if (FX_STYLES.some((m) => m[0] === c.jumpFx)) o.jumpFx = c.jumpFx;
     if (FX_STYLES.some((m) => m[0] === c.landFx)) o.landFx = c.landFx;
+    if (c.trailShape && typeof c.trailShape === 'object') for (const [k, , lo, hi] of TRAIL_SHAPE) { const v = Number(c.trailShape[k]); if (Number.isFinite(v)) o.trailShape[k] = clamp(v, lo, hi); }
     if (Array.isArray(c.gradient)) {
       const g = c.gradient.filter((s) => s && typeof s === 'object').slice(0, 4).map((s) => ({ p: clamp(Number(s.p) || 0, 0, 1), c: Color.norm(s.c, '#ffffff') }));
       if (g.length >= 2) o.gradient = g.sort((a, b) => a.p - b.p);

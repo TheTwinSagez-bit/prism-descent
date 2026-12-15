@@ -2,7 +2,13 @@
 
 ## Resumed 2026-12-15 (owner's RESUME DEVELOPMENT)
 - **Speed check:** the interleaved A/B against v1.3.0 gave a median `Main.update` of 14.5 ms against 18.7 ms (SwiftShader), so there is no regression.
-- Release docs written. v1.4.0 was released from the paused checkpoint `7bb19b7` plus a docs commit. CI and Pages results are recorded below once checked.
+- **v1.4.0** (`5722347`):
+  - CI green.
+  - The first Pages deploy failed on GitHub's side ("Fetching artifact metadata failed"). Re-running the failed job then failed with "Multiple artifacts named github-pages", a known `deploy-pages` limitation of re-runs.
+  - A fresh `workflow_dispatch` deploy of `5722347` succeeded.
+- **v1.5.0, "Studio & Stats":** trail designer, grouped statistics with streaks and biome stats, 3 achievements.
+  - Local results: unit 48/48, reach 60/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
+  - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

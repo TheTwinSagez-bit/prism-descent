@@ -319,6 +319,9 @@ const Studio = {
         return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
           onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
       })),
+      el('h3', { text: 'Trail shape' }),
+      ...TRAIL_SHAPE.map(([k, label, lo, hi, step]) => W.slider(label, C.trailShape[k], lo, hi, step, (v) => { Studio.record(); C.trailShape[k] = v; Save.touch(); Main.applyCosmetics(); }, (v) => k === 'width' ? '×' + v.toFixed(2) : Math.round(v * 100) + '%')),
+      el('button', { class: 'btn sm', onclick: () => { Studio.record(); C.trailShape = deepClone(TRAIL_SHAPE_DEFAULT); Save.touch(); Main.applyCosmetics(); Studio.render(); } }, 'Reset trail shape'),
       ...[['jumpFx', 'Jump effect'], ['landFx', 'Landing effect']].flatMap(([key, title]) => [
         el('h3', { text: title }),
         el('div', { class: 'mats' }, FX_STYLES.map((m) => {

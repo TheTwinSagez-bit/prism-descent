@@ -704,7 +704,7 @@ const Render = {
     S.gN.value = Math.min(4, g.length);
     for (let i = 0; i < 4; i++) { const st = g[Math.min(i, g.length - 1)]; S.gC.value[i].set(st.c); S.gP.value[i] = st.p; }
     const ti = Cosmetics.idx(TRAILS, cos.trail);
-    Render.trailStyle = cos.trail;
+    Render.trailStyle = cos.trail; Render.trailShape = cos.trailShape || TRAIL_SHAPE_DEFAULT;
     Render.TU.style.value = ti;
     Render.R.mesh.visible = cos.trail !== 'none';
     // premultiplied 'over' blending keeps trails visible on light tracks (additive washes out to white)
@@ -959,11 +959,13 @@ const Render = {
     R.pts[0] = bx; R.pts[1] = by - PHYS.R * 0.6; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
     R.n = Math.min(N, R.n + 1);
     const pos = R.mesh.geometry.attributes.position.array;
-    const width = { smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4;
+    const TS = Render.trailShape || TRAIL_SHAPE_DEFAULT;
+    const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, standard: 0.4 }[style] || 0.4) * TS.width;
+    const len = TS.length, taper = TS.taper;
     for (let i = 0; i < N; i++) {
-      const j = Math.min(i, R.n - 1);
+      const j = Math.min(Math.round(i * len), R.n - 1); // a shorter trail samples a shorter stretch of history
       const t = 1 - i / (N - 1); // 1 at the sphere
-      const w = width * (style === 'smoke' ? (1.6 - t) : (0.35 + 0.65 * t));
+      const w = width * (style === 'smoke' ? (1.6 - t) : (1 - taper + taper * t));
       const k = (N - 1 - i) * 2; // aT increases toward the sphere
       const px = R.pts[j * 3] - O[0], py = R.pts[j * 3 + 1] - O[1], pz = R.pts[j * 3 + 2] - O[2];
       const qx = R.rights[j * 3], qy = R.rights[j * 3 + 1], qz = R.rights[j * 3 + 2];
@@ -971,7 +973,7 @@ const Render = {
       pos[k * 3 + 3] = px + qx * w; pos[k * 3 + 4] = py + qy * w; pos[k * 3 + 5] = pz + qz * w;
     }
     R.mesh.geometry.attributes.position.needsUpdate = true;
-    Render.TU.fade.value = clamp(st.vs / 30, 0.3, 1);
+    Render.TU.fade.value = clamp(st.vs / 30, 0.3, 1) * TS.opacity;
     // particle trails
     R.acc += dt;
     const c = Render.colors;
@@ -982,6 +984,7 @@ const Render = {
       else if (style === 'pixel') Render.emit(2, bx, by - 0.2, bz, c.trail, { spread: 1, up: 1, life: 0.6, size: 0.2, grav: 2 });
       else if (style === 'fire') Render.emit(2, bx, by, bz, c.trail2, { spread: 1.2, up: 2.5, life: 0.4, size: 0.25, grav: -3 });
       else if (style === 'electric' && Math.random() < 0.3) Render.emit(3, bx, by, bz, c.trail, { spread: 7, up: 4, life: 0.18, size: 0.1, grav: 0 });
+      if (TS.sparkle > 0 && Math.random() < TS.sparkle) Render.emit(1, bx, by - 0.2, bz, Math.random() < 0.5 ? c.trail : c.trail2, { spread: 1.5, up: 1.2, life: 0.5, size: 0.14, grav: 1.5, jit: 0.4 });
     }
   },
   // world point for a track-space position (absolute coords)

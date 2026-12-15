@@ -459,6 +459,7 @@ const Main = {
     // announce a new biome once it dominates the view
     if (Main.run && Main.state === 'playing' && Render.biome != null) {
       const run = Main.run;
+      if (Render.biomesOn) run.biomeMask = (run.biomeMask || 0) | (1 << Render.biome);
       if (run.biome == null) run.biome = Render.biome;
       else if (Render.biome !== run.biome) { run.biome = Render.biome; run.biomes = (run.biomes || 1) + 1; if (Render.biomesOn) UI.pop(Biomes.name(Render.biome)); }
     }
