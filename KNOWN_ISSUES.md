@@ -49,9 +49,9 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | 24 | Two open tabs overwrite each other's progress | ⬜ |
 | 25 | Main menu panel clips its bottom stat chips at 1280x720 | ✅ two-column nav on short screens (browser screenshot 01-menu) |
 | 26 | Tunnel roof fade uses a coarse dither that reads as noise across the screen | ⬜ |
-| G6 | Difficulty plateaus at about 75 s (d = 1 at 4.2 km); up to 12 hard segments in a row | ⬜ → v1.3 director |
-| G7 | 23 % of rows are settle filler; 44.6 % featureless rows at d = 1 | ⬜ → v1.3 |
-| G8 | Precision ramp: hopping at 60 u/s overshoots the narrow landing (15/91) | ⬜ |
+| G6 | Difficulty plateaus at about 75 s (d = 1 at 4.2 km); up to 12 hard segments in a row | ✅ 1.3 director: waves, at most 3 hard segments in a row, escalation past d = 1 (stress.js metrics) |
+| G7 | 23 % of rows are settle filler; 44.6 % featureless rows at d = 1 | 🔧 1.3: dead stretches 36.4 → 32.6 % (shard trails/arcs, off-centre carry-over). Remaining plain rows are mostly jump landing runways sized for top speed |
+| G8 | Precision ramp: hopping at 60 u/s overshoots the narrow landing (15/91) | ✅ (1.2 lip-jump sizing): re-probe 0 deaths at 60/75/90 u/s. By design, a hop that carries the sphere *over* a launch ramp skips the launch and can drop into the gap (stress.js allows only that case) |
 | G9 | Ultra Low render distance gives < 0.8 s preview at hardcore top speed | 🔧 distance 90 → 115 (≈1 s); speed-based preview still open |
 
 ## Open render / audio items (P2–P3)

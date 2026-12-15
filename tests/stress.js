@@ -25,12 +25,13 @@ const segInfo = (id) => G.SEGMENTS.find((s) => s.id === id) || {};
 const isHard = (id) => { const s = segInfo(id); return s.int != null ? s.int >= 0.7 : s.tier >= 0.25; };
 // a row with nothing going on: one flat standard tile, straight, no hazards / pickups / pads / tunnel
 const featureless = (r) => !r.gap && !r.air && !r.tunnel && r.tiles.length === 1 && r.tiles[0].kind === 0 && r.tiles[0].h0 === 0 && r.tiles[0].h1 === 0
-  && !r.obs.length && !r.pads.length && !r.shards.length && Math.abs(r.curv) < 1e-6 && Math.abs(r.bank0) < 1e-6 && Math.abs(r.bank1) < 1e-6;
+  && !r.obs.length && !r.pads.length && !r.shards.length && Math.abs(r.curv) < 1e-6 && Math.abs(r.bank0) < 1e-6 && Math.abs(r.bank1) < 1e-6
+  && r.tiles[0].x1 - r.tiles[0].x0 >= 5.5 && Math.abs(r.pitch - 0.14) < 0.05; // narrow bridges and steep drops are features
 
 // ---------- 1. segments ----------
 const t0 = Date.now();
 const SEG_TARGET = Math.round(10000 * SCALE);
-let segs = 0, rowsChecked = 0, featureRows = 0, longestHard = 0;
+let segs = 0, rowsChecked = 0, featureRows = 0, longestHard = 0, deadRows = 0, plainRun = 0;
 const mix = {}, byKm = []; // byKm[k] = { rows, featureless, hard }
 for (let seedI = 0; segs < SEG_TARGET; seedI++) {
   const names = Object.keys(PROFILES), pn = names[seedI % names.length];
@@ -46,6 +47,8 @@ for (let seedI = 0; segs < SEG_TARGET; seedI++) {
       const r = G.Track.row(i); rowsChecked++;
       const km = Math.floor(r.s0 / 1000), b = (byKm[km] = byKm[km] || { rows: 0, featureless: 0, hard: 0 });
       b.rows++; const f = featureless(r); if (f) { featureRows++; b.featureless++; }
+      // dead stretch: 8+ consecutive plain rows (16 m with nothing to react to)
+      if (f) { plainRun++; if (plainRun === 8) deadRows += 8; else if (plainRun > 8) deadRows++; } else plainRun = 0;
       if (r.segIdx !== lastSeg) {
         lastSeg = r.segIdx; segs++; mix[r.seg] = (mix[r.seg] || 0) + 1;
         if (isHard(r.seg)) { streak++; longestHard = Math.max(longestHard, streak); b.hard++; } else streak = 0;
@@ -57,7 +60,7 @@ for (let seedI = 0; segs < SEG_TARGET; seedI++) {
 }
 const types = Object.keys(mix).length;
 console.log(`segments: ${segs} generated across ${Object.keys(PROFILES).length} profiles, ${rowsChecked} rows statically checked, ${types} distinct types (${(Date.now() - t0) / 1000 | 0} s)`);
-console.log(`  featureless rows ${(100 * featureRows / rowsChecked).toFixed(1)} %, longest run of hard segments ${longestHard}`);
+console.log(`  featureless rows ${(100 * featureRows / rowsChecked).toFixed(1)} %, in dead stretches (8+ plain rows in a row) ${(100 * deadRows / rowsChecked).toFixed(1)} %, longest run of hard segments ${longestHard}`);
 console.log('  by km (rows, featureless %, hard segments):', byKm.slice(0, 10).map((b, k) => b ? `${k}:${(100 * b.featureless / b.rows).toFixed(0)}%/${b.hard}` : '').join(' '));
 
 // ---------- 2. jump scenarios ----------

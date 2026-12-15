@@ -263,3 +263,11 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border: 1px s
 /* studio header: the title never runs into the undo / redo / done buttons */
 .studio .head { gap: 8px; }
 .studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
+
+/* practice / custom segment picker: grouped, scrollable */
+.segpick { display: block; max-height: 300px; overflow-y: auto; padding-right: 4px; }
+.segpick .seg-fam { margin: 6px 0 2px; }
+.segpick .seg-fam > span { display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.segpick .seg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+/* a mode card with its options open gets two columns (wide screens) */
+@media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }

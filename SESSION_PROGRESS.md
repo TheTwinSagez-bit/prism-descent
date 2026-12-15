@@ -1,5 +1,17 @@
 # Session progress
 
+## Session resumed 2026-12-15 (after the owner's computer shut down)
+- **Recovery:** the cloud session and repository were intact. Local and remote `main` were both at `be11bf8` with a clean working tree. CI and the GitHub Pages deployment were green on `be11bf8` (Actions and deployments API). No work was lost or interrupted mid-commit.
+- **v1.3.0, "Director":** a generation director, 14 new segment types (39 types, 50 variations), shard trails and arcs, a grouped segment picker and `tests/stress.js`. Measurements are in CHANGELOG.md and QUALITY_METRICS.md.
+- **Local verification (v1.3.0 sources):**
+  - unit 46/46;
+  - reach: 60 runs, 0 deaths;
+  - tunnels 192/0;
+  - stress: 10,004 segments, 1,000 jumps, 1,003 tunnel transitions and 100 restarts, 0 failures;
+  - browser 29/29;
+  - deploy 10/10.
+- **CI and deploy:** recorded below once checked.
+
 ## Session of 2026-12-15 (extended / continuous directive)
 
 ### Done

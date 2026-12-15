@@ -64,14 +64,14 @@ t('save migration v0/v1', () => {
 t('save keeps unknown-free dictionaries sane', () => { const d = G.Save.validate({ progress: { achievements: { first: 123, bad: 'x' } } }); eq(d.progress.achievements, { first: 123 }); });
 
 // ---- generator ----
-t('25 segment types', () => { ok(G.SEGMENTS.length >= 25); });
+t('39 segment types (50 course variations with the tunnel styles)', () => { ok(G.SEGMENTS.length >= 39); ok(G.SEGMENTS.length - 1 + G.TUNNEL_VARIANTS.length >= 50); });
 t('deterministic seeds', () => {
   const sig = (seed) => { G.Track.reset(seed, {}); G.Track.ensure(3000); return G.Track.rows.slice(0, 1400).map((r) => r.seg + r.tiles.length + r.obs.length + r.safe0.toFixed(3)).join('|'); };
   eq(sig('ABC'), sig('ABC')); ok(sig('ABC') !== sig('ABD'));
 });
 t('all segment types appear', () => {
   const seen = new Set();
-  for (let i = 0; i < 6 && seen.size < 25; i++) { G.Track.reset('ALL' + i, { d0: 1 }); G.Track.ensure(30000); for (const r of G.Track.rows) seen.add(r.seg); }
+  for (let i = 0; i < 12 && seen.size < G.SEGMENTS.length; i++) { G.Track.reset('ALL' + i, { d0: 1 }); G.Track.ensure(30000); for (const r of G.Track.rows) seen.add(r.seg); }
   for (const s of G.SEGMENTS) ok(seen.has(s.id), 'missing ' + s.id);
 });
 t('every segment type passes corridor checks alone', () => {

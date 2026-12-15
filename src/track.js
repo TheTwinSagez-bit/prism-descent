@@ -28,32 +28,48 @@ const TUNNEL_VARIANTS = ['standard', 'wide', 'narrow', 'curved', 'sloped', 'ramp
 
 // ---------- segment catalogue ----------
 // tier: difficulty (0..1) from which the segment may appear. kind scales its weight by mode settings.
+// int: intensity (0 calm … 1 demanding) used by the director's waves; fam: family (picks cool down per family).
 const SEGMENTS = [
-  { id: 'straight', name: 'Straightaway', tier: 0, w: 1.2, kind: 'basic' },
-  { id: 'gentle', name: 'Gentle decline', tier: 0, w: 0.8, kind: 'basic' },
-  { id: 'steep', name: 'Steep decline', tier: 0.08, w: 0.8, kind: 'basic' },
-  { id: 'bridge', name: 'Narrow bridge', tier: 0.12, w: 0.9, kind: 'basic' },
-  { id: 'wide', name: 'Wide platform', tier: 0.05, w: 0.9, kind: 'obstacle' },
-  { id: 'ramp', name: 'Launch ramp', tier: 0.04, w: 0.9, kind: 'jump' },
-  { id: 'bigjump', name: 'Large jump', tier: 0.22, w: 0.7, kind: 'jump' },
-  { id: 'split', name: 'Split pathways', tier: 0.18, w: 0.7, kind: 'obstacle' },
-  { id: 'converge', name: 'Converging pathways', tier: 0.15, w: 0.6, kind: 'basic' },
-  { id: 'bankL', name: 'Left-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
-  { id: 'bankR', name: 'Right-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
-  { id: 'curve', name: 'Curved track', tier: 0.03, w: 0.8, kind: 'basic' },
-  { id: 'tunnel', name: 'Rideable tunnel', tier: 0.06, w: 0.75, kind: 'obstacle' },
-  { id: 'opentunnel', name: 'Open tunnel', tier: 0.08, w: 0.6, kind: 'basic' },
-  { id: 'zigzag', name: 'Zigzag path', tier: 0.2, w: 0.7, kind: 'basic' },
-  { id: 'moving', name: 'Moving platforms', tier: 0.3, w: 0.6, kind: 'moving' },
-  { id: 'spinners', name: 'Rotating obstacle corridor', tier: 0.35, w: 0.6, kind: 'moving' },
-  { id: 'elevated', name: 'Alternating elevated platforms', tier: 0.25, w: 0.6, kind: 'obstacle' },
-  { id: 'boost', name: 'Speed boost section', tier: 0.1, w: 0.6, kind: 'basic' },
-  { id: 'precision', name: 'Precision landing', tier: 0.4, w: 0.5, kind: 'jump' },
-  { id: 'spiral', name: 'Spiral descent', tier: 0.45, w: 0.4, kind: 'basic' },
-  { id: 'collapse', name: 'Collapsing platforms', tier: 0.28, w: 0.6, kind: 'basic' },
-  { id: 'islands', name: 'Floating islands', tier: 0.32, w: 0.6, kind: 'jump' },
-  { id: 'shortcut', name: 'Risk-reward shortcut', tier: 0.2, w: 0.6, kind: 'obstacle' },
-  { id: 'slalom', name: 'Obstacle slalom', tier: 0.15, w: 0.8, kind: 'obstacle' },
+  { id: 'straight', name: 'Straightaway', tier: 0, w: 1.2, kind: 'basic', int: 0.1, fam: 'flow', entry: 'any' },
+  { id: 'gentle', name: 'Gentle decline', tier: 0, w: 0.8, kind: 'basic', int: 0.1, fam: 'flow', entry: 'any' },
+  { id: 'steep', name: 'Steep decline', tier: 0.08, w: 0.8, kind: 'basic', int: 0.35, fam: 'speed', entry: 'any' },
+  { id: 'bridge', name: 'Narrow bridge', tier: 0.12, w: 0.9, kind: 'basic', int: 0.5, fam: 'narrow' },
+  { id: 'wide', name: 'Wide platform', tier: 0.05, w: 0.9, kind: 'obstacle', int: 0.45, fam: 'field', entry: 'any' },
+  { id: 'ramp', name: 'Launch ramp', tier: 0.04, w: 0.9, kind: 'jump', int: 0.4, fam: 'air' },
+  { id: 'bigjump', name: 'Large jump', tier: 0.22, w: 0.7, kind: 'jump', int: 0.75, fam: 'air' },
+  { id: 'split', name: 'Split pathways', tier: 0.18, w: 0.7, kind: 'obstacle', int: 0.55, fam: 'branch' },
+  { id: 'converge', name: 'Converging pathways', tier: 0.15, w: 0.6, kind: 'basic', int: 0.3, fam: 'branch' },
+  { id: 'bankL', name: 'Left-banked turn', tier: 0.06, w: 0.6, kind: 'basic', int: 0.3, fam: 'turn', entry: 'any' },
+  { id: 'bankR', name: 'Right-banked turn', tier: 0.06, w: 0.6, kind: 'basic', int: 0.3, fam: 'turn', entry: 'any' },
+  { id: 'curve', name: 'Curved track', tier: 0.03, w: 0.8, kind: 'basic', int: 0.2, fam: 'turn', entry: 'any' },
+  { id: 'tunnel', name: 'Rideable tunnel', tier: 0.06, w: 0.75, kind: 'obstacle', int: 0.55, fam: 'tunnel' },
+  { id: 'opentunnel', name: 'Open tunnel', tier: 0.08, w: 0.6, kind: 'basic', int: 0.2, fam: 'tunnel', entry: 'any' },
+  { id: 'zigzag', name: 'Zigzag path', tier: 0.2, w: 0.7, kind: 'basic', int: 0.6, fam: 'narrow' },
+  { id: 'moving', name: 'Moving platforms', tier: 0.3, w: 0.6, kind: 'moving', int: 0.8, fam: 'moving' },
+  { id: 'spinners', name: 'Rotating obstacle corridor', tier: 0.35, w: 0.6, kind: 'moving', int: 0.8, fam: 'moving' },
+  { id: 'elevated', name: 'Alternating elevated platforms', tier: 0.25, w: 0.6, kind: 'obstacle', int: 0.65, fam: 'field' },
+  { id: 'boost', name: 'Speed boost section', tier: 0.1, w: 0.6, kind: 'basic', int: 0.3, fam: 'speed', entry: 'any' },
+  { id: 'precision', name: 'Precision landing', tier: 0.4, w: 0.5, kind: 'jump', int: 0.85, fam: 'air' },
+  { id: 'spiral', name: 'Spiral descent', tier: 0.45, w: 0.4, kind: 'basic', int: 0.5, fam: 'turn' },
+  { id: 'collapse', name: 'Collapsing platforms', tier: 0.28, w: 0.6, kind: 'basic', int: 0.6, fam: 'floor', entry: 'any' },
+  { id: 'islands', name: 'Floating islands', tier: 0.32, w: 0.6, kind: 'jump', int: 0.8, fam: 'air' },
+  { id: 'shortcut', name: 'Risk-reward shortcut', tier: 0.2, w: 0.6, kind: 'obstacle', int: 0.45, fam: 'branch' },
+  { id: 'slalom', name: 'Obstacle slalom', tier: 0.15, w: 0.8, kind: 'obstacle', int: 0.55, fam: 'field' },
+  // added in 1.3
+  { id: 'stairs', name: 'Stair descent', tier: 0.08, w: 0.7, kind: 'basic', int: 0.4, fam: 'drop' },
+  { id: 'rollers', name: 'Rollers', tier: 0.1, w: 0.7, kind: 'basic', int: 0.4, fam: 'wave' },
+  { id: 'esses', name: 'Esses', tier: 0.15, w: 0.7, kind: 'basic', int: 0.45, fam: 'turn' },
+  { id: 'funnel', name: 'Funnel', tier: 0.1, w: 0.6, kind: 'basic', int: 0.45, fam: 'narrow' },
+  { id: 'hurdles', name: 'Hurdle field', tier: 0.12, w: 0.6, kind: 'obstacle', int: 0.5, fam: 'field' },
+  { id: 'pillars', name: 'Pillar forest', tier: 0.15, w: 0.6, kind: 'obstacle', int: 0.55, fam: 'field' },
+  { id: 'cliff', name: 'Cliff drop', tier: 0.12, w: 0.55, kind: 'basic', int: 0.5, fam: 'drop' },
+  { id: 'terrace', name: 'Terraces', tier: 0.15, w: 0.6, kind: 'basic', int: 0.4, fam: 'branch' },
+  { id: 'launchpad', name: 'Launch pad', tier: 0.2, w: 0.55, kind: 'jump', int: 0.6, fam: 'air' },
+  { id: 'rampchain', name: 'Ramp chain', tier: 0.25, w: 0.5, kind: 'jump', int: 0.65, fam: 'air' },
+  { id: 'ribbon', name: 'Ribbon curve', tier: 0.3, w: 0.5, kind: 'basic', int: 0.65, fam: 'narrow' },
+  { id: 'shutters', name: 'Sliding shutters', tier: 0.3, w: 0.5, kind: 'moving', int: 0.7, fam: 'moving' },
+  { id: 'rollbridge', name: 'Rolling bridge', tier: 0.35, w: 0.45, kind: 'basic', int: 0.7, fam: 'wave' },
+  { id: 'broken', name: 'Broken bridge', tier: 0.35, w: 0.45, kind: 'jump', int: 0.75, fam: 'air' },
 ];
 const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 
@@ -80,7 +96,7 @@ const Track = {
     const P = Track.P;
     Track.G = {
       rng: RNG(hashStr('track|' + Track.seed)), c: 0, cv: 0, ct: 0, ox: 0, W: 9, pitch: 0.14, curv: 0, bank: 0,
-      last: [], segCount: 0, d: P.d0, segIdx: 0,
+      last: [], hist: [], segCount: 0, d: P.d0, segIdx: 0, wave: null,
     };
     Track.counts = {};
   },
@@ -234,21 +250,54 @@ const Track = {
       const allow = Array.isArray(P.segments) && P.segments.length ? P.segments : null;
       const mul = { basic: 1, obstacle: 0.4 + 0.6 * P.obstacles, jump: P.jumps, moving: P.moving };
       const pool = SEGMENTS.filter((sg) => (allow ? allow.includes(sg.id) : sg.tier <= G.d + 0.001) && !G.last.includes(sg.id));
-      let tot = 0; const ws = pool.map((sg) => { const w = sg.w * (mul[sg.kind] ?? 1); tot += w; return w; });
+      const dirW = allow ? null : Track._director(G, sNow, pool);
+      let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1); tot += w; return w; });
       seg = SEG_BY_ID.straight;
       if (tot > 0) { let q = rng.next() * tot; for (let i = 0; i < pool.length; i++) { q -= ws[i]; if (q <= 0) { seg = pool[i]; break; } } }
       else if (allow && allow.length) seg = SEG_BY_ID[allow[0]] || seg;
     }
     G.last.push(seg.id); if (G.last.length > (P.segments && P.segments.length ? 0 : 2)) G.last.shift();
+    G.hist.push(seg.id); if (G.hist.length > 6) G.hist.shift();
     G.segCount++; G.segIdx++;
     Track.counts[seg.id] = (Track.counts[seg.id] || 0) + 1;
     const B = Builder(G, seg.id, sNow);
     G.variant = null;
+    if (seg.entry !== 'any' && Math.abs(G.c) > 1e-3) B.goto(0);
+    G.c = Math.abs(G.c) < 1e-3 ? 0 : G.c; G.ct = G.c;
     GEN[seg.id](B, G, rng, P);
     if (G.variant) Track.counts['tunnel:' + G.variant] = (Track.counts['tunnel:' + G.variant] || 0) + 1;
     B.settle(); // return to a centred, standard state
     B.finalize();
     Track.queue.push(...B.out);
+  },
+
+  // ===== generation director =====
+  // Waves of intensity: build (rising) → peak (the hardest the current difficulty allows) → rest (calm, flowing).
+  // Returns a weight per pool entry: closeness to the wave's target intensity, family cool-down, streak cap.
+  // Past full difficulty (d = 1 at rampDist) peaks grow longer and rests shorter, so a long run keeps escalating.
+  _director(G, sNow, pool) {
+    const rng = G.rng, over = Math.max(0, sNow / Track.P.rampDist - 1);
+    let W = G.wave;
+    if (!W || W.left <= 0) {
+      const ph = !W ? 'build' : W.ph === 'build' ? 'peak' : W.ph === 'peak' ? 'rest' : 'build';
+      const n = ph === 'build' ? rng.int(2, 4) : ph === 'peak' ? rng.int(1, 2) + Math.min(2, Math.floor(over)) : Math.max(1, rng.int(1, 2) - Math.floor(over));
+      W = G.wave = { ph, n, left: n };
+    }
+    const k = (W.n - W.left) / Math.max(1, W.n - 1); // progress through the phase 0..1
+    const peak = Math.min(1, 0.55 + 0.4 * G.d + 0.1 * over);
+    const target = W.ph === 'build' ? lerp(0.2, peak - 0.15, k) : W.ph === 'peak' ? peak : 0.12;
+    W.left--;
+    G.target = target;
+    const recent = G.hist.slice(-3).map((id) => SEG_BY_ID[id] && SEG_BY_ID[id].fam);
+    const hardRun = G.hist.slice(-3).filter((id) => SEG_BY_ID[id] && SEG_BY_ID[id].int >= 0.7).length;
+    return pool.map((sg) => {
+      const di = (sg.int - target) / 0.22;
+      let w = Math.exp(-di * di) + 0.03;
+      const fr = recent.filter((f) => f === sg.fam).length;
+      if (fr) w *= Math.pow(0.25, fr);
+      if (sg.int >= 0.7 && hardRun >= 3) w = 0; // never four hard segments in a row
+      return w;
+    });
   },
 
   // ===== verification: returns problems found in rows [a, b) (debug overlay + tests) =====
@@ -394,11 +443,17 @@ function Builder(G, segId, sStart) {
       }
     },
     straight(n, rng, opts = {}) {
+      // optional shard trail: a short line of pickups on the corridor or a little off it (a small detour)
+      const trail = opts.trail && rng.chance(opts.trail) && n >= 7 ? { k0: rng.int(1, n - 6), len: rng.int(4, 6), off: rng.chance(0.5) ? 0 : rng.sign() * rng.range(1.3, 2.2) } : null;
       for (let k = 0; k < n; k++) {
         const s = B.spec();
         if (opts.wander !== false) B.wander(rng, opts.rate || 0.8);
         B.std(s, 0, opts.kind || 0);
-        if (opts.obs) B.scatter(s, rng, opts.obs);
+        const inTrail = trail && k >= trail.k0 && k < trail.k0 + trail.len;
+        if (inTrail) {
+          const x = clamp(G.c + trail.off, G.ox - G.W / 2 + 0.6, G.ox + G.W / 2 - 0.6);
+          s.shards.push({ x, h: 0.9, taken: false });
+        } else if (opts.obs) B.scatter(s, rng, opts.obs);
         B.push(s);
       }
     },
@@ -428,8 +483,9 @@ function Builder(G, segId, sStart) {
       B.goto(clamp(G.c, -lim, lim));
       const need = Math.abs(G.curv) > 1e-4 || Math.abs(G.bank) > 1e-4 || Math.abs(G.pitch - 0.14) > 1e-3 || Math.abs(G.W - base.W) > 0.05;
       if (need) B.ease(5, base, null, (s) => { B.steer(clamp(G.c, -lim, lim), 1); B.std(s); });
-      B.goto(0);
-      G.c = 0; G.ct = 0; G.cv = 0;
+      // the corridor may stay off-centre: the next segment re-centres only if it needs to (entry !== 'any')
+      B.goto(clamp(G.c, -lim, lim));
+      G.ct = G.c; G.cv = 0;
       Object.assign(G, base);
       const s = B.spec(); B.std(s); B.push(s);
     },
@@ -472,9 +528,21 @@ function Builder(G, segId, sStart) {
         B.push(s);
       }
       for (let k = 0; k < gapRows; k++) { const s = B.spec({ air: true }); B.steer(o.drift ? G.c + o.drift : G.c, PHYS.AIR_STEER); B.push(s); }
+      // a shard arc along the flight path at a mid-window speed: reward for hitting the ramp at pace
+      const vA = (vmin + vmax) / 2, arc = (d) => top + vA * m * (d / vA) - 0.5 * g * (d / vA) ** 2 + PHYS.R;
+      const arcRows = new Set();
+      if (o.arc !== false) for (let k = 1; k <= 4; k++) arcRows.add(k * 2 - 1);
+      const arcShard = (s, idx) => { // idx: rows after the ramp top
+        const d = (idx + 0.5) * ROW, h = arc(d);
+        if (arcRows.has(idx) && h > dh + 1.2) s.shards.push({ x: G.c, h, taken: false, arc: 1 });
+      };
+      const gapStart = B.out.length;
+      // (gap rows were pushed above; decorate them now)
+      for (let k = 0; k < gapRows; k++) arcShard(B.out[gapStart - gapRows + k], k);
       // landing (lower by dh)
       for (let k = 0; k < landRows; k++) {
         const s = B.spec({ air: k < 2 });
+        arcShard(s, gapRows + k);
         if (o.width && k < landRows - 3) B.tile(s, G.c - wR / 2, G.c + wR / 2, dh, dh, 0);
         else B.std(s, dh);
         B.push(s);
@@ -483,6 +551,21 @@ function Builder(G, segId, sStart) {
       if (dh < 0) {
         const n = Math.ceil(-dh / 0.25);
         for (let k = 0; k < n; k++) { const s = B.spec(); const h0 = dh + k * 0.25, h1 = Math.min(0, h0 + 0.25); B.std(s, h0); s.tiles[0].h1 = h1; s.tiles[0].kind = 3; B.push(s); }
+      }
+    },
+    // climb back from a height below the datum to 0 on full-width ramps (never a step up)
+    rise(h) {
+      const n = Math.ceil(-h / 0.25 - 1e-9);
+      for (let k = 0; k < n; k++) { const s = B.spec(); B.steer(clamp(G.c, B.lo(), B.hi()), 0.8); const h0 = h + k * 0.25; B.std(s, h0); s.tiles[0].h1 = Math.min(0, h0 + 0.25); s.tiles[0].kind = 3; B.push(s); }
+    },
+    // rolling hills: corridor height follows A·sin²(π k / P) over n rows (starts and ends at 0, no steps)
+    hills(n, A, P, rng, w) {
+      for (let k = 0; k < n; k++) {
+        const s = B.spec(); B.steer(w ? 0 : clamp(G.c, B.lo(), B.hi()), 0.8);
+        const f = (j) => A * Math.sin(Math.PI * j / P) ** 2;
+        if (w) B.tile(s, -w / 2, w / 2, f(k), f(k + 1), 3); else { B.std(s, f(k)); s.tiles[0].h1 = f(k + 1); s.tiles[0].kind = 3; }
+        if (k % P === Math.round(P / 2) && rng.chance(0.5)) s.shards.push({ x: G.c, h: f(k + 0.5) + 1.6, taken: false });
+        B.push(s);
       }
     },
     // ---- rideable tunnels ----
@@ -666,10 +749,10 @@ const TUNNEL_PLANS = {
   narrow: { name: 'Narrow precision (jump up)', tier: 0.35, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
 };
 
-// ---------- the 25 segment generators ----------
+// ---------- the segment generators ----------
 const GEN = {
-  straight(B, G, rng, P) { B.straight(rng.int(10, 16), rng, { obs: G.segCount < 2 ? 0 : 0.1 * G.d * P.obstacles }); },
-  gentle(B, G, rng, P) { B.ease(4, { pitch: 0.07 }); B.straight(rng.int(10, 16), rng, { obs: 0.12 * G.d * P.obstacles }); },
+  straight(B, G, rng, P) { B.straight(rng.int(10, 16), rng, { obs: G.segCount < 2 ? 0 : 0.1 * G.d * P.obstacles, trail: 0.6 }); },
+  gentle(B, G, rng, P) { B.ease(4, { pitch: 0.07 }); B.straight(rng.int(10, 16), rng, { obs: 0.12 * G.d * P.obstacles, trail: 0.5 }); },
   steep(B, G, rng, P) { B.ease(5, { pitch: 0.3 + 0.08 * G.d }); B.straight(rng.int(10, 18), rng, { obs: 0.18 * G.d * P.obstacles }); B.ease(5, { pitch: 0.14 }); },
   bridge(B, G, rng) {
     const w = lerp(3.2, 2.2, G.d);
@@ -735,7 +818,7 @@ const GEN = {
   },
   curve(B, G, rng, P) {
     const k = rng.range(0.012, 0.022) * rng.sign();
-    B.ease(6, { curv: k }); B.straight(rng.int(8, 12), rng, { obs: 0.08 * G.d * P.obstacles, rate: 0.6 });
+    B.ease(6, { curv: k }); B.straight(rng.int(8, 12), rng, { obs: 0.08 * G.d * P.obstacles, rate: 0.6, trail: 0.4 });
     B.ease(8, { curv: -k }); B.straight(rng.int(8, 12), rng, { obs: 0.08 * G.d * P.obstacles, rate: 0.6 });
     B.ease(6, { curv: 0 });
   },
@@ -911,4 +994,139 @@ const GEN = {
       B.push(s);
     }
   },
+  // ---------- added in 1.3 ----------
+  stairs(B, G, rng, P) {
+    let h = 0;
+    const steps = rng.int(3, 6);
+    for (let i = 0; i < steps; i++) {
+      for (let k = 0, n = rng.int(3, 4); k < n; k++) { const s = B.spec(); B.wander(rng, 0.6); B.std(s, h); if (k === 1 && rng.chance(0.4)) s.shards.push({ x: G.c, h: h + 0.9, taken: false }); B.push(s); }
+      h -= rng.range(0.5, 0.9);
+    }
+    for (let k = 0; k < 3; k++) { const s = B.spec(); B.std(s, h); B.push(s); }
+    B.rise(h);
+  },
+  rollers(B, G, rng, P) {
+    const Pn = rng.int(6, 8), A = rng.range(0.6, 1.0) * (0.8 + 0.4 * G.d);
+    B.hills(Pn * rng.int(2, 4), A, Pn, rng);
+  },
+  esses(B, G, rng, P) {
+    const legs = rng.int(3, 4); let dir = rng.sign();
+    for (let l = 0; l < legs; l++) {
+      const k = rng.range(0.028, 0.04) * dir;
+      B.ease(4, { curv: k, bank: -0.12 * dir });
+      B.straight(rng.int(4, 6), rng, { obs: 0.06 * G.d * P.obstacles, rate: 0.5 });
+      dir = -dir;
+    }
+    B.ease(5, { curv: 0, bank: 0 });
+  },
+  funnel(B, G, rng, P) {
+    B.ease(4, { W: G.W * 1.6 }, null, (s) => { B.steer(clamp(G.c, B.lo(), B.hi()), 1); B.std(s); B.scatter(s, rng, (0.15 + 0.2 * G.d) * P.obstacles); });
+    B.straight(rng.int(4, 6), rng, { obs: (0.15 + 0.2 * G.d) * P.obstacles, rate: 0.6 });
+    const w = lerp(3.4, 2.4, G.d);
+    B.goto(0);
+    B.ease(8, { W: w, ox: 0 }, null, (s) => { B.steer(0, 1); B.std(s); });
+    for (let k = rng.int(4, 8); k > 0; k--) { const s = B.spec(); B.steer(0, 1); B.std(s); B.push(s); }
+  },
+  hurdles(B, G, rng, P) {
+    // low blocks across the track off the corridor: weave through, or hop them for the hurdle bonus
+    B.ease(3, { W: Math.max(G.W, 8) });
+    const n = rng.int(14, 20);
+    for (let k = 0; k < n; k++) {
+      const s = B.spec(); B.wander(rng, 0.7); B.std(s);
+      if (k % 3 === 2) for (let x = -G.W / 2 + 0.7; x < G.W / 2 - 0.6; x += 1.25) if (rng.chance(0.75)) B.block(s, x, 1.0, 0.45, 0.5);
+      B.push(s);
+    }
+  },
+  pillars(B, G, rng, P) {
+    B.ease(3, { W: Math.max(G.W * 1.5, 9) });
+    const n = rng.int(16, 24), dens = (0.5 + 0.4 * G.d) * Math.min(1.5, P.obstacles);
+    for (let k = 0; k < n; k++) {
+      const s = B.spec(); B.wander(rng, 0.6); B.std(s);
+      if (k % 2 === 1) for (let j = 0, m = rng.int(1, 3); j < m; j++) if (rng.chance(dens)) B.pillar(s, rng.range(-G.W / 2 + 0.6, G.W / 2 - 0.6), rng.range(0.35, 0.55), rng.range(2.2, 3.4));
+      B.push(s);
+    }
+  },
+  cliff(B, G, rng, P) {
+    // the track simply drops: no gap, the lower level starts right at the lip, so any speed is safe
+    B.straight(3, rng, { wander: false });
+    const dh = rng.range(1.8, 3.2) * (0.8 + 0.4 * G.d);
+    const [, vmax] = Track.speedWindow(B.sStart);
+    const fly = vmax * Math.sqrt(2 * dh / (PHYS.GRAV * P.gravity));
+    const n = Math.ceil(fly / ROW) + 4;
+    for (let k = 0; k < n; k++) { const s = B.spec({ air: k < 2 }); B.std(s, -dh); B.push(s); }
+    B.rise(-dh);
+  },
+  terrace(B, G, rng, P) {
+    // two lanes side by side: the corridor stays low; the other lane ramps up to a raised terrace with shards
+    const lw = 3.4, side = rng.sign();
+    B.ease(3, { W: Math.max(G.W, 2 * lw) });
+    const lowX = side * lw / 2, hiX = -side * lw / 2, H = rng.range(0.9, 1.4);
+    B.goto(lowX);
+    const nUp = Math.ceil(H / 0.5), n = rng.int(10, 16);
+    for (let k = 0; k < nUp + n + nUp; k++) {
+      const s = B.spec(); B.steer(lowX, 1);
+      const up = k < nUp, down = k >= nUp + n;
+      const h0 = up ? H * k / nUp : down ? H * (1 - (k - nUp - n) / nUp) : H, h1 = up ? H * (k + 1) / nUp : down ? H * (1 - (k + 1 - nUp - n) / nUp) : H;
+      B.tile(s, lowX - lw / 2, lowX + lw / 2);
+      B.tile(s, hiX - lw / 2, hiX + lw / 2, h0, h1, up || down ? 3 : 0);
+      if (!up && !down && k % 2 === 0) s.shards.push({ x: hiX, h: H + 0.9, taken: false });
+      B.push(s);
+    }
+  },
+  launchpad(B, G, rng, P) {
+    for (let k = 0; k < 4; k++) { const s = B.spec(); B.steer(G.c, 1); B.std(s); if (k % 2 === 0) s.pads.push({ x0: G.c - 1.1, x1: G.c + 1.1, used: false }); B.push(s); }
+    B.jump(rng, P, { slope: 0.32, rampRows: 2, gapMax: 4 });
+  },
+  rampchain(B, G, rng, P) {
+    B.straight(2, rng, { wander: false });
+    const hops = rng.int(2, 3);
+    for (let i = 0; i < hops; i++) B.jump(rng, P, { slope: 0.28, rampRows: 2, gap: G.d > 0.3, gapMax: 2 });
+  },
+  ribbon(B, G, rng, P) {
+    const w = lerp(3.4, 2.6, G.d), k = rng.range(0.018, 0.028) * rng.sign();
+    B.ease(5, { W: w, ox: 0 }, null, (s) => { B.steer(0, 1); B.std(s); });
+    B.ease(5, { curv: k }, null, (s) => { B.steer(0, 1); B.std(s); });
+    for (let j = rng.int(8, 14); j > 0; j--) { const s = B.spec(); B.steer(0, 1); B.std(s); B.push(s); }
+    B.ease(5, { curv: 0 }, null, (s) => { B.steer(0, 1); B.std(s); });
+  },
+  shutters(B, G, rng, P) {
+    // blocks sliding across the track; the corridor keeps to one edge, then crosses to the other
+    B.ease(3, { W: Math.max(G.W, 9) });
+    let side = rng.sign();
+    for (let half = 0; half < 2; half++) {
+      const edge = side * (G.W / 2 - PHYS.CORR - 0.25);
+      B.goto(edge);
+      for (let k = 0; k < rng.int(10, 14); k++) {
+        const s = B.spec(); B.steer(edge, 1); B.std(s);
+        if (k % 3 === 1) {
+          const room = G.W - 2 * (PHYS.CORR + PHYS.R + 0.45) - 0.5, w = 1.2, amp = Math.max(0.3, (room - w) / 2 - 0.2);
+          B.slider(s, -side * (room / 2 - 0.1) + side * 0.0 - side * 0.2, amp, w, rng.range(1.2, 2.0), rng.range(0, TAU));
+        }
+        B.push(s);
+      }
+      side = -side;
+    }
+  },
+  rollbridge(B, G, rng, P) {
+    const w = lerp(3.6, 2.8, G.d);
+    B.ease(5, { W: w, ox: 0 }, null, (s) => { B.steer(0, 1); B.std(s); });
+    const Pn = rng.int(7, 9);
+    B.hills(Pn * rng.int(2, 3), rng.range(0.5, 0.8), Pn, rng, w);
+  },
+  broken(B, G, rng, P) {
+    // a narrow bridge broken into sections; each is a little lower, so rolling across the breaks is safe
+    const [vmin] = Track.speedWindow(B.sStart);
+    const g = PHYS.GRAV * P.gravity, t = ROW / vmin, drop = 0.5 * g * t * t + 0.45;
+    const w = lerp(3.4, 2.8, G.d);
+    B.ease(5, { W: w, ox: 0 }, null, (s) => { B.steer(0, 1); B.std(s); });
+    let h = 0;
+    const parts = rng.int(3, 5);
+    for (let i = 0; i < parts; i++) {
+      for (let k = 0, n = rng.int(3, 5); k < n; k++) { const s = B.spec(); B.steer(0, 1); B.tile(s, -w / 2, w / 2, h, h); B.push(s); }
+      if (i < parts - 1) { const s = B.spec({ air: true }); B.steer(0, PHYS.AIR_STEER); B.push(s); h -= drop; }
+    }
+    B.ease(4, { W: G.Wbase }, null, (s) => { B.steer(0, 1); B.std(s, h); });
+    B.rise(h);
+  },
+
 };

@@ -236,13 +236,22 @@ const W = {
   field(label, ctl) { return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl); },
   tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
   segPicker(list, onChange) {
-    const wrap = el('div', { class: 'seg' });
-    for (const s of SEGMENTS) {
-      const on = list.includes(s.id);
-      const b = el('button', { class: 'btn sm' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { const i = list.indexOf(s.id); if (i >= 0) list.splice(i, 1); else list.push(s.id); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(list.includes(s.id))); onChange(list); } }, s.name);
-      wrap.append(b);
+    // grouped by family, in a scrollable box (39 segment types)
+    const FAMS = [['flow', 'Flow'], ['turn', 'Turns'], ['speed', 'Speed'], ['narrow', 'Narrow'], ['wave', 'Waves'], ['drop', 'Drops'], ['field', 'Obstacle fields'], ['branch', 'Branches'], ['air', 'Jumps'], ['moving', 'Moving'], ['floor', 'Floors'], ['tunnel', 'Tunnels']];
+    const wrap = el('div', { class: 'seg segpick' }), btns = [];
+    for (const [fam, label] of FAMS) {
+      const segs = SEGMENTS.filter((s) => s.fam === fam);
+      if (!segs.length) continue;
+      const row = el('div', { class: 'seg-row' });
+      for (const s of segs) {
+        const on = list.includes(s.id);
+        const b = el('button', { class: 'btn sm' + (on ? ' on' : ''), 'aria-pressed': String(on), title: `Intensity ${Math.round(s.int * 10)}/10`, onclick: () => { const i = list.indexOf(s.id); if (i >= 0) list.splice(i, 1); else list.push(s.id); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(list.includes(s.id))); onChange(list); } }, s.name);
+        b.dataset.seg = s.id; btns.push(b); row.append(b);
+      }
+      wrap.append(el('div', { class: 'seg-fam' }, el('span', { class: 'small muted', text: label }), row));
     }
-    return el('div', null, el('p', { class: 'small muted', text: 'None selected = every segment, introduced as difficulty rises.' }), wrap);
+    const clear = el('button', { class: 'btn sm', onclick: () => { list.length = 0; for (const b of btns) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } onChange(list); } }, 'Clear selection');
+    return el('div', null, el('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between', gap: '8px' } }, el('p', { class: 'small muted', text: 'None selected = every segment, introduced as difficulty rises.' }), clear), wrap);
   },
 };
 
@@ -348,7 +357,7 @@ const SCREENS = {
         opts, el('div', { class: 'spacer' }),
         el('button', { class: 'btn primary', onclick: () => Main.startRun(m) }, `Play ${M.name}`));
     };
-    return UI.wide('Game modes', el('div', { class: 'grid' }, MODE_ORDER.map(card)));
+    return UI.wide('Game modes', el('div', { class: 'grid modes-grid' }, MODE_ORDER.map(card)));
   },
   themes() {
     const D = Save.data;

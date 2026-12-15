@@ -2,6 +2,45 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.3.0] — 2026-12-15 — Director
+
+Purpose: make long runs build, peak and breathe instead of plateauing, with many more distinct situations.
+
+### Added
+- **Generation director.** Every segment has an intensity and a family, and the director picks segments in waves:
+  - a build-up, then a peak at the hardest the current difficulty allows, then a breather;
+  - repeated families cool down;
+  - never more than three hard segments in a row;
+  - past full difficulty, peaks get longer and breathers shorter, so the course keeps escalating.
+
+  Practice and Custom segment selections keep their own rules.
+- **14 new segment types (39 in total, 50 variations counting the tunnel styles):** Stair descent, Rollers, Esses, Funnel, Hurdle field, Pillar forest, Cliff drop, Terraces, Launch pad, Ramp chain, Ribbon curve, Sliding shutters, Rolling bridge, Broken bridge. Each one keeps a statically verified safe route and is covered by the corridor tests under three speed profiles.
+- **Shard trails** on calm straights (sometimes a small detour off the line) and a **shard arc** along each jump's flight path at mid speed.
+- **`tests/stress.js`:**
+  - 10,000 segments generated and checked;
+  - 1,000 manual jumps by a randomly hopping autopilot;
+  - 1,000+ tunnel transitions;
+  - 100 restarts that must reproduce identical runs;
+  - generation metrics.
+
+  It runs in CI.
+
+### Changed
+- **Segment picker (Practice and Custom):** segments are grouped by family in a scrollable box, there is a *Clear selection* button, and a mode card with its options open spans two columns on wide screens.
+- **Fewer re-centring rows:** the corridor may stay off-centre between segments that accept any entry position.
+- The daily challenge course changes with this version, as it does with every minor version.
+
+### Measured (`node tests/stress.js`, 10,000 segments; 1.2.0 measured with the same script)
+| Metric | 1.2.0 | 1.3.0 |
+|---|---|---|
+| Distinct segment types | 25 | 39 |
+| Longest run of hard segments | 5 | 3 |
+| Rows in dead stretches (8+ plain rows in a row) | 36.4 % | 32.6 % |
+| Hard segments per km, km 2 → km 9 (10 seeds per profile) | flat (199 → 211)* | rising (180 → 266) |
+| Autopilot deaths (reach, 60 runs) / tunnel failures (192) | 0 / 0 | 0 / 0 |
+
+\* 1.2.0 had no intensity values, so "hard" there means tier ≥ 0.25; 1.3.0 uses intensity ≥ 0.7.
+
 ## [1.2.0] — 2026-12-15 — Fast Fall & Fair Play
 
 Purpose: fix every P0/P1 defect from the 1.2 audit and add the fast-fall mechanic.
