@@ -199,7 +199,7 @@ t('recover: the void fall never counts as air time for the next landing', () => 
   const P = G.Track.P, st = G.Physics.create(P), ev = []; let landAir = -1, recovered = false;
   for (let i = 0; i < 6000 && landAir < 0; i++) {
     G.Physics.step(st, recovered ? G.Bot.steer(st, P) : 1, G.SIM_DT, P, { lethal: false }, ev);
-    for (const e of ev) { if (e[0] === 'die' || (!recovered && st.h < -3)) { G.Physics.recover(st); recovered = true; } else if (recovered && e[0] === 'land') landAir = e[1]; }
+    for (const e of ev) { if (e[0] === 'die' || (!recovered && st.h < -3)) { G.Physics.recover(st); recovered = true; } else if (recovered && e[0] === 'land' && landAir < 0) { landAir = e[1]; ok(e[9] === true, 'the catch landing is marked'); } }
     if (!recovered && st.h < -3) { G.Physics.recover(st); recovered = true; }
     ev.length = 0;
   }
@@ -232,6 +232,21 @@ t('gap jumps: jumping across a real gap scores, a sideways hop past the edge doe
     }
   }
   ok(tries > 10, 'sideways trials'); eq(fake, 0, 'sideways hops scored as gap jumps');
+  // a coyote hop: roll off the side edge, jump inside the coyote window, steer back onto the same track
+  let cfake = 0, ctries = 0;
+  for (let i = 30; i < 300; i += 9) {
+    const r = G.Track.row(i); if (!r || r.tiles.length !== 1) continue;
+    const tl = r.tiles[0], st = G.Physics.create(P, r.s0 + 0.1); st.x = tl.x1 - 0.2; st.h = tl.h0; st.grounded = true; st.tile = tl;
+    const ev = []; let left = -1, land = null;
+    for (let k = 0; k < 400 && st.alive && !land; k++) {
+      if (left >= 0 && k - left === 4) G.Physics.requestJump(st);
+      G.Physics.step(st, left < 0 ? 0.6 : k - left < 8 ? 0 : -1, G.SIM_DT, P, { lethal: false }, ev);
+      if (left < 0 && !st.grounded) left = k;
+      land = ev.find((e) => e[0] === 'land'); ev.length = 0;
+    }
+    if (land && land[5]) { ctries++; if (land[6]) cfake++; }
+  }
+  ok(ctries > 5, 'coyote hops landed: ' + ctries); eq(cfake, 0, 'coyote side hops scored as gap jumps');
 });
 t('coyote time: never after an intentional takeoff (manual jump off an edge)', () => {
   const P = flat('JT', 30), st = G.Physics.create(P);

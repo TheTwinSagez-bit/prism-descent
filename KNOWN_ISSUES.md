@@ -189,9 +189,19 @@ The jump buffer and coyote logic was reviewed again and found correct.
 | L3 | P3: *Mirror World* checked the invert setting at the end of the run, so turning it on just before crashing unlocked it | ✅ 1.9.14 (the whole run must be inverted; browser test) |
 | L4 | P3: turning Fast fall off or on from the pause menu only took effect on the next run | ✅ 1.9.14 (applies at once, like Manual jump; browser test) |
 
+## Found by regression pass M (independent full review of `src/` on v1.9.14; no P0/P1)
+The jump buffer and coyote logic was reviewed again and found correct.
+
+| # | Issue | Status |
+|---|---|---|
+| M1 | P2: a coyote jump off a side edge recorded its take-off point in the air past the edge, so a sideways coyote hop still scored "Gap jump" (and a rooftop chain on roofs). This was a gap in the L1 fix | ✅ 1.9.15 (take-off is the last supported spot; support is checked within 0.5 m of the take-off line; unit test with coyote side hops) |
+| M2 | P2: in Zen, every void-fall catch onto a tunnel roof scored a rooftop landing and grew the chain, so it could be farmed for roof achievements | ✅ 1.9.15 (catch landings earn no roof, gap or perfect bonus and reset the chain; unit and browser tests) |
+| M3 | P3: turning Manual jump on from the pause menu did nothing until the next run | ✅ 1.9.15 (applies at once; browser test) |
+
 **Design note for the owner (not a defect, unchanged):**
 - Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
 - If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.
+- Related: the menu's headline *Personal best* includes the Zen record, which a long idle Zen run can top. If Zen is excluded above, exclude it there too.
 
 ## P3
 | # | Issue | Status |

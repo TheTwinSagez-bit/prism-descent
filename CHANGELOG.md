@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.15] — 2026-12-15 — Review fixes (pass M)
+
+Patch from regression pass M, an independent full review of `src/` on v1.9.14. It confirmed the jump timers. It found two P2 scoring holes and one P3 setting bug. Details are in KNOWN_ISSUES M1–M3.
+
+### Fixed
+- **Coyote side hops:** a coyote jump takes off from the last supported spot, so rolling off a side edge and coyote-jumping back no longer scores "Gap jump" or a rooftop chain. Support along the take-off line is checked within 0.5 m, because tracks narrow and curve. Real gaps and roof-to-roof jumps still score.
+- **Zen catches:** the landing after a void-fall catch earns no rooftop, gap or perfect-landing bonus and resets the rooftop chain.
+- **Manual jump setting:** turning it on from the pause menu applies at once (turning it off already did).
+
 ## [1.9.14] — 2026-12-15 — Review fixes (pass L)
 
 Patch from regression pass L, an independent full review of `src/` on v1.9.13. It confirmed the jump timers. It found one P1 scoring exploit and three P3 defects, one of which was a 1.9.13 regression. Details are in KNOWN_ISSUES L1–L4.

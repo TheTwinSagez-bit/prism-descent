@@ -580,7 +580,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
         W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),

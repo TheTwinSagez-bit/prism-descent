@@ -474,6 +474,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass M: a Zen catch earns no rooftop bonus; Manual jump turned on mid-run works at once', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; const C = Save.data.settings.controls;
+      Main.startRun('zen', { instant: true }); const run = Main.run; run.roofChain = 2;
+      const roof = { roof: true, x0: -3, x1: 3, h0: 3 }; const before = [run.roofLandings, run.gapJumps, run.perfects, run.bonus];
+      Main.handle(run, ['land', 0.6, 8, roof, 0, true, true, false, false, true]); // a catch landing flagged by Physics.recover
+      const caught = { chain: run.roofChain, same: JSON.stringify(before) === JSON.stringify([run.roofLandings, run.gapJumps, run.perfects, run.bonus]) };
+      Main.handle(run, ['land', 0.6, 8, roof, 0, true, true, false, false, false]); const normal = run.roofLandings - before[0];
+      C.manualJump = false; Main.startRun('classic', { instant: true }); const off = Main.run.P.jump;
+      Main.pause(); UI.show('settings', { tab: 'controls' });
+      const inp = document.querySelector('input[aria-label="Manual jump"]'); if (inp) inp.click();
+      const on = Main.run.P.jump; C.manualJump = true;
+      return { caught, normal, off, on, found: !!inp };
+    });
+    ok(r.caught.chain === 0 && r.caught.same, 'catch landing: ' + JSON.stringify(r.caught));
+    ok(r.normal === 1, 'a real jump onto a roof still scores');
+    ok(r.found && r.off === false && r.on === true, 'manual jump follows the setting mid-run: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

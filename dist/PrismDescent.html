@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.14';
+const VERSION = '1.9.15';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2492,7 +2492,7 @@ const Physics = {
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
-      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0,
+      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0, gx: 0, gh: 0, recovered: false,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
   },
@@ -2521,7 +2521,8 @@ const Physics = {
         const vj = Physics.jumpSpeed(P);
         st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
         // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
-        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h; st.takeX = st.x;
+        // a coyote jump takes off from the last supported spot, not from the air past the edge
+        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.grounded ? st.h : st.gh; st.takeX = st.grounded ? st.x : st.gx;
         st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
         st.manualAir = true; st.overGap = false; st.launched = false;
         ev.push(['jump', vj]);
@@ -2573,11 +2574,11 @@ const Physics = {
       if (tile && st.h - surfH < 0.15) {
         const newVh = (surfH - st.h) / dt;
         st.vh = clamp(newVh, -30, 40);
-        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE;
+        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE; st.gx = st.x; st.gh = surfH;
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
-        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h; st.takeX = st.x;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.gh; st.takeX = st.gx; // last supported spot
         st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
@@ -2599,8 +2600,13 @@ const Physics = {
       // a gap: nothing below, or (from a roof) nothing but the ground far beneath
       // A sideways overhang past an edge is not a gap: the track must be open along the take-off line too.
       if (st.manualAir && !st.overGap && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) {
-        const t2 = Track.surface(st.s, st.takeX, st.t, r, top);
-        if (!t2 || (st.fromRoof && Track._h < st.takeH - 1.5)) st.overGap = true;
+        // (within half a metre of it: tracks narrow and curve, so a take-off right at an edge is not a crossing)
+        let held = false;
+        for (const dx of [0, -0.5, 0.5]) {
+          const t2 = Track.surface(st.s, st.takeX + dx, st.t, r, top);
+          if (t2 && !(st.fromRoof && Track._h < st.takeH - 1.5)) { held = true; break; }
+        }
+        if (!held) st.overGap = true;
       }
       const bt = r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02);
       const mid = (Track._bb + Track._bh) / 2;
@@ -2622,8 +2628,8 @@ const Physics = {
         const impact = -st.vh;
         st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
         st.landImpact = impact;
-        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping]);
-        st.dropping = false;
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping, st.recovered]);
+        st.dropping = false; st.recovered = false; st.gx = st.x; st.gh = surfH;
         st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
@@ -2732,6 +2738,7 @@ const Physics = {
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
+    st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
   },
 };
 
@@ -4944,7 +4951,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
         W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
@@ -5758,11 +5765,12 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8];
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
+        if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
         if (dropped) run.fastFalls++;
         // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
         // Hopping in place on the same roof earns nothing extra (it still scores double distance).
-        if (tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
+        if (!caught && tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
           run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
           const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
           if (up) run.shortcuts++;
@@ -5770,7 +5778,7 @@ const Main = {
           UI.pop(up ? `Rooftop shortcut +${pts}` : run.roofChain > 1 ? `Rooftop chain ×${run.roofChain} +${pts}` : `Rooftop landing +${pts}`);
           Sound.play('roof', run.roofChain);
         }
-        if (manual && overGap) {
+        if (!caught && manual && overGap) {
           run.gapJumps++;
           const pts = Scoring.bonus(run, Scoring.GAP, 'gap');
           UI.pop(`Gap jump +${pts}`); Sound.play('perfect');
@@ -5783,7 +5791,7 @@ const Main = {
           const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
           const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
           // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
-          if (!manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
+          if (!caught && !manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
             run.perfects++;
             const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
             UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');

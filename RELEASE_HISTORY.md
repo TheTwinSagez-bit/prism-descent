@@ -28,6 +28,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.9.12 | Jump forgiveness tuning | 2026-12-15 | Owner request: jump buffer kept at 100 ms, coyote time 100 → 50 ms (existing timers, frame-rate independent), new buffer/coyote unit tests | `214dbd6`, published together with 1.9.13 | local: unit 61/61, reach 84/0, tunnels 192/0, stress 0 failures, browser 39/39, deploy 10/10 |
 | 1.9.13 | Review fixes (pass K) | 2026-12-15 | Four P3 from regression pass K (jump help text, Zen recovery perfect landings, Practice checkpoint XP, results R hint) | see SESSION_PROGRESS.md | local: unit 62/62, reach 84/0, tunnels 192/0, stress 0 failures, browser 40/40, deploy 10/10 |
 | 1.9.14 | Review fixes (pass L) | 2026-12-15 | One P1 and three P3 from regression pass L (sideways-hop gap-jump farming, recover reset regression, Mirror World check, live Fast fall setting) | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 41/41, deploy 10/10 |
+| 1.9.15 | Review fixes (pass M) | 2026-12-15 | Two P2 and one P3 from regression pass M (coyote side-hop gap jumps, Zen roof-catch chains, Manual jump setting mid-run) | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

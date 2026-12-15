@@ -9,7 +9,7 @@ const Physics = {
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
-      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0,
+      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0, gx: 0, gh: 0, recovered: false,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
   },
@@ -38,7 +38,8 @@ const Physics = {
         const vj = Physics.jumpSpeed(P);
         st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
         // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
-        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h; st.takeX = st.x;
+        // a coyote jump takes off from the last supported spot, not from the air past the edge
+        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.grounded ? st.h : st.gh; st.takeX = st.grounded ? st.x : st.gx;
         st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
         st.manualAir = true; st.overGap = false; st.launched = false;
         ev.push(['jump', vj]);
@@ -90,11 +91,11 @@ const Physics = {
       if (tile && st.h - surfH < 0.15) {
         const newVh = (surfH - st.h) / dt;
         st.vh = clamp(newVh, -30, 40);
-        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE;
+        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE; st.gx = st.x; st.gh = surfH;
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
-        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h; st.takeX = st.x;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.gh; st.takeX = st.gx; // last supported spot
         st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
@@ -116,8 +117,13 @@ const Physics = {
       // a gap: nothing below, or (from a roof) nothing but the ground far beneath
       // A sideways overhang past an edge is not a gap: the track must be open along the take-off line too.
       if (st.manualAir && !st.overGap && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) {
-        const t2 = Track.surface(st.s, st.takeX, st.t, r, top);
-        if (!t2 || (st.fromRoof && Track._h < st.takeH - 1.5)) st.overGap = true;
+        // (within half a metre of it: tracks narrow and curve, so a take-off right at an edge is not a crossing)
+        let held = false;
+        for (const dx of [0, -0.5, 0.5]) {
+          const t2 = Track.surface(st.s, st.takeX + dx, st.t, r, top);
+          if (t2 && !(st.fromRoof && Track._h < st.takeH - 1.5)) { held = true; break; }
+        }
+        if (!held) st.overGap = true;
       }
       const bt = r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02);
       const mid = (Track._bb + Track._bh) / 2;
@@ -139,8 +145,8 @@ const Physics = {
         const impact = -st.vh;
         st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
         st.landImpact = impact;
-        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping]);
-        st.dropping = false;
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping, st.recovered]);
+        st.dropping = false; st.recovered = false; st.gx = st.x; st.gh = surfH;
         st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
@@ -249,6 +255,7 @@ const Physics = {
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
+    st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
   },
 };
 

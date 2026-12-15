@@ -258,11 +258,12 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8];
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
+        if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
         if (dropped) run.fastFalls++;
         // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
         // Hopping in place on the same roof earns nothing extra (it still scores double distance).
-        if (tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
+        if (!caught && tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
           run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
           const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
           if (up) run.shortcuts++;
@@ -270,7 +271,7 @@ const Main = {
           UI.pop(up ? `Rooftop shortcut +${pts}` : run.roofChain > 1 ? `Rooftop chain ×${run.roofChain} +${pts}` : `Rooftop landing +${pts}`);
           Sound.play('roof', run.roofChain);
         }
-        if (manual && overGap) {
+        if (!caught && manual && overGap) {
           run.gapJumps++;
           const pts = Scoring.bonus(run, Scoring.GAP, 'gap');
           UI.pop(`Gap jump +${pts}`); Sound.play('perfect');
@@ -283,7 +284,7 @@ const Main = {
           const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
           const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
           // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
-          if (!manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
+          if (!caught && !manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
             run.perfects++;
             const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
             UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');
