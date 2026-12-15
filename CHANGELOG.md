@@ -2,6 +2,30 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.4.0] — 2026-12-15 — Biomes
+
+Purpose: long runs travel through visibly different places, without ever replacing the player's own colour theme.
+
+### Added
+- **Six biomes:** Neon City, Crystal Spires, Monolith Void, Storm Front, Aurora Heights, Ember Wastes.
+  - Each one reshapes the skyline (spires, monoliths, window and band lighting), tints the sky from one of the theme's own colours, and changes the drifting particles and the fog density.
+  - Aurora Heights adds aurora ribbons in the theme's colours. Storm Front adds lightning flashes, which are skipped when reduced flashing or reduced motion is on.
+  - A biome lasts 1.5–2.5 km and cross-fades into the next over 220 m. The order is seeded, so a seed always gives the same biomes, and the first six stretches visit all six.
+  - The biome's name pops up when it changes.
+- **Settings → Graphics → Biomes** on/off. Off keeps the theme exactly as it was, everywhere. The Studio preview always shows the plain theme.
+- **21 new themes (50 in total):** Glacier Mint, Desert Mirage, Neon Jungle, Lavender Dusk, Copper Forge, Sea Glass, Midnight Circuit, Peach Fuzz, Thunderhead, Koi Pond, Mono Red, Lime Soda, Ultraviolet, Rust Belt, Snowfield, Abyssal Glow, Sakura Night, Gold Rush, Citrus Pop, Static Noise, Volcanic Glass. All of them pass the readability checks.
+- **Speedometer contrast check:** the studio warns when the speedometer is hard to read over the sky, and contrast protection fixes it.
+
+### Fixed
+- The game no longer redraws every frame while paused. It redraws only after a resize, theme, cosmetic or graphics change, or after a WebGL context restore (KNOWN_ISSUES R4).
+- The text-size setting now also scales the small labels: version line, key hints, tags, slider values, key caps and table headers (15).
+- Record, leaderboard and key tables keep their natural width and scroll sideways on phones instead of squashing (22).
+- On touch screens, small buttons, tabs, segmented controls and expandable sections are at least 44 px tall, and switches are larger (23).
+- The drifting particles no longer allocate memory every frame.
+
+### Changed
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.3.0] — 2026-12-15 — Director
 
 Purpose: make long runs build, peak and breathe instead of plateauing, with many more distinct situations.

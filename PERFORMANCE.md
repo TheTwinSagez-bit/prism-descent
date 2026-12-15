@@ -34,8 +34,17 @@ The browser suite's soak measured an average `Main.update` of 0.20 ms and 0.34 m
 3. **If that is not enough:** it steps down a preset tier (Medium → Low → Ultra Low).
 4. **After six fast windows in a row:** it raises the scale again, and the tier, but never above the starting tier set by the CPU check.
 
+## v1.4.0 check (Biomes)
+- **Interleaved A/B,** 6 alternating rounds of 600 measured frames each (Medium preset, autopilot Classic run, SwiftShader, 1280×720). `Main.update` including `Render.frame` command submission:
+  - v1.3.0 (`133f43b`): median 18.7 ms (17.1–20.7);
+  - v1.4.0: median 14.5 ms (12.5–16.5).
+
+  These are software-rendering numbers and only the comparison means anything. The biome uniforms and shader terms added no measurable cost.
+- The drifting particles' update loop no longer allocates an array per particle every frame.
+- While the pause menu is up the game no longer redraws, unless something changes (R4 fixed).
+- Not measured on a real Chromebook; see the hardware checklist in DEVELOPMENT.md.
+
 ## Known costs / next steps
 - Bloom is a full-resolution extra pass (KNOWN_ISSUES R3).
-- Rendering continues on the pause menu (R4).
 - Floor/grid shading is per-pixel; on Ultra Low the shader is already simplified.
 - Preview distance at top speed on Ultra Low is about 1 s (G9).

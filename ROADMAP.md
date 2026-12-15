@@ -12,7 +12,7 @@
 | 1.1.0 | manual jump, rideable tunnels (12 variants) | ✅ (unit + tunnels + reach + browser + deploy) · 🟡 feel / camera review on real devices |
 | 1.2.0 | Fast Fall & Fair Play: audit P0/P1 fixes, fast fall, menu cards, results redesign, auto-graphics tiers | ✅ (unit 46 + tunnels + reach + browser 29 + deploy 10) · 🟡 fast-fall feel, real Chromebook frame rate |
 | 1.3.0 | Director: generation director (waves, family cool-down, streak cap, escalation past full difficulty), 14 new segment types (50 variations), less filler, stress suite | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel of pacing |
-| 1.4.0 | biomes with transitions, more themes | ⬜ next |
+| 1.4.0 | Biomes: six seeded biomes with cross-fades and a toggle, 50 themes, pause rendering, text size, phone tables, touch targets | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 look and storm flashes on real hardware |
 | 1.5.0 | studio upgrades (trail designer, grouped stats) | ⬜ |
 | 1.6–1.8 | progression, new modes, ghost race | ⬜ |
 
