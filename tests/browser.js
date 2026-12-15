@@ -247,13 +247,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { Main.run.invincible = true; Main.autopilot = true; });
     // freeze the run the moment the sphere is inside a tube, then step the renderer at 60 fps: on slow machines the
     // sphere can cross a whole tunnel in a couple of rendered frames, so wall-clock waits are not reliable here
-    await page.waitForFunction(() => { const st = Main.run.st; const inside = st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; if (inside) { window.__inside = Object.assign({}, st); Main.pause(); } return inside; }, null, { timeout: 60000 })
+    await page.waitForFunction(() => { const st = Main.run.st; const inside = st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < st.h + PHYS.R + 2.6; /* a roof low enough that the camera must drop (tall split-level tunnels need not) */ if (inside) { window.__inside = Object.assign({}, st); Main.pause(); } return inside; }, null, { timeout: 60000 })
       .catch(async () => { throw new Error('never inside a tunnel: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.s | 0, Main.run.st.x, Main.run.st.h, Main.run.st.alive]))); });
     const cam = await ev(() => {
       const st = window.__inside, ups = []; // snapshot: a slow frame may move the live sphere on before the pause lands
       for (let i = 0; i < 60; i++) { Render.frame(st, { dt: 1 / 60, time: Main.time + i / 60, snap: false, dead: false, showDead: false }); ups.push(Render.camUp); }
       const steps = ups.slice(1).map((u, i) => Math.abs(u - ups[i]));
-      return { alive: st.alive, up: Render.camUp, maxStep: Math.max(...steps) };
+      return { alive: st.alive, up: Render.camUp, maxStep: Math.max(...steps), ok: Render.ok, lost: Render.lost, tier: Main.autoTier, ceil: Track.ceiling(st.s, st.x, st.h + 0.9), state: Main.state };
     });
     await shot('07d-inside');
     ok(cam.alive && cam.up < 2.3, 'camera lowered inside: ' + JSON.stringify(cam));
@@ -369,13 +369,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('controls: a remapped key steers, restoring defaults works', async () => {
     await ev(() => { Save.data.settings.controls.keys.right = ['KeyL']; Input.cfg = Save.data.settings.controls; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
-    await wait(150);
+    // hold each key for an amount of *game* time, not wall-clock time: on slow CI runners the first frames
+    // after the preset test's renderer rebuilds compile shaders and can outlast a short wall-clock hold
+    const gameTime = (t) => page.waitForFunction((t) => Main.run && Main.run.time >= t, t, { timeout: 20000 }).catch(() => {});
+    const holdFor = async (key, sec) => { await page.keyboard.down(key); const t = await ev(() => Main.run.time); await gameTime(t + sec); await page.keyboard.up(key); };
+    await gameTime((await ev(() => Main.run.time)) + 0.15);
     const x0 = await ev(() => Main.run.st.x);
-    await page.keyboard.down('KeyD'); await wait(200); await page.keyboard.up('KeyD');
+    await holdFor('KeyD', 0.2);
     const x1 = await ev(() => Main.run.st.x);
-    await page.keyboard.down('KeyL'); await wait(250); await page.keyboard.up('KeyL');
+    await holdFor('KeyL', 0.3);
     const x2 = await ev(() => Main.run.st.x);
-    ok(Math.abs(x1 - x0) < 0.15, `old key still steers ${x0}->${x1}`); ok(x2 > x1 + 0.2, `new key ${x1}->${x2}`);
+    ok(Math.abs(x1 - x0) < 0.15, `old key still steers ${x0}->${x1}`); ok(x2 > x1 + 0.2, `new key ${x1}->${x2} ` + JSON.stringify(await ev(() => ({ st: Main.state, f: Main.frameNo, s: Main.run.st.s, steer: Main.run.steerS, vis: document.visibilityState, focus: document.hasFocus(), cap: Input.capturing }))));
     await toMenu();
     await ev(() => UI.show('settings', { tab: 'controls' })); await wait(100);
     await clickText('Restore defaults');

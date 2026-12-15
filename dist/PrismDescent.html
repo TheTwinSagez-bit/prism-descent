@@ -5143,7 +5143,7 @@ const Main = {
     const lim = Main.gfx && Main.gfx.fpsLimit;
     if (lim && now - Main.lastRender < 1000 / lim - 2) { Main.last = now - dt * 1000; Main.lastSkip = true; return; }
     if (Main.lastSkip) { dt = (now - Main.lastRender) / 1000; Main.lastSkip = false; }
-    Main.lastRender = now;
+    Main.lastRender = now; Main.frameNo = (Main.frameNo || 0) + 1; // frames simulated (tests wait on it)
     dt = Math.min(dt, 0.1); // clamp long stalls
     try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30) { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } }
     Main.measure(dt);
