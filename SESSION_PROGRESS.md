@@ -182,6 +182,13 @@
   - the count restarts.
 - **v1.12.1, "Review fixes (pass U)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 51, deploy 10.
 
+- **v1.12.1** pushed as `221465c`. Pages deployed; **CI failed** on one browser test (the jump-keys fast-fall flight timed out after 5 s on the runner). Locally and on the fresh clone the whole suite was green. It was a timing-sensitive test, not a game defect; it is made deterministic in 1.12.2.
+- **Regression pass V** (v1.12.1):
+  - the fresh-clone suite of `221465c` was green (unit 70, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 51, deploy 10);
+  - the independent review, which read all of `src/` including all of `render.js` and `track.js`, found no P0–P2 and four P3 (KNOWN_ISSUES V1–V4). It also fuzzed 21 malformed saves and stress-tested course fairness at extreme Custom settings (0 deaths, 0 corridor problems);
+  - the count restarts.
+- **v1.12.2, "Review fixes (pass V)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

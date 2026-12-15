@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass V (independent full review of `src/` on v1.12.1; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| V1 | P3 | The 1.12.1 Daily/Weekly rollover rebuilt the Modes screen: focus jumped to *Play Classic*, scroll and open sections were lost | ✅ fixed in 1.12.2: cards update in place |
+| V2 | P3 | The main menu's Daily card and *Daily best* figure kept yesterday's values past midnight | ✅ fixed in 1.12.2 |
+| V3 | P3 | Gamepad menu repeat counted frames (1/60 s each), so it ran faster on high-refresh screens | ✅ fixed in 1.12.2 |
+| V4 | P3 | FOV / text-size / HUD-scale sliders rebuilt the sphere geometry and render targets on every input event | ✅ fixed in 1.12.2 |
+| — | CI | Jump-keys browser test timed out on a slow GitHub runner (v1.12.1 CI red; also once at v1.9.9) | ✅ test made deterministic in 1.12.2 |
+
 ## Found by regression pass U (independent full review of `src/` on v1.12.0; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

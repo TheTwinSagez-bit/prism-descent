@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.2] — 2026-12-15 — Review fixes (pass V) and a CI flake
+
+Patch from regression pass V, an independent full review of all of `src/` on v1.12.1 (including all of `render.js` and the track generator). It found no P0–P2 and four P3 (KNOWN_ISSUES V1–V4).
+
+### Fixed
+- **Rollover without a screen rebuild (V1):** at midnight / Monday, the Daily and Weekly cards now update their own text in place. Keyboard focus, scroll position, open sections and text typed into a field are kept. The 1.12.1 rollover rebuilt the whole Modes screen and moved focus to *Play Classic*.
+- **Main menu at midnight (V2):** the menu's Daily card and *Daily best* figure also follow the new day.
+- **Gamepad menu repeat (V3):** the 0.2 s repeat now uses the real frame time, so it is the same at 30, 60 and 144 Hz.
+- **Settings sliders (V4):** re-applying settings no longer rebuilds the sphere or resizes the renderer and its post-processing targets unless detail, resolution, anti-aliasing, bloom or motion blur actually changed. Dragging the FOV, text-size or HUD-scale slider no longer recreates GPU resources on every input event.
+
+### Tests
+- **CI:** CI for v1.12.1 failed on a timing-sensitive browser test (jump keys: the fast-fall flight waited up to 5 s for a landing in real time on a slow runner). The same subtest had failed once before, at v1.9.9. The game was not at fault; GitHub Pages had deployed the same, locally green build. The test now steps the game in fixed 1/60 s frames inside the page (resuming a headless focus pause) while still sending real key events.
+- **New browser test:** rollover in place (screen node, focus and typed input kept; new day/week shown on the Modes screen and the menu) and GPU rebuilds only on real changes.
+
 ## [1.12.1] — 2026-12-15 — Review fixes (pass U)
 
 Patch from regression pass U, an independent full review of `src/` on v1.12.0. It found no P0–P2: four P3 and one text item (KNOWN_ISSUES U1–U5).

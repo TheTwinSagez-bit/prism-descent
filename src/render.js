@@ -747,14 +747,16 @@ const Render = {
     Render.city.visible = g.detail >= 1;
     Render.city.count = [0, 60, 110, 160][g.detail];
     Render.motes.visible = g.detail >= 2 && g.particles > 0;
-    Render.S.mesh.geometry.dispose();
+    // rebuild GPU resources only when what they depend on changed: dragging the FOV, text-size or HUD sliders calls
+    // this on every input event (pass V)
     const seg = [16, 24, 36, 48][g.detail];
-    Render.S.mesh.geometry = new THREE.SphereGeometry(PHYS.R, seg, Math.round(seg * 0.7));
+    if (Render._seg !== seg) { Render._seg = seg; Render.S.mesh.geometry.dispose(); Render.S.mesh.geometry = new THREE.SphereGeometry(PHYS.R, seg, Math.round(seg * 0.7)); }
     Render.camera.far = Math.max(1600, Render.PREVIEW_MAX * 3, g.dist * 3); Render.camera.updateProjectionMatrix();
     Render.drawDist = 0; Render._fogAt = 0; // re-derived from speed on the next frame
     if (Render.colors) Render.applyTheme(Render.colors, Render.ranges, Render.gradient);
     Render._applyFog();
-    Render.resize();
+    const sig = [g.scale, Render.autoScale, Render.aa, g.bloom, g.motionBlur].join();
+    if (sig !== Render._sizeSig) { Render._sizeSig = sig; Render.resize(); }
   },
 
   // fog must reach ~80 % by the end of the drawn track (no hard pop-in edge), whatever the theme's density

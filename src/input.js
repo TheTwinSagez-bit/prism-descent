@@ -74,7 +74,7 @@ const Input = {
     return dup;
   },
   // ---- gamepad ----
-  pollPad() {
+  pollPad(dt = 1 / 60) {
     Input.pad.steer = 0; Input.pad.drop = false;
     if (!Input.cfg.gamepad || !navigator.getGamepads) return;
     let gp = null;
@@ -95,7 +95,7 @@ const Input = {
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');
     if (playing) Input.pad.drop = btn(13) || (gp.axes[1] || 0) > 0.6;
     if (!playing && (typeof UI !== 'undefined')) {
-      Input.pad.navT -= 1 / 60;
+      Input.pad.navT -= dt; // real frame time: the same repeat rate at 30, 60 or 144 Hz (pass V)
       const ay = gp.axes[1] || 0;
       const up = btn(12) || ay < -0.6, down = btn(13) || ay > 0.6;
       const lr = btn(14) || ax < -0.6 ? -1 : btn(15) || ax > 0.6 ? 1 : 0;

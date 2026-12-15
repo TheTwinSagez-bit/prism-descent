@@ -430,7 +430,7 @@ const Main = {
   update(dt) {
     Main.time += dt;
     Main.frameN++;
-    Input.pollPad();
+    Input.pollPad(dt);
     const t = Main.theme;
     if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0) Main.refreshColors();
     const S = Save.data.settings;

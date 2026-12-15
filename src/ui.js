@@ -36,6 +36,16 @@ const UI = {
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
+  // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
+  onDayChange(node, fill, key, tick) {
+    let k = key();
+    const iv = setInterval(() => {
+      if (!node.isConnected) return clearInterval(iv);
+      const now = key(); if (now !== k) { k = now; fill(); }
+      if (tick) tick();
+    }, 1000);
+    return iv;
+  },
   // Programmatic focus is only allowed once the player has interacted when the game is embedded
   // in a cross-origin frame (Google Sites); focusing earlier makes the browser log errors.
   canFocus() {
@@ -314,14 +324,24 @@ const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="t
 
 // ---------------------------------------------------------------- screens
   // side cards on wide screens: today's daily challenge, the last run, a rotating tip
+// the menu's Daily card; refreshes its own content in place at midnight (pass V)
+function dailyCard() {
+  const D = Save.data, card = el('div', { class: 'card panel' });
+  const fill = () => {
+    const today = D.daily.date === localDateKey();
+    card.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
+      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
+      el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily'));
+  };
+  fill(); UI.onDayChange(card, fill, () => localDateKey());
+  return card;
+}
 function menuCards() {
-    const D = Save.data, today = D.daily.date === localDateKey(), lr = D.lastRun;
+    const D = Save.data, lr = D.lastRun;
     const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
-      el('div', { class: 'card panel' }, el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
-        el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
-        el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily')),
+      dailyCard(),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
         el('span', { class: 'small muted', text: `${MODES[lr.mode] ? MODES[lr.mode].name : lr.mode} · ${fmtNum(lr.dist)} m · ${fmtTime(lr.time)}` })) : null,
       el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
@@ -370,7 +390,7 @@ const SCREENS = {
           el('div', { class: 'menu-stats' },
             el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
-            el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
+            (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
         el('div', { class: 'menu-right' }, menuCards())));
   },
@@ -381,22 +401,29 @@ const SCREENS = {
       const opts = el('div');
       if (m === 'timetrial') opts.append(W.field('Duration', W.seg([[30, '30 s'], [60, '60 s'], [90, '90 s'], [180, '180 s']], S.timeTrial, (v) => { S.timeTrial = v; Save.touch(); UI.show('modes'); })));
       if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
+      // Daily / Weekly cards update their own text in place at rollover: no screen rebuild, so focus, scroll and
+      // open sections stay as they are (pass V)
       if (m === 'daily') {
-        const cd = el('span', { class: 'tag' });
-        const day = localDateKey();
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && localDateKey() !== day) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
-        const iv = setInterval(tick, 1000); tick(true);
-        const today = D.daily.date === localDateKey();
-        opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
-          el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
+        const cd = el('span', { class: 'tag' }), box = el('div');
+        const fill = () => {
+          const today = D.daily.date === localDateKey();
+          box.replaceChildren(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
+            el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
+        };
+        const tick = () => { const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
+        fill(); tick(); UI.onDayChange(box, fill, () => localDateKey(), tick);
+        opts.append(box);
       }
       if (m === 'weekly') {
-        const cd = el('span', { class: 'tag' }), wk = isoWeekKey(), tw = Modes.weeklyTwist(wk), W = D.weekly;
-        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); if (!first && isoWeekKey() !== wk) { clearInterval(iv); return UI.show('modes'); } const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
-        const iv = setInterval(tick, 1000); tick(true);
-        const now = W.week === wk;
-        opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: tw.name }), cd),
-          el('p', { class: 'small', text: now ? `This week: best ${fmtNum(W.best)} in ${W.attempts} attempt${W.attempts === 1 ? '' : 's'}` : 'Not played this week yet.' }));
+        const cd = el('span', { class: 'tag' }), box = el('div'), W = D.weekly;
+        const fill = () => {
+          const wk = isoWeekKey(), now = W.week === wk;
+          box.replaceChildren(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: Modes.weeklyTwist(wk).name }), cd),
+            el('p', { class: 'small', text: now ? `This week: best ${fmtNum(W.best)} in ${W.attempts} attempt${W.attempts === 1 ? '' : 's'}` : 'Not played this week yet.' }));
+        };
+        const tick = () => { const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
+        fill(); tick(); UI.onDayChange(box, fill, () => isoWeekKey(), tick);
+        opts.append(box);
       }
       if (m === 'practice') {
         const P = S.practice;

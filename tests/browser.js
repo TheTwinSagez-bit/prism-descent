@@ -179,7 +179,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       window.__kd = []; window.addEventListener('keydown', (e) => window.__kd.push([e.code, e.defaultPrevented]));
     });
     const hops = () => ev(() => Main.run.hops);
-    const landed = () => page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); });
+    // step the game in fixed 1/60 s frames inside the page (no real-time waits: slow CI runners can stall or
+    // auto-pause the real loop), resuming a headless focus pause
+    const step = (cond, max) => ev(([c, m]) => { const f = new Function('return ' + c); for (let i = 0; i < m && !f(); i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); } return f(); }, [cond, max]);
+    const landed = async () => { if (!(await step('Main.run.st.grounded', 600))) throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); };
     for (const key of ['ArrowUp', 'KeyW', 'Space']) {
       await landed(); const h0 = await hops();
       await page.keyboard.press(key); await until((h) => Main.run.hops > h, h0); await frames(3);
@@ -208,8 +211,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // most of a short hop on a slow runner
       await page.keyboard.press('ArrowUp');
       if (hold) await page.keyboard.down('KeyS');
-      await page.waitForFunction(() => window.__lands.length > 0, null, { timeout: 5000 });
+      const done = await step('window.__lands.length > 0', 900); // up to 15 s of game time
       if (hold) await page.keyboard.up('KeyS');
+      ok(done, 'landed after the jump: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.grounded, Main.run.st.h, Main.run.hops])));
       return ev(() => window.__lands[0]);
     };
     const [n, d] = [await flight(false), await flight(true)];
@@ -652,6 +656,47 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     for (const k of ['stuck', 'drift8bit', 'noise']) ok(r[k].every((n) => n === 3), k + ' input is idle at every frame rate: ' + JSON.stringify(r));
     for (const k of ['gentle015', 'gentle025', 'keyTaps']) ok(r[k].every((n) => n === 0), k + ' counts as activity at every frame rate: ' + JSON.stringify(r));
+  });
+
+  await t('review pass V: day/week rollover updates cards in place (focus and screen kept); unchanged graphics settings skip GPU rebuilds', async () => {
+    const r = await ev(async () => {
+      const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+      const realDay = localDateKey, realWeek = isoWeekKey;
+      UI.show('modes'); await wait(100);
+      const screen = document.querySelector('#ui .screen');
+      screen.querySelectorAll('details').forEach((d) => { d.open = true; });
+      const input = screen.querySelector('input[type="text"], input:not([type])');
+      if (input) input.focus();
+      const focusBefore = document.activeElement;
+      localDateKey = () => '2099-01-01'; isoWeekKey = () => '2099-W01';
+      await wait(1300);
+      const txt = document.getElementById('ui').textContent;
+      const modes = { same: document.querySelector('#ui .screen') === screen, focusKept: document.activeElement === focusBefore, focusWasInput: !!input && focusBefore === input,
+        day: txt.includes('2099-01-01'), week: txt.includes('2099-W01'), notPlayed: txt.includes('Not played today yet.') && txt.includes('Not played this week yet.') };
+      localDateKey = realDay; isoWeekKey = realWeek;
+      // main menu: the Daily card and chip follow the new day too
+      UI.show('menu'); await wait(100);
+      const menu0 = document.querySelector('#ui .screen');
+      localDateKey = () => '2099-01-02'; await wait(1300);
+      const mtxt = document.getElementById('ui').textContent;
+      const menu = { same: document.querySelector('#ui .screen') === menu0, card: mtxt.includes('Same course for everyone today') };
+      localDateKey = realDay;
+      // graphics: re-applying unchanged settings does not resize or rebuild the sphere; a scale change does
+      Main.applySettings(); // settle
+      let resizes = 0; const rz = Render.resize; Render.resize = function () { resizes++; return rz.apply(this, arguments); };
+      const geo0 = Render.S.mesh.geometry;
+      Main.applySettings(); Main.applySettings();
+      const same = { resizes, geoKept: Render.S.mesh.geometry === geo0 };
+      const S = Save.data.settings.gfx, saved = JSON.stringify(S); S.preset = 'custom'; S.scale = (S.scale || 1) === 1 ? 0.9 : 1; Main.applySettings();
+      const changed = resizes - same.resizes;
+      Object.assign(S, JSON.parse(saved)); Main.applySettings(); Render.resize = rz;
+      return { modes, menu, same, changed };
+    });
+    ok(r.modes.same && r.modes.focusKept && r.modes.focusWasInput, 'Modes screen kept, focus kept: ' + JSON.stringify(r));
+    ok(r.modes.day && r.modes.week && r.modes.notPlayed, 'Daily and Weekly cards show the new day / week: ' + JSON.stringify(r));
+    ok(r.menu.same && r.menu.card, 'menu Daily card refreshed in place: ' + JSON.stringify(r));
+    ok(r.same.resizes === 0 && r.same.geoKept && r.changed === 1, 'GPU rebuilds only on real changes: ' + JSON.stringify(r));
+    await toMenu();
   });
 
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
