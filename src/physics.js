@@ -95,11 +95,12 @@ const Physics = {
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
+        const fromRamp = !!(st.tile && st.tile.kind === 3); // leaving a ramp surface is a launch at any speed
         st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.gh; st.takeX = st.gx; // last supported spot
         st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
-        if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
+        if (st.vh > 3 || (fromRamp && st.vh > 0)) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
       // fast fall: extra downward pull while held; forward speed is untouched (no speed exploit)

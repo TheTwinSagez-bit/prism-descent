@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.16';
+const VERSION = '1.9.17';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1098,7 +1098,8 @@ const Save = {
     Save.write();
     return Save.data;
   },
-  reset() { Save.data = Save.validate({}); Save.write(); },
+  // progress reset: everything but the player's settings (controls, graphics, audio, accessibility, rules) starts over
+  reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };
 
 ;PD_LOAD(49,"save.js");</script>
@@ -2578,11 +2579,12 @@ const Physics = {
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
+        const fromRamp = !!(st.tile && st.tile.kind === 3); // leaving a ramp surface is a launch at any speed
         st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.gh; st.takeX = st.gx; // last supported spot
         st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
-        if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
+        if (st.vh > 3 || (fromRamp && st.vh > 0)) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
       // fast fall: extra downward pull while held; forward speed is untouched (no speed exploit)
@@ -4988,7 +4990,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress and themes are kept.', 'Restore settings', false)) { Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },

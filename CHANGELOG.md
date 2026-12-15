@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.17] — 2026-12-15 — Review fixes (pass O)
+
+Patch from regression pass O, an independent full review of `src/` on v1.9.16. It found one P2 and one P3, with no P0/P1. Details are in KNOWN_ISSUES O1–O2.
+
+### Fixed
+- **Reset progress keeps your settings:** key bindings, graphics, audio and accessibility options (for example flash reduction) are no longer reset along with progress. The confirmation dialog lists what is reset and what is kept.
+- **Slow ramp launches:** leaving a ramp is always a launch, even at 10 u/s, so a coyote jump can never be stacked on a ramp and "Ramp launches" counts every one.
+
 ## [1.9.16] — 2026-12-15 — Review fixes (pass N)
 
 Patch from regression pass N, an independent full review of `src/` on v1.9.15. It found no P0–P2 defects and confirmed the jump timers and the 1.9.15 gap and recovery rules. One P3 was fixed. One judgement call was kept by design (KNOWN_ISSUES N1–N2).

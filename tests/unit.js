@@ -248,6 +248,31 @@ t('gap jumps: jumping across a real gap scores, a sideways hop past the edge doe
   }
   ok(ctries > 5, 'coyote hops landed: ' + ctries); eq(cfake, 0, 'coyote side hops scored as gap jumps');
 });
+t('ramp lips are launches at any speed: no coyote jump on top, even at 10 u/s', () => {
+  for (const v of [10, 14, 40]) {
+    G.Track.reset('RL' + v, { segments: ['ramp'], v0: v, vmax: v, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
+    const P = G.Track.P, st = G.Physics.create(P), ev = []; let lips = 0, stacked = 0;
+    for (let i = 0; i < 12000 && st.alive && lips < 6; i++) {
+      const wasRamp = st.grounded && st.tile && st.tile.kind === 3;
+      G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: false }, ev); ev.length = 0;
+      if (wasRamp && !st.grounded && st.vh > 0) {
+        lips++; ok(st.launched && st.coyote === 0, 'ramp departure at ' + v + ' is a launch');
+        for (let k = 0; k < 2; k++) { G.Physics.step(st, 0, G.SIM_DT, P, { lethal: false }, ev); ev.length = 0; }
+        G.Physics.requestJump(st); G.Physics.step(st, 0, G.SIM_DT, P, { lethal: false }, ev);
+        if (ev.some((e) => e[0] === 'jump')) stacked++; ev.length = 0; st.jumpBuf = 0;
+      }
+    }
+    ok(lips >= 3, 'ramp lips at ' + v + ': ' + lips); eq(stacked, 0, 'jumps stacked on a ramp launch at ' + v);
+  }
+});
+t('Reset progress keeps the player settings', () => {
+  const prev = G.Save.data; G.Save.data = G.Save.validate({});
+  G.Save.data.settings.access.flashReduce = true; G.Save.data.settings.controls.keys.jump = ['KeyK']; G.Save.data.progress.xp = 999; G.Save.data.stats.runs = 7;
+  G.Save.reset();
+  ok(G.Save.data.settings.access.flashReduce === true, 'flash reduction kept'); eq(G.Save.data.settings.controls.keys.jump, ['KeyK'], 'key binding kept');
+  eq(G.Save.data.progress.xp, 0, 'xp reset'); eq(G.Save.data.stats.runs, 0, 'stats reset');
+  G.Save.data = prev;
+});
 t('coyote time: never after an intentional takeoff (manual jump off an edge)', () => {
   const P = flat('JT', 30), st = G.Physics.create(P);
   const evs = jumpRun(P, st, 30, (i) => i === 2 || i === 4 || i === 6);

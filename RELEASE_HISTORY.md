@@ -30,6 +30,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.9.14 | Review fixes (pass L) | 2026-12-15 | One P1 and three P3 from regression pass L (sideways-hop gap-jump farming, recover reset regression, Mirror World check, live Fast fall setting) | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 41/41, deploy 10/10 |
 | 1.9.15 | Review fixes (pass M) | 2026-12-15 | Two P2 and one P3 from regression pass M (coyote side-hop gap jumps, Zen roof-catch chains, Manual jump setting mid-run) | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
 | 1.9.16 | Review fixes (pass N) | 2026-12-15 | One P3 from regression pass N (Restore defaults / Import update the live run's jump and fast-fall); no P0–P2 found | see SESSION_PROGRESS.md | local: unit 63/63, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
+| 1.9.17 | Review fixes (pass O) | 2026-12-15 | One P2 and one P3 from regression pass O (Reset progress keeps settings; slow ramp lips are launches) | see SESSION_PROGRESS.md | local: unit 65/65, reach 84/0, tunnels 192/0, stress 0 failures, browser 42/42, deploy 10/10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

@@ -189,5 +189,6 @@ const Save = {
     Save.write();
     return Save.data;
   },
-  reset() { Save.data = Save.validate({}); Save.write(); },
+  // progress reset: everything but the player's settings (controls, graphics, audio, accessibility, rules) starts over
+  reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };
