@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.2';
+const VERSION = '1.9.3';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -680,7 +680,7 @@ const PRESETS = [
   T('Tritan Safe', '#1a0a0a', '#4a1a1a', '#1c1414', '#261a1a', '#cc79a7', '#ffffff', '#ffffff', '#009e73', '#d55e00', '#000000', '#cc79a7', { tags: ['colorblind'] }),
   T('High Contrast', '#000000', '#000000', '#000000', '#000000', '#ffffff', '#ffff00', '#00ffff', '#000000', '#ff0000', '#ffffff', '#ffff00', { tags: ['colorblind'], ranges: { fogDensity: 0.004, trackGlowAmt: 0.2, hazardGlowAmt: 1 }, colors: { ballOutline: '#ffffff', text: '#ffffff', panel: '#000000' } }),
 ];
-const PRESET_BY_ID = Object.fromEntries(PRESETS.map((p) => [p.id, p]));
+const PRESET_BY_ID = Object.assign(Object.create(null), Object.fromEntries(PRESETS.map((p) => [p.id, p]))); // null prototype (ids come from saves)
 
 const Themes = {
   // Return a complete, safe theme from anything (missing/garbage fields fall back to `base`).
@@ -1021,10 +1021,11 @@ const Save = {
     d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
     d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
     const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2); P.jumpH = clamp(P.jumpH, 0.8, 3); if (typeof TUNNEL_PLANS === 'undefined' || !TUNNEL_PLANS[P.tunnel]) P.tunnel = '';
-    P.segments = P.segments.filter((s) => typeof s === 'string');
+    const segOk = (s) => typeof s === 'string' && (typeof SEG_BY_ID === 'undefined' || !!SEG_BY_ID[s]);
+    P.segments = P.segments.filter(segOk);
     const C = d.settings.custom; C.startSpeed = clamp(C.startSpeed, 10, 70); C.maxSpeed = clamp(C.maxSpeed, C.startSpeed, 90); C.accel = clamp(C.accel, 0, 3);
     C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
-    C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
+    C.segments = C.segments.filter(segOk); C.seed = cleanSeed(C.seed);
     // themes
     d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, MAX_THEMES).map((t) => {
       const s = Themes.sanitize(t); s.id = typeof t.id === 'string' && t.id.startsWith('custom-') ? t.id : 'custom-' + hashStr(JSON.stringify(t) + Math.random()).toString(36); return s;
@@ -1335,7 +1336,8 @@ const SEGMENTS = [
   { id: 'rollbridge', name: 'Rolling bridge', tier: 0.35, w: 0.45, kind: 'basic', int: 0.7, fam: 'wave' },
   { id: 'broken', name: 'Broken bridge', tier: 0.35, w: 0.45, kind: 'jump', int: 0.75, fam: 'air' },
 ];
-const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
+// null prototype: ids come from links and saves, so "constructor" etc. must not resolve
+const SEG_BY_ID = Object.assign(Object.create(null), Object.fromEntries(SEGMENTS.map((s) => [s.id, s])));
 
 // Default generation parameters (modes override). v0/vmax in u/s.
 const TRACK_DEFAULTS = {
@@ -2001,6 +2003,7 @@ function Builder(G, segId, sStart) {
 
 // Rideable tunnel variants (see Builder.tunnelRun). tier = difficulty from which each can appear.
 const TUNNEL_PLANS = {
+  __proto__: null, // ids come from saves
   standard: { name: 'Standard', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(16, 22) }) },
   wide: { name: 'Wide rooftop', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], eave: 1.4, lanes: [rng.sign()], len: rng.int(16, 22) }) },
   ramps: { name: 'Entrance ramps', tier: 0.05, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.6, lanes: rng.chance(0.5) ? [1, -1] : [-1, 1], len: rng.int(14, 20) }) },
@@ -3782,6 +3785,7 @@ const Render = {
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
 const MODES = {
+  __proto__: null, // mode keys come from saves and records
   classic: { name: 'Classic', desc: 'Endless descent. Speed keeps climbing; score is distance plus style bonuses.', competitive: true, mul: 1,
     params: () => ({ v0: 24, vmax: 72, accel: 1 }) },
   hardcore: { name: 'Hardcore', desc: 'Faster start, quicker acceleration, narrower track and nastier obstacles. Double score.', competitive: true, mul: 2,
@@ -3967,7 +3971,8 @@ const CourseCode = {
     // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
     const str = (s, max, wide) => { let u = unescape(encodeURIComponent(cpSlice(s || '', max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
     str(cleanSeed(C.seed || ''), 24);
-    str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
+    // canonical (catalogue) order: generation ignores pick order, so the same rules give the same code and key
+    { const pick = new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id])); str(SEGMENTS.filter((s) => pick.has(s.id)).map((s) => s.id).join(','), 4000, true); }
     str(cpSlice(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32), 128);
     return CourseCode.PREFIX + b64uEncode(bytes);
   },
@@ -4173,7 +4178,7 @@ const Progress = {
     const last = D.lastRun;
     const xp = Scoring.xp(run);
     const lvlBefore = Progress.level();
-    Progress.addXP(xp);
+    if (!run.debugUsed) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
     const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
@@ -4564,6 +4569,13 @@ const UI = {
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
   },
+  // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
+  dbgTouch() {
+    const run = Main.run;
+    if (!run || run.over) return true;
+    if (run.competitive) { UI.toast('Developer tools are disabled during competitive modes.'); return false; }
+    run.debugUsed = true; return true;
+  },
   debugPanel(on) {
     if (UI.dbgEl) { UI.dbgEl.remove(); UI.dbgEl = null; }
     if (!on) return;
@@ -4573,14 +4585,14 @@ const UI = {
     UI.dbgEl = el('div', { id: 'debug' },
       el('b', null, 'Developer tools'), el('pre', { class: 'dbg-info', style: { margin: '6px 0', whiteSpace: 'pre-wrap' } }),
       el('div', { class: 'row' },
-        tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v; }),
+        tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v && UI.dbgTouch(); }),
         tog('invincible', 'Invincible'), tog('slow', 'Slow motion'), tog('autopilot', 'Autopilot')),
       el('div', { class: 'row', style: { marginTop: '6px' } },
-        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.min(st.vs + 10, 150); } }, 'Speed +10'),
-        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.max(8, st.vs - 10); } }, 'Speed −10'),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.min(st.vs + 10, 150); } }, 'Speed +10'),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.max(8, st.vs - 10); } }, 'Speed −10'),
         el('button', { class: 'btn', onclick: () => { if (Main.run && Main.run.mode === 'practice') Main.restartCheckpoint(); else UI.toast('Checkpoint teleport works in Practice'); } }, 'Last checkpoint')),
       el('div', { class: 'row', style: { marginTop: '6px' } }, segSel,
-        el('button', { class: 'btn', onclick: () => { const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
       el('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Press ` to close. Disabled during competitive runs.'));
     $('#app').append(UI.dbgEl);
   },
@@ -4666,7 +4678,7 @@ UI.statGroups = (S, D) => {
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
-    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice').map(([, r]) => r.best || 0));
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom').map(([, r]) => r.best || 0));
     const nav = [
       ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
       ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
@@ -4822,7 +4834,7 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
@@ -5102,6 +5114,7 @@ const Studio = {
     if (!Studio.target) Studio.select({ kind: 'color', key: 'ballPrimary' });
   },
   close() {
+    Studio.flushPending();
     if (Studio.dirty) Studio.persist();
     if (Studio.from === 'pause' && Main.state === 'paused') UI.show('pause'); else UI.show('menu');
   },
@@ -5113,7 +5126,9 @@ const Studio = {
     Save.touch();
   },
   apply() { Studio.dirty = true; Main.setTheme(Studio.draft, false); Studio.persistSoon(); },
-  persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(Studio.persist, 500); },
+  persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(() => { Studio._pt = null; Studio.persist(); }, 500); },
+  // run a pending delayed save now (closing the studio, leaving the page)
+  flushPending() { if (Studio._pt) { clearTimeout(Studio._pt); Studio._pt = null; Studio.persist(); } },
   snapshot() { const t = Studio.draft; return JSON.stringify({ colors: t.colors, ranges: t.ranges, gradient: t.gradient, rainbow: t.rainbow, cos: Save.data.cosmetics }); },
   restore(s) {
     const o = JSON.parse(s), t = Studio.draft;
@@ -5484,7 +5499,7 @@ const Main = {
       Sound.hidden = document.hidden;
       if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
-    window.addEventListener('pagehide', () => Save.flush());
+    window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', Main.autoPause);
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -5544,6 +5559,7 @@ const Main = {
   findTheme(id) { if (id === 'draft' && Save.data.theme.draft) return Save.data.theme.draft; return PRESET_BY_ID[id] || Save.data.theme.custom.find((t) => t.id === id) || PRESETS[0]; },
   // apply a theme object (preset or custom, possibly an unsaved studio draft)
   setTheme(t, remember = true) {
+    if (remember && typeof Studio !== 'undefined') Studio.flushPending(); // a pending studio save must not override this choice later
     Main.theme = t;
     if (remember && t.id) { Save.data.theme.current = t.id; Save.touch(); if (t.id !== 'draft') Progress.markTheme(t.id); }
     Main.refreshColors();
@@ -5581,7 +5597,9 @@ const Main = {
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
+    if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn });
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
@@ -5944,7 +5962,7 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
-    if (Main.run && Main.run.competitive && Main.playing()) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    if (!Main.debug && Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
     Main.debug = !Main.debug;
     UI.debugPanel(Main.debug);
     if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }

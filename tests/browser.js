@@ -321,6 +321,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(Math.abs(r.ranked.dt - 1) < 0.05 && !r.ranked.used, 'slow motion ignored in Classic: ' + JSON.stringify(r));
     ok(r.zen.used, 'slow motion in Zen marks the run: ' + JSON.stringify(r));
+    // pass B: the panel cannot be opened in a paused ranked run; its buttons refuse ranked runs and mark unranked ones; no XP
+    const q = await ev(() => {
+      Main.startRun('timetrial', { instant: true, seed: 'DBGB' }); Main.pause();
+      const openedPaused = (Main.toggleDebug(), Main.debug);
+      Main.debug = true; const refused = UI.dbgTouch() === false; Main.debug = false;
+      Main.startRun('zen', { instant: true }); Main.run.debugUsed = false;
+      const marked = UI.dbgTouch() && Main.run.debugUsed;
+      for (let i = 0; i < 120; i++) Main.update(1 / 60); const xp0 = Save.data.progress.xp; Main.endRun('crash'); const xp1 = Save.data.progress.xp;
+      return { openedPaused, refused, kept: Main.run.mode === 'zen', marked, xp: xp1 - xp0 };
+    });
+    ok(!q.openedPaused && q.refused && q.marked && q.xp === 0, 'developer tools in ranked / unranked runs: ' + JSON.stringify(q));
     await toMenu();
   });
 

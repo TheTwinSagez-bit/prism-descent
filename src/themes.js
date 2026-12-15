@@ -137,7 +137,7 @@ const PRESETS = [
   T('Tritan Safe', '#1a0a0a', '#4a1a1a', '#1c1414', '#261a1a', '#cc79a7', '#ffffff', '#ffffff', '#009e73', '#d55e00', '#000000', '#cc79a7', { tags: ['colorblind'] }),
   T('High Contrast', '#000000', '#000000', '#000000', '#000000', '#ffffff', '#ffff00', '#00ffff', '#000000', '#ff0000', '#ffffff', '#ffff00', { tags: ['colorblind'], ranges: { fogDensity: 0.004, trackGlowAmt: 0.2, hazardGlowAmt: 1 }, colors: { ballOutline: '#ffffff', text: '#ffffff', panel: '#000000' } }),
 ];
-const PRESET_BY_ID = Object.fromEntries(PRESETS.map((p) => [p.id, p]));
+const PRESET_BY_ID = Object.assign(Object.create(null), Object.fromEntries(PRESETS.map((p) => [p.id, p]))); // null prototype (ids come from saves)
 
 const Themes = {
   // Return a complete, safe theme from anything (missing/garbage fields fall back to `base`).

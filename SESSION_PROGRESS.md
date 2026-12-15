@@ -37,6 +37,13 @@
   - the count restarts.
 - **v1.9.2, "Review fixes (pass A)":** W1–W8 fixed with regression tests, and the CI steer flake (W9) fixed.
   - Local results: unit 54/54, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 32/32, deploy 10/10.
+  - CI green and Pages deploy succeeded on `ced7be0`.
+- **Regression pass B** (v1.9.2):
+  - the full suite on a fresh clone of `ced7be0` was green (unit 54, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 32, deploy 10);
+  - an independent full review of `src/` found eight defects, two of them P1 (KNOWN_ISSUES X1–X8);
+  - the count restarts.
+- **v1.9.3, "Review fixes (pass B)":** X1–X8 fixed with regression tests.
+  - Local results: unit 55/55, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 32/32, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

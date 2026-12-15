@@ -2,6 +2,27 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.3] — 2026-12-15 — Review fixes (pass B)
+
+Patch from regression pass B, an independent full review of `src/`. Details are in KNOWN_ISSUES X1–X8.
+
+### Fixed
+- **Crafted links and saves can no longer break the game:**
+  - Segment, theme, tunnel and mode lookups no longer resolve built-in object names such as `constructor`.
+  - A crafted `?course=` link could crash every Custom run. An imported save naming such a theme failed on every load, and recovering meant clearing site data.
+  - Saved segment lists are now checked against the catalogue.
+- **Developer tools and ranked runs:**
+  - The developer panel can no longer be opened in a paused ranked run.
+  - *Speed ±10*, *Spawn next* and the route view refuse ranked runs and mark any other run unranked.
+  - The route view is switched off when a ranked run starts.
+  - Developer-tool runs no longer earn XP.
+- **Course codes** list segments in catalogue order, so the same rules always give the same code and the same course best.
+
+  Course bests saved under 1.9.0–1.9.2 with segments picked out of catalogue order stay in the save, but they are no longer matched.
+- **Race seed** is no longer offered for Zen and Custom records, whose course also depends on settings the record does not keep.
+- **Studio:** an edit made in the last half second before closing the tab is saved, and a pending save can no longer bring back a theme you have just switched away from.
+- **Menu personal best** no longer includes Custom runs, which keep their own course bests.
+
 ## [1.9.2] — 2026-12-15 — Review fixes (pass A)
 
 Patch from regression pass A: an independent full review of `src/`, plus a CI flake. Details are in KNOWN_ISSUES W1–W9.

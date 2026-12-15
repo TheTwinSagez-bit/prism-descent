@@ -175,7 +175,7 @@ const Progress = {
     const last = D.lastRun;
     const xp = Scoring.xp(run);
     const lvlBefore = Progress.level();
-    Progress.addXP(xp);
+    if (!run.debugUsed) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
     const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };

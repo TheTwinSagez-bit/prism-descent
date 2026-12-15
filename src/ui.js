@@ -229,6 +229,13 @@ const UI = {
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
   },
+  // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
+  dbgTouch() {
+    const run = Main.run;
+    if (!run || run.over) return true;
+    if (run.competitive) { UI.toast('Developer tools are disabled during competitive modes.'); return false; }
+    run.debugUsed = true; return true;
+  },
   debugPanel(on) {
     if (UI.dbgEl) { UI.dbgEl.remove(); UI.dbgEl = null; }
     if (!on) return;
@@ -238,14 +245,14 @@ const UI = {
     UI.dbgEl = el('div', { id: 'debug' },
       el('b', null, 'Developer tools'), el('pre', { class: 'dbg-info', style: { margin: '6px 0', whiteSpace: 'pre-wrap' } }),
       el('div', { class: 'row' },
-        tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v; }),
+        tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v && UI.dbgTouch(); }),
         tog('invincible', 'Invincible'), tog('slow', 'Slow motion'), tog('autopilot', 'Autopilot')),
       el('div', { class: 'row', style: { marginTop: '6px' } },
-        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.min(st.vs + 10, 150); } }, 'Speed +10'),
-        el('button', { class: 'btn', onclick: () => { const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.max(8, st.vs - 10); } }, 'Speed −10'),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.min(st.vs + 10, 150); } }, 'Speed +10'),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const st = Main.run ? Main.run.st : Main.demo.st; st.vs = Math.max(8, st.vs - 10); } }, 'Speed −10'),
         el('button', { class: 'btn', onclick: () => { if (Main.run && Main.run.mode === 'practice') Main.restartCheckpoint(); else UI.toast('Checkpoint teleport works in Practice'); } }, 'Last checkpoint')),
       el('div', { class: 'row', style: { marginTop: '6px' } }, segSel,
-        el('button', { class: 'btn', onclick: () => { const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
+        el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
       el('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Press ` to close. Disabled during competitive runs.'));
     $('#app').append(UI.dbgEl);
   },
@@ -331,7 +338,7 @@ UI.statGroups = (S, D) => {
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
-    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice').map(([, r]) => r.best || 0));
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom').map(([, r]) => r.best || 0));
     const nav = [
       ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
       ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
@@ -487,7 +494,7 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },

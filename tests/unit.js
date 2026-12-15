@@ -398,7 +398,7 @@ t('course codes: round trip, clamping, bad input, per-rules key', () => {
   const r = CC.decode(code);
   eq(r.name, 'Ünïcode run');
   for (const k of ['startSpeed', 'maxSpeed', 'accel', 'gravity', 'jumpH', 'width', 'obstacles', 'jumps', 'moving']) ok(Math.abs(r.custom[k] - C[k]) < 1e-9, k + ' ' + r.custom[k]);
-  eq(r.custom.seed, 'MY-SEED7'); eq(r.custom.segments, ['bridge', 'esses', 'tunnel'], 'unknown segments dropped');
+  eq(r.custom.seed, 'MY-SEED7'); eq(r.custom.segments, ['bridge', 'tunnel', 'esses'], 'unknown segments dropped, catalogue order');
   eq(CC.decode('https://x.test/game/?course=' + code + '&foo=1').name, 'Ünïcode run', 'link form');
   const wild = CC.decode(CC.encode({ startSpeed: 999, maxSpeed: -5, accel: 99, gravity: 0, jumpH: 9, width: 0, obstacles: -1, jumps: 5, moving: NaN, segments: 'x' }));
   ok(wild.custom.startSpeed === 70 && wild.custom.maxSpeed >= wild.custom.startSpeed && wild.custom.accel === 3 && wild.custom.gravity === 0.4 && wild.custom.width === 0.6, JSON.stringify(wild.custom));
@@ -441,6 +441,25 @@ t('review pass A fixes: theme emoji names, ghost hash, theater, daily history', 
   const h = {}; for (let i = 0; i < 1000; i++) h[new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)] = i;
   const v = G.Save.validate({ daily: { history: Object.assign(h, { junk: 5 }) } }).daily.history;
   ok(Object.keys(v).length === 800 && v['2022-09-26'] === 999 && !('junk' in v), 'newest 800 days kept: ' + Object.keys(v).length);
+});
+
+t('review pass B fixes: prototype names in links and saves, canonical course codes', () => {
+  for (const bad of ['constructor', 'toString', '__proto__', 'valueOf']) {
+    ok(!G.TUNNEL_PLANS[bad] && !G.MODES[bad], 'no inherited lookup for ' + bad);
+    const C = Object.assign(G.Save.validate({}).settings.custom, { segments: [bad, 'ramp'] });
+    const d = G.CourseCode.decode(G.CourseCode.encode(C)).custom;
+    eq(JSON.stringify(d.segments), '["ramp"]', 'course code drops ' + bad);
+    const v = G.Save.validate({ theme: { current: bad }, settings: { practice: { tunnel: bad, segments: [bad] }, custom: { segments: [bad, 'ramp'] } } });
+    eq(v.theme.current, 'prism', 'theme.current ' + bad); eq(v.settings.practice.tunnel, '', 'practice tunnel ' + bad);
+    eq(v.settings.practice.segments.length, 0, 'practice segments ' + bad); eq(JSON.stringify(v.settings.custom.segments), '["ramp"]', 'custom segments ' + bad);
+  }
+  eq(G.CourseCode.decode('PC1.ATCWUFpQZHh4eANBQkMAC2NvbnN0cnVjdG9yAXg').custom.segments.length, 0, 'a crafted code naming "constructor" loads no segments');
+  const S = G.Save.validate({}).settings; S.custom.segments = ['constructor'];
+  G.createRun('custom', S, 'PROTO'); G.Track.ensure(G.Track.base + 200); // used to throw "GEN[seg.id] is not a function"
+  const C = G.Save.validate({}).settings.custom;
+  const a = G.CourseCode.encode(Object.assign({}, C, { segments: ['bridge', 'wide', 'ramp'] })), b = G.CourseCode.encode(Object.assign({}, C, { segments: ['ramp', 'wide', 'bridge'] }));
+  eq(a, b, 'pick order does not change the code');
+  eq(G.CourseCode.key(G.CourseCode.decode(a)), G.CourseCode.key(G.CourseCode.decode(b)), 'or the course key');
 });
 
 console.log(`unit: ${pass} passed, ${fail} failed`);

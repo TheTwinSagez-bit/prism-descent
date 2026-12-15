@@ -30,7 +30,7 @@ const Main = {
       Sound.hidden = document.hidden;
       if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
-    window.addEventListener('pagehide', () => Save.flush());
+    window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', Main.autoPause);
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -90,6 +90,7 @@ const Main = {
   findTheme(id) { if (id === 'draft' && Save.data.theme.draft) return Save.data.theme.draft; return PRESET_BY_ID[id] || Save.data.theme.custom.find((t) => t.id === id) || PRESETS[0]; },
   // apply a theme object (preset or custom, possibly an unsaved studio draft)
   setTheme(t, remember = true) {
+    if (remember && typeof Studio !== 'undefined') Studio.flushPending(); // a pending studio save must not override this choice later
     Main.theme = t;
     if (remember && t.id) { Save.data.theme.current = t.id; Save.touch(); if (t.id !== 'draft') Progress.markTheme(t.id); }
     Main.refreshColors();
@@ -127,7 +128,9 @@ const Main = {
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
+    if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn });
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
@@ -490,7 +493,7 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
-    if (Main.run && Main.run.competitive && Main.playing()) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    if (!Main.debug && Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
     Main.debug = !Main.debug;
     UI.debugPanel(Main.debug);
     if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }

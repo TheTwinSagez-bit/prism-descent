@@ -85,6 +85,18 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | W8 | A Daily run that ended after midnight was credited to the next day | ✅ 1.9.2 (`run.dailyKey`) |
 | W9 | CI flake: the deploy suite's steer check held the key for a fixed 250 ms, too few frames on a slow runner (failed once, on v1.9.1) | ✅ 1.9.2 (waits for movement, 3 s limit) |
 
+## Found by regression pass B (independent full review of `src/` on v1.9.2)
+| # | Issue | Status |
+|---|---|---|
+| X1 | P1: a crafted `?course=` link with segment `constructor` (an inherited object name) passed validation and crashed every Custom run | ✅ 1.9.3 (null-prototype lookup tables, saved segments validated; unit test) |
+| X2 | P1: an imported save with `theme.current: "constructor"` failed on every load, and the only recovery was clearing site data (also `practice.tunnel`) | ✅ 1.9.3 (unit test) |
+| X3 | P2: the developer panel could be opened in a paused ranked run; Speed, Spawn and route view changed the run without marking it, in any mode | ✅ 1.9.3 (`UI.dbgTouch`; browser test) |
+| X4 | P3: the same Custom rules gave different codes and course bests depending on segment pick order | ✅ 1.9.3 (catalogue order; unit test) |
+| X5 | P3: *Race seed* on a Zen or Custom record raced a different course | ✅ 1.9.3 (button not offered for these) |
+| X6 | P3: developer-tool runs still earned XP | ✅ 1.9.3 (browser test) |
+| X7 | P3: studio edits in the last 0.5 s before leaving were lost, and the delayed save could restore a theme just switched away from | ✅ 1.9.3 (`Studio.flushPending`) |
+| X8 | P3: Custom runs counted toward the menu's headline personal best, contrary to the mode's description | ✅ 1.9.3 |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

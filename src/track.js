@@ -71,7 +71,8 @@ const SEGMENTS = [
   { id: 'rollbridge', name: 'Rolling bridge', tier: 0.35, w: 0.45, kind: 'basic', int: 0.7, fam: 'wave' },
   { id: 'broken', name: 'Broken bridge', tier: 0.35, w: 0.45, kind: 'jump', int: 0.75, fam: 'air' },
 ];
-const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
+// null prototype: ids come from links and saves, so "constructor" etc. must not resolve
+const SEG_BY_ID = Object.assign(Object.create(null), Object.fromEntries(SEGMENTS.map((s) => [s.id, s])));
 
 // Default generation parameters (modes override). v0/vmax in u/s.
 const TRACK_DEFAULTS = {
@@ -737,6 +738,7 @@ function Builder(G, segId, sStart) {
 
 // Rideable tunnel variants (see Builder.tunnelRun). tier = difficulty from which each can appear.
 const TUNNEL_PLANS = {
+  __proto__: null, // ids come from saves
   standard: { name: 'Standard', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(16, 22) }) },
   wide: { name: 'Wide rooftop', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], eave: 1.4, lanes: [rng.sign()], len: rng.int(16, 22) }) },
   ramps: { name: 'Entrance ramps', tier: 0.05, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.6, lanes: rng.chance(0.5) ? [1, -1] : [-1, 1], len: rng.int(14, 20) }) },

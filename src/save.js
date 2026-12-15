@@ -112,10 +112,11 @@ const Save = {
     d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
     d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
     const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2); P.jumpH = clamp(P.jumpH, 0.8, 3); if (typeof TUNNEL_PLANS === 'undefined' || !TUNNEL_PLANS[P.tunnel]) P.tunnel = '';
-    P.segments = P.segments.filter((s) => typeof s === 'string');
+    const segOk = (s) => typeof s === 'string' && (typeof SEG_BY_ID === 'undefined' || !!SEG_BY_ID[s]);
+    P.segments = P.segments.filter(segOk);
     const C = d.settings.custom; C.startSpeed = clamp(C.startSpeed, 10, 70); C.maxSpeed = clamp(C.maxSpeed, C.startSpeed, 90); C.accel = clamp(C.accel, 0, 3);
     C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
-    C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
+    C.segments = C.segments.filter(segOk); C.seed = cleanSeed(C.seed);
     // themes
     d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, MAX_THEMES).map((t) => {
       const s = Themes.sanitize(t); s.id = typeof t.id === 'string' && t.id.startsWith('custom-') ? t.id : 'custom-' + hashStr(JSON.stringify(t) + Math.random()).toString(36); return s;

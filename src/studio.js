@@ -19,6 +19,7 @@ const Studio = {
     if (!Studio.target) Studio.select({ kind: 'color', key: 'ballPrimary' });
   },
   close() {
+    Studio.flushPending();
     if (Studio.dirty) Studio.persist();
     if (Studio.from === 'pause' && Main.state === 'paused') UI.show('pause'); else UI.show('menu');
   },
@@ -30,7 +31,9 @@ const Studio = {
     Save.touch();
   },
   apply() { Studio.dirty = true; Main.setTheme(Studio.draft, false); Studio.persistSoon(); },
-  persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(Studio.persist, 500); },
+  persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(() => { Studio._pt = null; Studio.persist(); }, 500); },
+  // run a pending delayed save now (closing the studio, leaving the page)
+  flushPending() { if (Studio._pt) { clearTimeout(Studio._pt); Studio._pt = null; Studio.persist(); } },
   snapshot() { const t = Studio.draft; return JSON.stringify({ colors: t.colors, ranges: t.ranges, gradient: t.gradient, rainbow: t.rainbow, cos: Save.data.cosmetics }); },
   restore(s) {
     const o = JSON.parse(s), t = Studio.draft;

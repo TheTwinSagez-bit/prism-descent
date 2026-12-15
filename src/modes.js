@@ -1,6 +1,7 @@
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
 const MODES = {
+  __proto__: null, // mode keys come from saves and records
   classic: { name: 'Classic', desc: 'Endless descent. Speed keeps climbing; score is distance plus style bonuses.', competitive: true, mul: 1,
     params: () => ({ v0: 24, vmax: 72, accel: 1 }) },
   hardcore: { name: 'Hardcore', desc: 'Faster start, quicker acceleration, narrower track and nastier obstacles. Double score.', competitive: true, mul: 2,
@@ -186,7 +187,8 @@ const CourseCode = {
     // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
     const str = (s, max, wide) => { let u = unescape(encodeURIComponent(cpSlice(s || '', max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
     str(cleanSeed(C.seed || ''), 24);
-    str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
+    // canonical (catalogue) order: generation ignores pick order, so the same rules give the same code and key
+    { const pick = new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id])); str(SEGMENTS.filter((s) => pick.has(s.id)).map((s) => s.id).join(','), 4000, true); }
     str(cpSlice(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32), 128);
     return CourseCode.PREFIX + b64uEncode(bytes);
   },
