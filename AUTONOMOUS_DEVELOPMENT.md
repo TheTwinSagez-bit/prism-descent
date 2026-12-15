@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.9.7, "Review fixes (pass F)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.9.8, "Review fixes (pass G) and CI hardening" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.9.7 release commit on `main`; CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.9.8 release commit on `main`; CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -18,14 +18,16 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
   - pass D (on v1.9.4) found eight more (one P1), fixed in v1.9.5;
   - pass E (on v1.9.5) found four P2/P3 defects, fixed in v1.9.6;
   - pass F (on v1.9.6) found three P3 defects, fixed in v1.9.7;
-  - two consecutive clean passes on v1.9.7 are still required before declaring a release candidate.
-- **Active task:** clean pass G on v1.9.7.
+  - pass G (on v1.9.7) found five P3 defects, fixed in v1.9.8;
+  - two consecutive clean passes on v1.9.8 are still required before declaring a release candidate.
+- **Active task:** clean pass H on v1.9.8.
 - **Exact next action:** a full suite on a fresh clone plus a new independent code review (whole `src/`, not only the diff). If both are clean, run pass B the same way. If either finds a defect, fix it, release a patch, and restart the count.
 
 ## Next: stability and the final report
 Follow the regression protocol: two consecutive independent full regression passes (every suite plus a code read-through), fix anything found, then write the final report (FINAL_REPORT.md) and present it to the owner.
 
 ## Previous releases
+- v1.9.7, "Review fixes (pass F)" ✅: three P3 defects from regression pass F.
 - v1.9.6, "Review fixes (pass E)" ✅: four P2/P3 defects from regression pass E.
 - v1.9.5, "Review fixes (pass D)" ✅: eight defects from regression pass D.
 - v1.9.4, "Review fixes (pass C)" ✅: six defects from regression pass C, and a CI boot-timeout flake.

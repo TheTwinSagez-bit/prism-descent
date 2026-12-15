@@ -135,6 +135,16 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | F2 | P3: the Customise key (C) inside the studio rebuilt it and wiped undo/redo | ✅ 1.9.7 (browser test) |
 | F3 | P3: the studio's delayed save was flushed on `pagehide` but not when the tab was hidden | ✅ 1.9.7 |
 
+## Found by regression pass G (independent full review of `src/` on v1.9.7; no P0–P2)
+| # | Issue | Status |
+|---|---|---|
+| G1 | P3 (regression from 1.9.7): each day's first Daily run said "New personal best!" and "First record for this mode." | ✅ 1.9.8 (browser test) |
+| G2 | P3: *Habit Forming* ("Play 7 Daily Challenges") unlocked after 7 attempts on one day | ✅ 1.9.8 (counts days) |
+| G3 | P3: with the Custom preset, Reduced motion overwrote the saved Motion blur setting | ✅ 1.9.8 (browser test) |
+| G4 | P3: rebinding into an empty key list left a hole, giving a bogus duplicate-binding warning | ✅ 1.9.8 (browser test for the conflict check) |
+| G5 | P3: pause-menu restarts did not count toward the Restarts statistic | ✅ 1.9.8 (browser test) |
+| G6 | CI flake: steering, jump and gamepad checks used fixed waits; v1.9.7 CI failed on two of them | ✅ 1.9.8 (condition and game-frame waits; suite passes under 2× CPU oversubscription) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

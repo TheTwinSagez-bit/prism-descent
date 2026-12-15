@@ -70,7 +70,7 @@ const Input = {
   },
   conflicts() {
     const seen = new Map(), dup = new Set();
-    for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
+    for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
     return dup;
   },
   // ---- gamepad ----

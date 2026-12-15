@@ -47,6 +47,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     if (!ok2) throw new Error('no button "' + text + '"');
     await wait(120);
   };
+  // wait for n more game frames (a slow CI runner may render only a few frames in a fixed wall-clock wait)
+  const frames = async (n) => { const f0 = await ev(() => Main.frameNo || 0); await page.waitForFunction(([f, k]) => (Main.frameNo || 0) >= f + k, [f0, n], { timeout: 20000 }); };
+  const until = (fn, arg, ms = 5000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
   const toMenu = async () => { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); }); await wait(100); };
 
   await t('boot: loads, WebGL ok, menu shown', async () => {
@@ -161,10 +164,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('play: keyboard steering moves the ball', async () => {
     await ev(() => { Main.run.invincible = true; });
     const x0 = await ev(() => Main.run.st.x);
-    await page.keyboard.down('KeyD'); await wait(200); await page.keyboard.up('KeyD');
+    // hold each key until the ball has moved (3 s limit) rather than for a fixed time
+    await page.keyboard.down('KeyD'); await until((x) => Main.run.st.x > x + 0.2, x0, 3000); await page.keyboard.up('KeyD');
     const x1 = await ev(() => Main.run.st.x);
     ok(x1 > x0 + 0.2, `x ${x0} -> ${x1}`);
-    await page.keyboard.down('ArrowLeft'); await wait(400); await page.keyboard.up('ArrowLeft');
+    await page.keyboard.down('ArrowLeft'); await until((x) => Main.run.st.x < x - 0.05, x1, 3000); await page.keyboard.up('ArrowLeft');
     ok((await ev(() => Main.run.st.x)) < x1, 'left');
     await shot('07-play');
   });
@@ -178,11 +182,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const landed = () => page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); });
     for (const key of ['ArrowUp', 'KeyW', 'Space']) {
       await landed(); const h0 = await hops();
-      await page.keyboard.press(key); await wait(80);
+      await page.keyboard.press(key); await until((h) => Main.run.hops > h, h0); await frames(3);
       ok((await hops()) === h0 + 1, key + ' jumped'); ok((await state()) === 'playing', key + ' kept playing');
     }
     await landed(); const h1 = await hops();
-    await page.keyboard.down('ArrowUp'); await wait(900); await page.keyboard.down('ArrowUp'); await page.keyboard.down('ArrowUp'); await wait(900); await page.keyboard.up('ArrowUp');
+    // hold Up through a whole jump and landing (counted in game frames), with extra auto-repeat keydowns
+    await page.keyboard.down('ArrowUp'); await until((h) => Main.run.hops > h, h1); await frames(60);
+    await page.keyboard.down('ArrowUp'); await page.keyboard.down('ArrowUp'); await frames(60); await page.keyboard.up('ArrowUp');
     ok((await hops()) === h1 + 1, 'held key jumped once: ' + ((await hops()) - h1));
     const kd = await ev(() => window.__kd);
     ok(kd.length >= 5 && kd.every(([c, p]) => p), 'keys default-prevented ' + JSON.stringify(kd.slice(0, 6)));
@@ -190,7 +196,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // toggle off: no jumps, keys still swallowed
     await ev(() => { Save.data.settings.controls.manualJump = false; });
     await landed(); const h2 = await hops();
-    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space'); await wait(100);
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space'); await frames(6);
     ok((await hops()) === h2, 'disabled'); ok((await state()) === 'playing', 'Space did not restart');
     await ev(() => { Save.data.settings.controls.manualJump = true; });
     await shot('07b-jump');
@@ -198,7 +204,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { window.__lands = []; const h = Main.handle; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
     const flight = async (hold) => {
       await landed(); await ev(() => { window.__lands.length = 0; });
-      await page.keyboard.press('ArrowUp'); await wait(60);
+      await page.keyboard.press('ArrowUp'); await until(() => !Main.run.st.grounded);
       if (hold) await page.keyboard.down('KeyS');
       await page.waitForFunction(() => window.__lands.length > 0, null, { timeout: 5000 });
       if (hold) await page.keyboard.up('KeyS');
@@ -220,8 +226,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     for (const b of [0, 12]) {
       await page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 });
       const h0 = await hops();
-      await ev((i) => { window.__pad.buttons[i].pressed = true; }, b); await wait(120);
-      await ev((i) => { window.__pad.buttons[i].pressed = false; }, b); await wait(60);
+      // the gamepad is polled once per frame: hold until the jump registers, then release for a few frames
+      await ev((i) => { window.__pad.buttons[i].pressed = true; }, b); await until((h) => Main.run.hops > h, h0);
+      await ev((i) => { window.__pad.buttons[i].pressed = false; }, b); await frames(3);
       ok((await hops()) === h0 + 1, 'pad button ' + b);
     }
     await ev(() => { navigator.getGamepads = () => []; });
@@ -370,6 +377,27 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(r.daily.prev === 1 && r.daily.newBest && !r.daily.hud, 'Daily best is today\'s: ' + JSON.stringify(r.daily));
     ok(r.undo[0] > 0 && r.undo[1] === r.undo[0], 'undo kept: ' + JSON.stringify(r.undo));
+    await toMenu();
+  });
+
+  await t('review pass G: first Daily of the day, saved motion blur, key holes, pause-menu restarts', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false;
+      Save.data.records.daily = { best: 9000, dist: 0, time: 0, date: 0, seed: 'OLD' }; Save.data.daily.date = '2000-01-01'; Save.data.daily.best = 50;
+      Main.startRun('daily', { instant: true }); Main.autopilot = true; for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.autopilot = false;
+      Main.endRun('crash'); const daily = { newBest: Main.lastSummary.newBest, text: /today's course/.test(document.querySelector('.panel.results').textContent) };
+      Main.quitToMenu();
+      const G = Save.data.settings.gfx, keep = JSON.stringify(G);
+      G.preset = 'custom'; G.motionBlur = true; G.reducedMotion = true; Main.applySettings(); G.reducedMotion = false; Main.applySettings();
+      const blur = G.motionBlur; Object.assign(G, JSON.parse(keep)); Main.applySettings();
+      const k = Input.cfg.keys; const saved = k.mute; k.mute = [undefined, 'KeyN']; const dup = [...Input.conflicts()]; k.mute = saved;
+      const n0 = Save.data.stats.restarts; Main.startRun('classic', { instant: true }); Main.pause(); Main.restart(false); const restarts = Save.data.stats.restarts - n0;
+      return { daily, blur, dup, restarts };
+    });
+    ok(!r.daily.newBest && r.daily.text, 'first Daily of the day: ' + JSON.stringify(r.daily));
+    ok(r.blur === true, 'reduced motion did not overwrite the saved motion blur');
+    ok(r.dup.length === 0, 'an empty key slot is not a conflict: ' + JSON.stringify(r.dup));
+    ok(r.restarts === 1, 'pause-menu restart counted: ' + r.restarts);
     await toMenu();
   });
 

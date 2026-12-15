@@ -72,7 +72,8 @@ const Main = {
     if (S.gfx.preset !== 'auto') Render.autoScale = 1; // automatic down-scaling belongs to Automatic only
     if (Main.autoTier == null) Main.autoTier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0;
     const autoBase = ['medium', 'medium', 'low', 'ultralow'][Main.autoTier];
-    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
+    // always a copy: overrides below (reduced motion, Automatic) must never be written into the saved settings
+    const g = Object.assign({}, S.gfx, S.gfx.preset === 'custom' ? {} : GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
     if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
@@ -160,7 +161,7 @@ const Main = {
       const sum = Progress.finishRun(run); Main.lastSummary = sum;
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
-    if (Main.run && Main.state === 'playing' && Main.run.mode !== 'practice') Progress.stat('restarts');
+    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice') Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, instant: true, skipTutorial: true });
   },
   restartCheckpoint() {

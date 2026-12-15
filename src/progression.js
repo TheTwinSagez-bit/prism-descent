@@ -58,7 +58,7 @@ const ACH = [
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
   ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
-  ['daily7', 'Habit Forming', 'Play 7 Daily Challenges.', 'daily', 2, (D) => [D.stats.dailyPlayed, 7]],
+  ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
   ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
   ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).dist || 0, 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
@@ -155,7 +155,8 @@ const Progress = {
     // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
     const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
-    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 || score > 0);
+    // the day's first Daily run has nothing to beat yet: it is not announced as a new best
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && score > 0);
     if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);

@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.7';
+const VERSION = '1.9.8';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4067,7 +4067,7 @@ const ACH = [
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
   ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
-  ['daily7', 'Habit Forming', 'Play 7 Daily Challenges.', 'daily', 2, (D) => [D.stats.dailyPlayed, 7]],
+  ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
   ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
   ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).dist || 0, 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
@@ -4164,7 +4164,8 @@ const Progress = {
     // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
     const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
-    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 || score > 0);
+    // the day's first Daily run has nothing to beat yet: it is not announced as a new best
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && score > 0);
     if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
@@ -4277,7 +4278,7 @@ const Input = {
   },
   conflicts() {
     const seen = new Map(), dup = new Set();
-    for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
+    for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
     return dup;
   },
   // ---- gamepad ----
@@ -4918,7 +4919,7 @@ const SCREENS = {
           const code = keys[i];
           return el('button', { class: 'btn sm' + (code && dup.has(code) ? ' danger' : ''), 'aria-label': `${label} key ${i + 1}: ${keyName(code)}`, onclick: (e) => {
             const b = e.currentTarget; b.textContent = 'Press a key…';
-            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
+            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else if (i >= keys.length) keys.push(c); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
           } }, keyName(code));
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
@@ -5029,7 +5030,7 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
@@ -5556,7 +5557,8 @@ const Main = {
     if (S.gfx.preset !== 'auto') Render.autoScale = 1; // automatic down-scaling belongs to Automatic only
     if (Main.autoTier == null) Main.autoTier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0;
     const autoBase = ['medium', 'medium', 'low', 'ultralow'][Main.autoTier];
-    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
+    // always a copy: overrides below (reduced motion, Automatic) must never be written into the saved settings
+    const g = Object.assign({}, S.gfx, S.gfx.preset === 'custom' ? {} : GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
     if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
@@ -5644,7 +5646,7 @@ const Main = {
       const sum = Progress.finishRun(run); Main.lastSummary = sum;
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
-    if (Main.run && Main.state === 'playing' && Main.run.mode !== 'practice') Progress.stat('restarts');
+    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice') Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, instant: true, skipTutorial: true });
   },
   restartCheckpoint() {

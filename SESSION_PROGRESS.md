@@ -73,6 +73,15 @@
   - the count restarts.
 - **v1.9.7, "Review fixes (pass F)":** F1–F3 fixed.
   - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 36/36, deploy 10/10.
+  - Pages deploy succeeded on `b1c10f6`.
+  - **CI failed:** two older browser checks with fixed waits (keyboard steering: a 200 ms hold moved the ball 0.02; a jump checked after 80 ms). The whole browser suite was then moved to condition and game-frame waits, and it passed with every CPU core loaded twice over.
+- **Regression pass G** (v1.9.7):
+  - the full suite on a fresh clone of `b1c10f6` was green (unit 57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 36, deploy 10);
+  - an independent full review of `src/` found five P3 defects, one a text regression from 1.9.7, and no P0–P2 (KNOWN_ISSUES G1–G5);
+  - the count restarts.
+- **v1.9.8, "Review fixes (pass G) and CI hardening":** G1–G6 fixed.
+  - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 37/37, deploy 10/10.
+  - Under 2× CPU oversubscription: deploy 10/10, and the hardened browser suite 36/36 (run on the v1.9.7 build, before the pass G test was added).
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

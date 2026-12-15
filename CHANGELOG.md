@@ -2,6 +2,23 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.8] — 2026-12-15 — Review fixes (pass G) and CI hardening
+
+Patch from regression pass G, an independent full review of `src/`. It found five P3 defects, one of them a text regression from 1.9.7, and no P0–P2. The release also hardens the browser tests against slow CI runners. Details are in KNOWN_ISSUES G1–G6.
+
+### Fixed
+- **Daily:** the day's first run is no longer announced as a new personal best or as "First record for this mode". The results now say "First run on today's course".
+- ***Habit Forming*** counts Daily Challenge days, not attempts. It now reads "Play the Daily Challenge on 7 different days". Players who already unlocked it keep it.
+- **Graphics:** with the Custom preset, turning Reduced motion on and off no longer switches off the saved Motion blur setting.
+- **Controls:** binding a second key to an action with no keys no longer leaves an empty slot, which caused a bogus "Duplicate bindings: —" warning.
+- **Statistics:** restarting from the pause menu (the only way on touch) now counts toward Restarts.
+
+### Tests
+- The browser suite's steering, jump and gamepad checks now wait for the game to respond, or for a number of game frames, instead of a fixed time.
+  - The v1.9.7 CI run failed twice on these fixed waits: a 200 ms key hold moved the ball only 0.02 on a slow runner.
+  - The suite now passes locally with every CPU core loaded twice over.
+- New browser test for the fixes above.
+
 ## [1.9.7] — 2026-12-15 — Review fixes (pass F)
 
 Patch from regression pass F, an independent full review of `src/`. It found three P3 defects and no regressions from earlier fixes. Details are in KNOWN_ISSUES F1–F3.

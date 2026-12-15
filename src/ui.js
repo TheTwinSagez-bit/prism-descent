@@ -567,7 +567,7 @@ const SCREENS = {
           const code = keys[i];
           return el('button', { class: 'btn sm' + (code && dup.has(code) ? ' danger' : ''), 'aria-label': `${label} key ${i + 1}: ${keyName(code)}`, onclick: (e) => {
             const b = e.currentTarget; b.textContent = 'Press a key…';
-            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
+            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else if (i >= keys.length) keys.push(c); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
           } }, keyName(code));
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
@@ -678,7 +678,7 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
