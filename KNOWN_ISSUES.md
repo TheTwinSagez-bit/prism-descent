@@ -97,6 +97,17 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | X7 | P3: studio edits in the last 0.5 s before leaving were lost, and the delayed save could restore a theme just switched away from | ✅ 1.9.3 (`Studio.flushPending`) |
 | X8 | P3: Custom runs counted toward the menu's headline personal best, contrary to the mode's description | ✅ 1.9.3 |
 
+## Found by regression pass C (independent full review of `src/` on v1.9.3)
+| # | Issue | Status |
+|---|---|---|
+| Y1 | P1: in Zen (and invincible Practice without checkpoints) a fall at 30 u/s or more recovered onto rows already trimmed, giving an endless fall/catch loop | ✅ 1.9.4 (rows kept behind the recovery point, recovery falls back to loaded rows; unit test) |
+| Y2 | P1: Space/Enter/gamepad A/R during the death animation started a new run without saving the old one (record, ghost, daily, stats, XP lost) | ✅ 1.9.4 (run finished first; browser test) |
+| Y3 | P2: Practice checkpoints did not store height, so one saved on a raised surface killed on every restart; shards were not reset | ✅ 1.9.4 (browser test) |
+| Y4 | P2: Esc in the pause menu's quit dialog resumed the run | ✅ 1.9.4 (browser test) |
+| Y5 | P3: imported saves could inject `__proto__` entries; `lastRun` was unvalidated; `save: null` reset everything | ✅ 1.9.4 (unit test) |
+| Y6 | P3: a malformed course code showed a raw browser error; README listed a non-existent airtime bonus | ✅ 1.9.4 |
+| Y7 | CI flake: a 15 s page-boot wait in the browser suite timed out once on a slow runner (v1.9.3) | ✅ 1.9.4 (45 s; touch steer waits for movement) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

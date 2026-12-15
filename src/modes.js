@@ -197,7 +197,8 @@ const CourseCode = {
     if (!code.startsWith(CourseCode.PREFIX)) throw new Error('Course codes start with "PC1."');
     const body = code.slice(CourseCode.PREFIX.length);
     if (!/^[A-Za-z0-9_-]+$/.test(body)) throw new Error('That course code is not valid');
-    const b = b64uDecode(body); let i = 0;
+    let b; try { b = b64uDecode(body); } catch (e) { throw new Error('That course code is not valid'); }
+    let i = 0;
     const need = (n) => { if (i + n > b.length) throw new Error('That course code is incomplete'); };
     need(1); if (b[i++] !== 1) throw new Error('Unsupported course code version');
     const C = {};

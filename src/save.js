@@ -52,7 +52,7 @@ const Save = {
       const keys = Object.keys(def);
       if (!keys.length) { // dictionary: keep plain entries
         const o = {};
-        for (const k of Object.keys(val).slice(0, 2000)) if (val[k] !== undefined && typeof val[k] !== 'function') o[k] = val[k];
+        for (const k of Object.keys(val).slice(0, 2000)) if (k !== '__proto__' && val[k] !== undefined && typeof val[k] !== 'function') o[k] = val[k];
         return o;
       }
       const o = {};
@@ -127,6 +127,7 @@ const Save = {
     d.theme.favorites = d.theme.favorites.filter(Color.valid).slice(0, 24);
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
+    { const L = d.lastRun; d.lastRun = L && typeof L === 'object' && !Array.isArray(L) && Number.isFinite(L.score) ? { score: Math.max(0, L.score), dist: Number.isFinite(L.dist) ? Math.max(0, L.dist) : 0, time: Number.isFinite(L.time) ? Math.max(0, L.time) : 0, mode: typeof L.mode === 'string' ? L.mode.slice(0, 32) : 'classic', speed: Number.isFinite(L.speed) ? Math.max(0, L.speed) : 0, date: Number.isFinite(L.date) ? L.date : 0 } : null; }
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
     { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? cpSlice(v.name, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
     if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = cpSlice(d.settings.custom.name, 32);
@@ -183,7 +184,7 @@ const Save = {
   importText(text) {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
-    if (!o || o.format !== 'prism-descent-save' || typeof o.save !== 'object') throw new Error('That file is not a Prism Descent save export');
+    if (!o || o.format !== 'prism-descent-save' || typeof o.save !== 'object' || !o.save || Array.isArray(o.save)) throw new Error('That file is not a Prism Descent save export');
     Save.data = Save.validate(o.save);
     Save.write();
     return Save.data;

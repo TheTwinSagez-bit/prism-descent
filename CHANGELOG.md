@@ -2,6 +2,29 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.4] — 2026-12-15 — Review fixes (pass C)
+
+Patch from regression pass C, an independent full review of `src/`, plus a CI flake. Details are in KNOWN_ISSUES Y1–Y7.
+
+### Fixed
+- **Zen:** a fall at the default speed (30) or faster could trap the sphere in an endless fall-and-catch loop. The track behind the recovery point had already been removed.
+  - The track behind the recovery point is now kept.
+  - Recovery never lands on removed rows.
+- **A run is no longer thrown away by restarting during the death animation.** Pressing Space/Enter, gamepad A or R in the second after a crash used to start a new run without saving the old one. The record, ghost, Daily result, stats and XP now count first.
+- **Practice checkpoints** keep the sphere's height. A checkpoint saved on a raised surface no longer kills you on restart, and shards come back.
+- **Esc in a pause-menu dialog** closes the dialog and stays paused, instead of resuming the run.
+- **Imported saves:** `__proto__` keys are ignored, the last-run summary is validated, and an export whose save is empty is rejected instead of resetting everything.
+- **Course codes:** a malformed code shows a readable message instead of a raw browser error.
+- **README:** the scoring bonuses are listed correctly. There is no airtime bonus.
+
+### Tests
+- New unit and browser tests for the fixes above. The Zen test falls at speeds 30 and 70 on three seeds, with the game's track trimming.
+- Browser suite:
+  - page-boot waits are raised from 15 s to 45 s;
+  - the touch steer check holds until the car moves.
+
+  The v1.9.3 CI run failed once on a 15 s boot wait on a slow runner. Every suite passed on two local runs and on a fresh clone.
+
 ## [1.9.3] — 2026-12-15 — Review fixes (pass B)
 
 Patch from regression pass B, an independent full review of `src/`. Details are in KNOWN_ISSUES X1–X8.

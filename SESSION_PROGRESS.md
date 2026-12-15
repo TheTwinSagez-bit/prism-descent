@@ -44,6 +44,14 @@
   - the count restarts.
 - **v1.9.3, "Review fixes (pass B)":** X1–X8 fixed with regression tests.
   - Local results: unit 55/55, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 32/32, deploy 10/10.
+  - Pages deploy succeeded on `66b0c40`.
+  - **CI failed:** a 15 s page-boot wait in the browser suite timed out on the runner. Everything else passed. Fixed in v1.9.4 (Y7).
+- **Regression pass C** (v1.9.3):
+  - the full suite on a fresh clone of `66b0c40` was green (unit 55, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 32, deploy 10);
+  - an independent full review of `src/` found six defects, two of them P1 (KNOWN_ISSUES Y1–Y6);
+  - the count restarts.
+- **v1.9.4, "Review fixes (pass C)":** Y1–Y7 fixed with regression tests. The new Zen test fails on the v1.9.3 physics and passes on the fix.
+  - Local results: unit 56/56, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 33/33, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

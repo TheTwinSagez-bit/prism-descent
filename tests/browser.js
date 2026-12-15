@@ -335,6 +335,27 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass C: restart while dying keeps the run, Esc closes only a dialog, checkpoints keep height', async () => {
+    const r = await ev(async () => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; delete Save.data.records.hardcore; Save.data.lastRun = null;
+      Main.startRun('hardcore', { instant: true, seed: 'DYING1' }); Main.autopilot = true;
+      for (let i = 0; i < 240; i++) Main.update(1 / 60);
+      Main.autopilot = false; Main.die(Main.run, 'crash', [0, 0, 0]); const dying = Main.state;
+      Main.onAction('start'); // Space during the death animation
+      const kept = { dying, rec: !!Save.data.records.hardcore, last: Save.data.lastRun && Save.data.lastRun.mode, fresh: Main.run.time < 0.1 };
+      // Esc inside a confirmation dialog on the pause menu
+      Main.pause(); const before = Main.state + '/' + UI.current; const dlg = document.createElement('div'); let cancelled = false; UI._openModal(dlg, () => { dlg.remove(); cancelled = true; }); const hadModal = !!UI.modal; const esc = (Main.onAction('pause'), { before, hadModal, cancelled, state: Main.state, modal: !!UI.modal }); // UI.confirm is stubbed by an earlier test
+      // practice checkpoint saved on a raised surface
+      Main.resume(); Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Main.run.cps.push({ s: Main.run.st.s + 4, x: 0, h: 0.8, vs: 20, t: 0 }); Main.restartCheckpoint();
+      return { kept, esc, h: Main.run.st.h };
+    });
+    ok(r.kept.dying === 'dying' && r.kept.rec && r.kept.last === 'hardcore' && r.kept.fresh, 'run finished before restarting: ' + JSON.stringify(r.kept));
+    ok(r.esc.hadModal && r.esc.cancelled && r.esc.state === 'paused' && !r.esc.modal, 'Esc closed the dialog and stayed paused: ' + JSON.stringify(r.esc));
+    ok(Math.abs(r.h - 0.8) < 1e-6, 'checkpoint height restored: ' + r.h);
+    await toMenu();
+  });
+
   await t('ghost race: a record run is replayed as a ghost on the same seed', async () => {
     await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.ghost = true; delete Save.data.ghosts.hardcore; delete Save.data.records.hardcore; Main.autopilot = true; Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
     await page.waitForFunction(() => Main.run && Main.run.time > 4, null, { timeout: 240000 });
@@ -394,7 +415,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('?seed= URL parameter is used for the next run', async () => {
     await page.goto(url + '?seed=HELLO42');
-    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     await ev(() => Main.startRun('classic', { instant: true, skipTutorial: true }));
     ok((await ev(() => Main.run.seed)) === 'HELLO42', 'seed');
     await toMenu();
@@ -403,7 +424,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('course codes: ?course= link loads Custom rules; the panel copies and loads codes', async () => {
     const code = await ev(() => CourseCode.encode({ startSpeed: 40, maxSpeed: 80, accel: 2, gravity: 1.5, jumpH: 2, width: 0.8, obstacles: 0.5, jumps: 1.5, moving: 0, seed: 'LINKED1', segments: ['bridge', 'curve'] }, 'Link test'));
     await page.goto(url + '?course=' + code);
-    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     const c = await ev(() => Object.assign({}, Save.data.settings.custom));
     ok(c.startSpeed === 40 && c.seed === 'LINKED1' && c.name === 'Link test' && c.segments.join() === 'bridge,curve', JSON.stringify(c));
     ok(!(await ev(() => location.search)).includes('course='), 'the ?course= parameter is consumed so a reload does not overwrite later edits');
@@ -489,11 +510,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('save: persists across reload, corrupt save recovers with backup', async () => {
     await ev(() => { Save.data.stats.runs = 4242; Save.write(); });
     await page.reload();
-    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     ok((await ev(() => Save.data.stats.runs)) === 4242, 'persisted');
     await ev(() => localStorage.setItem('prism-descent-save', '{not json!!'));
     await page.reload();
-    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     const r = await ev(() => ({ runs: Save.data.stats.runs, bak: !!localStorage.getItem('prism-descent-save-corrupt'), screen: UI.current }));
     ok(r.runs === 0 && r.bak && r.screen === 'menu', JSON.stringify(r));
     // export / import round trip
@@ -535,7 +556,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const m = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     const p = await m.newPage(); watch(p);
     await p.goto(url);
-    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
+    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     await p.screenshot({ path: path.join(OUT, '15-mobile-menu.png') });
     await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
     await p.waitForTimeout(300);
@@ -545,7 +566,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // hold right half of the screen
     const cdp = await m.newCDPSession(p);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 780, y: 300 }] });
-    await p.waitForTimeout(350);
+    // hold until the car moves (3 s limit): a fixed wait is too few frames on a slow CI runner
+    await p.waitForFunction((x) => Main.run.st.x > x + 0.15, x0, { timeout: 3000 }).catch(() => {});
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const x1 = await p.evaluate(() => Main.run.st.x);
     ok(x1 > x0 + 0.15, `touch steer ${x0} -> ${x1}`);

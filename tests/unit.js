@@ -462,5 +462,30 @@ t('review pass B fixes: prototype names in links and saves, canonical course cod
   eq(G.CourseCode.key(G.CourseCode.decode(a)), G.CourseCode.key(G.CourseCode.decode(b)), 'or the course key');
 });
 
+t('review pass C fixes: Zen recovery with trimmed track, save hardening, course-code errors', () => {
+  const { Track, Physics, Bot, SIM_DT, MODES, ROW } = G;
+  // fall off once at the default Zen speed and above, trimming rows like the game does: one recovery, then normal progress
+  for (const policy of ['game', 'plain']) for (const sp of [30, 70]) for (const seed of ['A', 'B', 'C']) {
+    Track.reset(seed, MODES.zen.params({ zenSpeed: sp })); const P = Track.P;
+    const st = Physics.create(P); Track.ensure(st.s + 200);
+    const ev = []; let rec = 0;
+    for (let f = 0; f < 120 * 30; f++) {
+      const t = f * SIM_DT;
+      Physics.step(st, t < 8 || rec ? Bot.steer(st, P, false) : 1, SIM_DT, P, { lethal: false, sens: 1 }, ev);
+      for (const e of ev) if (e[0] === 'recover') rec++;
+      ev.length = 0;
+      Track.ensure(st.s + 200);
+      Track.trim(policy === 'game' ? Math.min(st.s - 30, st.lastSafe.s - 2 * ROW) : st.s - 30); // 'plain': recover() must still cope
+    }
+    ok(rec >= 1 && rec <= 3 && st.s > 8 * sp + 30 * sp * 0.5, `zen ${policy} ${sp} ${seed}: ${rec} recoveries, s=${Math.round(st.s)}`);
+  }
+  const v = G.Save.validate({ records: JSON.parse('{"__proto__":{"classic":{"best":9}}}'), progress: { achievements: JSON.parse('{"__proto__":{"hc10k":1}}') }, lastRun: { score: 'x' } });
+  ok(!v.records.classic && !v.progress.achievements.hc10k && !('classic' in v.records), 'no __proto__ injection');
+  eq(v.lastRun, null, 'malformed lastRun dropped');
+  eq(G.Save.validate({ lastRun: { score: 5, dist: 'a' } }).lastRun.dist, 0, 'lastRun fields sanitised');
+  let msg = ''; try { G.CourseCode.decode('PC1.A'); } catch (e) { msg = e.message; }
+  ok(/^That course code is (not valid|incomplete)$/.test(msg), 'bad base64 gives a readable error: ' + msg);
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

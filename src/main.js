@@ -152,6 +152,12 @@ const Main = {
     if (!Main.run && !Main.lastMode) return;
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
+    // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
+    if (Main.run && Main.state === 'dying' && !Main.run.over) {
+      const run = Main.run; run.over = true; run.result = run.st.cause;
+      const sum = Progress.finishRun(run); Main.lastSummary = sum;
+      if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
+    }
     if (Main.run && Main.state === 'playing' && Main.run.mode !== 'practice') Progress.stat('restarts');
     Main.startRun(mode, { seed, instant: true, skipTutorial: true });
   },
@@ -159,12 +165,13 @@ const Main = {
     const run = Main.run; if (!run || run.mode !== 'practice') return;
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
-    Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.vs = cp.vs; st.t = run.time;
+    Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
       for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
       for (const p of r.pads) p.used = false;
+      for (const sh of r.shards) sh.taken = false;
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
@@ -202,6 +209,7 @@ const Main = {
     if (a === 'fullscreen') { UI.fullscreen(); return; }
     if (a === 'mute') { const au = Save.data.settings.audio; au.muted = !au.muted; Sound.apply(au); Save.touch(); UI.toast(au.muted ? 'Sound muted' : 'Sound on'); return; }
     if (a === 'pause') {
+      if (UI.modal) { UI.closeModal(); return; } // Esc in a dialog closes the dialog, nothing else
       if (st === 'playing' || st === 'countdown') return Main.pause();
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return UI.back();
@@ -403,7 +411,7 @@ const Main = {
       // the menu demo rides the rooftop routes (and jumps where they need it) to show them off
       for (let i = 0; i < steps; i++) { if (Bot.wantJump(st, D.P)) Physics.requestJump(st); Physics.step(st, Bot.steer(st, D.P, true), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
       if (!st.alive) Physics.recover(st);
-      Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(st.s - 30);
+      Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * ROW));
       Sound.update(0, false, false);
     } else {
       st = run.st;
@@ -445,11 +453,15 @@ const Main = {
         if (run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); }
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
-          if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
+          if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
         }
         // keep enough track behind for checkpoints in practice
         Track.ensure(st.s + Main.gfx.dist + 40);
-        Track.trim(run.checkpoints ? Math.min(st.s - 30, run.cps[run.cps.length - 1].s - 20) : st.s - 30);
+        // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
+        let keep = st.s - 30;
+        if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);
+        if (!run.lethal || run.invincible || Main.dbg.invincible) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
+        Track.trim(keep);
       } else if (Main.state === 'dying') {
         Main.deadT += dt;
         view.dead = true; view.showDead = st.cause === 'fall';

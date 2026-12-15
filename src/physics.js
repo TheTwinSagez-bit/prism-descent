@@ -237,6 +237,8 @@ const Physics = {
   },
   recover(st) {
     const L = st.lastSafe;
+    // never recover onto rows that have been trimmed away: fall back to the oldest row still loaded
+    if (!Track.rowAt(L.s) && Track.rows.length) { L.s = Math.max(L.s, (Track.base + 1) * ROW); L.h = 0; }
     // place the sphere back on the corridor a little behind its last safe spot
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
