@@ -14,7 +14,7 @@ const MODES = {
     params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
-  rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 12×.', competitive: true, mul: 0.25, roofMul: 12,
+  rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 13×.', competitive: true, mul: 0.25, roofMul: 12,
     params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
   nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
     params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true }) },
@@ -64,7 +64,8 @@ function createRun(mode, S, seed, opts = {}) {
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
   // per-course best: the rules plus the seed actually raced (none when the seed was random)
-  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(Object.assign({}, S.custom, { seed: givenSeed || S.custom.seed || '' }));
+  if (mode === 'custom' && opts.courseKey) run.courseKey = opts.courseKey;
+  else if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(Object.assign({}, S.custom, { seed: givenSeed || S.custom.seed || '' }));
   return run;
 }
 

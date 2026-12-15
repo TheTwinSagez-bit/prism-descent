@@ -401,6 +401,21 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass H: Custom Same seed keeps its course best; seed links carry the mode; developer restarts uncounted', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Save.data.settings.custom.seed = '';
+      Main.startRun('custom', { instant: true }); const k1 = Main.run.courseKey; Main.endRun('crash');
+      Main.restart(true); const k2 = Main.run.courseKey; Main.endRun('crash');
+      const linkable = ['classic', 'hardcore', 'timetrial', 'zen', 'custom', 'practice', 'daily'].map((m) => UI.seedLinkable(m));
+      Main.startRun('zen', { instant: true }); Main.run.debugUsed = true; const n0 = Save.data.stats.restarts; Main.pause(); Main.restart(false); const dbg = Save.data.stats.restarts - n0;
+      return { same: k1 === k2, linkable, dbg };
+    });
+    ok(r.same, 'Same seed keeps the Custom course key');
+    ok(JSON.stringify(r.linkable) === JSON.stringify([true, true, true, false, false, false, false]), 'seed links only where a seed and mode reproduce the course: ' + JSON.stringify(r.linkable));
+    ok(r.dbg === 0, 'developer-tool restart not counted: ' + r.dbg);
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

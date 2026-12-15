@@ -231,6 +231,8 @@ const UI = {
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
   },
+  // modes whose course a seed (plus mode) reproduces: Zen, Custom and Practice also depend on their own settings
+  seedLinkable(m) { return !!MODES[m] && !['daily', 'zen', 'custom', 'practice'].includes(m); },
   // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
   dbgTouch() {
     const run = Main.run;
@@ -642,7 +644,7 @@ const SCREENS = {
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
-      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5; shards score at the current multiplier but do not extend the chain.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -692,7 +694,7 @@ const SCREENS = {
       el('div', { class: 'row res-more' },
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
@@ -711,7 +713,7 @@ const SCREENS = {
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
         Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Tap the ▲ button' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
-        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, shards and boosts chain into combos.')),
+        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
   },
   nogl() {

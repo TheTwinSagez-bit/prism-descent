@@ -145,6 +145,15 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | G5 | P3: pause-menu restarts did not count toward the Restarts statistic | ✅ 1.9.8 (browser test) |
 | G6 | CI flake: steering, jump and gamepad checks used fixed waits; v1.9.7 CI failed on two of them | ✅ 1.9.8 (condition and game-frame waits; suite passes under 2× CPU oversubscription) |
 
+## Found by regression pass H (independent full review of `src/` on v1.9.8; no P0–P2, no regressions)
+| # | Issue | Status |
+|---|---|---|
+| H1 | P3: Custom *Same seed* split one course into two course bests | ✅ 1.9.9 (browser test) |
+| H2 | P3: *Copy seed link* did not carry the mode, so the recipient raced a different course | ✅ 1.9.9 (`&mode=`/`&tt=`; links offered only where seed + mode reproduce the course; checked in a browser script) |
+| H3 | P3: Rooftop Challenge card said 12×; the game says 13× | ✅ 1.9.9 |
+| H4 | P3: tutorial and How to play said shards build combos | ✅ 1.9.9 |
+| H5 | P3: restarting a developer-tool run counted toward Restarts | ✅ 1.9.9 (browser test) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

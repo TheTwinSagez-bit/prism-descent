@@ -50,7 +50,12 @@ const Main = {
       // load it once: a reload or bookmark must not overwrite later Custom edits
       try { const u = new URL(location.href); u.searchParams.delete('course'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
     }
-    if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
+    if (seed) {
+      Main.pendingSeed = seed;
+      const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
+      if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; }
+      UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
+    }
     Main.last = performance.now();
     requestAnimationFrame(Main.loop);
     Main.registerSW();
@@ -134,7 +139,7 @@ const Main = {
     const debugOn = Main.debug && !MODES[mode].competitive;
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
-    Main.run = createRun(mode, S, seed, { debug: debugOn });
+    Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
@@ -155,14 +160,15 @@ const Main = {
     if (!Main.run && !Main.lastMode) return;
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
+    const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && Main.state === 'dying' && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
       const sum = Progress.finishRun(run); Main.lastSummary = sum;
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
-    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice') Progress.stat('restarts'); // R or the pause menu
-    Main.startRun(mode, { seed, instant: true, skipTutorial: true });
+    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
+    Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
   },
   restartCheckpoint() {
     const run = Main.run; if (!run || run.mode !== 'practice' || run.over || !run.cps.length) return;

@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.9] — 2026-12-15 — Review fixes (pass H)
+
+Patch from regression pass H, an independent full review of `src/`. It found five P3 defects, no P0–P2 and no regressions. Details are in KNOWN_ISSUES H1–H5.
+
+### Fixed
+- **Custom *Same seed*** replays count toward the same course best. Before, they started a second, separate best and said "First run with these rules".
+- **Seed links carry the mode** (`?seed=…&mode=…`, plus the Time Trial duration), so *Play* races the same course in the same mode.
+  - Before, a link from Hardcore, Rooftop, Precision or Time Trial opened Classic on that seed, which is a different course.
+  - The button is unavailable for Zen, Custom and Practice, whose courses also depend on their own settings. It is also unavailable for the Daily, as before.
+- **Texts:**
+  - the Rooftop Challenge card now says roof distance scores 13×, matching the game;
+  - the tutorial and *How to play* no longer say shards build combos (they score at the current multiplier).
+- **Statistics:** restarting a developer-tool run no longer counts toward Restarts.
+
 ## [1.9.8] — 2026-12-15 — Review fixes (pass G) and CI hardening
 
 Patch from regression pass G, an independent full review of `src/`. It found five P3 defects, one of them a text regression from 1.9.7, and no P0–P2. The release also hardens the browser tests against slow CI runners. Details are in KNOWN_ISSUES G1–G6.

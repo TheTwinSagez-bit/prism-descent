@@ -82,6 +82,13 @@
 - **v1.9.8, "Review fixes (pass G) and CI hardening":** G1–G6 fixed.
   - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 37/37, deploy 10/10.
   - Under 2× CPU oversubscription: deploy 10/10, and the hardened browser suite 36/36 (run on the v1.9.7 build, before the pass G test was added).
+  - CI green and Pages deploy succeeded on `0706f4d`.
+- **Regression pass H** (v1.9.8):
+  - the full suite on a fresh clone of `0706f4d` was green (unit 57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 37, deploy 10);
+  - an independent full review of `src/` found five P3 defects, no P0–P2 and no regressions (KNOWN_ISSUES H1–H5);
+  - the count restarts.
+- **v1.9.9, "Review fixes (pass H)":** H1–H5 fixed.
+  - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 38/38, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)
