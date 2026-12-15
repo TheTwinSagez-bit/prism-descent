@@ -17,7 +17,8 @@
 | Soak (browser suite) | 60 s autopilot run + 25 rapid restarts: JS heap flat (17.1 → 17.1 MB), 19 GPU geometries, 1 texture, no growth |
 | JS cost | `Main.update` (simulation + `Render.frame` submission) ≈ 0.35 ms/frame. GPU time can't be measured here (SwiftShader is CPU-emulated). |
 | Note | run the browser and deploy suites on their own: running another heavy suite in parallel in this container slowed the headless game ~20× and made timing-based waits fail |
-| GitHub Actions CI | green on every pushed commit since 0.9.1 |
+| GitHub Actions CI | green on `e381582` (1.1.0 with hardened tests). Four earlier 1.1.0 pushes went red: the CI runner is ~20× slower than this container, which exposed fixed-delay waits in the browser/deploy tests. The game code didn't change; the tests now wait for conditions, render the tunnel camera check deterministically, and restore state in `finally`. |
+| GitHub Pages | deploy job succeeded for every 1.1.0 push; environment URL https://thetwinsagez-bit.github.io/prism-descent/ (not opened from here: this container's network blocks github.io) |
 
 ## Hardware verification checklist (needs a person with the device)
 **Chromebook**
