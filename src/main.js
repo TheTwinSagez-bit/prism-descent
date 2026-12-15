@@ -201,6 +201,7 @@ const Main = {
   resume() {
     if (Main.state !== 'paused') return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
+    if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main.last = performance.now();
@@ -283,6 +284,7 @@ const Main = {
         if (air > 0.25) {
           run.landings++;
           Sound.play(manual ? 'hop' : 'land', impact);
+          if (air > 0.5 && !caught) Haptics.pulse(Math.round(clamp(impact, 8, 24)));
           if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * (manual ? 0.008 : 0.02));
           Main.fx('landFx', wp[0], wp[1] - PHYS.R, wp[2], 1 + impact / 20);
           const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
@@ -359,7 +361,7 @@ const Main = {
     const c = Main.colors, st = run.st, S = Save.data.settings;
     Main.state = 'dying'; Main.deadT = 0;
     if (cause === 'crash' || cause === 'wall') {
-      Sound.play('crash');
+      Sound.play('crash'); Haptics.pulse([45, 30, 70]);
       Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
       const o = st.hitObs;
       if (o) {
@@ -373,7 +375,7 @@ const Main = {
       if (!(S.gfx.reducedMotion)) Render.shake = 1;
       if (!S.access.flashReduce) UI.flash(c.deathFx);
     } else {
-      Sound.play('fall');
+      Sound.play('fall'); Haptics.pulse(60);
       Render.emit(20, wp[0], wp[1], wp[2], c.deathFx, { spread: 4, up: 1, life: 1.2, size: 0.14, grav: 3 });
     }
   },
@@ -456,8 +458,10 @@ const Main = {
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
         // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
-        // tab does not pile up lifetime distance/time or Zen achievements (pass R)
-        if (Math.abs(raw) > 0.05 || st.drop || auto) run.lastInput = run.time;
+        // tab does not pile up lifetime distance/time or Zen achievements (pass R). Only changes count as activity:
+        // a held (or stuck) key or stick does not keep it running (pass S).
+        if (Math.abs(raw - (run.inRef || 0)) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inRef = raw; }
+        run.dropPrev = st.drop;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
@@ -481,7 +485,7 @@ const Main = {
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
         }
         // keep enough track behind for checkpoints in practice
-        Track.ensure(st.s + Main.gfx.dist + 40);
+        Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40);
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
         let keep = st.s - 30;
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);

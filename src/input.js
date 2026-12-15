@@ -139,3 +139,16 @@ const Input = {
   },
   isTouch() { return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches); },
 };
+
+// optional vibration (Settings → Controls → Vibration): 'auto' = touch devices only. Short pulses only, never during menus.
+const Haptics = {
+  ok: typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function',
+  last: 0,
+  on() { const h = Save.data.settings.controls.haptics; return Haptics.ok && (h === 'on' || (h === 'auto' && Input.isTouch())); },
+  pulse(p) {
+    if (!Haptics.on()) return false;
+    const now = performance.now(); if (now - Haptics.last < 60) return false; // no buzzing on rapid events
+    Haptics.last = now;
+    try { navigator.vibrate(p); return true; } catch (e) { return false; }
+  },
+};

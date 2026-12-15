@@ -52,7 +52,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | G6 | Difficulty plateaus at about 75 s (d = 1 at 4.2 km); up to 12 hard segments in a row | ✅ 1.3 director: waves, at most 3 hard segments in a row, escalation past d = 1 (stress.js metrics) |
 | G7 | 23 % of rows are settle filler; 44.6 % featureless rows at d = 1 | 🔧 1.3: dead stretches 36.4 → 32.6 % (shard trails/arcs, off-centre carry-over). Remaining plain rows are mostly jump landing runways sized for top speed |
 | G8 | Precision ramp: hopping at 60 u/s overshoots the narrow landing (15/91) | ✅ (1.2 lip-jump sizing): re-probe 0 deaths at 60/75/90 u/s. By design, a hop that carries the sphere *over* a launch ramp skips the launch and can drop into the gap (stress.js allows only that case) |
-| G9 | Ultra Low render distance gives < 0.8 s preview at hardcore top speed | 🔧 distance 90 → 115 (≈1 s); speed-based preview still open |
+| G9 | Ultra Low render distance gives < 0.8 s preview at hardcore top speed | ✅ distance 90 → 115, and since 1.11.0 a speed-based preview: the drawn track and its fog reach at least 1.2 s ahead (up to 220 m) on every preset |
 
 ## Open render / audio items (P2–P3)
 | # | Issue | Status |
@@ -231,6 +231,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 |---|---|---|
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
+
+## Found by regression pass S (independent full review of `src/` on v1.10.0; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| S1 | P3 | A held fast-fall key or held steering kept refreshing the Zen idle timer, so a stuck key still let an unattended tab farm Zen totals | ✅ fixed in 1.11.0: only input changes count |
+| S2 | P3 | Resuming did not reset the idle timer, so Zen could pause again about a second after a manual resume | ✅ fixed in 1.11.0 |
+| S3 | P3 (tests) | The replay suite barely exercised coyote time (3 of 477 jumps), so changing COYOTE to 0.03 or halving its decay went undetected there | ✅ fixed in 1.11.0: edge cases, all four coyote mutations now fail the suite |
 
 ## Found by regression pass R (independent full review of `src/` on v1.9.19; no P0–P2)
 | # | Sev | Issue | Status |

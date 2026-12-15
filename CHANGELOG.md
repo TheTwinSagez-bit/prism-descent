@@ -2,6 +2,29 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.11.0] — 2026-12-15 — Feel
+
+### Added
+- **Speed-based preview distance:**
+  - At high speed the drawn track, and the fog that hides its end, reach at least 1.2 s ahead, up to 220 m, on every graphics preset.
+  - Ultra Low (115 m) previously showed less than 0.8 s at 150 u/s in Custom and Practice (audit G9).
+  - The distance grows quickly with speed and shrinks slowly, so the view does not pump.
+- **Optional vibration** (Settings → Controls → Vibration: *Touch devices* (default) / *On* / *Off*):
+  - short pulses on crashes, falls and hard landings, at most one every 60 ms;
+  - only shown where the browser supports vibration.
+
+### Unchanged by design
+- Wind audio already rose with speed (volume ∝ speed², brighter filter). It was checked and left as it is.
+
+### Fixed (regression pass S: no P0–P2; KNOWN_ISSUES S1–S3)
+- **Zen idle pause:**
+  - Only changes count as activity: a held or stuck key, stick or touch no longer keeps an unattended Zen run going. (S1)
+  - Resuming from pause starts a fresh 30 s window. (S2)
+- **Replay suite** (S3):
+  - A fourth case per mode rolls off edges and presses jump 1–14 steps later, so coyote-time changes are now caught.
+  - A run that outlives its recording now fails cleanly instead of crashing the test.
+  - The original 21 golden runs are unchanged.
+
 ## [1.10.0] — 2026-12-15 — Replay & Performance
 
 ### Added

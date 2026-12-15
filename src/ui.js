@@ -594,6 +594,7 @@ const SCREENS = {
         W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
+        Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
         el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' })].filter(Boolean));

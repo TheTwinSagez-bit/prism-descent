@@ -161,6 +161,13 @@
   - the count restarts.
 - **v1.10.0, "Replay & Performance":** replay suite, `COURSE_GEN`, `fmtNum`, Zen idle pause, pass R fixes. local: unit 68, replay 21 cases, 42 checks, 0 failures, reach 84/0, tunnels 192/0, stress 0, browser 46, deploy 10.
 
+- **v1.10.0** pushed as `baf4766`; CI and Pages succeeded.
+- **Regression pass S** (v1.10.0):
+  - the fresh-clone suite of `baf4766` was green (unit 68, reach 84/0, tunnels 192/0, stress 0, replay 42, browser 46, deploy 10);
+  - the independent review found no P0–P2: three P3 (KNOWN_ISSUES S1–S3), with a fmtNum fuzz of 200k+ inputs and replay mutation tests as evidence;
+  - the count restarts.
+- **v1.11.0, "Feel":** speed-based preview, optional vibration, pass S fixes. local: unit 68, replay 28 cases, 56 checks, 0 failures, reach 84/0, tunnels 192/0, stress 0, browser 48, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

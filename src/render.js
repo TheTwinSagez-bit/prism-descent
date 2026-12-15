@@ -750,16 +750,24 @@ const Render = {
     Render.S.mesh.geometry.dispose();
     const seg = [16, 24, 36, 48][g.detail];
     Render.S.mesh.geometry = new THREE.SphereGeometry(PHYS.R, seg, Math.round(seg * 0.7));
-    Render.camera.far = Math.max(1600, g.dist * 3); Render.camera.updateProjectionMatrix();
+    Render.camera.far = Math.max(1600, Render.PREVIEW_MAX * 3, g.dist * 3); Render.camera.updateProjectionMatrix();
+    Render.drawDist = 0; Render._fogAt = 0; // re-derived from speed on the next frame
     if (Render.colors) Render.applyTheme(Render.colors, Render.ranges, Render.gradient);
     Render._applyFog();
     Render.resize();
   },
 
   // fog must reach ~80 % by the end of the drawn track (no hard pop-in edge), whatever the theme's density
+  // speed-based preview: at high speed the drawn track (and the fog that hides its end) reaches further, so the
+  // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
+  PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
+  viewDist(speed) {
+    const base = (Render.gfx && Render.gfx.dist) || 160;
+    return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
+  },
   _applyFog() {
     if (!Render.U) return;
-    const dist = (Render.gfx && Render.gfx.dist) || 160;
+    const dist = Render.drawDist || (Render.gfx && Render.gfx.dist) || 160;
     Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist);
   },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
@@ -898,7 +906,11 @@ const Render = {
       } else S.shadow.visible = false;
     } else S.shadow.visible = false;
     // track instances
-    Render.updateTrack(st.s - 10, st.s + g.dist, time);
+    // grow quickly with speed, shrink slowly (no visible pumping); re-fit the fog only when the distance really moves
+    const want = Render.viewDist(st.vs), cur = Render.drawDist || g.dist;
+    const next = want > cur ? Math.min(want, cur + 120 * dt) : Math.max(want, cur - 20 * dt);
+    if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
+    Render.updateTrack(st.s - 10, st.s + Render.drawDist, time);
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
     Render._updParticles(dt); Render._updFragments(dt);

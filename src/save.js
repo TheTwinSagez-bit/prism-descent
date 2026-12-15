@@ -16,7 +16,7 @@ const DEFAULT_SAVE = {
       reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true, ghost: true,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
-    controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2, haptics: 'auto' },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30, theater: false,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
@@ -109,6 +109,7 @@ const Save = {
     const ac = d.settings.access; ac.textSize = clamp(ac.textSize, 0.8, 1.5); ac.hudScale = clamp(ac.hudScale, 0.6, 1.6);
     const c = d.settings.controls; c.sensitivity = clamp(c.sensitivity, 0.3, 2.5); c.touchSens = clamp(c.touchSens, 0.3, 2.5); c.deadzone = clamp(c.deadzone, 0.05, 0.6);
     if (!['auto', 'on', 'off'].includes(c.touchButtons)) c.touchButtons = 'auto';
+    if (!['auto', 'on', 'off'].includes(c.haptics)) c.haptics = 'auto';
     d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
     d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
     const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2); P.jumpH = clamp(P.jumpH, 0.8, 3); if (typeof TUNNEL_PLANS === 'undefined' || !TUNNEL_PLANS[P.tunnel]) P.tunnel = '';

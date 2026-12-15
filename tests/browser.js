@@ -561,6 +561,54 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass S: a held key does not keep Zen running; resuming gives a fresh idle window', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false;
+      Main.startRun('zen', { instant: true }); const run = Main.run;
+      const realSteer = Input.steer; Input.steer = () => 1; // a key held down (or stuck) for the whole run
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE + 0.1;
+      for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      const held = Main.state; Input.steer = realSteer;
+      // nearly idle, then pause and resume by hand: it must not pause again a moment later
+      Main.resume(); run.inRef = 0; run.lastInput = run.time - Main.ZEN_IDLE + 0.5; Main.pause(); Main.resume();
+      for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      const afterResume = Main.state;
+      return { held, afterResume };
+    });
+    ok(r.held === 'paused', 'held steering does not count as activity: ' + JSON.stringify(r));
+    ok(r.afterResume === 'playing', 'resume resets the idle window: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
+    const r = await ev(() => {
+      const C = Save.data.settings.controls, saved = C.haptics, calls = [];
+      const real = navigator.vibrate; navigator.vibrate = (p) => { calls.push(p); return true; };
+      const out = {};
+      C.haptics = 'off'; Haptics.last = 0; out.off = Haptics.pulse(20);
+      C.haptics = 'on'; Haptics.last = 0; out.on = Haptics.pulse(20);
+      out.rapid = Haptics.pulse(20); // within 60 ms of the last one
+      C.haptics = 'auto'; Haptics.last = 0; out.auto = Haptics.pulse(20); out.touch = Input.isTouch();
+      out.calls = calls.length; navigator.vibrate = real; C.haptics = saved;
+      UI.show('settings', { tab: 'controls' }); out.ui = /Vibration/.test(document.getElementById('ui').textContent);
+      // preview: Ultra Low draws 115 m; at 150 u/s it must show at least 1.2 s (180 m), capped at 220 m
+      const g0 = Render.gfx; Render.gfx = Object.assign({}, GFX_PRESETS.ultralow);
+      out.slow = Render.viewDist(30); out.fast = Render.viewDist(150); out.cap = Render.viewDist(400);
+      Render.gfx = g0;
+      Save.data.settings.tutorialDone = true; UI.show(null); Main.startRun('classic', { instant: true });
+      const st = Main.run.st; Main.run.invincible = true;
+      for (let i = 0; i < 90; i++) { st.vs = 150; Main.update(1 / 60); }
+      out.base = Main.gfx.dist; out.draw = Render.drawDist; out.fog = Render.U.fogD.value; out.trackEnd = Track.rows.length ? Track.rows[Track.rows.length - 1].s0 - st.s : -1;
+      return out;
+    });
+    ok(r.off === false && r.on === true && r.rapid === false && r.auto === r.touch && r.calls === (r.touch ? 2 : 1), 'vibration gating: ' + JSON.stringify(r));
+    ok(r.ui, 'Vibration control shown where supported: ' + JSON.stringify(r));
+    ok(r.slow === 115 && r.fast === 180 && r.cap === 220, 'preview distance: ' + JSON.stringify(r));
+    ok(r.draw >= Math.max(r.base, 180) - 1 && r.trackEnd >= r.draw, 'drawn track reaches the preview distance: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass Q: Custom card keeps the course best and the speed sliders in step with the rules', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.custom; const saved = JSON.stringify(C);
