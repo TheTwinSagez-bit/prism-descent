@@ -408,7 +408,27 @@ t('course codes: round trip, clamping, bad input, per-rules key', () => {
   ok(CC.key(C) !== CC.key(Object.assign({}, C, { width: 1.2 })), 'rules change the key');
   const D = G.Save.validate({ courseBests: { [CC.key(C)]: { best: 50, dist: 9, name: 'n' }, bad: { best: 1 }, cX: { best: 'x' } } });
   eq(Object.keys(D.courseBests), [CC.key(C)], 'course bests validated');
-  const run = G.createRun('custom', Object.assign(D.settings, { custom: Object.assign(D.settings.custom, r.custom) }), 'S1'); eq(run.courseKey, CC.key(r.custom));
+  const run = G.createRun('custom', Object.assign(D.settings, { custom: Object.assign(D.settings.custom, r.custom) }), null); eq(run.seed, 'MY-SEED7'); eq(run.courseKey, CC.key(r.custom));
+});
+
+t('review fixes: ghost timing, code-point names, course key uses the raced seed', () => {
+  // a constant-speed run: the ghost must be where the run was at the same time (no 0.1 s lead)
+  const run = { mode: 'classic', debugUsed: false, key: 'classic', seed: 'T', P: {}, st: { s: 0, x: 0, h: 0, vs: 10 } };
+  G.Save.data = G.Save.validate({}); G.Ghost.begin(run);
+  const dt = 1 / 60; let t = 0;
+  for (let i = 0; i < 180; i++) { t += dt; run.st.s = 10 * t; G.Ghost.sample(run, run.st, dt); }
+  const gh = { pts: run.ghostRec.pts, n: run.ghostRec.pts.length / 3 }, o = [0, 0, 0];
+  for (const tt of [0, 0.5, 1, 2.5]) { G.Ghost.at(gh, tt, o); ok(Math.abs(o[0] - 10 * tt) < 0.02, `ghost at ${tt}s: ${o[0]}`); }
+  // names cut on code points: a long emoji name still encodes, and the copy buttons cannot throw
+  const emoji = 'a' + '😀'.repeat(40);
+  const code = G.CourseCode.encode({ startSpeed: 20, maxSpeed: 40 }, emoji);
+  const back = G.CourseCode.decode(code).name; eq(Array.from(back).length, 32); ok(!/[\ud800-\udbff]$/.test(back), 'no lone surrogate');
+  G.CourseCode.encode({}, back);
+  // the course key follows the seed actually raced
+  const S = G.Save.validate({}).settings; S.custom.seed = '';
+  const r1 = G.createRun('custom', S, 'LINKSEED'), r2 = G.createRun('custom', S, null);
+  ok(r1.courseKey !== r2.courseKey, 'a linked seed gets its own best');
+  eq(r2.courseKey, G.CourseCode.key(Object.assign({}, S.custom, { seed: '' })), 'a random seed counts as the rules alone');
 });
 
 console.log(`unit: ${pass} passed, ${fail} failed`);

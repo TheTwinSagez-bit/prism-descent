@@ -47,6 +47,8 @@ const Main = {
     if (course) {
       try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready in Modes → Custom.`, 'Shared course'); }
       catch (e) { UI.toast(e.message, 'Shared course not loaded'); }
+      // load it once: a reload or bookmark must not overwrite later Custom edits
+      try { const u = new URL(location.href); u.searchParams.delete('course'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
     }
     if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
     Main.last = performance.now();

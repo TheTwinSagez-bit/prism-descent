@@ -169,7 +169,7 @@ const Progress = {
       const dk = localDateKey();
       if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
       D.daily.attempts++;
-      if (score > D.daily.best) D.daily.best = score;
+      if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
     }
     const last = D.lastRun;

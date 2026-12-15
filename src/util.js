@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -153,6 +153,10 @@ function fmtTime(sec) {
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
+// cut to n Unicode code points (never splits a surrogate pair, so encodeURIComponent stays safe)
+function cpSlice(s, n) { return Array.from(String(s == null ? '' : s)).slice(0, n).join(''); }
+// the page's own URL without query or hash (location.origin is "null" for file:// pages in some browsers)
+function pageUrl() { return String(location.href).split(/[?#]/)[0]; }
 function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } return c; }
 // Daily-challenge streaks from the {YYYY-MM-DD: score} history: the current streak (ending today, or yesterday if today
 // is not played yet), the best streak ever and the number of days played.

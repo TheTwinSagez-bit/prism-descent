@@ -127,8 +127,8 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
-    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? v.name.slice(0, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
-    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = d.settings.custom.name.slice(0, 32);
+    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? cpSlice(v.name, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
+    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = cpSlice(d.settings.custom.name, 32);
     d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];

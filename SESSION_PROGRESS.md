@@ -18,9 +18,17 @@
 - **v1.8.0, "Ghost Race":** best run replayed as a ghost on the same seed, HUD gap, bounded storage; notifications moved clear of the pause button.
   - Local results: unit 51/51, reach 84/0, tunnels 192/0, stress 0 failures, browser 30/30, deploy 10/10.
   - **Performance method fix:** an A/A check showed the old A/B script's second page slot measuring about 4 ms faster with identical builds. The slot-balanced `tests/abbench.js` replaces it. v1.8.0 against v1.7.0: 15.12 vs 15.55 ms. The v1.4 note claiming a speed-up was corrected in PERFORMANCE.md.
-  - The push deploy failed on GitHub's side again ("Fetching artifact metadata failed"); a fresh dispatch of `b7e40fd` deployed successfully. CI on `b7e40fd` was still running when v1.9.0 was pushed (result recorded below).
+  - The push deploy failed on GitHub's side again ("Fetching artifact metadata failed"); a fresh dispatch of `b7e40fd` deployed successfully. CI green on `b7e40fd`.
 - **v1.9.0, "Course Codes":** shareable `PC1.` course codes and `?course=` links, per-course bests. The Pages workflow is split into build and deploy jobs to stop the recurring artifact-metadata failure.
   - Local results: unit 52/52, reach 84/0, tunnels 192/0, stress 0 failures, browser 31/31, deploy 10/10.
+  - CI green, and the Pages deploy succeeded on the first try with the split workflow (`9c2ce40`).
+- **Regression pass 1** (v1.9.0):
+  - the full suite on a clean clone was green (unit 52, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 31, deploy 10);
+  - an independent code review of 1.4–1.9 found six defects (KNOWN_ISSUES V1–V6), all fixed in v1.9.1 with regression tests.
+
+  Because pass 1 found defects, two further consecutive clean passes are required.
+- **v1.9.1, "Review fixes":**
+  - Local results: unit 53/53, reach 84/0, tunnels 192/0, stress 0 failures, browser 31/31, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

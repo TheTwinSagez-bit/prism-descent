@@ -3,15 +3,16 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.9.0, "Course Codes" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.9.1, "Review fixes" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.9.0 release commit on `main`; CI and Pages results are in SESSION_PROGRESS.md.
-- **Active task:** regression pass 1 of 2 (see below).
-- **Exact next action:** run every suite on a clean checkout of `main` (`bash tests/run-all.sh`, plus `node tests/abbench.js` against v1.3.0), then read every `src/` file for defects. Log findings in KNOWN_ISSUES.md.
+- **Last stable commit:** the v1.9.1 release commit on `main`; CI and Pages results are in SESSION_PROGRESS.md.
+- **Regression status:** pass 1 (on v1.9.0) found six defects, fixed in v1.9.1. Two consecutive clean passes on v1.9.1 are still required before declaring a release candidate.
+- **Active task:** clean pass A on v1.9.1.
+- **Exact next action:** a full suite on a fresh clone plus a new independent code review (whole `src/`, not only the diff). If both are clean, run pass B the same way. If either finds a defect, fix it, release a patch, and restart the count.
 
 ## Next: stability and the final report
 Follow the regression protocol: two consecutive independent full regression passes (every suite plus a code read-through), fix anything found, then write the final report (FINAL_REPORT.md) and present it to the owner.

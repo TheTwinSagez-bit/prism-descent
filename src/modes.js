@@ -42,6 +42,7 @@ function createRun(mode, S, seed, opts = {}) {
   params.fastFall = S.controls.fastFall !== false;
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
+  const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
   const P = Track.P;
@@ -60,7 +61,8 @@ function createRun(mode, S, seed, opts = {}) {
     log: [], sens: S.controls.sensitivity,
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
-  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(S.custom);
+  // per-course best: the rules plus the seed actually raced (none when the seed was random)
+  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(Object.assign({}, S.custom, { seed: givenSeed || S.custom.seed || '' }));
   return run;
 }
 
@@ -102,7 +104,8 @@ const Ghost = {
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
   // called by createRun's caller once the run exists
   begin(run) {
-    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [], ph: Ghost.paramHash(run.P) } : null;
+    // sample k is the state at k * RATE seconds: the first one is the start position
+    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
     if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
@@ -113,7 +116,8 @@ const Ghost = {
   sample(run, st, dt) {
     const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
     R.acc += dt;
-    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s, st.x, st.h); }
+    // samples fall between frames: step back along the track by the overshoot so sample k lands at k * RATE
+    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s - st.vs * R.acc, st.x, st.h); }
   },
   // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
@@ -178,10 +182,10 @@ const CourseCode = {
     const bytes = [1];
     for (const [k, lo, hi, sc] of COURSE_FIELDS) bytes.push(clamp(Math.round((clamp(Number(C[k]) || 0, lo, hi) - lo) * sc), 0, 255));
     // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
-    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(String(s || '').slice(0, max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
+    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(cpSlice(s || '', max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
     str(cleanSeed(C.seed || ''), 24);
     str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
-    str(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32);
+    str(cpSlice(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32), 128);
     return CourseCode.PREFIX + b64uEncode(bytes);
   },
   decode(code) {
@@ -200,7 +204,7 @@ const CourseCode = {
     const str = (wide) => { need(wide ? 2 : 1); const n = wide ? (b[i++] << 8) | b[i++] : b[i++]; need(n); let s = ''; for (let j = 0; j < n; j++) s += String.fromCharCode(b[i + j]); i += n; try { return decodeURIComponent(escape(s)); } catch (e) { throw new Error('That course code is not valid'); } };
     C.seed = cleanSeed(str());
     C.segments = [...new Set(str(true).split(',').filter((id) => SEG_BY_ID[id]))];
-    const name = str().replace(/[\u0000-\u001f]/g, '').slice(0, 32);
+    const name = cpSlice(str().replace(/[\u0000-\u001f]/g, ''), 32);
     return { custom: C, name };
   },
   // identity of a set of rules (name excluded), for per-course bests

@@ -321,6 +321,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.waitForFunction(() => Main.run && Main.run.time > 0.5, null, { timeout: 240000 });
     const c = await ev(() => ({ ghost: !!Main.run.ghost, vis: Render.G.group.visible }));
     ok(!c.ghost && !c.vis, 'no ghost on another seed: ' + JSON.stringify(c));
+    // the Daily keeps a ghost of today's best even when the all-time daily record is out of reach
+    await ev(() => { UI.show('menu'); Save.data.records.daily = { best: 1e9, dist: 0, time: 0, date: 0, seed: 'OLD' }; delete Save.data.ghosts.daily; Save.data.daily.best = 0; Save.data.daily.date = localDateKey(); Main.startRun('daily', { instant: true }); });
+    await page.waitForFunction(() => Main.run && Main.run.time > 2, null, { timeout: 240000 });
+    const d = await ev(() => { Main.endRun('crash'); const g = Save.data.ghosts.daily; return { saved: !!g, seed: g && g.seed, today: Modes.dailySeed() }; });
+    ok(d.saved && d.seed === d.today, 'daily ghost saved for today: ' + JSON.stringify(d));
     await ev(() => { Main.autopilot = false; });
     ok(!errors.length, errors.slice(0, 3).join(' | '));
     await toMenu();
@@ -374,6 +379,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
     const c = await ev(() => Object.assign({}, Save.data.settings.custom));
     ok(c.startSpeed === 40 && c.seed === 'LINKED1' && c.name === 'Link test' && c.segments.join() === 'bridge,curve', JSON.stringify(c));
+    ok(!(await ev(() => location.search)).includes('course='), 'the ?course= parameter is consumed so a reload does not overwrite later edits');
     await ev(() => Main.startRun('custom', { instant: true, skipTutorial: true }));
     ok((await ev(() => Main.run.seed + '|' + !!Main.run.courseKey)) === 'LINKED1|true', 'custom run uses the shared seed and has a course key');
     await toMenu();

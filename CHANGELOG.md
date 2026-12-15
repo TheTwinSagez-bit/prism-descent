@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.1] — 2026-12-15 — Review fixes
+
+Patch from regression pass 1, an independent code review of everything added in 1.4–1.9. Details are in KNOWN_ISSUES V1–V6.
+
+### Fixed
+- **Ghost timing:** the ghost ran about 0.1 s ahead of the run it recorded (about 8 m at top speed). It now matches to within a frame.
+- **Daily ghost:** the Daily Challenge now keeps a ghost of today's best, not only of an all-time daily record.
+- **Course names** are cut on whole characters, so long emoji names can no longer break *Copy course code* / *Copy course link*.
+- **Course and seed links** are built from the page URL, so they also work from `file://` in browsers where `location.origin` is `"null"`.
+- **A `?course=` link is applied once:** reloading the page no longer overwrites later Custom edits.
+- **Custom bests** follow the seed actually raced (for example from a seed link) instead of the Custom seed field.
+
 ## [1.9.0] — 2026-12-15 — Course Codes
 
 Purpose: build your own course rules and share them without any server.

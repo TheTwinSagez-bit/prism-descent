@@ -69,7 +69,7 @@ const UI = {
   // Custom → Course codes: name, per-course best, copy code / link, load a code
   coursePanel(C) {
     const name = el('input', { type: 'text', value: C.name || '', placeholder: 'Untitled course', maxlength: 32, 'aria-label': 'Course name' });
-    name.addEventListener('change', () => { C.name = name.value.slice(0, 32); Save.touch(); });
+    name.addEventListener('change', () => { C.name = cpSlice(name.value, 32); name.value = C.name; Save.touch(); });
     const best = Save.data.courseBests[CourseCode.key(C)];
     const input = el('input', { type: 'text', placeholder: 'Paste a PC1. code or link', 'aria-label': 'Course code to load' });
     const load = () => {
@@ -86,7 +86,7 @@ const UI = {
       el('p', { class: 'small', text: best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(code())) ? 'Course code copied' : 'Copy failed') }, 'Copy course code'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
       W.field('Load a course', el('div', { class: 'row' }, input, el('button', { class: 'btn sm', onclick: load }, 'Load'))));
   },
   // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
@@ -681,7 +681,7 @@ const SCREENS = {
       el('div', { class: 'row res-more' },
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));

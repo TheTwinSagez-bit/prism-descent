@@ -62,6 +62,16 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | R5 | Music keeps full volume on the pause menu (no ducking); no tunnel ambience | ⬜ |
 | R6 | The service worker has no network timeout: on a very slow connection the first load waits for the network | ⬜ |
 
+## Found by regression pass 1 (independent code review of 1.4–1.9)
+| # | Issue | Status |
+|---|---|---|
+| V1 | The ghost ran about 0.1 s ahead of the recorded run: the first sample was taken at 0.1 s, but replay treated it as time 0 (about 8 m at top speed) | ✅ 1.9.1 (sample at time 0, overshoot corrected; unit test) |
+| V2 | The Daily ghost was saved only when the all-time daily record was beaten, so a second attempt on most days had no ghost | ✅ 1.9.1 (today's best saves today's ghost; browser test) |
+| V3 | A 32-unit cut of a course name could split an emoji, and encoding then threw, so *Copy course code* / *Copy course link* failed silently | ✅ 1.9.1 (code-point cuts; unit test) |
+| V4 | Course and seed links used `location.origin`, which is `"null"` for `file://` pages in some browsers | ✅ 1.9.1 (`pageUrl()`) |
+| V5 | A `?course=` link re-applied itself on every reload, overwriting later Custom edits | ✅ 1.9.1 (parameter removed after loading; browser test) |
+| V6 | Custom bests were keyed by the Custom seed, not the seed actually raced (e.g. from a `?seed=` link) | ✅ 1.9.1 (unit test) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

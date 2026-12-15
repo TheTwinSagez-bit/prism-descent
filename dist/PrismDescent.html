@@ -333,7 +333,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -486,6 +486,10 @@ function fmtTime(sec) {
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
+// cut to n Unicode code points (never splits a surrogate pair, so encodeURIComponent stays safe)
+function cpSlice(s, n) { return Array.from(String(s == null ? '' : s)).slice(0, n).join(''); }
+// the page's own URL without query or hash (location.origin is "null" for file:// pages in some browsers)
+function pageUrl() { return String(location.href).split(/[?#]/)[0]; }
 function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } return c; }
 // Daily-challenge streaks from the {YYYY-MM-DD: score} history: the current streak (ending today, or yesterday if today
 // is not played yet), the best streak ever and the number of days played.
@@ -1029,8 +1033,8 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
-    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? v.name.slice(0, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
-    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = d.settings.custom.name.slice(0, 32);
+    { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? cpSlice(v.name, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
+    if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = cpSlice(d.settings.custom.name, 32);
     d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
@@ -3815,6 +3819,7 @@ function createRun(mode, S, seed, opts = {}) {
   params.fastFall = S.controls.fastFall !== false;
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
+  const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
   const P = Track.P;
@@ -3833,7 +3838,8 @@ function createRun(mode, S, seed, opts = {}) {
     log: [], sens: S.controls.sensitivity,
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
-  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(S.custom);
+  // per-course best: the rules plus the seed actually raced (none when the seed was random)
+  if (mode === 'custom' && typeof CourseCode !== 'undefined') run.courseKey = CourseCode.key(Object.assign({}, S.custom, { seed: givenSeed || S.custom.seed || '' }));
   return run;
 }
 
@@ -3875,7 +3881,8 @@ const Ghost = {
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
   // called by createRun's caller once the run exists
   begin(run) {
-    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [], ph: Ghost.paramHash(run.P) } : null;
+    // sample k is the state at k * RATE seconds: the first one is the start position
+    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
     if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
@@ -3886,7 +3893,8 @@ const Ghost = {
   sample(run, st, dt) {
     const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
     R.acc += dt;
-    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s, st.x, st.h); }
+    // samples fall between frames: step back along the track by the overshoot so sample k lands at k * RATE
+    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s - st.vs * R.acc, st.x, st.h); }
   },
   // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
@@ -3951,10 +3959,10 @@ const CourseCode = {
     const bytes = [1];
     for (const [k, lo, hi, sc] of COURSE_FIELDS) bytes.push(clamp(Math.round((clamp(Number(C[k]) || 0, lo, hi) - lo) * sc), 0, 255));
     // strings: UTF-8 with a length prefix (two bytes for the segment list, which can exceed 255)
-    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(String(s || '').slice(0, max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
+    const str = (s, max, wide) => { let u = unescape(encodeURIComponent(cpSlice(s || '', max))); u = u.slice(0, wide ? 4000 : 255); if (wide) bytes.push(u.length >> 8); bytes.push(u.length & 255); for (let i = 0; i < u.length; i++) bytes.push(u.charCodeAt(i)); };
     str(cleanSeed(C.seed || ''), 24);
     str([...new Set((Array.isArray(C.segments) ? C.segments : []).filter((id) => typeof id === 'string' && SEG_BY_ID[id]))].join(','), 4000, true);
-    str(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32);
+    str(cpSlice(String(name || '').replace(/[\u0000-\u001f]/g, ''), 32), 128);
     return CourseCode.PREFIX + b64uEncode(bytes);
   },
   decode(code) {
@@ -3973,7 +3981,7 @@ const CourseCode = {
     const str = (wide) => { need(wide ? 2 : 1); const n = wide ? (b[i++] << 8) | b[i++] : b[i++]; need(n); let s = ''; for (let j = 0; j < n; j++) s += String.fromCharCode(b[i + j]); i += n; try { return decodeURIComponent(escape(s)); } catch (e) { throw new Error('That course code is not valid'); } };
     C.seed = cleanSeed(str());
     C.segments = [...new Set(str(true).split(',').filter((id) => SEG_BY_ID[id]))];
-    const name = str().replace(/[\u0000-\u001f]/g, '').slice(0, 32);
+    const name = cpSlice(str().replace(/[\u0000-\u001f]/g, ''), 32);
     return { custom: C, name };
   },
   // identity of a set of rules (name excluded), for per-course bests
@@ -4153,7 +4161,7 @@ const Progress = {
       const dk = localDateKey();
       if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
       D.daily.attempts++;
-      if (score > D.daily.best) D.daily.best = score;
+      if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
     }
     const last = D.lastRun;
@@ -4390,7 +4398,7 @@ const UI = {
   // Custom → Course codes: name, per-course best, copy code / link, load a code
   coursePanel(C) {
     const name = el('input', { type: 'text', value: C.name || '', placeholder: 'Untitled course', maxlength: 32, 'aria-label': 'Course name' });
-    name.addEventListener('change', () => { C.name = name.value.slice(0, 32); Save.touch(); });
+    name.addEventListener('change', () => { C.name = cpSlice(name.value, 32); name.value = C.name; Save.touch(); });
     const best = Save.data.courseBests[CourseCode.key(C)];
     const input = el('input', { type: 'text', placeholder: 'Paste a PC1. code or link', 'aria-label': 'Course code to load' });
     const load = () => {
@@ -4407,7 +4415,7 @@ const UI = {
       el('p', { class: 'small', text: best ? `Best on these rules: ${fmtNum(best.best)} (${fmtNum(best.dist)} m)` : 'No best on these rules yet.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(code())) ? 'Course code copied' : 'Copy failed') }, 'Copy course code'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?course=${code()}`)) ? 'Course link copied' : 'Copy failed') }, 'Copy course link')),
       W.field('Load a course', el('div', { class: 'row' }, input, el('button', { class: 'btn sm', onclick: load }, 'Load'))));
   },
   // cosmetic only: a small badge for daily-challenge streaks of 3+ days (gold from 7)
@@ -5002,7 +5010,7 @@ const SCREENS = {
       el('div', { class: 'row res-more' },
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
@@ -5487,6 +5495,8 @@ const Main = {
     if (course) {
       try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready in Modes → Custom.`, 'Shared course'); }
       catch (e) { UI.toast(e.message, 'Shared course not loaded'); }
+      // load it once: a reload or bookmark must not overwrite later Custom edits
+      try { const u = new URL(location.href); u.searchParams.delete('course'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
     }
     if (seed) { Main.pendingSeed = seed; UI.toast(`Course seed ${seed} loaded — press Play to race it.`, 'Shared seed'); }
     Main.last = performance.now();
