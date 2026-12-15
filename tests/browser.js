@@ -356,6 +356,23 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass F: Daily compares with today\'s best; C inside the studio keeps undo', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false;
+      Save.data.records.daily = { best: 1e9, dist: 0, time: 0, date: 0, seed: 'OLD' };
+      Save.data.daily.date = localDateKey(); Save.data.daily.best = 1;
+      Main.startRun('daily', { instant: true }); Main.autopilot = true; for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.autopilot = false;
+      const hud = document.querySelector('.hud-left') ? document.querySelector('.hud-left').textContent : '';
+      Main.endRun('crash'); const sum = Main.lastSummary;
+      const daily = { prev: sum.prevBest, newBest: sum.newBest, hud: /1e9|1,000,000,000/.test(hud) };
+      Main.quitToMenu(); UI.show('studio'); Studio.record(); const n = Studio.undo.length; Main.onAction('customize');
+      return { daily, undo: [n, Studio.undo.length] };
+    });
+    ok(r.daily.prev === 1 && r.daily.newBest && !r.daily.hud, 'Daily best is today\'s: ' + JSON.stringify(r.daily));
+    ok(r.undo[0] > 0 && r.undo[1] === r.undo[0], 'undo kept: ' + JSON.stringify(r.undo));
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

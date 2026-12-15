@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.6';
+const VERSION = '1.9.7';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4134,6 +4134,8 @@ const Progress = {
   progressOf(a, run) { try { const [v, t] = a[5](Save.data, run); return [Math.min(v, t), t]; } catch (e) { return [0, 1]; } },
   completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
   markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
+  // today's Daily best (0 when the stored day is another one)
+  dailyBest(dk) { const d = Save.data.daily; return d && d.date === (dk || localDateKey()) ? d.best || 0 : 0; },
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
   // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.
@@ -4158,14 +4160,14 @@ const Progress = {
     const key = run.key;
     // Custom keeps a best per set of rules (course bests), separate from records
     const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
-    const prev = run.courseKey ? (cbest ? cbest.best : 0) : D.records[key] ? D.records[key].best : 0;
-    let newBest = false;
+    const recPrev = D.records[key] ? D.records[key].best : 0;
+    // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
-    if (run.courseKey && !run.debugUsed && score > prev) newBest = prev > 0 || score > 0;
-    if (keepRecord && score > prev) {
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 || score > 0);
+    if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
-      newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
       const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];
@@ -4562,7 +4564,7 @@ const UI = {
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
-    const pb = rec ? rec.best : 0;
+    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
@@ -5510,7 +5512,7 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', Main.autoPause);
@@ -5718,7 +5720,7 @@ const Main = {
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;
     }
-    if (a === 'customize') { if (st === 'menu' || st === 'over') { if (st === 'over') Main.quitToMenu(); UI.show('studio'); } return; }
+    if (a === 'customize') { if (UI.current === 'studio') return; if (st === 'menu' || st === 'over') { if (st === 'over') Main.quitToMenu(); UI.show('studio'); } return; }
     return false;
   },
 

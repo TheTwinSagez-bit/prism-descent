@@ -128,6 +128,13 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | Q3 | P3: a Time Trial crash in the frame where the clock ran out was recorded as a finished trial | ✅ 1.9.6 (guarded by the run being alive and playing; no automated test: needs a crash in one exact frame) |
 | Q4 | P3: the Custom mode card showed a stale Custom record that 1.9.5 no longer updates | ✅ 1.9.6 |
 
+## Found by regression pass F (independent full review of `src/` on v1.9.6; no P0–P2, no regressions)
+| # | Issue | Status |
+|---|---|---|
+| F1 | P3: the Daily HUD and results compared with the all-time daily record (another day's course), not today's best | ✅ 1.9.7 (browser test) |
+| F2 | P3: the Customise key (C) inside the studio rebuilt it and wiped undo/redo | ✅ 1.9.7 (browser test) |
+| F3 | P3: the studio's delayed save was flushed on `pagehide` but not when the tab was hidden | ✅ 1.9.7 |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

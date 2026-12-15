@@ -28,7 +28,7 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', Main.autoPause);
@@ -236,7 +236,7 @@ const Main = {
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;
     }
-    if (a === 'customize') { if (st === 'menu' || st === 'over') { if (st === 'over') Main.quitToMenu(); UI.show('studio'); } return; }
+    if (a === 'customize') { if (UI.current === 'studio') return; if (st === 'menu' || st === 'over') { if (st === 'over') Main.quitToMenu(); UI.show('studio'); } return; }
     return false;
   },
 

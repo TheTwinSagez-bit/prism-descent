@@ -125,6 +125,8 @@ const Progress = {
   progressOf(a, run) { try { const [v, t] = a[5](Save.data, run); return [Math.min(v, t), t]; } catch (e) { return [0, 1]; } },
   completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
   markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
+  // today's Daily best (0 when the stored day is another one)
+  dailyBest(dk) { const d = Save.data.daily; return d && d.date === (dk || localDateKey()) ? d.best || 0 : 0; },
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
   // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.
@@ -149,14 +151,14 @@ const Progress = {
     const key = run.key;
     // Custom keeps a best per set of rules (course bests), separate from records
     const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
-    const prev = run.courseKey ? (cbest ? cbest.best : 0) : D.records[key] ? D.records[key].best : 0;
-    let newBest = false;
+    const recPrev = D.records[key] ? D.records[key].best : 0;
+    // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
-    if (run.courseKey && !run.debugUsed && score > prev) newBest = prev > 0 || score > 0;
-    if (keepRecord && score > prev) {
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 || score > 0);
+    if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
-      newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
       const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];

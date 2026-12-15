@@ -213,7 +213,7 @@ const UI = {
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
-    const pb = rec ? rec.best : 0;
+    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';

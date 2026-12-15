@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.7] — 2026-12-15 — Review fixes (pass F)
+
+Patch from regression pass F, an independent full review of `src/`. It found three P3 defects and no regressions from earlier fixes. Details are in KNOWN_ISSUES F1–F3.
+
+### Fixed
+- **Daily Challenge:** the HUD and the results compare with today's best, as the mode says ("Beat your daily best"), instead of the all-time daily record from a different course. The all-time record is still kept in Statistics.
+- **Studio:** pressing C inside the studio no longer reopens it and wipes undo/redo.
+- **Studio:** an edit made in the last half second is also saved when the tab is hidden, not only when it is closed. On phones, a hidden tab can be discarded without a close event.
+
 ## [1.9.6] — 2026-12-15 — Review fixes (pass E)
 
 Patch from regression pass E, an independent full review of `src/`. It found four defects, none P0 or P1. Details are in KNOWN_ISSUES Q1–Q4.

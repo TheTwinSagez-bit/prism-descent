@@ -66,6 +66,13 @@
   - the count restarts.
 - **v1.9.6, "Review fixes (pass E)":** Q1–Q4 fixed.
   - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 35/35, deploy 10/10.
+  - CI green and Pages deploy succeeded on `42d6998`.
+- **Regression pass F** (v1.9.6):
+  - the full suite on a fresh clone of `42d6998` was green (unit 57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 35, deploy 10);
+  - an independent full review of `src/` found three P3 defects, no P0–P2 and no regressions from earlier fixes (KNOWN_ISSUES F1–F3);
+  - the count restarts.
+- **v1.9.7, "Review fixes (pass F)":** F1–F3 fixed.
+  - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 36/36, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)
