@@ -332,7 +332,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1327,6 +1327,7 @@ const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 const TRACK_DEFAULTS = {
   v0: 24, vmax: 72, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1,
   rampDist: 4200, d0: 0, segments: null, fixedSpeed: false, lethal: true,
+  bias: null, // {family: weight multiplier}: challenge modes favour families while the director keeps the pacing
   jump: true, jumpH: 1.6, // manual jump: enabled, apex height above the surface (units)
 };
 
@@ -1501,7 +1502,8 @@ const Track = {
       const mul = { basic: 1, obstacle: 0.4 + 0.6 * P.obstacles, jump: P.jumps, moving: P.moving };
       const pool = SEGMENTS.filter((sg) => (allow ? allow.includes(sg.id) : sg.tier <= G.d + 0.001) && !G.last.includes(sg.id));
       const dirW = allow ? null : Track._director(G, sNow, pool);
-      let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1); tot += w; return w; });
+      const bias = P.bias || null;
+      let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1) * (bias ? bias[sg.fam] ?? 1 : 1); tot += w; return w; });
       seg = SEG_BY_ID.straight;
       if (tot > 0) { let q = rng.next() * tot; for (let i = 0; i < pool.length; i++) { q -= ws[i]; if (q <= 0) { seg = pool[i]; break; } } }
       else if (allow && allow.length) seg = SEG_BY_ID[allow[0]] || seg;
@@ -3758,10 +3760,16 @@ const MODES = {
     params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
+  rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 12×.', competitive: true, mul: 0.25, roofMul: 12,
+    params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
+  nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
+    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true }) },
+  precision: { name: 'Precision', desc: 'Narrow bridges, zigzags and ribbons on a slimmer track. Score ×1.5.', competitive: true, mul: 1.5,
+    params: () => ({ v0: 24, vmax: 66, accel: 0.9, width: 0.85, bias: { narrow: 6, turn: 1.5 } }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
-const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom'];
+const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
 
 const Modes = {
   dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + VERSION.split('.').slice(0, 2).join('.'); },
@@ -3779,7 +3787,7 @@ function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
-  params.jump = S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
+  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -3912,6 +3920,9 @@ const ACH = [
   ['roof3', 'Roof Runner', 'Land on 3 tunnel roofs in a row.', 'roof', 2, (D) => [D.stats.bestRoofChain, 3]],
   ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
   ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
+  ['roofch', 'Head for the Roofs', 'Score 3,000 in the Rooftop Challenge.', 'roof', 2, (D) => [(D.records.rooftop || {}).best || 0, 3000]],
+  ['nojump1k', 'Grounded', 'Travel 1,000 m in the No-Jump Challenge.', 'hard', 2, (D) => [(D.records.nojump || {}).dist || 0, 1000]],
+  ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [(D.records.precision || {}).dist || 0, 1000]],
   ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
   ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
   ['streak3', 'Regular', 'Play the Daily Challenge 3 days in a row.', 'daily', 2, (D) => [dailyStreaks(D.daily.history).best, 3]],
@@ -4301,7 +4312,8 @@ const UI = {
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     UI.showTouch = steerBtns || jumpBtn;
     const tp = $('#touchpad');
-    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    const runNoJump = !!(Main.run && Main.run.P && Main.run.P.jump === false); // the No-Jump Challenge
+    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn || runNoJump);
     tp.classList.toggle('nodrop', !jumpBtn || Save.data.settings.controls.fastFall === false);
     tp.hidden = !(UI.showTouch && Main.playing());
     $('#app').classList.toggle('touchui', !!UI.showTouch);
@@ -4624,7 +4636,7 @@ const SCREENS = {
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
   boards(data) {
-    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'daily'];
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily'];
     const cur = data.key || 'classic';
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Leaderboards',
@@ -5369,9 +5381,10 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
-    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     const debugOn = Main.debug && !MODES[mode].competitive;
     Main.run = createRun(mode, S, seed, { debug: debugOn });
+    UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
     Main.lastMode = mode;
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
@@ -5545,7 +5558,7 @@ const Main = {
   roofTick(run, st, ds) {
     if (!st.grounded || !st.tile) return;
     if (st.tile.roof) {
-      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul;
+      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
       if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
     } else { run.onRoof = false; run.roofChain = 0; }
   },

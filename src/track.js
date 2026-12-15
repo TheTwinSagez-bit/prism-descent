@@ -77,6 +77,7 @@ const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 const TRACK_DEFAULTS = {
   v0: 24, vmax: 72, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1,
   rampDist: 4200, d0: 0, segments: null, fixedSpeed: false, lethal: true,
+  bias: null, // {family: weight multiplier}: challenge modes favour families while the director keeps the pacing
   jump: true, jumpH: 1.6, // manual jump: enabled, apex height above the surface (units)
 };
 
@@ -251,7 +252,8 @@ const Track = {
       const mul = { basic: 1, obstacle: 0.4 + 0.6 * P.obstacles, jump: P.jumps, moving: P.moving };
       const pool = SEGMENTS.filter((sg) => (allow ? allow.includes(sg.id) : sg.tier <= G.d + 0.001) && !G.last.includes(sg.id));
       const dirW = allow ? null : Track._director(G, sNow, pool);
-      let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1); tot += w; return w; });
+      const bias = P.bias || null;
+      let tot = 0; const ws = pool.map((sg, i) => { const w = sg.w * (mul[sg.kind] ?? 1) * (dirW ? dirW[i] : 1) * (bias ? bias[sg.fam] ?? 1 : 1); tot += w; return w; });
       seg = SEG_BY_ID.straight;
       if (tot > 0) { let q = rng.next() * tot; for (let i = 0; i < pool.length; i++) { q -= ws[i]; if (q <= 0) { seg = pool[i]; break; } } }
       else if (allow && allow.length) seg = SEG_BY_ID[allow[0]] || seg;

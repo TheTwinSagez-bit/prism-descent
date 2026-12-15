@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.7.0] — 2026-12-15 — Challenges
+
+Purpose: new ways to play, each with its own records.
+
+### Added
+- **Three challenge modes**, each with its own records, leaderboard tab and achievement:
+  - **Rooftop Challenge:** about three times as many tunnels (15.9 % of segments against 5.9 % in Classic). Ground distance scores ¼ and roof distance 12× as much. Achievement: Head for the Roofs (score 3,000).
+  - **No-Jump Challenge:** manual jumping is off and the touch jump button is hidden; ramps still launch you. Score ×1.25. Achievement: Grounded (1,000 m).
+  - **Precision:** narrow bridges, zigzags, funnels and ribbons on a slimmer track (20.4 % narrow segments against 7.7 %). Score ×1.5. Achievement: Steady Hands (1,000 m).
+- **Course bias:** a generation parameter that favours segment families while the director keeps its build–peak–breather pacing, the hard-streak cap and the safe route.
+- `?seed=` links also work for the new modes.
+
+### Testing
+- Reach and stress now include Rooftop and Precision profiles: 84 reach runs, 0 deaths; 10,003 stress segments, 0 problems.
+- The browser suite plays every mode in `MODE_ORDER`, and checks that No-Jump really disables jumping.
+
+### Changed
+- *Well Rounded* now asks for all 10 modes. It stays unlocked for anyone who already has it.
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.6.0] — 2026-12-15 — Rewards
 
 Purpose: achievements and streaks unlock things worth having, without touching handling.

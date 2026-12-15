@@ -141,7 +141,8 @@ const UI = {
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     UI.showTouch = steerBtns || jumpBtn;
     const tp = $('#touchpad');
-    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    const runNoJump = !!(Main.run && Main.run.P && Main.run.P.jump === false); // the No-Jump Challenge
+    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn || runNoJump);
     tp.classList.toggle('nodrop', !jumpBtn || Save.data.settings.controls.fastFall === false);
     tp.hidden = !(UI.showTouch && Main.playing());
     $('#app').classList.toggle('touchui', !!UI.showTouch);
@@ -464,7 +465,7 @@ const SCREENS = {
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
   boards(data) {
-    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'daily'];
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily'];
     const cur = data.key || 'classic';
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Leaderboards',

@@ -13,10 +13,16 @@ const MODES = {
     params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
+  rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 12×.', competitive: true, mul: 0.25, roofMul: 12,
+    params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
+  nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
+    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true }) },
+  precision: { name: 'Precision', desc: 'Narrow bridges, zigzags and ribbons on a slimmer track. Score ×1.5.', competitive: true, mul: 1.5,
+    params: () => ({ v0: 24, vmax: 66, accel: 0.9, width: 0.85, bias: { narrow: 6, turn: 1.5 } }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
-const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom'];
+const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
 
 const Modes = {
   dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + VERSION.split('.').slice(0, 2).join('.'); },
@@ -34,7 +40,7 @@ function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
-  params.jump = S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
+  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);

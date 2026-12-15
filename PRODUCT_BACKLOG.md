@@ -14,7 +14,7 @@ Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio �
 | [G] Ghost race against your personal best (record inputs + seed; replay deterministically) | Replayability; physics is deterministic | M |
 
 ## Later (v1.6 – v2.0)
-- [C] New modes: Rooftop Challenge (score only on roofs), No-Jump Challenge, Precision (narrow-only), Checkpoint Challenge, Weekly seed. Records kept separately.
+- [C] More modes: Checkpoint Challenge, Weekly seed (Rooftop, No-Jump and Precision shipped in 1.7.0).
 - [G] Grind rails (a rideable thin rail with balance steering); wall-ride banks.
 - [G] Secret / branching routes revealed by jumps; vertical transitions between levels.
 - [U] "Obstacles avoided" statistic (needs an engine hook; near misses already cover close passes).

@@ -310,13 +310,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('every mode starts and plays 4 s on autopilot without errors', async () => {
     await ev(() => { Main.autopilot = true; });
-    for (const m of ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom']) {
+    const order = await ev(() => MODE_ORDER.slice());
+    ok(order.length >= 10, 'mode count ' + order.length);
+    for (const m of order) {
       await ev((m) => Main.startRun(m, { instant: true }), m);
       await wait(4000);
       const s = await ev(() => ({ st: Main.state, s: Main.run && Main.run.st.s, alive: Main.run && Main.run.st.alive, mode: Main.run && Main.run.mode }));
       ok(s.mode === m && s.s > 40, `${m}: ${JSON.stringify(s)}`);
       ok(s.st === 'playing' && s.alive, `${m} died on autopilot: ${JSON.stringify(s)}`);
       if (m === 'zen') await shot('10-zen');
+      if (m === 'nojump') { const j = await ev(() => ({ P: Main.run.P.jump, hidden: document.getElementById('touchpad') ? document.getElementById('touchpad').classList.contains('nojump') : true })); ok(j.P === false && j.hidden, 'No-Jump disables jumping: ' + JSON.stringify(j)); }
     }
     await ev(() => { Main.autopilot = false; });
     ok(!errors.length, errors.slice(0, 3).join(' | '));

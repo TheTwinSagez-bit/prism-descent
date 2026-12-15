@@ -14,6 +14,8 @@ const bad = (m) => { fails++; if (fails < 40) console.log('FAIL', m); };
 const PROFILES = {
   classic: { v0: 24, vmax: 72, accel: 1 },
   hardcore: { v0: 34, vmax: 90, accel: 1.6, width: 0.78, obstacles: 1.5, moving: 1.4, d0: 0.35, rampDist: 3000 },
+  rooftop: { v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } },
+  precision: { v0: 24, vmax: 66, accel: 0.9, width: 0.85, bias: { narrow: 6, turn: 1.5 } },
   zen: { v0: 18, vmax: 18, accel: 0, fixedSpeed: true },
   lowgrav: { v0: 14, vmax: 40, accel: 0.5, gravity: 0.5 },
   highgrav: { v0: 40, vmax: 90, accel: 2.5, gravity: 2 },

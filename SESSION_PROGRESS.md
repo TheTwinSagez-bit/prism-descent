@@ -11,6 +11,9 @@
   - CI green and Pages deploy succeeded on `1bfa2fa`.
 - **v1.6.0, "Rewards":** achievement-reward cosmetics (Orbit rings, Chevrons, Aurora trail), daily streak badge, level-up toast. Also fixes the achievement-unlock toast, which had never been connected.
   - Local results: unit 49/49, reach 60/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
+  - CI green and Pages deploy succeeded on `471a7f4`.
+- **v1.7.0, "Challenges":** Rooftop Challenge, No-Jump Challenge and Precision, plus a course-bias parameter.
+  - Local results: unit 50/50, reach 84/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

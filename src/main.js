@@ -119,9 +119,10 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
-    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
+    if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     const debugOn = Main.debug && !MODES[mode].competitive;
     Main.run = createRun(mode, S, seed, { debug: debugOn });
+    UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
     Main.lastMode = mode;
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
@@ -295,7 +296,7 @@ const Main = {
   roofTick(run, st, ds) {
     if (!st.grounded || !st.tile) return;
     if (st.tile.roof) {
-      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul;
+      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
       if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
     } else { run.onRoof = false; run.roofChain = 0; }
   },

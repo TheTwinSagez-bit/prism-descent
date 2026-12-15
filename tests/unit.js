@@ -351,5 +351,14 @@ t('achievement reward cosmetics', () => {
   eq(G.PATTERNS.findIndex((m) => m[0] === 'gradient'), 9, 'pattern shader ids are append-only'); eq(G.TRAILS.findIndex((m) => m[0] === 'none'), 10, 'trail ids are append-only');
 });
 
+t('challenge modes bias the course without breaking it', () => {
+  const share = (p, fam) => { let n = 0, tot = 0; for (let k = 0; k < 6; k++) { G.Track.reset('BIAS' + k, Object.assign({ v0: 24, vmax: 72, accel: 1 }, p)); G.Track.ensure(6000);
+    for (const [id, c] of Object.entries(G.Track.counts)) { const sg = G.SEGMENTS.find((s) => s.id === id); tot += c; if (sg && sg.fam === fam) n += c; } } return n / tot; };
+  ok(share({ bias: { tunnel: 6 } }, 'tunnel') > 2 * share({}, 'tunnel'), 'rooftop bias raises the tunnel share');
+  ok(share({ bias: { narrow: 6 } }, 'narrow') > 1.5 * share({}, 'narrow'), 'precision bias raises the narrow share (narrow segments unlock a little way in)');
+  G.Track.reset('BIASX', { bias: { tunnel: 6 } }); G.Track.ensure(3000);
+  const pr = G.Track.check(G.Track.base, G.Track.base + G.Track.rows.length); eq(pr.length, 0, 'biased course passes the static route check');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
