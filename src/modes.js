@@ -88,3 +88,79 @@ const Scoring = {
     return Math.max(1, Math.round(base * mul));
   },
 };
+
+// Ghost race: the best run per record key is stored as position samples (s, x, h every 0.1 s of game time) and replayed
+// as a translucent sphere when you race the same seed with the same course parameters. Positions, not inputs, so a
+// ghost never desynchronises; the course-generator version and a hash of the track parameters guard against layout
+// changes (a stale ghost is simply not shown).
+const Ghost = {
+  RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
+  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
+  gen() { return VERSION.split('.').slice(0, 2).join('.'); },
+  paramHash(P) { return hashStr(JSON.stringify(P)).toString(36); },
+  eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
+  // called by createRun's caller once the run exists
+  begin(run) {
+    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [], ph: Ghost.paramHash(run.P) } : null;
+    run.ghost = null;
+    const D = Save.data, g = D.ghosts && D.ghosts[run.key];
+    if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
+    if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
+    const pts = Ghost.decode(g.data);
+    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
+  },
+  sample(run, st, dt) {
+    const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
+    R.acc += dt;
+    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s, st.x, st.h); }
+  },
+  // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
+  at(gh, t, out) {
+    const f = t / Ghost.RATE, i = Math.floor(f);
+    if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }
+    const a = Math.max(0, i) * 3, u = clamp(f - i, 0, 1);
+    for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u;
+    return true;
+  },
+  // store the finished run as this key's ghost if it set the record
+  save(run, score) {
+    const R = run.ghostRec; if (!R || R.pts.length < 6) return false;
+    const D = Save.data, G = D.ghosts || (D.ghosts = {});
+    G[run.key] = { seed: run.seed, gen: Ghost.gen(), ph: R.ph, score, dist: Math.floor(run.dist), date: Date.now(), data: Ghost.encode(R.pts) };
+    // bounded storage: at most MAX_GHOSTS ghosts and MAX_CHARS of sample data in total; the oldest go first
+    const keys = Object.keys(G).sort((a, b) => G[a].date - G[b].date);
+    let total = keys.reduce((n, k) => n + G[k].data.length, 0);
+    while (keys.length > 1 && (keys.length > Ghost.MAX_GHOSTS || total > Ghost.MAX_CHARS)) { const k = keys.shift(); if (k === run.key) { keys.push(k); continue; } total -= G[k].data.length; delete G[k]; }
+    return true;
+  },
+  // s as deltas, x and h absolute; int16 little-endian, base64url
+  encode(pts) {
+    const n = pts.length / 3, a = new Int16Array(n * 3), Q = Ghost.Q, c = (v) => clamp(Math.round(v), -32768, 32767);
+    let ps = 0;
+    for (let i = 0; i < n; i++) {
+      const s = Math.round(pts[i * 3] * Q); a[i * 3] = c(s - ps); ps += a[i * 3];
+      a[i * 3 + 1] = c(pts[i * 3 + 1] * Q); a[i * 3 + 2] = c(pts[i * 3 + 2] * Q);
+    }
+    return b64uEncode(new Uint8Array(a.buffer));
+  },
+  decode(str) {
+    try {
+      if (typeof str !== 'string' || !/^[A-Za-z0-9_-]+$/.test(str)) return null;
+      const b = b64uDecode(str); if (b.length % 6 || b.length > Ghost.MAX_SAMPLES * 6) return null;
+      const a = new Int16Array(b.buffer, b.byteOffset, b.length / 2), out = new Float32Array(a.length), Q = Ghost.Q;
+      let s = 0;
+      for (let i = 0; i < a.length; i += 3) { s += a[i]; out[i] = s / Q; out[i + 1] = a[i + 1] / Q; out[i + 2] = a[i + 2] / Q; }
+      return out;
+    } catch (e) { return null; }
+  },
+  // drop anything malformed (save validation)
+  clean(G) {
+    const out = {};
+    if (!G || typeof G !== 'object') return out;
+    for (const [k, g] of Object.entries(G)) {
+      if (!g || typeof g !== 'object' || typeof g.data !== 'string' || g.data.length > Ghost.MAX_SAMPLES * 8 + 8 || typeof g.seed !== 'string' || typeof g.gen !== 'string' || typeof g.ph !== 'string') continue;
+      out[k] = { seed: g.seed.slice(0, 40), gen: g.gen.slice(0, 12), ph: g.ph.slice(0, 16), score: Number.isFinite(g.score) ? Math.max(0, g.score) : 0, dist: Number.isFinite(g.dist) ? Math.max(0, g.dist) : 0, date: Number.isFinite(g.date) ? g.date : 0, data: g.data };
+    }
+    return out;
+  },
+};

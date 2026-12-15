@@ -283,3 +283,4 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .scroll > table { min-width: max-content; }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
+#toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }

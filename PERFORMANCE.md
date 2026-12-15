@@ -6,6 +6,7 @@ Target: a steady 60 fps on low-end Chromebooks with the Automatic preset, and no
 
 ## How to measure
 - `node tests/browser.js` reports the JS cost of `Main.update` per frame, the heap before and after a 60 s soak with 25 restarts, and GPU object counts.
+- **Comparing two builds:** `node tests/abbench.js <url A> <url B>` (build both first; use `git worktree` for the old one). It runs two browser sessions with the builds swapped between page slots, and reports each build's median `Main.update` time. **Why the swap matters:** an A/A check (the same build in both slots, v1.8.0 code) measured 18.1 ms in the first page and 14.1 ms in the second. That is a slot bias of about 4 ms, larger than most real differences.
 - The audit script measures each preset: draw calls, triangles, JS update time, `Render.frame` time with and without GL, heap and allocation sampling, 50 restarts, 20 anti-aliasing toggles, 10 bloom toggles, audio node churn and visibility handling. It is not committed; the method is described here so it can be rebuilt.
 
 ## v1.2.0 measurements (SwiftShader, 1280×720, autopilot Classic run, about 425 m in)
@@ -39,10 +40,14 @@ The browser suite's soak measured an average `Main.update` of 0.20 ms and 0.34 m
   - v1.3.0 (`133f43b`): median 18.7 ms (17.1–20.7);
   - v1.4.0: median 14.5 ms (12.5–16.5).
 
-  These are software-rendering numbers and only the comparison means anything. The biome uniforms and shader terms added no measurable cost.
+  **Correction (found in v1.8.0):** this script always put the older build in the first page slot, which an A/A check later showed to be about 4 ms slower whatever the build. The 18.7 against 14.5 ms gap is therefore the slot bias, not a speed-up. The conclusion that biomes added no measurable cost still holds, but v1.4.0 is not faster. Later comparisons use the slot-balanced `tests/abbench.js`.
 - The drifting particles' update loop no longer allocates an array per particle every frame.
 - While the pause menu is up the game no longer redraws, unless something changes (R4 fixed).
 - Not measured on a real Chromebook; see the hardware checklist in DEVELOPMENT.md.
+
+## v1.8.0 check (Ghost Race)
+- Slot-balanced A/B (`tests/abbench.js`): v1.7.0 (`e0d8fcf`) median 15.55 ms, v1.8.0 median 15.12 ms (ratio 0.97). That is no regression from the ghost (one extra translucent sphere and a ring, plus 10 samples a second).
+- Ghost storage is bounded to 16 ghosts and 400,000 characters of sample data, so `localStorage` stays well under typical 5 MB quotas.
 
 ## Known costs / next steps
 - Bloom is a full-resolution extra pass (KNOWN_ISSUES R3).

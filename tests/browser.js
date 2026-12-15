@@ -308,6 +308,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('ghost race: a record run is replayed as a ghost on the same seed', async () => {
+    await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.ghost = true; delete Save.data.ghosts.hardcore; delete Save.data.records.hardcore; Main.autopilot = true; Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
+    await page.waitForFunction(() => Main.run && Main.run.time > 4, null, { timeout: 240000 });
+    const a = await ev(() => { Main.endRun('crash'); const g = Save.data.ghosts.hardcore; return { saved: !!g, seed: g && g.seed }; });
+    ok(a.saved && a.seed === 'E2EGHOST', 'ghost saved with the record: ' + JSON.stringify(a));
+    await ev(() => { UI.show('menu'); Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
+    await page.waitForFunction(() => Main.run && Main.run.time > 1.5, null, { timeout: 240000 });
+    const b = await ev(() => ({ ghost: !!Main.run.ghost, vis: Render.G.group.visible, hud: document.querySelector('.hud-left').textContent }));
+    ok(b.ghost && b.vis && /Ghost:/.test(b.hud), 'ghost shown on the same seed: ' + JSON.stringify(b));
+    await ev(() => { UI.show('menu'); Main.startRun('hardcore', { instant: true, seed: 'E2EOTHER' }); });
+    await page.waitForFunction(() => Main.run && Main.run.time > 0.5, null, { timeout: 240000 });
+    const c = await ev(() => ({ ghost: !!Main.run.ghost, vis: Render.G.group.visible }));
+    ok(!c.ghost && !c.vis, 'no ghost on another seed: ' + JSON.stringify(c));
+    await ev(() => { Main.autopilot = false; });
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await toMenu();
+  });
+
   await t('every mode starts and plays 4 s on autopilot without errors', async () => {
     await ev(() => { Main.autopilot = true; });
     const order = await ev(() => MODE_ORDER.slice());

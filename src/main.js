@@ -122,6 +122,7 @@ const Main = {
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     const debugOn = Main.debug && !MODES[mode].competitive;
     Main.run = createRun(mode, S, seed, { debug: debugOn });
+    Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
     Main.lastMode = mode;
@@ -426,6 +427,7 @@ const Main = {
         }
         run.time += dt * scale;
         run.dist = Math.max(0, st.s - 4);
+        if (st.alive) Ghost.sample(run, st, dt * scale);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
         if (run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); }
@@ -456,6 +458,10 @@ const Main = {
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
+    // ghost of the best run on this seed (Ghost in modes.js)
+    const R0 = Main.run; let gp = null;
+    if (R0 && R0.ghost && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    Render.ghost = gp;
     Render.frame(st, view);
     // announce a new biome once it dominates the view
     if (Main.run && Main.state === 'playing' && Render.biome != null) {

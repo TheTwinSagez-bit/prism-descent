@@ -39,7 +39,7 @@ const Render = {
     } catch (e) { Log.err(e, 'webgl'); Render.ok = false; return false; }
     const scene = Render.scene = new THREE.Scene();
     Render.camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 2000);
-    Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
+    Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildGhost(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
     Render._tA = new THREE.Color(); Render._tB = new THREE.Color();
     Render.ok = true;
     window.addEventListener('resize', Render.resize);
@@ -359,6 +359,25 @@ const Render = {
   },
 
   // ------------------------------------------------------------------ sphere
+  // translucent sphere for the ghost race; theme glow colour, drawn after the track without writing depth
+  _buildGhost() {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.05, PHYS.R * 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.visible = false; group.renderOrder = 5;
+    Render.scene.add(group);
+    Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
+  },
+  _updGhost() {
+    const G = Render.G, g = Render.ghost;
+    if (!g || !Track.rowAt(g[0]) || !Track.rowAt(g[0] + 1)) { G.group.visible = false; return; }
+    const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
+    G.group.visible = true;
+    G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
+    G.ring.lookAt(Render.camera.position);
+    const c = Render.colors;
+    if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
+  },
   _buildSphere() {
     const U = Render.SU = {
       cP: { value: new THREE.Color() }, cS: { value: new THREE.Color() }, cGrid: { value: new THREE.Color() }, cGlow: { value: new THREE.Color() },
@@ -865,6 +884,7 @@ const Render = {
     Render._lastSpin = st.spin;
     S.mesh.quaternion.premultiply(dq); S.mesh.quaternion.normalize();
     S.glow.position.copy(S.group.position);
+    Render._updGhost();
     const gs = PHYS.R * (3.2 + Render.SU.glowAmt.value * 2.2) * (1 + 0.04 * Math.sin(time * 8));
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below

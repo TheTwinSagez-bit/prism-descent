@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.8.0] — 2026-12-15 — Ghost Race
+
+Purpose: race your own best run.
+
+### Added
+- **Ghost race.** In Classic, Hardcore, Time Trial, Rooftop, No-Jump, Precision and the Daily Challenge:
+  - A run that sets the mode's record is saved as a ghost: its position every 0.1 s.
+  - When you race that seed again (*Race seed* on the statistics screen, a `?seed=` link, a replay of the seed, or the Daily Challenge on the same day), a translucent sphere with a ring replays it, and the HUD shows how far ahead or behind you are.
+  - Ghosts are tied to the seed, the course-generator version and the track parameters, so a ghost is never shown on a course it does not fit.
+  - Settings → Graphics → *Ghost of your best run* turns it off.
+- **Storage:** one ghost per record key, at most 16 ghosts and about 400 KB of sample data in total (the oldest go first). Malformed ghosts are dropped when a save is loaded or imported. Ghosts travel with save export and import.
+
+### Fixed
+- Notifications no longer cover the pause button during a run; they appear below the HUD.
+
+### Testing
+- Unit tests cover the ghost data: encoding round trip (error ≤ 0.006 units), interpolation, rejecting bad data, recording a bot run and racing it on the same seed, other seeds and the setting, and the storage bounds.
+- A browser test sets a record, races the ghost on the same seed, and checks that there is no ghost on another seed.
+
+### Changed
+- The daily challenge course changes with this version, as it does with every minor version.
+
 ## [1.7.0] — 2026-12-15 — Challenges
 
 Purpose: new ways to play, each with its own records.

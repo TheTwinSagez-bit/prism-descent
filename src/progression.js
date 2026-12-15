@@ -152,6 +152,7 @@ const Progress = {
     const keepRecord = run.mode !== 'practice' && !run.debugUsed;
     if (keepRecord && score > prev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      if (typeof Ghost !== 'undefined') Ghost.save(run, score);
       newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (keepRecord && run.competitive) {

@@ -52,6 +52,7 @@
 - [ ] Tunnels (Practice → Segments: tunnel, try each *Tunnel style*): the camera lowers smoothly inside, roofs fade out instead of blocking the view, no snapping on entry/exit, rooftop colours readable in your favourite themes, rooftop jumps feel fair at high speed.
 - [ ] Gut feel: difficulty curve, steering response, readability of your favourite themes.
 - [ ] Biomes (v1.4): play a long run (Zen is easiest) past 2 km. The skyline, sky tint and particles should change gradually with no pop, the biome name should appear, and the Storm Front lightning should be comfortable. With *Reduce flashing* on there should be no lightning at all. Check that FPS doesn't drop in Aurora Heights or Crystal Spires on a Chromebook.
+- [ ] Ghost race (v1.8): set a record, then use *Race seed* on the statistics screen. The ghost should be easy to see but not distracting, and the HUD gap should feel accurate.
 - [ ] Touch targets (v1.4): on a phone, every button, tab and expandable section in the menus should be easy to tap, and the record tables should scroll sideways.
 
 ## Known issues

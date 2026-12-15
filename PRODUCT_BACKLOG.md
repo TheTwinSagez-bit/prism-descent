@@ -11,7 +11,6 @@ Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio �
 | [C] ~15 new segment types (stepping stones, rollers, stair drop, swaying bridge, collapsing bridge, esses, gate run, hurdle field, funnel, shutter walls, ridge launch, overpass, island hop, launch pad, rotor bridge) → 40+ types, 50+ variations with tunnels | Variety: about 14 distinct mechanics today | L |
 | [G] Reduce settle filler: chain compatible segments without fully re-centring | 44.6 % featureless rows at d=1 | M |
 | [V] Replace the coarse tunnel-roof dither fade with a smoother see-through (blue-noise dither or alpha) | Screenshot review: reads as noise | S |
-| [G] Ghost race against your personal best (record inputs + seed; replay deterministically) | Replayability; physics is deterministic | M |
 
 ## Later (v1.6 – v2.0)
 - [C] More modes: Checkpoint Challenge, Weekly seed (Rooftop, No-Jump and Precision shipped in 1.7.0).

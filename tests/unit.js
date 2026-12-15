@@ -360,5 +360,36 @@ t('challenge modes bias the course without breaking it', () => {
   const pr = G.Track.check(G.Track.base, G.Track.base + G.Track.rows.length); eq(pr.length, 0, 'biased course passes the static route check');
 });
 
+t('ghost race: encode, interpolate, clean, record and race', () => {
+  const Gh = G.Ghost;
+  const pts = []; for (let i = 0; i < 400; i++) pts.push(4 + i * 3.1234, Math.sin(i / 9) * 3.5, i % 37 === 0 ? -2.5 : 0.4 * Math.cos(i / 5));
+  const back = Gh.decode(Gh.encode(pts));
+  ok(back && back.length === pts.length, 'length');
+  let err = 0; for (let i = 0; i < pts.length; i++) err = Math.max(err, Math.abs(back[i] - pts[i])); ok(err <= 0.006, 'round-trip error ' + err);
+  const gh = { pts: back, n: back.length / 3 }, o = [0, 0, 0];
+  ok(Gh.at(gh, 0.05, o) && Math.abs(o[0] - (pts[0] + pts[3]) / 2) < 0.01, 'interpolates between samples');
+  ok(!Gh.at(gh, 1e6, o) && Math.abs(o[0] - pts[pts.length - 3]) < 0.01, 'holds the last position when finished');
+  eq(Gh.decode('not base64!'), null); eq(Gh.decode(''), null); eq(Gh.decode('AAAA'), null, 'length not a multiple of a sample');
+  const c = Gh.clean({ a: { seed: 'S', gen: '1.8', ph: 'x', score: 5, dist: 9, date: 1, data: 'AAAAAAAA' }, b: { seed: 3 }, c: null, d: { seed: 'S', gen: '1', ph: 'x', data: 'x'.repeat(1e6) } });
+  eq(Object.keys(c), ['a'], 'malformed ghosts are dropped');
+  // record a bot run, then start the same seed again: the ghost is offered and follows the recorded path
+  const D = G.Save.validate({}); G.Save.data = D; D.settings.tutorialDone = true;
+  const run = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(run); eq(run.ghost, null, 'no ghost yet');
+  const ev = [];
+  for (let i = 0; i < Math.round(20 / G.SIM_DT) && run.st.alive; i++) { G.Physics.step(run.st, G.Bot.steer(run.st, run.P), G.SIM_DT, run.P, { lethal: true }, ev); ev.length = 0; run.time += G.SIM_DT; run.dist = run.st.s - 4; Gh.sample(run, run.st, G.SIM_DT); G.Track.ensure(run.st.s + 300); G.Track.trim(run.st.s - 30); }
+  ok(run.ghostRec.pts.length / 3 >= 190, 'about 10 samples a second');
+  ok(Gh.save(run, 1234), 'saved'); ok(JSON.stringify(D.ghosts).length < 20000, 'compact');
+  const again = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(again);
+  ok(again.ghost && again.ghost.score === 1234, 'same seed and parameters: ghost offered');
+  Gh.at(again.ghost, 10, o); ok(Math.abs(o[0] - run.ghostRec.pts[100 * 3]) < 0.5, 'ghost position at 10 s matches the recording');
+  const other = G.createRun('classic', D.settings, 'OTHERSEED'); Gh.begin(other); eq(other.ghost, null, 'another seed: no ghost');
+  D.settings.gfx.ghost = false; const off = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(off); eq(off.ghost, null, 'setting off: no ghost');
+  ok(G.Save.validate(JSON.parse(JSON.stringify(D))).ghosts.classic, 'ghost survives save validation');
+  const big = { key: 'k', seed: 'S', P: {}, dist: 1, ghostRec: { ph: 'p', pts: new Array(Gh.MAX_SAMPLES * 3).fill(1) } };
+  for (let i = 0; i < 30; i++) { big.key = 'k' + i; Gh.save(big, i); }
+  const tot = Object.values(D.ghosts).reduce((n, g) => n + g.data.length, 0);
+  ok(tot <= Gh.MAX_CHARS && Object.keys(D.ghosts).length <= Gh.MAX_GHOSTS && D.ghosts.k29, 'storage bounded, newest kept: ' + tot);
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -13,7 +13,7 @@ const DEFAULT_SAVE = {
   settings: {
     gfx: {
       preset: 'auto', scale: 1, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true,
-      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true,
+      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true, ghost: true,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
@@ -36,6 +36,7 @@ const DEFAULT_SAVE = {
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
   lastRun: null,
+  ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
 };
 
 const Save = {
@@ -125,6 +126,7 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
+    d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);

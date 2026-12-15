@@ -294,6 +294,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .scroll > table { min-width: max-content; }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
+#toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
 </style>
 <script>
 window.PD_STANDALONE = false;
@@ -332,7 +333,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -914,7 +915,7 @@ const DEFAULT_SAVE = {
   settings: {
     gfx: {
       preset: 'auto', scale: 1, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true,
-      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true,
+      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true, ghost: true,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
@@ -937,6 +938,7 @@ const DEFAULT_SAVE = {
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
   lastRun: null,
+  ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
 };
 
 const Save = {
@@ -1026,6 +1028,7 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
+    d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
@@ -2785,7 +2788,7 @@ const Render = {
     } catch (e) { Log.err(e, 'webgl'); Render.ok = false; return false; }
     const scene = Render.scene = new THREE.Scene();
     Render.camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 2000);
-    Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
+    Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildGhost(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
     Render._tA = new THREE.Color(); Render._tB = new THREE.Color();
     Render.ok = true;
     window.addEventListener('resize', Render.resize);
@@ -3105,6 +3108,25 @@ const Render = {
   },
 
   // ------------------------------------------------------------------ sphere
+  // translucent sphere for the ghost race; theme glow colour, drawn after the track without writing depth
+  _buildGhost() {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.05, PHYS.R * 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.visible = false; group.renderOrder = 5;
+    Render.scene.add(group);
+    Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
+  },
+  _updGhost() {
+    const G = Render.G, g = Render.ghost;
+    if (!g || !Track.rowAt(g[0]) || !Track.rowAt(g[0] + 1)) { G.group.visible = false; return; }
+    const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
+    G.group.visible = true;
+    G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
+    G.ring.lookAt(Render.camera.position);
+    const c = Render.colors;
+    if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
+  },
   _buildSphere() {
     const U = Render.SU = {
       cP: { value: new THREE.Color() }, cS: { value: new THREE.Color() }, cGrid: { value: new THREE.Color() }, cGlow: { value: new THREE.Color() },
@@ -3611,6 +3633,7 @@ const Render = {
     Render._lastSpin = st.spin;
     S.mesh.quaternion.premultiply(dq); S.mesh.quaternion.normalize();
     S.glow.position.copy(S.group.position);
+    Render._updGhost();
     const gs = PHYS.R * (3.2 + Render.SU.glowAmt.value * 2.2) * (1 + 0.04 * Math.sin(time * 8));
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
@@ -3836,6 +3859,82 @@ const Scoring = {
   },
 };
 
+// Ghost race: the best run per record key is stored as position samples (s, x, h every 0.1 s of game time) and replayed
+// as a translucent sphere when you race the same seed with the same course parameters. Positions, not inputs, so a
+// ghost never desynchronises; the course-generator version and a hash of the track parameters guard against layout
+// changes (a stale ghost is simply not shown).
+const Ghost = {
+  RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
+  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
+  gen() { return VERSION.split('.').slice(0, 2).join('.'); },
+  paramHash(P) { return hashStr(JSON.stringify(P)).toString(36); },
+  eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
+  // called by createRun's caller once the run exists
+  begin(run) {
+    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [], ph: Ghost.paramHash(run.P) } : null;
+    run.ghost = null;
+    const D = Save.data, g = D.ghosts && D.ghosts[run.key];
+    if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
+    if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
+    const pts = Ghost.decode(g.data);
+    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
+  },
+  sample(run, st, dt) {
+    const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
+    R.acc += dt;
+    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s, st.x, st.h); }
+  },
+  // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
+  at(gh, t, out) {
+    const f = t / Ghost.RATE, i = Math.floor(f);
+    if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }
+    const a = Math.max(0, i) * 3, u = clamp(f - i, 0, 1);
+    for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u;
+    return true;
+  },
+  // store the finished run as this key's ghost if it set the record
+  save(run, score) {
+    const R = run.ghostRec; if (!R || R.pts.length < 6) return false;
+    const D = Save.data, G = D.ghosts || (D.ghosts = {});
+    G[run.key] = { seed: run.seed, gen: Ghost.gen(), ph: R.ph, score, dist: Math.floor(run.dist), date: Date.now(), data: Ghost.encode(R.pts) };
+    // bounded storage: at most MAX_GHOSTS ghosts and MAX_CHARS of sample data in total; the oldest go first
+    const keys = Object.keys(G).sort((a, b) => G[a].date - G[b].date);
+    let total = keys.reduce((n, k) => n + G[k].data.length, 0);
+    while (keys.length > 1 && (keys.length > Ghost.MAX_GHOSTS || total > Ghost.MAX_CHARS)) { const k = keys.shift(); if (k === run.key) { keys.push(k); continue; } total -= G[k].data.length; delete G[k]; }
+    return true;
+  },
+  // s as deltas, x and h absolute; int16 little-endian, base64url
+  encode(pts) {
+    const n = pts.length / 3, a = new Int16Array(n * 3), Q = Ghost.Q, c = (v) => clamp(Math.round(v), -32768, 32767);
+    let ps = 0;
+    for (let i = 0; i < n; i++) {
+      const s = Math.round(pts[i * 3] * Q); a[i * 3] = c(s - ps); ps += a[i * 3];
+      a[i * 3 + 1] = c(pts[i * 3 + 1] * Q); a[i * 3 + 2] = c(pts[i * 3 + 2] * Q);
+    }
+    return b64uEncode(new Uint8Array(a.buffer));
+  },
+  decode(str) {
+    try {
+      if (typeof str !== 'string' || !/^[A-Za-z0-9_-]+$/.test(str)) return null;
+      const b = b64uDecode(str); if (b.length % 6 || b.length > Ghost.MAX_SAMPLES * 6) return null;
+      const a = new Int16Array(b.buffer, b.byteOffset, b.length / 2), out = new Float32Array(a.length), Q = Ghost.Q;
+      let s = 0;
+      for (let i = 0; i < a.length; i += 3) { s += a[i]; out[i] = s / Q; out[i + 1] = a[i + 1] / Q; out[i + 2] = a[i + 2] / Q; }
+      return out;
+    } catch (e) { return null; }
+  },
+  // drop anything malformed (save validation)
+  clean(G) {
+    const out = {};
+    if (!G || typeof G !== 'object') return out;
+    for (const [k, g] of Object.entries(G)) {
+      if (!g || typeof g !== 'object' || typeof g.data !== 'string' || g.data.length > Ghost.MAX_SAMPLES * 8 + 8 || typeof g.seed !== 'string' || typeof g.gen !== 'string' || typeof g.ph !== 'string') continue;
+      out[k] = { seed: g.seed.slice(0, 40), gen: g.gen.slice(0, 12), ph: g.ph.slice(0, 16), score: Number.isFinite(g.score) ? Math.max(0, g.score) : 0, dist: Number.isFinite(g.dist) ? Math.max(0, g.dist) : 0, date: Number.isFinite(g.date) ? g.date : 0, data: g.data };
+    }
+    return out;
+  },
+};
+
 ;PD_LOAD(77,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
@@ -3992,6 +4091,7 @@ const Progress = {
     const keepRecord = run.mode !== 'practice' && !run.debugUsed;
     if (keepRecord && score > prev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      if (typeof Ghost !== 'undefined') Ghost.save(run, score);
       newBest = prev > 0 || score > 0;
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (keepRecord && run.competitive) {
@@ -4346,6 +4446,7 @@ const UI = {
   },
   hud(on) {
     UI.hudEl.hidden = !on;
+    $('#toasts').classList.toggle('below-hud', !!on); // keep notifications clear of the pause button
     UI._hud.cache = {};
     $('#touchpad').hidden = !(on && UI.showTouch);
     $('#app').classList.toggle('theater', !!Save.data.settings.theater);
@@ -4361,7 +4462,9 @@ const UI = {
     const pb = rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
-    UI._set('left', H.left, run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : '');
+    let gap = '';
+    if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
+    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
@@ -4676,6 +4779,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
+        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, or the Daily Challenge on the same day), a translucent sphere replays your best run and the HUD shows the gap.'),
         W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
@@ -5384,6 +5488,7 @@ const Main = {
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     const debugOn = Main.debug && !MODES[mode].competitive;
     Main.run = createRun(mode, S, seed, { debug: debugOn });
+    Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
     Main.lastMode = mode;
@@ -5688,6 +5793,7 @@ const Main = {
         }
         run.time += dt * scale;
         run.dist = Math.max(0, st.s - 4);
+        if (st.alive) Ghost.sample(run, st, dt * scale);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
         if (run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); }
@@ -5718,6 +5824,10 @@ const Main = {
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
+    // ghost of the best run on this seed (Ghost in modes.js)
+    const R0 = Main.run; let gp = null;
+    if (R0 && R0.ghost && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    Render.ghost = gp;
     Render.frame(st, view);
     // announce a new biome once it dominates the view
     if (Main.run && Main.state === 'playing' && Render.biome != null) {

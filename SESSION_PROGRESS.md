@@ -14,6 +14,10 @@
   - CI green and Pages deploy succeeded on `471a7f4`.
 - **v1.7.0, "Challenges":** Rooftop Challenge, No-Jump Challenge and Precision, plus a course-bias parameter.
   - Local results: unit 50/50, reach 84/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
+  - CI green and Pages deploy succeeded on `e0d8fcf`.
+- **v1.8.0, "Ghost Race":** best run replayed as a ghost on the same seed, HUD gap, bounded storage; notifications moved clear of the pause button.
+  - Local results: unit 51/51, reach 84/0, tunnels 192/0, stress 0 failures, browser 30/30, deploy 10/10.
+  - **Performance method fix:** an A/A check showed the old A/B script's second page slot measuring about 4 ms faster with identical builds. The slot-balanced `tests/abbench.js` replaces it. v1.8.0 against v1.7.0: 15.12 vs 15.55 ms. The v1.4 note claiming a speed-up was corrected in PERFORMANCE.md.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

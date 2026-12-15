@@ -16,7 +16,7 @@
 | 1.5.0 | Studio & Stats: trail designer, grouped statistics, streaks, biome stats, 3 achievements | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 | 1.6.0 | Rewards: achievement-unlocked patterns and trail, streak badge, level-up and unlock toasts | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 | 1.7.0 | Challenges: Rooftop Challenge, No-Jump Challenge, Precision; course bias | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel of scoring |
-| 1.8 | ghost race | ⬜ |
+| 1.8.0 | Ghost Race: best run replayed as a translucent ghost on the same seed, HUD gap, bounded storage | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel |
 
 ## Features
 | Area | Status |
