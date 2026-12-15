@@ -52,6 +52,13 @@
   - the count restarts.
 - **v1.9.4, "Review fixes (pass C)":** Y1–Y7 fixed with regression tests. The new Zen test fails on the v1.9.3 physics and passes on the fix.
   - Local results: unit 56/56, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 33/33, deploy 10/10.
+  - CI green and Pages deploy succeeded on `8d82a53`.
+- **Regression pass D** (v1.9.4):
+  - the full suite on a fresh clone of `8d82a53` was green (unit 56, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 33, deploy 10);
+  - an independent full review of `src/` found eight defects, one P1 (KNOWN_ISSUES Z1–Z8);
+  - the count restarts.
+- **v1.9.5, "Review fixes (pass D)":** Z1–Z8 fixed. The new course-layout unit test fails on the v1.9.4 generator and passes on the fix.
+  - Local results: unit 57/57, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 34/34, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

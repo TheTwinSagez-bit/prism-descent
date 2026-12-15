@@ -108,6 +108,18 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | Y6 | P3: a malformed course code showed a raw browser error; README listed a non-existent airtime bonus | ✅ 1.9.4 |
 | Y7 | CI flake: a 15 s page-boot wait in the browser suite timed out once on a slow runner (v1.9.3) | ✅ 1.9.4 (45 s; touch steer waits for movement) |
 
+## Found by regression pass D (independent full review of `src/` on v1.9.4)
+| # | Issue | Status |
+|---|---|---|
+| Z1 | P2: jump landings were sized with the player's Manual jump setting, so the same seed (Daily, links, codes) gave different courses, and the ghost fingerprint (W5) no longer covered it | ✅ 1.9.5 (sized from the mode; unit test) |
+| Z2 | P1: Zen and invincible Practice runs could never finish, so *Inner Peace* and *Well Rounded* could never unlock | ✅ 1.9.5 (*Finish run*; modes marked at start; browser test) |
+| Z3 | P2: a developer *Spawn next* made on a results screen carried into the next ranked run | ✅ 1.9.5 (`Track.reset` clears it; unit test) |
+| Z4 | P2: touch controls disappeared after changing a setting while paused | ✅ 1.9.5 (browser test) |
+| Z5 | P3: *Reset progress* from the pause menu showed the menu over a paused run | ✅ 1.9.5 (checked in a browser script) |
+| Z6 | P3: *Last checkpoint* on a finished Practice run could soft-lock the game | ✅ 1.9.5 (browser test) |
+| Z7 | P3: Custom compared against one record across all rule sets, contrary to its description | ✅ 1.9.5 (course best; browser test) |
+| Z8 | P3: the Rooftop Challenge said "double distance points" for a 13× multiplier | ✅ 1.9.5 |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

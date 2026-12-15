@@ -91,6 +91,7 @@ function flightDist(v, vh, dh, g) { // horizontal distance of a jump launched at
 const Track = {
   rows: [], base: 0, P: null, seed: '', G: null, queue: [], cursor: null, gen: 0,
   reset(seed, params) {
+    Track._forceSeg = null; // a developer 'Spawn next' never carries into another run
     Track.seed = String(seed);
     Track.P = Object.assign({}, TRACK_DEFAULTS, params || {});
     Track.rows = []; Track.base = 0; Track.queue = []; Track.gen++;
@@ -516,8 +517,9 @@ function Builder(G, segId, sStart) {
       while (m > 0.14 && flightDist(vmax, vmax * m, dh, g) > (o.maxFly || 64)) m -= 0.03;
       const rampRows = o.rampRows || 3, top = m * rampRows * ROW;
       // airborne horizontal reach measured from the ramp top
-      // the far landing also covers a manual jump at the lip (launch + jump speed)
-      const vjLip = P.jump !== false ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
+      // the far landing also covers a manual jump at the lip (launch + jump speed). Sized from the mode, never the
+      // player's Manual jump setting: the same seed must give the same course for everyone
+      const vjLip = !P.forceNoJump ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
       const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m + vjLip, dh - top, g);
       let gapRows = o.gap === false ? 0 : Math.max(0, Math.floor(0.62 * dMin / ROW));
       if (o.gapMax != null) gapRows = Math.min(gapRows, o.gapMax);

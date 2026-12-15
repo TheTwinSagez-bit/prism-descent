@@ -210,7 +210,7 @@ const UI = {
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
-    const rec = Save.data.records[run.key];
+    const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
@@ -613,7 +613,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress and themes are kept.', 'Restore settings', false)) { Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
@@ -659,6 +659,8 @@ const SCREENS = {
         el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(false) }, 'Restart'),
+        // runs that cannot end by crashing (Zen, invincible Practice) end here, and count
+        run && (!run.lethal || run.invincible) ? el('button', { class: 'btn', onclick: () => Main.endRun('finish') }, 'Finish run') : null,
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
@@ -668,7 +670,7 @@ const SCREENS = {
   countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   results(d) {
     const { run, sum } = d;
-    const cause = run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
+    const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
     const kv = (k, v) => el('div', null, el('b', { text: v }), el('span', { text: k }));
     const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },

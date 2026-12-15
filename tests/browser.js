@@ -356,6 +356,30 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass D: Zen can be finished and counts, Custom keeps its own best, finished runs stay finished', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; delete Save.data.records.zen;
+      Main.startRun('zen', { instant: true }); const seen = Save.data.progress.seenModes.includes('zen');
+      Main.autopilot = true; for (let i = 0; i < 240; i++) Main.update(1 / 60); Main.autopilot = false;
+      Main.pause(); const btn = [...document.querySelectorAll('#app button')].find((b) => b.textContent === 'Finish run');
+      if (btn) btn.click();
+      const zen = { seen, btn: !!btn, state: Main.state, screen: UI.current, rec: !!Save.data.records.zen };
+      // a finished run ignores Restart from checkpoint
+      Main.startRun('practice', { instant: true }); Main.run.cps.push({ s: Main.run.st.s, x: 0, h: 0, vs: 20, t: 0 }); Main.endRun('crash');
+      Main.restartCheckpoint(); const cp = Main.state;
+      // Custom: the results compare with this course's best, not a global Custom record
+      Save.data.records.custom = { best: 1e9, dist: 0, time: 0, date: 0, seed: 'X' };
+      Main.startRun('custom', { instant: true, seed: 'CUSTOMPB' }); for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      delete Save.data.courseBests[Main.run.courseKey]; Main.endRun('crash');
+      const custom = { newBest: Main.lastSummary.newBest, prev: Main.lastSummary.prevBest, rec: Save.data.records.custom.best };
+      return { zen, cp, custom };
+    });
+    ok(r.zen.seen && r.zen.btn && r.zen.state === 'over' && r.zen.screen === 'results' && r.zen.rec, 'Zen finish: ' + JSON.stringify(r.zen));
+    ok(r.cp === 'over', 'checkpoint restart ignored on a finished run: ' + r.cp);
+    ok(r.custom.newBest && r.custom.prev === 0 && r.custom.rec === 1e9, 'Custom course best: ' + JSON.stringify(r.custom));
+    await toMenu();
+  });
+
   await t('ghost race: a record run is replayed as a ghost on the same seed', async () => {
     await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.ghost = true; delete Save.data.ghosts.hardcore; delete Save.data.records.hardcore; Main.autopilot = true; Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
     await page.waitForFunction(() => Main.run && Main.run.time > 4, null, { timeout: 240000 });
@@ -562,6 +586,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await p.waitForTimeout(300);
     const vis = await p.evaluate(() => { const t = document.getElementById('touchpad'); return t && getComputedStyle(t).display !== 'none' && Input.isTouch(); });
     ok(vis, 'touchpad visible');
+    // changing a setting while paused must not hide the touch controls after Resume
+    const vis2 = await p.evaluate(() => { Main.pause(); Main.applySettings(); Main.resume(); const t = document.getElementById('touchpad'); return !t.hidden && getComputedStyle(t).display !== 'none'; });
+    ok(vis2, 'touchpad visible after a settings change while paused');
     const x0 = await p.evaluate(() => Main.run.st.x);
     // hold right half of the screen
     const cdp = await m.newCDPSession(p);

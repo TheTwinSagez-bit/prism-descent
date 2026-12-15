@@ -147,9 +147,12 @@ const Progress = {
     }
     Progress.markMode(run.mode);
     const key = run.key;
-    const prev = D.records[key] ? D.records[key].best : 0;
+    // Custom keeps a best per set of rules (course bests), separate from records
+    const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : D.records[key] ? D.records[key].best : 0;
     let newBest = false;
-    const keepRecord = run.mode !== 'practice' && !run.debugUsed;
+    const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
+    if (run.courseKey && !run.debugUsed && score > prev) newBest = prev > 0 || score > 0;
     if (keepRecord && score > prev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);

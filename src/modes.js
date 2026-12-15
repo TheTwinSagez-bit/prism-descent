@@ -41,7 +41,7 @@ function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
-  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
+  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)

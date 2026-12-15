@@ -130,6 +130,7 @@ const Main = {
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
+    Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn });
     Ghost.begin(Main.run);
@@ -162,7 +163,7 @@ const Main = {
     Main.startRun(mode, { seed, instant: true, skipTutorial: true });
   },
   restartCheckpoint() {
-    const run = Main.run; if (!run || run.mode !== 'practice') return;
+    const run = Main.run; if (!run || run.mode !== 'practice' || run.over || !run.cps.length) return;
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
@@ -185,6 +186,7 @@ const Main = {
     if (Main.state !== 'paused') return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    UI.touchButtons(); // a settings change while paused may have hidden them
     Main.last = performance.now();
   },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
@@ -316,7 +318,7 @@ const Main = {
     if (!st.grounded || !st.tile) return;
     if (st.tile.roof) {
       run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
-      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
+      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; { const f = 1 + Scoring.ROOF_DIST * (run.M.roofMul || 1); UI.pop(f === 2 ? 'Rooftop: double distance points' : `Rooftop: ${f}× distance points`); } } }
     } else { run.onRoof = false; run.roofChain = 0; }
   },
   // jump / landing particles in the player's chosen style and theme colour

@@ -487,5 +487,19 @@ t('review pass C fixes: Zen recovery with trimmed track, save hardening, course-
   ok(/^That course code is (not valid|incomplete)$/.test(msg), 'bad base64 gives a readable error: ' + msg);
 });
 
+t('review pass D fixes: the course never depends on the Manual jump setting; forced segments do not leak', () => {
+  const { Track, MODES, createRun, Save } = G;
+  const sig = () => JSON.stringify(Track.rows.map((r) => r.tiles.map((t) => [t.x0, t.x1, t.h0, t.h1].map((v) => Math.round(v * 100)))));
+  for (const mode of ['classic', 'hardcore', 'daily', 'rooftop']) {
+    const out = [];
+    for (const mj of [true, false]) {
+      const S = Save.validate({}).settings; S.controls.manualJump = mj; S.tutorialDone = true;
+      createRun(mode, S, mode === 'daily' ? null : 'JUMPSEED'); Track.ensure(Track.base + 1400); out.push(sig());
+    }
+    ok(out[0] === out[1], mode + ': same course with Manual jump on and off');
+  }
+  Track._forceSeg = 'broken'; createRun('classic', Save.validate({}).settings, 'FORCE'); eq(Track._forceSeg, null, 'a forced segment is cleared by a new run');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

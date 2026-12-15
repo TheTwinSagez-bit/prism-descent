@@ -2,6 +2,24 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.5] — 2026-12-15 — Review fixes (pass D)
+
+Patch from regression pass D, an independent full review of `src/`. Details are in KNOWN_ISSUES Z1–Z8.
+
+### Fixed
+- **The same seed gives the same course for everyone.**
+  - Jump landings were sized using the player's *Manual jump* setting, so the Daily Challenge, seed links and course codes laid out differently for players who had turned it off, and a ghost could be shown on a different layout.
+  - Landings are now sized from the mode alone. This changes nothing for players with manual jump on (the default). Players with it off get the slightly longer landings everyone else already had.
+- **Zen (and invincible Practice) can be finished.**
+  - A *Finish run* button on the pause menu ends the run with a results screen. The run counts toward records, stats and XP.
+  - *Inner Peace* (1,000 m in one Zen run) and *Well Rounded* (play every mode) could not be unlocked before. Starting a mode now counts toward *Well Rounded*.
+- **Custom keeps its own best:** the HUD and results compare against the best for the current rules (the course best), not a single Custom record across all rules. Existing Custom records stay in the save.
+- **Developer *Spawn next*** can no longer carry into the next run. A new run always clears the forced segment.
+- **Touch controls** no longer disappear after changing a setting while paused.
+- **Reset progress from the pause menu** returns to the main menu properly, ending the paused run.
+- ***Last checkpoint*** does nothing on a finished Practice run. Before, it could leave the game stuck with no results screen.
+- **Rooftop Challenge** shows the real roof multiplier (13× distance points), not "double".
+
 ## [1.9.4] — 2026-12-15 — Review fixes (pass C)
 
 Patch from regression pass C, an independent full review of `src/`, plus a CI flake. Details are in KNOWN_ISSUES Y1–Y7.

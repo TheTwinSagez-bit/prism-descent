@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.4';
+const VERSION = '1.9.5';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1357,6 +1357,7 @@ function flightDist(v, vh, dh, g) { // horizontal distance of a jump launched at
 const Track = {
   rows: [], base: 0, P: null, seed: '', G: null, queue: [], cursor: null, gen: 0,
   reset(seed, params) {
+    Track._forceSeg = null; // a developer 'Spawn next' never carries into another run
     Track.seed = String(seed);
     Track.P = Object.assign({}, TRACK_DEFAULTS, params || {});
     Track.rows = []; Track.base = 0; Track.queue = []; Track.gen++;
@@ -1782,8 +1783,9 @@ function Builder(G, segId, sStart) {
       while (m > 0.14 && flightDist(vmax, vmax * m, dh, g) > (o.maxFly || 64)) m -= 0.03;
       const rampRows = o.rampRows || 3, top = m * rampRows * ROW;
       // airborne horizontal reach measured from the ramp top
-      // the far landing also covers a manual jump at the lip (launch + jump speed)
-      const vjLip = P.jump !== false ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
+      // the far landing also covers a manual jump at the lip (launch + jump speed). Sized from the mode, never the
+      // player's Manual jump setting: the same seed must give the same course for everyone
+      const vjLip = !P.forceNoJump ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
       const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m + vjLip, dh - top, g);
       let gapRows = o.gap === false ? 0 : Math.max(0, Math.floor(0.62 * dMin / ROW));
       if (o.gapMax != null) gapRows = Math.min(gapRows, o.gapMax);
@@ -3828,7 +3830,7 @@ function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
-  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
+  params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
@@ -4154,9 +4156,12 @@ const Progress = {
     }
     Progress.markMode(run.mode);
     const key = run.key;
-    const prev = D.records[key] ? D.records[key].best : 0;
+    // Custom keeps a best per set of rules (course bests), separate from records
+    const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : D.records[key] ? D.records[key].best : 0;
     let newBest = false;
-    const keepRecord = run.mode !== 'practice' && !run.debugUsed;
+    const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
+    if (run.courseKey && !run.debugUsed && score > prev) newBest = prev > 0 || score > 0;
     if (keepRecord && score > prev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
@@ -4554,7 +4559,7 @@ const UI = {
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
-    const rec = Save.data.records[run.key];
+    const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
@@ -4957,7 +4962,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics and custom themes? This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress and themes are kept.', 'Restore settings', false)) { Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
@@ -5003,6 +5008,8 @@ const SCREENS = {
         el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(false) }, 'Restart'),
+        // runs that cannot end by crashing (Zen, invincible Practice) end here, and count
+        run && (!run.lethal || run.invincible) ? el('button', { class: 'btn', onclick: () => Main.endRun('finish') }, 'Finish run') : null,
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
@@ -5012,7 +5019,7 @@ const SCREENS = {
   countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   results(d) {
     const { run, sum } = d;
-    const cause = run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
+    const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
     const kv = (k, v) => el('div', null, el('b', { text: v }), el('span', { text: k }));
     const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
@@ -5603,6 +5610,7 @@ const Main = {
     if (!seed && Main.pendingSeed && (mode === 'classic' || mode === 'custom' || mode === 'practice' || mode === 'zen' || mode === 'hardcore' || mode === 'timetrial' || mode === 'rooftop' || mode === 'nojump' || mode === 'precision')) { seed = Main.pendingSeed; Main.pendingSeed = null; }
     if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
+    Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn });
     Ghost.begin(Main.run);
@@ -5635,7 +5643,7 @@ const Main = {
     Main.startRun(mode, { seed, instant: true, skipTutorial: true });
   },
   restartCheckpoint() {
-    const run = Main.run; if (!run || run.mode !== 'practice') return;
+    const run = Main.run; if (!run || run.mode !== 'practice' || run.over || !run.cps.length) return;
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
@@ -5658,6 +5666,7 @@ const Main = {
     if (Main.state !== 'paused') return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    UI.touchButtons(); // a settings change while paused may have hidden them
     Main.last = performance.now();
   },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
@@ -5789,7 +5798,7 @@ const Main = {
     if (!st.grounded || !st.tile) return;
     if (st.tile.roof) {
       run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
-      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
+      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; { const f = 1 + Scoring.ROOF_DIST * (run.M.roofMul || 1); UI.pop(f === 2 ? 'Rooftop: double distance points' : `Rooftop: ${f}× distance points`); } } }
     } else { run.onRoof = false; run.roofChain = 0; }
   },
   // jump / landing particles in the player's chosen style and theme colour
