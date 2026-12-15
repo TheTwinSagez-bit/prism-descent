@@ -311,7 +311,7 @@ const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="t
   // side cards on wide screens: today's daily challenge, the last run, a rotating tip
 function menuCards() {
     const D = Save.data, today = D.daily.date === localDateKey(), lr = D.lastRun;
-    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', 'Jump at the edge: you still have 0.1 s after rolling off.', 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
       el('div', { class: 'card panel' }, el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
@@ -640,7 +640,7 @@ const SCREENS = {
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
-        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts. Hold ↓ / S in the air to fast-fall and pick your landing spot.',
+        `Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off an edge, and a press up to ${Math.round(PHYS.JUMP_BUF * 1000)} ms before landing still counts. Hold ↓ / S in the air to fast-fall and pick your landing spot.`,
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
@@ -698,7 +698,7 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
-      el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
+      el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };

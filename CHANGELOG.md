@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.13] — 2026-12-15 — Review fixes (pass K)
+
+Patch from regression pass K, an independent full review of `src/` on v1.9.12. It confirmed the jump buffer and coyote logic. It found four P3 defects, with no P0–P2 and no regressions. Details are in KNOWN_ISSUES K1–K4.
+
+### Fixed
+- **Jump help text:** the menu tip and How to play show the real coyote time (50 ms) and buffer (100 ms), read from `PHYS`, so they stay correct after tuning.
+- **Zen recovery:** air time from falling into the void no longer turns the next landing into a "Perfect landing".
+- **Practice XP:** finishing a run again after *Restart from checkpoint* earns only XP that run had not earned yet.
+- **Results hint:** with Practice checkpoints, the hint says R goes to the last checkpoint.
+
 ## [1.9.12] — 2026-12-15 — Jump forgiveness tuning (owner request)
 
 The existing jump buffer and coyote timers were tuned. No second timer was added, and both are plain seconds in `PHYS` (`src/track.js`), run on the fixed 120 Hz simulation step, so they do not depend on the frame rate.

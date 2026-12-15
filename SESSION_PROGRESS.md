@@ -114,6 +114,12 @@
   - New unit tests cover early, late, expired and mashed presses, coyote within and after 50 ms, coyote spent once, and no coyote after a takeoff.
   - Full suite: unit 61, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 hopping-bot jumps, 0 deaths), browser 39, deploy 10.
   - Committed on local `main` and backed up to a `wip/` branch. Not pushed to `main` (that would deploy); it ships with the next roadmap release after regression pass K.
+- **Regression pass K** (v1.9.12):
+  - the full suite on a fresh clone of `214dbd6` was green (unit 61, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 39, deploy 10);
+  - an independent full review confirmed the jump buffer and coyote logic and found four P3 defects (KNOWN_ISSUES K1–K4);
+  - the count restarts.
+- **v1.9.13, "Review fixes (pass K)":** K1–K4 fixed. Released together with 1.9.12.
+  - Local full suite: unit 62, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 40, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

@@ -180,14 +180,16 @@ const Progress = {
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
     }
     const last = D.lastRun;
-    const xp = Scoring.xp(run);
+    // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
+    const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
+    run.xpGiven = Math.max(run.xpGiven || 0, xpFull);
     const lvlBefore = Progress.level();
-    if (!run.debugUsed) Progress.addXP(xp); // developer-tool runs earn nothing
+    if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
     const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
-    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp: run.debugUsed ? 0 : xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
+    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
   },
   icon(a, size = 40, unlocked = true) {
     const tier = a[4];

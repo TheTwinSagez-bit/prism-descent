@@ -194,6 +194,17 @@ t('coyote time: one normal jump up to 50 ms after rolling off an edge, none late
   for (const k of [steps + 2, steps + 4, steps + 8]) eq(trial(k), 0, 'press ' + k + ' steps after the edge');
   eq(trial(1, true), 1, 'coyote jump is spent once: a second press in the air does nothing');
 });
+t('recover: the void fall never counts as air time for the next landing', () => {
+  G.Track.reset('RA', { segments: ['islands'], v0: 30, vmax: 30, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
+  const P = G.Track.P, st = G.Physics.create(P), ev = []; let landAir = -1, recovered = false;
+  for (let i = 0; i < 6000 && landAir < 0; i++) {
+    G.Physics.step(st, recovered ? G.Bot.steer(st, P) : 1, G.SIM_DT, P, { lethal: false }, ev);
+    for (const e of ev) { if (e[0] === 'die' || (!recovered && st.h < -3)) { G.Physics.recover(st); recovered = true; } else if (recovered && e[0] === 'land') landAir = e[1]; }
+    if (!recovered && st.h < -3) { G.Physics.recover(st); recovered = true; }
+    ev.length = 0;
+  }
+  ok(recovered, 'fell off and recovered'); ok(landAir >= 0 && landAir < 0.5, 'air time of the landing after a recovery: ' + landAir);
+});
 t('coyote time: never after an intentional takeoff (manual jump off an edge)', () => {
   const P = flat('JT', 30), st = G.Physics.create(P);
   const evs = jumpRun(P, st, 30, (i) => i === 2 || i === 4 || i === 6);

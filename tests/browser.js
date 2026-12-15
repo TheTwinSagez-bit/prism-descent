@@ -436,6 +436,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass K: jump timings in help text, checkpoint re-finishes earn no extra XP, R hint on results', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Save.data.settings.practice.checkpoints = true; Save.data.settings.practice.invincible = false;
+      Main.startRun('practice', { instant: true }); Main.autopilot = true; for (let i = 0; i < 240; i++) Main.update(1 / 60); Main.autopilot = false;
+      Main.run.cps.push({ s: Main.run.st.s, x: 0, h: 0, vs: 20, t: 0 });
+      const xp0 = Save.data.progress.xp; Main.endRun('crash'); const first = Main.lastSummary.xp, xp1 = Save.data.progress.xp;
+      const hint = document.querySelector('#ui').textContent.includes('R: last checkpoint');
+      Main.restartCheckpoint(); Main.endRun('crash'); const second = Main.lastSummary.xp, xp2 = Save.data.progress.xp;
+      Main.quitToMenu(); UI.show('howto'); const help = document.querySelector('#ui').textContent;
+      return { first, second, gained1: xp1 - xp0, gained2: xp2 - xp1, hint, help50: help.includes(Math.round(PHYS.COYOTE * 1000) + ' ms after rolling off'), help01: help.includes('0.1 s after') };
+    });
+    ok(r.first > 0 && r.gained1 === r.first, 'first finish earns XP: ' + JSON.stringify(r));
+    ok(r.second === 0 && r.gained2 === 0, 're-finishing from the checkpoint earns nothing new: ' + JSON.stringify(r));
+    ok(r.hint, 'results hint names R as the checkpoint key');
+    ok(r.help50 && !r.help01, 'How to play shows the real coyote time');
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

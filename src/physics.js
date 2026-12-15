@@ -243,7 +243,7 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
-    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
+    st.jumpBuf = 0; st.airT = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; // the void fall's air time never counts as a landing st.boostAdd = 0; st.drop = false; st.dropping = false;
   },
 };
 

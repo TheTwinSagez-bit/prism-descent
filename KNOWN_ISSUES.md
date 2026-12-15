@@ -169,6 +169,20 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | J3 | P3: at level 99 the XP text grew without limit | ✅ 1.9.11 ("Max level") |
 | J4 | P3: results showed "Experience +N" for developer-tool runs that earn no XP | ✅ 1.9.11 (browser test) |
 
+## Found by regression pass K (independent full review of `src/` on v1.9.12; no P0–P2)
+The jump buffer and coyote logic was reviewed and found correct.
+
+| # | Issue | Status |
+|---|---|---|
+| K1 | P3: the menu tip and How to play still said 0.1 s of coyote time after it became 50 ms | ✅ 1.9.13 (text derived from `PHYS`; browser test) |
+| K2 | P3: after a Zen recovery, the void fall's air time made the next landing a "Perfect landing", so perfect-landing scores and achievements could be farmed | ✅ 1.9.13 (`recover` resets air time; unit test) |
+| K3 | P3: a Practice run reopened at its checkpoint and finished again earned its full XP again (unlimited XP) | ✅ 1.9.13 (only new XP is awarded; browser test) |
+| K4 | P3: the results hint said R retries, but in Practice with checkpoints R goes to the last checkpoint | ✅ 1.9.13 (hint names it; browser test) |
+
+**Design note for the owner (not a defect, unchanged):**
+- Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
+- If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.
+
 ## P3
 | # | Issue | Status |
 |---|---|---|
