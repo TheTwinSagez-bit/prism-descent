@@ -52,6 +52,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('boot: loads, WebGL ok, menu shown', async () => {
     await page.goto(url);
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 15000 });
+    // the loading screen fades out 250 ms after boot
+    await page.waitForFunction(() => { const l = document.getElementById('loading'); return !l || l.classList.contains('done'); }, null, { timeout: 5000 }).catch(() => {});
     const s = await ev(() => ({ ok: Render.ok, v: VERSION, load: !document.getElementById('loading') || getComputedStyle(document.getElementById('loading')).display === 'none' || document.getElementById('loading').classList.contains('done') }));
     ok(s.ok, 'renderer'); ok(s.load, 'loading screen hidden');
     await wait(600); await shot('01-menu');
@@ -438,8 +440,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(jb, 'jump button visible');
     await p.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded ' + await p.evaluate(() => JSON.stringify([Main.state, Main.run.st.alive, Main.run.st.h, Main.run.st.s]))); });
     const h0 = await p.evaluate(() => Main.run.hops);
-    await p.touchscreen.tap(jb[0], jb[1]); await p.waitForTimeout(100);
-    ok((await p.evaluate(() => Main.run.hops)) === h0 + 1, 'touch jump');
+    await p.touchscreen.tap(jb[0], jb[1]);
+    // the press is applied on the next physics step (slow CI runners can take a while to get there)
+    await p.waitForFunction((h) => Main.run.hops > h, h0, { timeout: 3000 }).catch(() => {});
+    ok((await p.evaluate(() => Main.run.hops)) === h0 + 1, 'touch jump: ' + h0 + ' -> ' + await p.evaluate(() => Main.run.hops));
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
     await m.close();
   });
