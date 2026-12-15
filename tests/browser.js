@@ -561,6 +561,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('v1.12 weekly: this week\'s course, twist, best, attempts, ghost and history; card and HUD show the twist', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; const W = Save.data.weekly, wk = isoWeekKey(), tw = Modes.weeklyTwist(wk);
+      const before = { attempts: W.week === wk ? W.attempts : 0, played: Save.data.stats.weeklyPlayed || 0 };
+      UI.show('modes'); const cardText = document.getElementById('ui').textContent;
+      Main.startRun('weekly', { instant: true }); const run = Main.run; Main.autopilot = true;
+      for (let i = 0; i < 120; i++) Main.update(1 / 60);
+      Main.autopilot = false; const hud = UI._hud.left.textContent;
+      const seed = run.seed; run.dist = Math.max(run.dist, 300); Main.endRun('finish');
+      const after = { week: W.week, best: W.best, attempts: W.attempts, hist: W.history[wk], played: Save.data.stats.weeklyPlayed, ghost: !!(Save.data.ghosts.weekly && Save.data.ghosts.weekly.seed === seed) };
+      Main.quitToMenu();
+      return { wk, gen: COURSE_GEN, twist: tw.name, seed, before, after, card: cardText.includes(tw.name) && cardText.includes(wk), hud: hud.includes('Weekly: ' + tw.name), linkable: UI.seedLinkable('weekly') };
+    });
+    ok(r.seed === 'WEEKLY-' + r.wk + '-' + r.gen, 'weekly seed: ' + JSON.stringify(r));
+    ok(r.after.week === r.wk && r.after.best > 0 && r.after.attempts === r.before.attempts + 1 && r.after.hist === r.after.best && r.after.played === r.before.played + 1, 'weekly bookkeeping: ' + JSON.stringify(r));
+    ok(r.after.ghost, 'this week\'s best is saved as the weekly ghost: ' + JSON.stringify(r));
+    ok(r.card && r.hud && r.linkable === false, 'card and HUD show the twist; weekly seeds are not linkable: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass S: a held key does not keep Zen running; resuming gives a fresh idle window', async () => {
     const r = await ev(() => {
       Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false;
@@ -571,13 +591,38 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
       const held = Main.state; Input.steer = realSteer;
       // nearly idle, then pause and resume by hand: it must not pause again a moment later
-      Main.resume(); run.inRef = 0; run.lastInput = run.time - Main.ZEN_IDLE + 0.5; Main.pause(); Main.resume();
+      Main.resume(); run.inPrev = 0; run.inAcc = 0; run.lastInput = run.time - Main.ZEN_IDLE + 0.5; Main.pause(); Main.resume();
       for (let i = 0; i < 60; i++) Main.update(1 / 60);
       const afterResume = Main.state;
       return { held, afterResume };
     });
     ok(r.held === 'paused', 'held steering does not count as activity: ' + JSON.stringify(r));
     ok(r.afterResume === 'playing', 'resume resets the idle window: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass T: small stick corrections count as Zen activity; menu preview resets; a crash always vibrates', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false;
+      Main.startRun('zen', { instant: true }); const run = Main.run;
+      const realSteer = Input.steer; let k = 0; Input.steer = () => 0.15 * Math.sin(k++ / 12); // gentle analogue corrections
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE + 1.5; run.inAcc = 0; // 1.5 s of gentle corrections before the limit
+      for (let i = 0; i < 240 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      const gentle = Main.state; Input.steer = realSteer;
+      // preview: a fast run leaves a long draw distance; the menu demo starts again from the preset's
+      Render.drawDist = 200; Main.quitToMenu(); Main.update(1 / 60);
+      const menuDraw = Render.drawDist, base = Main.gfx.dist;
+      // crash right after a landing pulse: the crash pattern still plays
+      const C = Save.data.settings.controls, saved = C.haptics, calls = [], real = navigator.vibrate;
+      navigator.vibrate = (p) => { calls.push(p); return true; }; C.haptics = 'on'; Haptics.last = 0;
+      Haptics.pulse(20); Haptics.pulse([45, 30, 70], true);
+      navigator.vibrate = real; C.haptics = saved;
+      return { gentle, menuDraw, base, calls };
+    });
+    ok(r.gentle === 'playing', 'gentle steering keeps Zen running: ' + JSON.stringify(r));
+    ok(r.menuDraw <= Math.max(r.base, 40) + 1, 'menu preview restarts from the preset: ' + JSON.stringify(r));
+    ok(r.calls.length === 2 && Array.isArray(r.calls[1]), 'the crash pattern is not throttled: ' + JSON.stringify(r));
     await toMenu();
   });
 

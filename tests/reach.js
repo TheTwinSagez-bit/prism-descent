@@ -13,6 +13,8 @@ const MODES = {
   slowgrav: { v0: 14, vmax: 40, accel: 0.5, gravity: 0.5 },
   highgrav: { v0: 40, vmax: 90, accel: 2.5, gravity: 2 },
 };
+// every Weekly Challenge twist (the base rules plus the week's twist)
+for (const tw of G.Modes.WEEKLY_TWISTS) MODES['weekly-' + tw.id] = G.Modes.weeklyParams(tw);
 let maxErr = 0, fails = 0, staticProbs = 0, total = 0;
 const segDeaths = {};
 for (const [mode, p] of Object.entries(MODES)) {

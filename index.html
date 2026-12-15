@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -512,6 +512,14 @@ function dailyStreaks(history, today = new Date()) {
   const t = num(localDateKey(today));
   const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
   return { current, best, days: days.length };
+}
+// ISO-8601 week of the local date, e.g. '2026-W51' (weeks start on Monday; week 1 holds the year's first Thursday)
+function isoWeekKey(d = new Date()) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + 3); // that week's Thursday decides the year
+  const y = t.getFullYear(), first = new Date(y, 0, 4);
+  first.setDate(first.getDate() - ((first.getDay() + 6) % 7) + 3);
+  return `${y}-W${String(1 + Math.round((t - first) / 6048e5)).padStart(2, '0')}`;
 }
 function localDateKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function deepClone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -944,7 +952,7 @@ const DEFAULT_SAVE = {
   progress: { xp: 0, achievements: {}, seenThemes: [], seenModes: [] },
   stats: {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
-    themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
+    themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, weeklyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0, zenTime: 0, zenDistance: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
@@ -952,6 +960,7 @@ const DEFAULT_SAVE = {
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
+  weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
@@ -1065,6 +1074,9 @@ const Save = {
     }
     for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k]) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) delete d.daily.history[k];
     { const ks = Object.keys(d.daily.history).sort(); if (ks.length > 800) for (const k of ks.slice(0, ks.length - 800)) delete d.daily.history[k]; } // newest days kept
+    { const w = d.weekly; if (!/^(\d{4}-W\d{2})?$/.test(w.week)) w.week = ''; w.best = num(w.best); w.attempts = Math.floor(num(w.attempts));
+      for (const k of Object.keys(w.history)) if (!Number.isFinite(w.history[k]) || !/^\d{4}-W\d{2}$/.test(k)) delete w.history[k]; else w.history[k] = Math.max(0, w.history[k]);
+      const ks = Object.keys(w.history).sort(); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete w.history[k]; }
     return d;
   },
   load() {
@@ -3563,6 +3575,8 @@ const Render = {
   // speed-based preview: at high speed the drawn track (and the fog that hides its end) reaches further, so the
   // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
   PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
+  // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
+  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); },
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -3847,8 +3861,10 @@ const MODES = {
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
   practice: { name: 'Practice', desc: 'Tune speed, acceleration and gravity, pick segments, use checkpoints. Never affects records.', competitive: false, mul: 0,
     params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
-  daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
+  daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
+  weekly: { name: 'Weekly Challenge', desc: 'One course per week with a twist that changes every Monday, the same for everyone. Beat your weekly best.', competitive: true, mul: 1,
+    params: (S, wk) => Modes.weeklyParams(Modes.weeklyTwist(wk)) },
   rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 13×.', competitive: true, mul: 0.25, roofMul: 12,
     params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
   nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
@@ -3858,10 +3874,23 @@ const MODES = {
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
-const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
+const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
   dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + COURSE_GEN; },
+  // the Weekly Challenge: an ISO-week seed plus one rule twist, both fixed for the whole week (local time)
+  WEEKLY_TWISTS: [
+    { id: 'standard', name: 'Standard rules', p: {} },
+    { id: 'lowgrav', name: 'Low gravity', p: { gravity: 0.75 } },
+    { id: 'fast', name: 'Fast start', p: { v0: 34, accel: 1.3 } },
+    { id: 'narrow', name: 'Narrow track', p: { width: 0.85 } },
+    { id: 'busy', name: 'Busy course', p: { obstacles: 1.35, moving: 1.2 } },
+    { id: 'tunnels', name: 'Tunnel week', p: { bias: { tunnel: 3 } } },
+  ],
+  weeklyParams(tw) { return Object.assign({ v0: 26, vmax: 76, accel: 1.1, d0: 0.15 }, JSON.parse(JSON.stringify(tw.p))); },
+  weeklySeed(wk = isoWeekKey()) { return 'WEEKLY-' + wk + '-' + COURSE_GEN; },
+  weeklyTwist(wk = isoWeekKey()) { const T = Modes.WEEKLY_TWISTS; return T[hashStr('twist-' + wk + '-' + COURSE_GEN) % T.length]; },
+  msToNextWeek(d = new Date()) { const n = new Date(d); n.setHours(0, 0, 0, 0); n.setDate(n.getDate() + 7 - ((n.getDay() + 6) % 7)); return n - d; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
@@ -3874,11 +3903,13 @@ const Modes = {
 // A run: physics + scoring. events -> callbacks for UI / audio / FX.
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
-  const params = Object.assign({}, M.params(S));
+  const weekKey = mode === 'weekly' ? isoWeekKey() : null; // fixed at the start: a run can end after Sunday midnight
+  const params = Object.assign({}, M.params(S, weekKey));
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
+  if (mode === 'weekly') seed = Modes.weeklySeed(weekKey);
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -3886,7 +3917,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey,
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -3936,7 +3967,7 @@ const Scoring = {
 // changes (a stale ghost is simply not shown).
 const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
-  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
+  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'],
   gen() { return COURSE_GEN; },
   // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
   paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },
@@ -4143,6 +4174,8 @@ const ACH = [
   ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [(D.records.precision || {}).dist || 0, 1000]],
   ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
   ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
+  ['weekly1', 'Week One', 'Play a Weekly Challenge.', 'daily', 1, (D) => [D.stats.weeklyPlayed || 0, 1]],
+  ['weekly4', 'Season Ticket', 'Play the Weekly Challenge in 4 different weeks.', 'daily', 2, (D) => [Object.keys((D.weekly && D.weekly.history) || {}).length, 4]],
   ['streak3', 'Regular', 'Play the Daily Challenge 3 days in a row.', 'daily', 2, (D) => [dailyStreaks(D.daily.history).best, 3]],
 ];
 const ACH_XP = [0, 100, 250, 500];
@@ -4185,6 +4218,7 @@ const Progress = {
   completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
   markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
   // today's Daily best (0 when the stored day is another one)
+  weeklyBest(wk) { const w = Save.data.weekly; return w && w.week === (wk || isoWeekKey()) ? w.best || 0 : 0; },
   dailyBest(dk) { const d = Save.data.daily; return d && d.date === (dk || localDateKey()) ? d.best || 0 : 0; },
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
@@ -4209,6 +4243,7 @@ const Progress = {
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
+      if (run.mode === 'weekly') S.weeklyPlayed = (S.weeklyPlayed || 0) + 1;
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
@@ -4218,10 +4253,10 @@ const Progress = {
     const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
     const recPrev = D.records[key] ? D.records[key].best : 0;
     // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
-    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
-    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && score > 0);
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
@@ -4242,6 +4277,13 @@ const Progress = {
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
+    }
+    if (run.mode === 'weekly' && !run.debugUsed) {
+      const wk = run.weekKey || isoWeekKey(), W = D.weekly;
+      if (W.week !== wk) { W.week = wk; W.best = 0; W.attempts = 0; }
+      W.attempts++;
+      if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
+      W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
     const last = D.lastRun;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
@@ -4411,9 +4453,9 @@ const Haptics = {
   ok: typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function',
   last: 0,
   on() { const h = Save.data.settings.controls.haptics; return Haptics.ok && (h === 'on' || (h === 'auto' && Input.isTouch())); },
-  pulse(p) {
+  pulse(p, force) {
     if (!Haptics.on()) return false;
-    const now = performance.now(); if (now - Haptics.last < 60) return false; // no buzzing on rapid events
+    const now = performance.now(); if (!force && now - Haptics.last < 60) return false; // no buzzing on rapid events (a crash always plays: pass T)
     Haptics.last = now;
     try { navigator.vibrate(p); return true; } catch (e) { return false; }
   },
@@ -4639,12 +4681,12 @@ const UI = {
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
-    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : rec ? rec.best : 0;
+    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
     if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
-    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : '', gap].filter(Boolean).join(' · '));
+    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
@@ -4658,7 +4700,7 @@ const UI = {
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
   },
   // modes whose course a seed (plus mode) reproduces: Zen, Custom and Practice also depend on their own settings
-  seedLinkable(m) { return !!MODES[m] && !['daily', 'zen', 'custom', 'practice'].includes(m); },
+  seedLinkable(m) { return !!MODES[m] && !['daily', 'weekly', 'zen', 'custom', 'practice'].includes(m); },
   // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
   dbgTouch() {
     const run = Main.run;
@@ -4763,6 +4805,7 @@ UI.statGroups = (S, D) => {
     ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n((D.records.zen || {}).dist || 0) + ' m']]],
     ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
     ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
+    ['Weekly challenge', [['Weeks played', n(Object.keys(D.weekly.history || {}).length)], ['Weekly runs', n(S.weeklyPlayed || 0)], ['This week\'s best', D.weekly.week === isoWeekKey() ? n(D.weekly.best) : '—']]],
     ['Biomes', [['Biomes discovered', seen + ' / ' + nb], ['Most in one run', n(S.bestBiomes)]]],
     ['Customisation', [['Themes created', n(S.themesCreated)], ['Themes imported', n(S.themesImported)], ['Themes shared', n(S.themesShared)], ['Colour edits', n(S.colorEdits)], ['Screenshots', n(S.screenshots)]]],
   ];
@@ -4810,6 +4853,14 @@ const SCREENS = {
         const today = D.daily.date === localDateKey();
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
           el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
+      }
+      if (m === 'weekly') {
+        const cd = el('span', { class: 'tag' }), wk = isoWeekKey(), tw = Modes.weeklyTwist(wk), W = D.weekly;
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
+        const iv = setInterval(tick, 1000); tick(true);
+        const now = W.week === wk;
+        opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: tw.name }), cd),
+          el('p', { class: 'small', text: now ? `This week: best ${fmtNum(W.best)} in ${W.attempts} attempt${W.attempts === 1 ? '' : 's'}` : 'Not played this week yet.' }));
       }
       if (m === 'practice') {
         const P = S.practice;
@@ -4931,12 +4982,12 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') && k !== 'weekly' && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
   boards(data) {
-    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily'];
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
     const cur = data.key || 'classic';
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Leaderboards',
@@ -4946,7 +4997,7 @@ const SCREENS = {
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
-          el('td', null, cur !== 'daily' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
+          el('td', null, cur !== 'daily' && cur !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
         : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
   },
   settings(data) {
@@ -5114,7 +5165,7 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
@@ -5696,14 +5747,14 @@ const Main = {
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
     Main.run = null;
-    Render.resetTrail(); Render.clearParticles();
+    Render.resetTrail(); Render.clearParticles(); Render.resetView();
     Main._snap = true;
     Music.set('menu');
   },
 
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
-    Sound.init();
+    Sound.init(); Render.resetView();
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
@@ -5931,7 +5982,7 @@ const Main = {
     const c = Main.colors, st = run.st, S = Save.data.settings;
     Main.state = 'dying'; Main.deadT = 0;
     if (cause === 'crash' || cause === 'wall') {
-      Sound.play('crash'); Haptics.pulse([45, 30, 70]);
+      Sound.play('crash'); Haptics.pulse([45, 30, 70], true);
       Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
       const o = st.hitObs;
       if (o) {
@@ -5945,7 +5996,7 @@ const Main = {
       if (!(S.gfx.reducedMotion)) Render.shake = 1;
       if (!S.access.flashReduce) UI.flash(c.deathFx);
     } else {
-      Sound.play('fall'); Haptics.pulse(60);
+      Sound.play('fall'); Haptics.pulse(60, true);
       Render.emit(20, wp[0], wp[1], wp[2], c.deathFx, { spread: 4, up: 1, life: 1.2, size: 0.14, grav: 3 });
     }
   },
@@ -6029,8 +6080,10 @@ const Main = {
         st.drop = !auto && Input.drop();
         // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
         // tab does not pile up lifetime distance/time or Zen achievements (pass R). Only changes count as activity:
-        // a held (or stuck) key or stick does not keep it running (pass S).
-        if (Math.abs(raw - (run.inRef || 0)) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inRef = raw; }
+        // a held (or stuck) key or stick does not keep it running (pass S), but small stick corrections add up (pass T).
+        const dIn = Math.abs(raw - (run.inPrev || 0)); run.inPrev = raw;
+        if (dIn > 0.005) run.inAcc = (run.inAcc || 0) + dIn; // smooth stick motion changes ~0.01 per frame at 60 fps
+        if ((run.inAcc || 0) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inAcc = 0; }
         run.dropPrev = st.drop;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;

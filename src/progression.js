@@ -87,6 +87,8 @@ const ACH = [
   ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [(D.records.precision || {}).dist || 0, 1000]],
   ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
   ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
+  ['weekly1', 'Week One', 'Play a Weekly Challenge.', 'daily', 1, (D) => [D.stats.weeklyPlayed || 0, 1]],
+  ['weekly4', 'Season Ticket', 'Play the Weekly Challenge in 4 different weeks.', 'daily', 2, (D) => [Object.keys((D.weekly && D.weekly.history) || {}).length, 4]],
   ['streak3', 'Regular', 'Play the Daily Challenge 3 days in a row.', 'daily', 2, (D) => [dailyStreaks(D.daily.history).best, 3]],
 ];
 const ACH_XP = [0, 100, 250, 500];
@@ -129,6 +131,7 @@ const Progress = {
   completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
   markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
   // today's Daily best (0 when the stored day is another one)
+  weeklyBest(wk) { const w = Save.data.weekly; return w && w.week === (wk || isoWeekKey()) ? w.best || 0 : 0; },
   dailyBest(dk) { const d = Save.data.daily; return d && d.date === (dk || localDateKey()) ? d.best || 0 : 0; },
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
@@ -153,6 +156,7 @@ const Progress = {
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
       if (run.mode === 'daily') S.dailyPlayed++;
+      if (run.mode === 'weekly') S.weeklyPlayed = (S.weeklyPlayed || 0) + 1;
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
     }
@@ -162,10 +166,10 @@ const Progress = {
     const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
     const recPrev = D.records[key] ? D.records[key].best : 0;
     // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
-    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : recPrev;
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
-    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && score > 0);
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
       D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
@@ -186,6 +190,13 @@ const Progress = {
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
+    }
+    if (run.mode === 'weekly' && !run.debugUsed) {
+      const wk = run.weekKey || isoWeekKey(), W = D.weekly;
+      if (W.week !== wk) { W.week = wk; W.best = 0; W.attempts = 0; }
+      W.attempts++;
+      if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
+      W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
     const last = D.lastRun;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet

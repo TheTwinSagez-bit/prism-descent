@@ -168,6 +168,13 @@
   - the count restarts.
 - **v1.11.0, "Feel":** speed-based preview, optional vibration, pass S fixes. local: unit 68, replay 28 cases, 56 checks, 0 failures, reach 84/0, tunnels 192/0, stress 0, browser 48, deploy 10.
 
+- **v1.11.0** pushed as `53614f1`; Pages deployed. CI result: CI and Pages succeeded.
+- **Regression pass T** (v1.11.0):
+  - the fresh-clone suite of `53614f1` was green (unit 68, reach 84/0, tunnels 192/0, stress 0, replay 56, browser 48, deploy 10);
+  - the independent review (all of `src/` read) found no P0–P2 and four P3 (KNOWN_ISSUES T1–T4), reproduced with a Playwright probe;
+  - the count restarts.
+- **v1.12.0, "Weekly Challenge":** Weekly mode, two achievements, pass T fixes. local: unit 69, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 50, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

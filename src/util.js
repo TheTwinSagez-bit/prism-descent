@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -176,6 +176,14 @@ function dailyStreaks(history, today = new Date()) {
   const t = num(localDateKey(today));
   const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
   return { current, best, days: days.length };
+}
+// ISO-8601 week of the local date, e.g. '2026-W51' (weeks start on Monday; week 1 holds the year's first Thursday)
+function isoWeekKey(d = new Date()) {
+  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + 3); // that week's Thursday decides the year
+  const y = t.getFullYear(), first = new Date(y, 0, 4);
+  first.setDate(first.getDate() - ((first.getDay() + 6) % 7) + 3);
+  return `${y}-W${String(1 + Math.round((t - first) / 6048e5)).padStart(2, '0')}`;
 }
 function localDateKey(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function deepClone(o) { return JSON.parse(JSON.stringify(o)); }

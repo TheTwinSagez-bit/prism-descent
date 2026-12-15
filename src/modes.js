@@ -12,8 +12,10 @@ const MODES = {
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
   practice: { name: 'Practice', desc: 'Tune speed, acceleration and gravity, pick segments, use checkpoints. Never affects records.', competitive: false, mul: 0,
     params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
-  daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
+  daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
+  weekly: { name: 'Weekly Challenge', desc: 'One course per week with a twist that changes every Monday, the same for everyone. Beat your weekly best.', competitive: true, mul: 1,
+    params: (S, wk) => Modes.weeklyParams(Modes.weeklyTwist(wk)) },
   rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 13×.', competitive: true, mul: 0.25, roofMul: 12,
     params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
   nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
@@ -23,10 +25,23 @@ const MODES = {
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
-const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
+const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
   dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + COURSE_GEN; },
+  // the Weekly Challenge: an ISO-week seed plus one rule twist, both fixed for the whole week (local time)
+  WEEKLY_TWISTS: [
+    { id: 'standard', name: 'Standard rules', p: {} },
+    { id: 'lowgrav', name: 'Low gravity', p: { gravity: 0.75 } },
+    { id: 'fast', name: 'Fast start', p: { v0: 34, accel: 1.3 } },
+    { id: 'narrow', name: 'Narrow track', p: { width: 0.85 } },
+    { id: 'busy', name: 'Busy course', p: { obstacles: 1.35, moving: 1.2 } },
+    { id: 'tunnels', name: 'Tunnel week', p: { bias: { tunnel: 3 } } },
+  ],
+  weeklyParams(tw) { return Object.assign({ v0: 26, vmax: 76, accel: 1.1, d0: 0.15 }, JSON.parse(JSON.stringify(tw.p))); },
+  weeklySeed(wk = isoWeekKey()) { return 'WEEKLY-' + wk + '-' + COURSE_GEN; },
+  weeklyTwist(wk = isoWeekKey()) { const T = Modes.WEEKLY_TWISTS; return T[hashStr('twist-' + wk + '-' + COURSE_GEN) % T.length]; },
+  msToNextWeek(d = new Date()) { const n = new Date(d); n.setHours(0, 0, 0, 0); n.setDate(n.getDate() + 7 - ((n.getDay() + 6) % 7)); return n - d; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
@@ -39,11 +54,13 @@ const Modes = {
 // A run: physics + scoring. events -> callbacks for UI / audio / FX.
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
-  const params = Object.assign({}, M.params(S));
+  const weekKey = mode === 'weekly' ? isoWeekKey() : null; // fixed at the start: a run can end after Sunday midnight
+  const params = Object.assign({}, M.params(S, weekKey));
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
+  if (mode === 'weekly') seed = Modes.weeklySeed(weekKey);
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -51,7 +68,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey,
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -101,7 +118,7 @@ const Scoring = {
 // changes (a stale ghost is simply not shown).
 const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
-  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
+  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'],
   gen() { return COURSE_GEN; },
   // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
   paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },

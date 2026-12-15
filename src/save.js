@@ -27,7 +27,7 @@ const DEFAULT_SAVE = {
   progress: { xp: 0, achievements: {}, seenThemes: [], seenModes: [] },
   stats: {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
-    themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
+    themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, weeklyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0, zenTime: 0, zenDistance: 0,
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
@@ -35,6 +35,7 @@ const DEFAULT_SAVE = {
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
+  weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
@@ -148,6 +149,9 @@ const Save = {
     }
     for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k]) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) delete d.daily.history[k];
     { const ks = Object.keys(d.daily.history).sort(); if (ks.length > 800) for (const k of ks.slice(0, ks.length - 800)) delete d.daily.history[k]; } // newest days kept
+    { const w = d.weekly; if (!/^(\d{4}-W\d{2})?$/.test(w.week)) w.week = ''; w.best = num(w.best); w.attempts = Math.floor(num(w.attempts));
+      for (const k of Object.keys(w.history)) if (!Number.isFinite(w.history[k]) || !/^\d{4}-W\d{2}$/.test(k)) delete w.history[k]; else w.history[k] = Math.max(0, w.history[k]);
+      const ks = Object.keys(w.history).sort(); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete w.history[k]; }
     return d;
   },
   load() {

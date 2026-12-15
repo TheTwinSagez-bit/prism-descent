@@ -145,9 +145,9 @@ const Haptics = {
   ok: typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function',
   last: 0,
   on() { const h = Save.data.settings.controls.haptics; return Haptics.ok && (h === 'on' || (h === 'auto' && Input.isTouch())); },
-  pulse(p) {
+  pulse(p, force) {
     if (!Haptics.on()) return false;
-    const now = performance.now(); if (now - Haptics.last < 60) return false; // no buzzing on rapid events
+    const now = performance.now(); if (!force && now - Haptics.last < 60) return false; // no buzzing on rapid events (a crash always plays: pass T)
     Haptics.last = now;
     try { navigator.vibrate(p); return true; } catch (e) { return false; }
   },

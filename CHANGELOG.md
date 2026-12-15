@@ -2,6 +2,27 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.0] — 2026-12-15 — Weekly Challenge
+
+### Added
+- **Weekly Challenge mode:**
+  - One course per ISO week (Monday–Sunday, local time), the same for everyone, keyed by `COURSE_GEN` like the Daily.
+  - Each week also has one rule twist, fixed for the whole week: *Standard rules*, *Low gravity*, *Fast start*, *Narrow track*, *Busy course* or *Tunnel week*. Every twist passes the reachability suite (12 seeds × 4 km each, 0 deaths, 0 static problems).
+  - Its own weekly best, attempt count and per-week history; this week's best is saved as the weekly ghost. It also has a record and a leaderboard tab like every ranked mode.
+  - The mode card shows the week, the twist and a countdown to Monday; the HUD shows the twist; the Statistics screen has a Weekly section.
+  - Seed links are not offered for it (the course is fixed by the week), matching the Daily.
+- **Achievements:** *Week One* (play a Weekly Challenge) and *Season Ticket* (play it in 4 different weeks). There are now 71 achievements (README corrected: it still said 67).
+- **Saves:** older saves gain an empty weekly block; bad weekly data is dropped on load (week keys must look like `2026-W51`, at most 300 weeks kept).
+
+### Changed
+- The Daily Challenge text no longer says "on this version": since 1.10.0 the course only changes when course generation does.
+
+### Fixed (regression pass T: no P0–P2; KNOWN_ISSUES T1–T4)
+- **Zen idle pause:** small analogue-stick corrections now count as activity (they add up), so a gamepad player making fine corrections is no longer paused mid-play. A held or stuck input still counts as idle. Changes under 0.005 per frame are ignored as noise; the full-suite run caught a first threshold (0.02) that smooth stick motion never reached. (T1)
+- **Menu after a fast run:** the preview distance starts again from the preset's for the menu demo and every new run, so the track end is never drawn short of its fog. (T2)
+- **Vibration:** the crash and fall patterns always play, even right after a landing pulse. (T3)
+- **Replay suite:** the printed coyote-jump count no longer includes buffered jumps; it now reports the real figure. (T4)
+
 ## [1.11.0] — 2026-12-15 — Feel
 
 ### Added

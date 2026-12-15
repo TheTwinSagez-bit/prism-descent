@@ -20,7 +20,7 @@
 | 1.9.x | Review-fix series (passes 1–Q), jump buffer 100 ms / coyote 50 ms, Zen records policy | ✅ (all suites; independent review each release) |
 | 1.10.0 | Replay & Performance: replay-based regression tests, measured hot-path pass | ✅ |
 | 1.11.0 | Feel: optional haptics, wind audio, speed-based preview distance on low presets | ✅ (wind audio already rose with speed; verified, unchanged) |
-| 1.12.0 | Weekly Challenge | ⬜ |
+| 1.12.0 | Weekly Challenge: one course per ISO week with a weekly rule twist | ✅ |
 | 2.0.0 | Consolidation release after two clean regression passes; FINAL_REPORT.md | ⬜ |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

@@ -216,12 +216,12 @@ const UI = {
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
-    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : rec ? rec.best : 0;
+    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
     if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
-    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : '', gap].filter(Boolean).join(' · '));
+    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
@@ -235,7 +235,7 @@ const UI = {
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
   },
   // modes whose course a seed (plus mode) reproduces: Zen, Custom and Practice also depend on their own settings
-  seedLinkable(m) { return !!MODES[m] && !['daily', 'zen', 'custom', 'practice'].includes(m); },
+  seedLinkable(m) { return !!MODES[m] && !['daily', 'weekly', 'zen', 'custom', 'practice'].includes(m); },
   // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
   dbgTouch() {
     const run = Main.run;
@@ -340,6 +340,7 @@ UI.statGroups = (S, D) => {
     ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n((D.records.zen || {}).dist || 0) + ' m']]],
     ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
     ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
+    ['Weekly challenge', [['Weeks played', n(Object.keys(D.weekly.history || {}).length)], ['Weekly runs', n(S.weeklyPlayed || 0)], ['This week\'s best', D.weekly.week === isoWeekKey() ? n(D.weekly.best) : '—']]],
     ['Biomes', [['Biomes discovered', seen + ' / ' + nb], ['Most in one run', n(S.bestBiomes)]]],
     ['Customisation', [['Themes created', n(S.themesCreated)], ['Themes imported', n(S.themesImported)], ['Themes shared', n(S.themesShared)], ['Colour edits', n(S.colorEdits)], ['Screenshots', n(S.screenshots)]]],
   ];
@@ -387,6 +388,14 @@ const SCREENS = {
         const today = D.daily.date === localDateKey();
         opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: localDateKey() }), cd),
           el('p', { class: 'small', text: today ? `Today: best ${fmtNum(D.daily.best)} in ${D.daily.attempts} attempt${D.daily.attempts === 1 ? '' : 's'}` : 'Not played today yet.' }));
+      }
+      if (m === 'weekly') {
+        const cd = el('span', { class: 'tag' }), wk = isoWeekKey(), tw = Modes.weeklyTwist(wk), W = D.weekly;
+        const tick = (first) => { if (!first && !cd.isConnected) return clearInterval(iv); const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
+        const iv = setInterval(tick, 1000); tick(true);
+        const now = W.week === wk;
+        opts.append(el('div', { class: 'row small' }, el('span', { class: 'tag acc', text: wk }), el('span', { class: 'tag', text: tw.name }), cd),
+          el('p', { class: 'small', text: now ? `This week: best ${fmtNum(W.best)} in ${W.attempts} attempt${W.attempts === 1 ? '' : 's'}` : 'Not played this week yet.' }));
       }
       if (m === 'practice') {
         const P = S.practice;
@@ -508,12 +517,12 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') && k !== 'weekly' && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
   boards(data) {
-    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily'];
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
     const cur = data.key || 'classic';
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Leaderboards',
@@ -523,7 +532,7 @@ const SCREENS = {
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
-          el('td', null, cur !== 'daily' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
+          el('td', null, cur !== 'daily' && cur !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
         : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
   },
   settings(data) {
@@ -691,7 +700,7 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),

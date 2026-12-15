@@ -126,14 +126,14 @@ const Main = {
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
     Main.run = null;
-    Render.resetTrail(); Render.clearParticles();
+    Render.resetTrail(); Render.clearParticles(); Render.resetView();
     Main._snap = true;
     Music.set('menu');
   },
 
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
-    Sound.init();
+    Sound.init(); Render.resetView();
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
@@ -361,7 +361,7 @@ const Main = {
     const c = Main.colors, st = run.st, S = Save.data.settings;
     Main.state = 'dying'; Main.deadT = 0;
     if (cause === 'crash' || cause === 'wall') {
-      Sound.play('crash'); Haptics.pulse([45, 30, 70]);
+      Sound.play('crash'); Haptics.pulse([45, 30, 70], true);
       Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
       const o = st.hitObs;
       if (o) {
@@ -375,7 +375,7 @@ const Main = {
       if (!(S.gfx.reducedMotion)) Render.shake = 1;
       if (!S.access.flashReduce) UI.flash(c.deathFx);
     } else {
-      Sound.play('fall'); Haptics.pulse(60);
+      Sound.play('fall'); Haptics.pulse(60, true);
       Render.emit(20, wp[0], wp[1], wp[2], c.deathFx, { spread: 4, up: 1, life: 1.2, size: 0.14, grav: 3 });
     }
   },
@@ -459,8 +459,10 @@ const Main = {
         st.drop = !auto && Input.drop();
         // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
         // tab does not pile up lifetime distance/time or Zen achievements (pass R). Only changes count as activity:
-        // a held (or stuck) key or stick does not keep it running (pass S).
-        if (Math.abs(raw - (run.inRef || 0)) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inRef = raw; }
+        // a held (or stuck) key or stick does not keep it running (pass S), but small stick corrections add up (pass T).
+        const dIn = Math.abs(raw - (run.inPrev || 0)); run.inPrev = raw;
+        if (dIn > 0.005) run.inAcc = (run.inAcc || 0) + dIn; // smooth stick motion changes ~0.01 per frame at 60 fps
+        if ((run.inAcc || 0) > 0.25 || (st.drop && !run.dropPrev) || auto) { run.lastInput = run.time; run.inAcc = 0; }
         run.dropPrev = st.drop;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;

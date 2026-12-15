@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass T (independent full review of `src/` on v1.11.0; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| T1 | P3 | Zen idle detection compared steering with a fixed reference (0.25), so gentle analogue-stick corrections counted as "no input" and could pause Zen mid-play | ✅ fixed in 1.12.0: small changes accumulate |
+| T2 | P3 | After a fast run with a Custom render distance under ~115 m, the menu demo drew past the built track for ~2.5 s (hard edge, thin fog) | ✅ fixed in 1.12.0: `Render.resetView()` on demo and run start |
+| T3 | P3 | The 60 ms vibration throttle could drop the crash pattern right after a landing pulse | ✅ fixed in 1.12.0 |
+| T4 | P3 (tests) | The replay suite's printed coyote-jump count included buffered jumps (13 printed, 6 real); the mutation coverage itself was correct | ✅ fixed in 1.12.0 |
+
+Noted by the reviewer, not defects: reachable top speed is about 117 u/s, so the preview distance tops out near 140 m (PREVIEW_MAX 220 is a ceiling, not a target); dense-fog themes limit visibility by design.
+
 ## Found by regression pass S (independent full review of `src/` on v1.10.0; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

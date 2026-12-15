@@ -289,6 +289,31 @@ t('fmtNum: same text as toLocaleString en-US', () => {
   const rng = G.RNG('fmt'); for (let i = 0; i < 2000; i++) vals.push((rng.next() - 0.3) * 10 ** Math.floor(rng.next() * 12));
   for (const v of vals) { const r = Math.round(v); eq(G.fmtNum(v), Object.is(r, -0) ? '0' : r.toLocaleString('en-US'), 'fmtNum(' + v + ')'); } // -0 shows as 0 (toLocaleString says "-0")
 });
+t('Weekly: ISO week keys, countdown, one twist per week, seed and save validation', () => {
+  const W = (y, m, d, h = 12) => G.isoWeekKey(new Date(y, m - 1, d, h));
+  eq(W(2026, 12, 15), '2026-W51'); eq(W(2026, 1, 1), '2026-W01'); eq(W(2021, 1, 3), '2020-W53'); eq(W(2024, 12, 30), '2025-W01');
+  eq(W(2027, 1, 1), '2026-W53'); eq(W(2026, 12, 14, 0), '2026-W51'); eq(W(2026, 12, 20, 23), '2026-W51'); eq(W(2026, 12, 21, 0), '2026-W52');
+  eq(G.Modes.msToNextWeek(new Date(2026, 11, 14, 0, 0, 0)), 7 * 864e5, 'Monday 00:00');
+  eq(G.Modes.msToNextWeek(new Date(2026, 11, 20, 23, 0, 0)), 36e5, 'Sunday 23:00');
+  // the same twist all week, and several different twists across a year
+  const tw = (y, m, d) => G.Modes.weeklyTwist(W(y, m, d)).id;
+  eq(tw(2026, 12, 14), tw(2026, 12, 20), 'Monday and Sunday share a twist');
+  const ids = new Set(); for (let d = 0; d < 364; d += 7) ids.add(G.Modes.weeklyTwist(G.isoWeekKey(new Date(2026, 0, 5 + d))).id);
+  ok(ids.size >= 4, 'twists vary over a year: ' + [...ids]);
+  const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+  const run = G.createRun('weekly', S);
+  eq(run.seed, 'WEEKLY-' + G.isoWeekKey() + '-' + G.COURSE_GEN); eq(run.weekKey, G.isoWeekKey());
+  const want = G.Modes.weeklyParams(G.Modes.weeklyTwist(run.weekKey));
+  for (const k of Object.keys(want)) eq(JSON.stringify(run.P[k]), JSON.stringify(want[k]), 'param ' + k);
+  ok(G.Ghost.MODES.includes('weekly') && G.MODE_ORDER.includes('weekly'), 'weekly is a ghost mode and listed');
+  // twist objects are not shared with the run's parameters
+  const tun = G.Modes.WEEKLY_TWISTS.find((x) => x.id === 'tunnels'); const p = G.Modes.weeklyParams(tun); p.bias.tunnel = 99; eq(tun.p.bias.tunnel, 3);
+  // save validation: bad week keys and scores are dropped, old saves gain an empty weekly block
+  const d = G.Save.validate({ v: 3, weekly: { week: 'junk', best: -5, attempts: 'x', history: { '2026-W51': 120, 'nope': 3, '2026-W50': NaN } } });
+  eq(d.weekly.week, ''); eq(d.weekly.best, 0); eq(d.weekly.attempts, 0); eq(d.weekly.history, { '2026-W51': 120 });
+  const old = G.Save.validate({ v: 3, daily: { date: '', best: 0, attempts: 0, history: {} } });
+  eq(old.weekly, { week: '', best: 0, attempts: 0, history: {} }); eq(old.stats.weeklyPlayed, 0);
+});
 t('Daily seeds and ghost keys follow COURSE_GEN, not the version number', () => {
   ok(/^\d+\.\d+$/.test(G.COURSE_GEN), 'COURSE_GEN looks like a generation number');
   const run = G.createRun('daily', JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)));

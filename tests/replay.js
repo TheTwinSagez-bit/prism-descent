@@ -34,8 +34,9 @@ function play(mode, seed, inputs, rec, wild, edge) {
     if (f & 1) G.Physics.requestJump(st);
     st.drop = !!(f & 2);
     G.Physics.step(st, q / 20, G.SIM_DT, P, { lethal: run.lethal }, ev);
-    let jumped = false;
-    for (const e of ev) { counts[e[0]] = (counts[e[0]] || 0) + 1; if (e[0] === 'jump' || e[0] === 'launch') jumped = true; if (e[0] === 'jump' && !wasG) coy++; }
+    let jumped = false, landed = false;
+    // a coyote jump: airborne before the step and no landing earlier in it (that would be a buffered jump)
+    for (const e of ev) { counts[e[0]] = (counts[e[0]] || 0) + 1; if (e[0] === 'land') landed = true; if (e[0] === 'jump' || e[0] === 'launch') jumped = true; if (e[0] === 'jump' && !wasG && !landed) coy++; }
     if (rec && edge && wasG && !st.grounded && !jumped && st.alive && !pend) pend = 1 + Math.floor(rng.next() * 14);
     wasG = st.grounded;
     ev.length = 0;
