@@ -16,7 +16,11 @@
 | `tests/browser.js` | 29 / 29, including 20 anti-aliasing switches with the context surviving |
 | `tests/deploy.js` | 10 / 10 |
 
-CI, the Pages deploy and tags are recorded below once checked.
+**CI / deploy:**
+- `6f6973a` (v1.2.0): CI failed on one browser test. A key hold measured in wall-clock time was too short for the slower runner's first frames after renderer rebuilds; the game itself was fine. The Pages deploy succeeded.
+- `cf63ddb`: test holds are measured in game time, and the rooftop-camera test waits for a genuinely low roof (it had flaked under tall split-level tunnels). CI is green and the Pages deploy succeeded.
+
+**Tags and GitHub Releases:** these could not be created. The environment's git proxy cuts off tag pushes, and the API refuses ref and release writes. The owner commands are in RELEASE_HISTORY.md.
 
 ### Not verifiable from this container
 - **Live site:** the proxy blocks github.io, so the live URL could not be opened. Deploy success comes from the Actions API.

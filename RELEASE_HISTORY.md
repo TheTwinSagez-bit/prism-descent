@@ -6,12 +6,12 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 |---|---|---|---|---|---|
 | 1.0.0 | Stable foundation | 2026-12-15 | First public release: 25 segment types, studio, 7 modes, achievements, PWA, embeds | `0724bde` | CI green; Pages deploy succeeded |
 | 1.1.0 | Jump & Tunnels | 2026-12-15 | Manual jump, 12 rideable tunnel variants, tunnel colours, save v3 | `e381582` (tests hardened through `e3984fc`) | CI green on `e381582` and `e3984fc`; Pages deploy succeeded |
-| 1.2.0 | Fast Fall & Fair Play | 2026-12-15 | Audit P0/P1 fixes (tunnel hop deaths, ramp overshoot, WebGL context leak, scoring exploits, saves, mobile layout), fast fall, menu cards, results redesign | `6f6973a` | local: unit 46/46, reach 0 deaths, tunnels 192/0, browser 29/29, deploy 10/10; CI and Pages: see SESSION_PROGRESS.md |
+| 1.2.0 | Fast Fall & Fair Play | 2026-12-15 | Audit P0/P1 fixes (tunnel hop deaths, ramp overshoot, WebGL context leak, scoring exploits, saves, mobile layout), fast fall, menu cards, results redesign | `6f6973a` + test-timing fix `cf63ddb` | local: unit 46/46, reach 0 deaths, tunnels 192/0, browser 29/29, deploy 10/10. CI failed on `6f6973a` (one timing-dependent browser test, not a game defect); CI green and Pages deploy succeeded on `cf63ddb` |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 
 ```bash
-git tag -a v1.0.0 0724bde -m "v1.0.0 — Stable foundation" && git tag -a v1.1.0 e3984fc -m "v1.1.0 — Jump & Tunnels" && git tag -a v1.2.0 6f6973a -m "v1.2.0 — Fast Fall & Fair Play" && git push origin --tags
+git tag -a v1.0.0 0724bde -m "v1.0.0 — Stable foundation" && git tag -a v1.1.0 e3984fc -m "v1.1.0 — Jump & Tunnels" && git tag -a v1.2.0 cf63ddb -m "v1.2.0 — Fast Fall & Fair Play" && git push origin --tags
 ```
 
 Then add GitHub Releases from those tags (Releases → Draft a new release), pasting the matching CHANGELOG section and attaching `dist/PrismDescent.html`.
