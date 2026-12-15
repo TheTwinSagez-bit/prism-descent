@@ -7,6 +7,17 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, browser and deploy. Run the heavy suites one at a time.
 
+## Checkpoint (update at every stable step)
+- **Last stable commit:** `be11bf8` (v1.2.0 docs). CI is green and the Pages deployment was confirmed through the Actions/deployments API.
+- **Active task:** v1.3.0, step 1 (generation director in `track.js`).
+- **Done for v1.3.0 so far:** `tests/stress.js` (10k segments, 1k jumps, 1k tunnel transitions, 100 restarts), wired into run-all and CI.
+- **Baseline on 1.2.0** (`node tests/stress.js`, the yardstick for the director):
+  - 57.0 % featureless rows;
+  - longest streak of hard segments 5 (tier ≥ 0.25 before `int` exists);
+  - hard segments per km flat from km 2 onward (the plateau);
+  - 2 hop deaths, both from hopping over a launch ramp (player choice).
+- **Exact next action:** see the first unchecked box in the v1.3.0 list below.
+
 ## Next release: v1.3.0, "Director"
 Goal: courses that build, peak and breathe, with many more distinct mechanics.
 1. **Generation director** (`track.js`):
