@@ -150,6 +150,55 @@ t('jump: no double jump, no repeat while held, buffered press before landing', (
   const e2 = jumpRun(P, st2, 200, (i, s) => i === 5 || (!s.grounded && s.vh < 0 && s.h < 0.4 && landAt < 0 && (landAt = i)));
   eq(e2.filter((e) => e[1] === 'jump').length, 2, 'buffered re-jump');
 });
+t('jump buffer: a press up to 100 ms before landing jumps once on the first grounded step; older presses expire', () => {
+  eq(G.PHYS.JUMP_BUF, 0.1, 'buffer seconds');
+  const steps = Math.round(G.PHYS.JUMP_BUF / G.SIM_DT); // 12 fixed steps, whatever the frame rate
+  const P = flat('JB', 30);
+  // reference: one jump at step 5, find the landing step
+  const ref = jumpRun(P, G.Physics.create(P), 400, (i) => i === 5);
+  const land = ref.find((e) => e[1] === 'land')[0];
+  const run = (pressAt, extra) => jumpRun(P, G.Physics.create(P), land + 200, (i) => i === 5 || i === pressAt || (extra && extra(i)));
+  for (const k of [1, 4, 8, steps - 2]) { // early presses inside the window
+    const evs = run(land - k), jumps = evs.filter((e) => e[1] === 'jump');
+    eq(jumps.length, 2, 'press ' + k + ' steps before landing');
+    eq(jumps[1][0], land + 1, 'second jump fires on the first grounded step (k=' + k + ')');
+  }
+  for (const k of [steps + 2, steps + 10, 40]) eq(run(land - k).filter((e) => e[1] === 'jump').length, 1, 'expired press ' + k + ' steps before landing');
+  // late press (just after landing) jumps on that step; a held key sends one request, so nothing repeats
+  const late = run(land + 3).filter((e) => e[1] === 'jump');
+  eq(late.length, 2, 'late press'); eq(late[1][0], land + 3, 'late press jumps immediately');
+  // mashing in the air: still one buffered jump per landing, never a mid-air jump
+  const mash = run(-1, (i) => i > land - 6 && i < land + 1);
+  const mj = mash.filter((e) => e[1] === 'jump');
+  eq(mj.length, 2, 'mashed presses'); eq(mj[1][0], land + 1, 'mash jumps once on landing');
+  const st = G.Physics.create(P); jumpRun(P, st, 3, (i) => i === 1); eq(st.jumpBuf, 0, 'press consumed');
+  for (let i = 0; i < 400; i++) G.Physics.step(st, 0, G.SIM_DT, P, { lethal: true }, []);
+  ok(st.grounded && st.jumpBuf === 0, 'no leftover buffer after landing');
+});
+t('coyote time: one normal jump up to 50 ms after rolling off an edge, none later', () => {
+  eq(G.PHYS.COYOTE, 0.05, 'coyote seconds');
+  const steps = Math.round(G.PHYS.COYOTE / G.SIM_DT); // 6 fixed steps
+  const trial = (k, again) => {
+    G.Track.reset('JC', { segments: ['islands'], v0: 30, vmax: 30, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
+    const P = G.Track.P, st = G.Physics.create(P), ev = []; let left = -1, jumps = 0;
+    for (let i = 0; i < 4000 && st.alive; i++) {
+      if (left >= 0 && (i - left === k || (again && i - left === k + 2))) { ok(!st.grounded, 'still airborne at the press (k=' + k + ')'); G.Physics.requestJump(st); }
+      const was = st.grounded; G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: false }, ev);
+      if (left < 0 && was && !st.grounded && !st.launched && !st.manualAir) left = i;
+      jumps += ev.filter((e) => e[0] === 'jump').length; ev.length = 0;
+      if (left >= 0 && i - left > k + 4) break;
+    }
+    ok(left >= 0, 'rolled off an edge'); return jumps;
+  };
+  for (const k of [1, 3, steps - 2]) eq(trial(k), 1, 'press ' + k + ' steps after the edge');
+  for (const k of [steps + 2, steps + 4, steps + 8]) eq(trial(k), 0, 'press ' + k + ' steps after the edge');
+  eq(trial(1, true), 1, 'coyote jump is spent once: a second press in the air does nothing');
+});
+t('coyote time: never after an intentional takeoff (manual jump off an edge)', () => {
+  const P = flat('JT', 30), st = G.Physics.create(P);
+  const evs = jumpRun(P, st, 30, (i) => i === 2 || i === 4 || i === 6);
+  eq(evs.filter((e) => e[1] === 'jump').length, 1, 'one jump'); eq(st.coyote, 0, 'no coyote after a manual jump');
+});
 t('jump: coyote time after rolling off an edge, but not after a ramp launch', () => {
   G.Track.reset('JC', { segments: ['islands'], v0: 30, vmax: 30, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
   const P = G.Track.P; let st = G.Physics.create(P); const ev = []; let edgeJump = false;

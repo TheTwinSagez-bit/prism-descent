@@ -2,6 +2,33 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.12] — 2026-12-15 — Jump forgiveness tuning (owner request)
+
+The existing jump buffer and coyote timers were tuned. No second timer was added, and both are plain seconds in `PHYS` (`src/track.js`), run on the fixed 120 Hz simulation step, so they do not depend on the frame rate.
+
+### Changed
+- **Jump buffer stays 100 ms** (`PHYS.JUMP_BUF = 0.1`). Space or ↑ pressed up to 100 ms before landing jumps once, on the first grounded step. The press is used once. A held key never repeats, because keyboard auto-repeat, the gamepad button and the touch button each send one request per press. An older press expires.
+- **Coyote time 100 ms → 50 ms** (`PHYS.COYOTE = 0.05`). One normal jump is still allowed just after rolling off a track edge, but never after a jump or a ramp launch, and only once.
+
+### Tests
+- New unit tests cover:
+  - early presses (1–10 steps before landing): the jump fires exactly on the first grounded step;
+  - expired presses (14+ steps before landing);
+  - a late press (just after landing): jumps at once;
+  - mashing in the air: one jump per landing, never a mid-air jump;
+  - the buffer is consumed;
+  - coyote presses 1–4 steps after an edge are allowed; 8+ steps are refused, checked while still airborne;
+  - the coyote jump is spent once;
+  - no coyote after a manual takeoff.
+- The existing tests are unchanged and pass:
+  - jump arc and height at 12, 30 and 90 u/s;
+  - no double jump;
+  - no jump on top of a ramp launch;
+  - tunnels (ground and rooftop routes);
+  - reachability;
+  - stress (1,000 hopping-bot jumps);
+  - the browser jump-key test (↑ / W / Space, held key does not repeat).
+
 ## [1.9.11] — 2026-12-15 — Review fixes (pass J)
 
 Patch from regression pass J, an independent full review of `src/`. It found one P2 and three P3 defects, with no P0/P1 and no regressions. Details are in KNOWN_ISSUES J1–J4.

@@ -106,6 +106,14 @@
 - **Owner instruction received (mid-pass):** finish this task, then implement a tuned jump buffer (100 ms) and coyote time (50 ms) as a new roadmap task, then continue the roadmap.
 - **v1.9.11, "Review fixes (pass J)":** J1–J4 fixed.
   - Local full suite: unit 58, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (10,005 segments, 1,000 jumps, 100 restarts), browser 39, deploy 10.
+  - Pushed as `c4af5bc`; CI green, Pages deploy succeeded.
+- **v1.9.12, "Jump forgiveness tuning" (owner request):**
+  - Existing timers were tuned, with no second timer: `PHYS.JUMP_BUF` stays 0.1 s and `PHYS.COYOTE` goes 0.1 → 0.05 s.
+  - Both run on the fixed 120 Hz simulation step, so they are frame-rate independent.
+  - Input already sends one request per press (keyboard auto-repeat ignored, gamepad edge-triggered, touch per pointerdown).
+  - New unit tests cover early, late, expired and mashed presses, coyote within and after 50 ms, coyote spent once, and no coyote after a takeoff.
+  - Full suite: unit 61, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 hopping-bot jumps, 0 deaths), browser 39, deploy 10.
+  - Committed on local `main` and backed up to a `wip/` branch. Not pushed to `main` (that would deploy); it ships with the next roadmap release after regression pass K.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

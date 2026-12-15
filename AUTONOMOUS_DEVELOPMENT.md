@@ -9,7 +9,8 @@ Prism Descent is developed in continuous release cycles: audit â†’ prioritise â†
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.9.11 release commit on `main`; CI and Pages results are in SESSION_PROGRESS.md.
+- **Last published commit:** `c4af5bc` (v1.9.11) on `origin/main`.
+- **Last passing commit:** the v1.9.12 jump-tuning commit, on local `main` and backed up to `origin/wip/v1.9.12-jump`. It is not on `origin/main`: it is published with the next roadmap release (after pass K), not on its own.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -24,7 +25,8 @@ Prism Descent is developed in continuous release cycles: audit â†’ prioritise â†
   - pass J (on v1.9.10) found one P2 and three P3, fixed in v1.9.11;
   - two consecutive clean passes are still required before declaring a release candidate.
   - Since pass E, the reviews have found only P2/P3 items; since pass F, only P3. Each pass is a new reviewer with no memory of earlier passes, so every pass will probably find a few cosmetic items.
-- **Active task:** the jump buffer and coyote time task (owner request). After it, continue with clean regression pass K on the resulting build.
+- **Jump task (owner request):** done in v1.9.12 (buffer 100 ms, coyote 50 ms, tested).
+- **Active task:** regression pass K on v1.9.12. If someone resumes from scratch, fetch `wip/v1.9.12-jump` first; it fast-forwards `main`.
 - **Exact next action:** a full suite on a fresh clone plus a new independent code review (whole `src/`, not only the diff). If both are clean, run pass B the same way. If either finds a defect, fix it, release a patch, and restart the count.
 
 ## Next: stability and the final report

@@ -8,7 +8,10 @@
 'use strict';
 const ROW = 2; // length of one row of track (world units)
 const PHYS = {
-  COYOTE: 0.1, JUMP_BUF: 0.1, // seconds of grace after leaving an edge / before landing
+  // Jump forgiveness, in seconds of simulation time (fixed 120 Hz steps, so independent of the frame rate).
+  // COYOTE: a normal jump is still allowed this long after rolling off an edge (never after a jump or ramp launch).
+  // JUMP_BUF: a press this long before landing jumps once on the first grounded step. Tune here only.
+  COYOTE: 0.05, JUMP_BUF: 0.1,
   R: 0.5, // collision radius of the sphere. Cosmetics never change it.
   GRAV: 38, // gravity (u/s²)
   DROP: 1.6, // fast fall: extra gravity (× normal) while the drop control is held in the air
