@@ -49,6 +49,17 @@ The browser suite's soak measured an average `Main.update` of 0.20 ms and 0.34 m
 - Slot-balanced A/B (`tests/abbench.js`): v1.7.0 (`e0d8fcf`) median 15.55 ms, v1.8.0 median 15.12 ms (ratio 0.97). That is no regression from the ghost (one extra translucent sphere and a ring, plus 10 samples a second).
 - Ghost storage is bounded to 16 ghosts and 400,000 characters of sample data, so `localStorage` stays well under typical 5 MB quotas.
 
+## v1.10.0 check (Replay & Performance)
+- **Method:**
+  - Chrome CPU profile of 600 autopilot frames (Classic, Medium preset, 1280×720, headless Chromium with SwiftShader).
+  - These are software-rendering numbers from the container, not real hardware. Physical Chromebook performance is still unverified.
+- **Result:**
+  - `Main.update` ≈ 1.03 ms of JS per frame, of which `Render.frame` ≈ 0.80 ms (the scene upload and the WebGL calls themselves).
+  - JS is not the bottleneck; the GPU (here, SwiftShader) is.
+  - The top application function by self time was `fmtNum` (0.5 % of samples), called by the HUD every frame.
+- **Change:** `fmtNum` now uses a hand-written thousands formatter: 0.37 → 0.13 µs per call in a Node microbenchmark. A unit test checks it gives the same text as `toLocaleString('en-US')`.
+  - The HUD already writes to the DOM only when a value changes (`UI._set`), so no other change was justified by the profile.
+
 ## Known costs / next steps
 - Bloom is a full-resolution extra pass (KNOWN_ISSUES R3).
 - Floor/grid shading is per-pixel; on Ultra Low the shader is already simplified.

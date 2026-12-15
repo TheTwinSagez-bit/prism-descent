@@ -2,6 +2,23 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.10.0] — 2026-12-15 — Replay & Performance
+
+### Added
+- **Replay regression suite** (`tests/replay.js`, in run-all and CI):
+  - 21 recorded runs: 7 modes × 3 seeds, one "wild" input stream per mode with heavy noise and full-lock bursts, 30 s each at the fixed 120 Hz step.
+  - Each run is checked twice. The recording and its replay must match step for step, and the replay must match a committed golden outcome (`tests/golden/replays.json`): alive/cause, position, event counts and a trace hash every second.
+  - Any change to physics or course generation that alters a run fails the suite. Changing a physics constant by 0.03 % fails all 21 cases.
+- **Course generation id (`COURSE_GEN`)** in `src/track.js`. Daily seeds and ghost data are keyed by it instead of by the release number, so releases that do not change the course no longer reset saved ghosts or change today's Daily. It stays `1.9`, so existing ghosts remain valid. When the replay suite fails because a course really changed, it prints a hint to bump `COURSE_GEN`.
+
+### Changed
+- **Zen pauses itself** after 30 s with no steering, jump or drop input (`Main.ZEN_IDLE`). An unattended tab no longer piles up lifetime distance, time or Zen achievements. (Pass R)
+- **Performance:** number formatting (`fmtNum`, used by the HUD and the results screen) uses a small hand-written thousands formatter, about 3× faster than `toLocaleString`. A unit test checks that it gives identical text. The profile behind this change is in PERFORMANCE.md (v1.10.0 check).
+
+### Fixed (regression pass R: no P0–P2; KNOWN_ISSUES R1–R2)
+- Restarting a Zen run no longer adds to the *Restarts* statistic. (R1)
+- Idle Zen farming of lifetime distance and time: see "Zen pauses itself" above. (R2)
+
 ## [1.9.19] — 2026-12-15 — Zen records policy and review fixes (pass Q)
 
 ### Changed (owner decision)

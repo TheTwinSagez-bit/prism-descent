@@ -539,6 +539,28 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass R: Zen pauses itself after ZEN_IDLE s without input and its restarts are not counted', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false;
+      Main.startRun('zen', { instant: true }); const run = Main.run;
+      for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      const early = Main.state;
+      run.lastInput = run.time - Main.ZEN_IDLE + 0.2; // as if idle for almost ZEN_IDLE seconds
+      for (let i = 0; i < 6; i++) Main.update(1 / 60);
+      const stillPlaying = Main.state;
+      for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      const idle = Main.state, t0 = run.time; for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      const frozen = run.time === t0;
+      const n0 = Save.data.stats.restarts; Main.restart(false); const counted = Save.data.stats.restarts - n0;
+      Main.startRun('classic', { instant: true }); const n1 = Save.data.stats.restarts; Main.pause(); Main.restart(false); const classic = Save.data.stats.restarts - n1;
+      return { early, stillPlaying, idle, frozen, counted, classic };
+    });
+    ok(r.early === 'playing' && r.stillPlaying === 'playing', 'no pause before the limit: ' + JSON.stringify(r));
+    ok(r.idle === 'paused' && r.frozen, 'idle Zen pauses and stops the clock: ' + JSON.stringify(r));
+    ok(r.counted === 0 && r.classic === 1, 'Zen restarts are not counted, Classic ones are: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass Q: Custom card keeps the course best and the speed sliders in step with the rules', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.custom; const saved = JSON.stringify(C);

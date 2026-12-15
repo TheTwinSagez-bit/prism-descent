@@ -172,7 +172,7 @@ const Main = {
       const sum = Progress.finishRun(run); Main.lastSummary = sum;
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
-    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
+    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
   },
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
@@ -205,6 +205,7 @@ const Main = {
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main.last = performance.now();
   },
+  ZEN_IDLE: 30, // seconds
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
@@ -240,7 +241,7 @@ const Main = {
       // Space / Enter keep starting and restarting everywhere else; during a run they jump
       if (st === 'playing' && Main.run) {
         if (Save.data.settings.controls.manualJump === false) return true; // still swallow the key: no page scrolling
-        Physics.requestJump(Main.run.st); return true;
+        Physics.requestJump(Main.run.st); Main.run.lastInput = Main.run.time; return true;
       }
       if (st === 'countdown') return true; // swallow (no page scroll), nothing to jump yet
       if (a === 'jump') return false;
@@ -454,6 +455,10 @@ const Main = {
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
+        // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
+        // tab does not pile up lifetime distance/time or Zen achievements (pass R)
+        if (Math.abs(raw) > 0.05 || st.drop || auto) run.lastInput = run.time;
+        if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes

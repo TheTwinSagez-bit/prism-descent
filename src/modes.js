@@ -26,7 +26,7 @@ const MODES = {
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
 
 const Modes = {
-  dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + VERSION.split('.').slice(0, 2).join('.'); },
+  dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + COURSE_GEN; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
@@ -102,7 +102,7 @@ const Scoring = {
 const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
   MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
-  gen() { return VERSION.split('.').slice(0, 2).join('.'); },
+  gen() { return COURSE_GEN; },
   // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
   paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },

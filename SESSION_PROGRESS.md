@@ -155,6 +155,12 @@
 - **Owner decision (Zen):** Zen counts toward lifetime time and distance and Zen achievements, and keeps separate records. The owner also asked to keep going without stopping for minor decisions, toward a meaningful v2.0.0.
 - **v1.9.19, "Zen records policy and review fixes (pass Q)":** local results: unit 66, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 45, deploy 10.
 
+- **Regression pass R** (v1.9.19):
+  - the fresh-clone suite of `baef220` was green; CI and Pages for v1.9.19 succeeded;
+  - the independent review confirmed the Zen policy against the real `Progress.finishRun` and re-checked the jump timers. It found no P0–P2 and two Zen P3s (KNOWN_ISSUES R1–R2);
+  - the count restarts.
+- **v1.10.0, "Replay & Performance":** replay suite, `COURSE_GEN`, `fmtNum`, Zen idle pause, pass R fixes. local: unit 68, replay 21 cases, 42 checks, 0 failures, reach 84/0, tunnels 192/0, stress 0, browser 46, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

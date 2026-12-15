@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass R (independent full review of `src/` on v1.9.19; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| R1 | P3 | Restarting a Zen run counted toward the *Restarts* statistic, against the 1.9.19 Zen policy | ✅ fixed in 1.10.0 |
+| R2 | P3 | Zen distance and time grew with no input: an unattended tab could earn lifetime-distance and Zen achievements | ✅ fixed in 1.10.0: Zen pauses after 30 s without input |
+
+Not a defect: saves from before 1.9.19 keep best-ofs and run counts that Zen runs produced back then. That data cannot be separated after the fact.
+
 ## Zen and records (owner decision, 1.9.19)
 
 The owner decided: "Allow Zen mode to contribute toward lifetime playtime, distance traveled, and Zen-specific achievements. However, maintain separate personal records for Zen mode and competitive modes."
@@ -252,7 +260,8 @@ How this was implemented:
   - the menu's headline *Personal best*.
 - **Judgement calls:**
   - Runs are not counted for Zen, because a Zen run can be finished at once, which would make *Play 250 runs* trivial to farm.
-  - Lifetime time and distance can only grow by actually playing.
+  - Lifetime time and distance can only grow by actually playing: since 1.10.0, Zen pauses itself after 30 s with no input (pass R2).
+  - Zen restarts are not counted (pass R1).
 
 ## P3
 | # | Issue | Status |

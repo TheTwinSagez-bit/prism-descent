@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.19';
+const VERSION = '1.10.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -151,7 +151,15 @@ function fmtTime(sec) {
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}.${t}` : `${s}.${t}s`;
 }
-function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
+// integer with thousands separators, the same text as toLocaleString('en-US') without its per-call ICU cost (HUD, every frame)
+function fmtNum(n) {
+  const r = Math.round(n);
+  if (!Number.isFinite(r) || Math.abs(r) >= 1e21) return r.toLocaleString('en-US');
+  const d = String(Math.abs(r));
+  let out = '';
+  for (let i = 0; i < d.length; i++) { if (i && (d.length - i) % 3 === 0) out += ','; out += d[i]; }
+  return (r < 0 ? '-' : '') + out;
+}
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
 // cut to n Unicode code points (never splits a surrogate pair, so encodeURIComponent stays safe)
 function cpSlice(s, n) { return Array.from(String(s == null ? '' : s)).slice(0, n).join(''); }

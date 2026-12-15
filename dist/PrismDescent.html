@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.19';
+const VERSION = '1.10.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -487,7 +487,15 @@ function fmtTime(sec) {
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}.${t}` : `${s}.${t}s`;
 }
-function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
+// integer with thousands separators, the same text as toLocaleString('en-US') without its per-call ICU cost (HUD, every frame)
+function fmtNum(n) {
+  const r = Math.round(n);
+  if (!Number.isFinite(r) || Math.abs(r) >= 1e21) return r.toLocaleString('en-US');
+  const d = String(Math.abs(r));
+  let out = '';
+  for (let i = 0; i < d.length; i++) { if (i && (d.length - i) % 3 === 0) out += ','; out += d[i]; }
+  return (r < 0 ? '-' : '') + out;
+}
 function fmtDate(ts) { try { return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; } }
 // cut to n Unicode code points (never splits a surrogate pair, so encodeURIComponent stays safe)
 function cpSlice(s, n) { return Array.from(String(s == null ? '' : s)).slice(0, n).join(''); }
@@ -1274,6 +1282,9 @@ const Music = {
 // (including the full sweep of moving ones) and to shift laterally no faster than the sphere can steer.
 'use strict';
 const ROW = 2; // length of one row of track (world units)
+// Course-generation generation: part of Daily seeds and ghost keys. Bump it only when the same seed would build a different
+// course (tests/replay.js golden replays fail then), so a version bump alone keeps players' ghosts and today's Daily course.
+const COURSE_GEN = '1.9';
 const PHYS = {
   // Jump forgiveness, in seconds of simulation time (fixed 120 Hz steps, so independent of the frame rate).
   // COYOTE: a normal jump is still allowed this long after rolling off an edge (never after a jump or ramp launch).
@@ -3837,7 +3848,7 @@ const MODES = {
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'custom'];
 
 const Modes = {
-  dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + VERSION.split('.').slice(0, 2).join('.'); },
+  dailySeed(d = new Date()) { return 'DAILY-' + localDateKey(d) + '-' + COURSE_GEN; },
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
@@ -3913,7 +3924,7 @@ const Scoring = {
 const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
   MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
-  gen() { return VERSION.split('.').slice(0, 2).join('.'); },
+  gen() { return COURSE_GEN; },
   // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
   paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
@@ -5704,7 +5715,7 @@ const Main = {
       const sum = Progress.finishRun(run); Main.lastSummary = sum;
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
-    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
+    if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
     Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
   },
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
@@ -5737,6 +5748,7 @@ const Main = {
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main.last = performance.now();
   },
+  ZEN_IDLE: 30, // seconds
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
@@ -5772,7 +5784,7 @@ const Main = {
       // Space / Enter keep starting and restarting everywhere else; during a run they jump
       if (st === 'playing' && Main.run) {
         if (Save.data.settings.controls.manualJump === false) return true; // still swallow the key: no page scrolling
-        Physics.requestJump(Main.run.st); return true;
+        Physics.requestJump(Main.run.st); Main.run.lastInput = Main.run.time; return true;
       }
       if (st === 'countdown') return true; // swallow (no page scroll), nothing to jump yet
       if (a === 'jump') return false;
@@ -5986,6 +5998,10 @@ const Main = {
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
+        // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
+        // tab does not pile up lifetime distance/time or Zen achievements (pass R)
+        if (Math.abs(raw) > 0.05 || st.drop || auto) run.lastInput = run.time;
+        if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes

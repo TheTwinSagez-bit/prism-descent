@@ -284,6 +284,17 @@ t('Zen catch inside a collapsing-platform segment: the platforms are rebuilt, no
     ok(recovers >= 1 && recovers <= 3, 'catches at ' + frac + ' / ' + v + ': ' + recovers); ok(st.s > c1, 'rode past the collapse segment at ' + frac + ' / ' + v);
   }
 });
+t('fmtNum: same text as toLocaleString en-US', () => {
+  const vals = [0, -0, 0.4, 0.5, -0.5, 1, 9, 10, 999, 1000, -1000, 12345, 999999, 1000000, -1234567.6, 2 ** 31, Number.MAX_SAFE_INTEGER, 1e20, 1e21, NaN, Infinity, -Infinity];
+  const rng = G.RNG('fmt'); for (let i = 0; i < 2000; i++) vals.push((rng.next() - 0.3) * 10 ** Math.floor(rng.next() * 12));
+  for (const v of vals) { const r = Math.round(v); eq(G.fmtNum(v), Object.is(r, -0) ? '0' : r.toLocaleString('en-US'), 'fmtNum(' + v + ')'); } // -0 shows as 0 (toLocaleString says "-0")
+});
+t('Daily seeds and ghost keys follow COURSE_GEN, not the version number', () => {
+  ok(/^\d+\.\d+$/.test(G.COURSE_GEN), 'COURSE_GEN looks like a generation number');
+  const run = G.createRun('daily', JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)));
+  ok(run.seed.endsWith('-' + G.COURSE_GEN), 'daily seed ' + run.seed);
+  eq(G.Ghost.gen(), G.COURSE_GEN, 'ghost generation');
+});
 t('Reset progress keeps the player settings', () => {
   const prev = G.Save.data; G.Save.data = G.Save.validate({});
   G.Save.data.settings.access.flashReduce = true; G.Save.data.settings.controls.keys.jump = ['KeyK']; G.Save.data.progress.xp = 999; G.Save.data.stats.runs = 7;

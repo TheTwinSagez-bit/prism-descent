@@ -18,7 +18,7 @@
 | 1.7.0 | Challenges: Rooftop Challenge, No-Jump Challenge, Precision; course bias | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel of scoring |
 | 1.8.0 | Ghost Race: best run replayed as a translucent ghost on the same seed, HUD gap, bounded storage | ✅ (unit + reach + tunnels + stress + browser + deploy) · 🟡 human feel |
 | 1.9.x | Review-fix series (passes 1–Q), jump buffer 100 ms / coyote 50 ms, Zen records policy | ✅ (all suites; independent review each release) |
-| 1.10.0 | Replay & Performance: replay-based regression tests, measured hot-path pass | ⬜ |
+| 1.10.0 | Replay & Performance: replay-based regression tests, measured hot-path pass | ✅ |
 | 1.11.0 | Feel: optional haptics, wind audio, speed-based preview distance on low presets | ⬜ |
 | 1.12.0 | Weekly Challenge | ⬜ |
 | 2.0.0 | Consolidation release after two clean regression passes; FINAL_REPORT.md | ⬜ |

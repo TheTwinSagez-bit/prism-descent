@@ -7,6 +7,9 @@
 // (including the full sweep of moving ones) and to shift laterally no faster than the sphere can steer.
 'use strict';
 const ROW = 2; // length of one row of track (world units)
+// Course-generation generation: part of Daily seeds and ghost keys. Bump it only when the same seed would build a different
+// course (tests/replay.js golden replays fail then), so a version bump alone keeps players' ghosts and today's Daily course.
+const COURSE_GEN = '1.9';
 const PHYS = {
   // Jump forgiveness, in seconds of simulation time (fixed 120 Hz steps, so independent of the frame rate).
   // COYOTE: a normal jump is still allowed this long after rolling off an edge (never after a jump or ramp launch).
