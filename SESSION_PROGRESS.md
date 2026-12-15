@@ -132,6 +132,9 @@
   - the independent review confirmed the jump timers and found two P2 scoring holes (coyote side hops, Zen roof catches) and one P3 (KNOWN_ISSUES M1–M3);
   - the count restarts.
 - **v1.9.15, "Review fixes (pass M)":** M1–M3 fixed; local results: unit 63, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 42, deploy 10.
+  - Pushed as `23c1424`; CI green, Pages deploy succeeded.
+- **Regression pass N** (v1.9.15): the fresh-clone suite of `23c1424` was green (unit 63, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 42, deploy 10). The independent review confirmed the jump timers and the gap/recovery rules (0 false gap jumps in 5,088 adversarial landings) and found no P0–P2: one P3 fixed, one judgement call kept by design (KNOWN_ISSUES N1–N2). Because a defect was fixed, the count restarts.
+- **v1.9.16, "Review fixes (pass N)":** N1 fixed; local results: unit 63, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 42, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

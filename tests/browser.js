@@ -485,12 +485,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       C.manualJump = false; Main.startRun('classic', { instant: true }); const off = Main.run.P.jump;
       Main.pause(); UI.show('settings', { tab: 'controls' });
       const inp = document.querySelector('input[aria-label="Manual jump"]'); if (inp) inp.click();
-      const on = Main.run.P.jump; C.manualJump = true;
-      return { caught, normal, off, on, found: !!inp };
+      const on = Main.run.P.jump;
+      C.manualJump = false; C.fastFall = false; Main.applySettings(); const afterOff = [Main.run.P.jump, Main.run.P.fastFall];
+      C.manualJump = true; C.fastFall = true; Main.applySettings(); const afterOn = [Main.run.P.jump, Main.run.P.fastFall];
+      return { caught, normal, off, on, found: !!inp, afterOff, afterOn };
     });
     ok(r.caught.chain === 0 && r.caught.same, 'catch landing: ' + JSON.stringify(r.caught));
     ok(r.normal === 1, 'a real jump onto a roof still scores');
     ok(r.found && r.off === false && r.on === true, 'manual jump follows the setting mid-run: ' + JSON.stringify(r));
+    ok(JSON.stringify(r.afterOff) === '[false,false]' && JSON.stringify(r.afterOn) === '[true,true]', 'restore / import (applySettings) updates the live run: ' + JSON.stringify(r));
     await toMenu();
   });
 

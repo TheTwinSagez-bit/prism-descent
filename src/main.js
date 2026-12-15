@@ -92,6 +92,8 @@ const Main = {
     root.classList.toggle('reduced', S.gfx.reducedMotion);
     $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
+    // a live run follows Restore defaults / Import too (the Controls toggles already update it)
+    if (Main.run) { if (!Main.run.P.forceNoJump) Main.run.P.jump = S.controls.manualJump !== false; Main.run.P.fastFall = S.controls.fastFall !== false; }
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
   },

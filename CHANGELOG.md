@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.16] — 2026-12-15 — Review fixes (pass N)
+
+Patch from regression pass N, an independent full review of `src/` on v1.9.15. It found no P0–P2 defects and confirmed the jump timers and the 1.9.15 gap and recovery rules. One P3 was fixed. One judgement call was kept by design (KNOWN_ISSUES N1–N2).
+
+### Fixed
+- **Settings and the live run:** *Restore default settings* and *Import save* from the pause menu now update Manual jump and Fast fall for the current run too.
+
 ## [1.9.15] — 2026-12-15 — Review fixes (pass M)
 
 Patch from regression pass M, an independent full review of `src/` on v1.9.14. It confirmed the jump timers. It found two P2 scoring holes and one P3 setting bug. Details are in KNOWN_ISSUES M1–M3.

@@ -198,6 +198,14 @@ The jump buffer and coyote logic was reviewed again and found correct.
 | M2 | P2: in Zen, every void-fall catch onto a tunnel roof scored a rooftop landing and grew the chain, so it could be farmed for roof achievements | ✅ 1.9.15 (catch landings earn no roof, gap or perfect bonus and reset the chain; unit and browser tests) |
 | M3 | P3: turning Manual jump on from the pause menu did nothing until the next run | ✅ 1.9.15 (applies at once; browser test) |
 
+## Found by regression pass N (independent full review of `src/` on v1.9.15; no P0–P2)
+The jump buffer, coyote time and the 1.9.15 gap and recovery rules were reviewed and found correct. An adversarial edge-hop test on 8 segment types gave 0 false gap jumps in 5,088 landings.
+
+| # | Issue | Status |
+|---|---|---|
+| N1 | P3: Restore default settings or Import while paused left the live run's Manual jump / Fast fall out of step with the settings | ✅ 1.9.16 (`applySettings` updates the live run; browser test) |
+| N2 | P3 (judgement call): on "Roof openings" tunnels, jumping over a roof hole and landing on the same roof scores a gap jump and a rooftop chain landing | Kept by design: the hole is open space in the line of travel, a designed hazard like the gap between two roofs. It is not hopping in place, and each hole can be crossed only once per pass |
+
 **Design note for the owner (not a defect, unchanged):**
 - Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
 - If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.
