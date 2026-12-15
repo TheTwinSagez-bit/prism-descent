@@ -126,7 +126,9 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
         // recentre on the safe corridor first: a jump keeps sideways momentum, and the steering test above drifted right
         const h0 = await f.evaluate(() => { const st = Main.run.st; st.x = Bot.corr(st.s); st.vx = 0; return Main.run.hops || 0; });
         await p.keyboard.down(key); await p.waitForTimeout(120); await p.keyboard.up(key);
-        ok((await f.evaluate(() => Main.run.hops || 0)) > h0, key + ' jumps in iframe');
+        // the press is applied on the next physics step, which a slow runner may not have reached yet
+        await f.waitForFunction((h) => (Main.run.hops || 0) > h, h0, { timeout: 5000 }).catch(() => {});
+        ok((await f.evaluate(() => Main.run.hops || 0)) === h0 + 1, key + ' jumps once in iframe');
       }
       ok((await f.evaluate(() => Main.state)) === 'playing', 'still playing after jumps');
       // host page must not scroll from arrow keys / Space while playing
