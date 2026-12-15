@@ -1,0 +1,73 @@
+# Known issues & backlog
+
+Priority: **P0** game-breaking · **P1** major gameplay / functionality · **P2** usability / performance · **P3** visual / experience · **P4** optional.
+Status: ⬜ open · 🔧 in progress · ✅ fixed (with the test that guards it).
+
+Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/saves and rendering/audio, plus my own screenshot review. "Evidence" is what was measured or observed.
+
+## P0
+| # | Issue | Evidence | Status |
+|---|---|---|---|
+| G1 | A hop in front of a tunnel mouth, or inside a sloped or chain tunnel, killed with "wall": at default jump height the sphere's top rises above the 2.4 m roof underside | Hopping bot: 8/25 classic runs died; mouth sweep: 5–17/40 hop offsets lethal | ✅ under a slab = ceiling push-down; a clipped thin roof edge rolls up or deflects. Unit test "hopping anywhere near or inside a tunnel never kills" (5 variants × 4 speed/jump settings × 71 offsets) |
+| G2 | Ramps were sized from a speed model that ignored slope acceleration and gravity, so launches overshot | Practice accel 0: 23/32 launches overshot, longest flight 5.4 s at low gravity | ✅ speed table integrated from the physics law (gentlest and steepest pitch); landings also cover a jump at the lip; Practice accel 0 = fixed speed. Re-probe: overshoot without a lip jump 23 → 0, longest flight 5.4 → 1.75 s, 0 deaths |
+
+## P1
+| # | Issue | Evidence | Status |
+|---|---|---|---|
+| 1 | Manual jumps off a roof never set `fromRoof`: it was read after `st.tile` had been cleared. Roof-to-roof hops counted as shortcuts, and gap detection off roofs was broken | `physics.js` jump block | ✅ unit "roof hops remember the roof they left" |
+| 2 | Rooftop chain farming: hopping in place on one roof scored a chain landing every hop, up to 480 points a hop | code review | ✅ landings only score when jumping up onto a roof or across a gap |
+| G3 | Shards × the ×5 combo dominated scores (a roof route scored about 3× the ground route; shards alone gave 4–6k of 9–11k) | Audit probe | ✅ shards 100 → 25, and pickups no longer build or extend the combo |
+| G4 | Boost pads added +9 u/s in a single substep | about 1080 u/s² | ✅ applied over about 0.3 s |
+| G5 | Keyboard taps were twitchy at speed (a 100 ms tap at 90 u/s could leave a 9 m track) | Audit probe | ✅ digital steering ramps in over 0.1 s; release and reverse stay fast; analogue untouched |
+| 3 | A literal "null" text node on Settings → Controls when no key conflicts exist | audit screenshot 1366x768-settings-controls | ✅ (array spread + filter) |
+| 4 | Key rebinding stays armed after leaving the screen; the next key press is captured | audit probe | ✅ `UI.show` clears the capture |
+| 5 | Tutorial top is clipped and can't be scrolled to on small screens (375x667, 844x390) | audit screenshots | ✅ centred panels use auto margins |
+| 6 | Results screen: Retry is below the fold on phones | 375x667-results | ✅ arcade results layout: Retry right under the score |
+| 7 | Touch buttons cover the speedometer (portrait) and the road ahead (landscape) | 375x667-hud, 844x390-hud | ✅ thumb layout; speedometer and combo move up on touch |
+| 8 | Studio preview on portrait phones shows only sky (the ball is under the panel) | 390x844-studio | ✅ camera view offset frames the preview strip |
+| 9 | Settings changed less than 0.4 s before the tab closes are lost (no save on pagehide) | audit probe | ✅ save flushes on pagehide / hidden |
+| 10 | Imported themes beyond 60 are silently deleted on reload | audit probe: 103 became 60 | ✅ limit raised to 200, enforced at import and save with a message |
+| 11 | A full storage quota fails silently | audit probe | ✅ one-time toast when a write fails |
+| R1 | Switching anti-aliasing (any preset change between Low and Medium) created a new WebGL context without releasing the old one; after repeated switches the browser could drop contexts and freeze the game (`Render.lost` stuck) | audit probe; browser test "camera lowered inside" failed after the preset test | ✅ old renderer disposed + context released; browser test "context survives 20 AA switches" |
+| R2 | Audio could clip with many overlapping sounds; audio kept running in hidden tabs | audit probe | ✅ master limiter; context suspended while hidden |
+
+## P2
+| # | Issue | Status |
+|---|---|---|
+| 12 | Practice (including invincible runs) can unlock per-run achievements | ✅ |
+| 13 | Save sanitising: XP has no upper clamp; records and leaderboard fields of the wrong type show NaN or Invalid Date | ✅ |
+| 14 | Saves from a newer version are cut down without a backup | ⬜ |
+| 15 | Text-size setting misses 12 px labels (version line, key hints, stat labels, kbd, table headers) | ⬜ |
+| 16 | Confirm and prompt dialogs don't trap focus; Esc leaves their promise unresolved | ✅ |
+| 17 | Esc needs two presses when a toggle or slider is focused (`_typing` treats them as text fields) | ✅ |
+| 18 | On Automatic graphics, the sliders show values that aren't in effect | ⬜ |
+| 19 | "Race seed" from a Time Trial record ignores that record's duration | ✅ |
+| 20 | Time played shows minutes only (600:00.0 for 10 h) | ⬜ |
+| 21 | The default Prism theme fails the studio's own sphere/track contrast check (1.2:1); 4 more presets failed it too | ✅ unit "every preset passes the studio readability check" |
+| 22 | Leaderboard and record tables overflow on phones | ⬜ |
+| 23 | Touch targets under 40 px (small buttons, swatches, summaries) | ⬜ |
+| 24 | Two open tabs overwrite each other's progress | ⬜ |
+| 25 | Main menu panel clips its bottom stat chips at 1280x720 | ✅ two-column nav on short screens (browser screenshot 01-menu) |
+| 26 | Tunnel roof fade uses a coarse dither that reads as noise across the screen | ⬜ |
+| G6 | Difficulty plateaus at about 75 s (d = 1 at 4.2 km); up to 12 hard segments in a row | ⬜ → v1.3 director |
+| G7 | 23 % of rows are settle filler; 44.6 % featureless rows at d = 1 | ⬜ → v1.3 |
+| G8 | Precision ramp: hopping at 60 u/s overshoots the narrow landing (15/91) | ⬜ |
+| G9 | Ultra Low render distance gives < 0.8 s preview at hardcore top speed | 🔧 distance 90 → 115 (≈1 s); speed-based preview still open |
+
+## Open render / audio items (P2–P3)
+| # | Issue | Status |
+|---|---|---|
+| R3 | Bloom adds a full-screen pass even where its effect is small; consider half-resolution bloom on High | ⬜ |
+| R4 | The game keeps rendering every frame while paused | ⬜ |
+| R5 | Music keeps full volume on the pause menu (no ducking); no tunnel ambience | ⬜ |
+| R6 | The service worker has no network timeout: on a very slow connection the first load waits for the network | ⬜ |
+
+## P3
+| # | Issue | Status |
+|---|---|---|
+| 27 | 844x390 studio title touches the undo button; "Live preview" tag has low contrast; studio autofocus lands on "Chase view"; hex value shown twice | ⬜ |
+| 28 | Achievement toasts aren't de-duplicated or capped | ⬜ |
+| 29 | Settings tabs aren't `role=tablist` | ⬜ |
+| 30 | Statistics are one flat list of tiles (should be grouped); some tracked stats are never shown (Time Trials finished, themes imported/shared) | ⬜ |
+| G10 | Menu demo steps are frame-rate dependent (`Math.round(dt/SIM_DT)`), cosmetic only | ⬜ |
+| 31 | Missing stats: total deaths, obstacles avoided, daily challenges completed / streak | ⬜ |

@@ -3,9 +3,10 @@
 const SAVE_KEY = 'prism-descent-save';
 const SAVE_VERSION = 3;
 
+const MAX_THEMES = 200; // custom themes kept in the save
 const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], start: ['Space', 'Enter'], pause: ['Escape', 'KeyP'],
-  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'],
+  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'], drop: ['ArrowDown', 'KeyS'],
 };
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -15,7 +16,7 @@ const DEFAULT_SAVE = {
       reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
-    controls: { keys: DEFAULT_KEYS, manualJump: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
@@ -28,7 +29,7 @@ const DEFAULT_SAVE = {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
-    hops: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
+    hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -89,10 +90,12 @@ const Save = {
       const k = d.settings.controls.keys[a];
       keys[a] = Array.isArray(k) ? k.filter((x) => typeof x === 'string').slice(0, 3) : DEFAULT_KEYS[a].slice();
     }
-    // saves from before the jump action: give it the default keys that the player hasn't used for something else
-    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys.jump)) {
-      const used = new Set(Object.entries(keys).filter(([a]) => a !== 'jump').flatMap(([, c]) => c));
-      keys.jump = DEFAULT_KEYS.jump.filter((c) => !used.has(c));
+    // saves from before the jump (1.1) / fast-fall (1.2) actions: give them the default keys the player hasn't used elsewhere
+    for (const act of ['jump', 'drop']) {
+      if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys[act])) {
+        const used = new Set(Object.entries(keys).filter(([a]) => a !== act).flatMap(([, c]) => c));
+        keys[act] = DEFAULT_KEYS[act].filter((c) => !used.has(c));
+      }
     }
     d.settings.controls.keys = keys;
     const g = d.settings.gfx;
@@ -111,7 +114,7 @@ const Save = {
     C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
     C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
     // themes
-    d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, 60).map((t) => {
+    d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, MAX_THEMES).map((t) => {
       const s = Themes.sanitize(t); s.id = typeof t.id === 'string' && t.id.startsWith('custom-') ? t.id : 'custom-' + hashStr(JSON.stringify(t) + Math.random()).toString(36); return s;
     });
     const ids = new Set(d.theme.custom.map((t) => t.id));
@@ -121,14 +124,17 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
-    d.progress.xp = Math.max(0, d.progress.xp);
+    d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
     d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
-    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; }
+    // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
+    const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
+    const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });
+    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else d.records[k] = row(r, 'best'); }
     for (const k of Object.keys(d.boards)) {
-      d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && Number.isFinite(e.score)).slice(0, 10) : [];
+      d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
     for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k])) delete d.daily.history[k];
     return d;
@@ -149,7 +155,19 @@ const Save = {
     try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
-  write() { if (Save.data) Store.set(SAVE_KEY, Save.data); },
+  // returns false when the browser refused the write (storage blocked or full); tells the player once
+  write() {
+    clearTimeout(Save._timer); Save._timer = null;
+    if (!Save.data) return true;
+    const ok = Store.set(SAVE_KEY, Save.data);
+    if (!ok && Store.ok && !Save._warned && typeof UI !== 'undefined' && UI.toast) {
+      Save._warned = true; Save.status = 'full';
+      UI.toast('Export your save from Settings → Data to keep it.', "Progress can't be saved (storage full)");
+    }
+    return ok;
+  },
+  // write now if a save is pending (page hidden / closing)
+  flush() { if (Save._timer) Save.write(); },
   // debounced save
   touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
   exportText() { return JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data }); },

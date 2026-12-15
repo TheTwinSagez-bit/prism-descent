@@ -17,3 +17,15 @@ util → themes → cosmetics → save → audio → track → physics → rende
 
 ## Tests
 `bash tests/run-all.sh` — see TESTING.md.
+
+## Standing directive: continuous development
+Prism Descent is developed continuously, with no final version. Each session:
+1. Read `AUTONOMOUS_DEVELOPMENT.md` first: current state, next task, continuation steps. Then read `SESSION_PROGRESS.md`, `PRODUCT_BACKLOG.md` and `KNOWN_ISSUES.md`.
+2. Work the cycle: audit → prioritise (P0–P4) → implement → test (add a regression test for every defect) → review screenshots and metrics → document → commit → release → verify the deploy → reassess.
+3. Use semantic versioning. Patch = fixes, balance, performance. Minor = new mechanics, modes, content or systems. Major = substantial evolution. Never bump the version without a real change. `VERSION` lives in `src/util.js`; the daily seed uses major.minor.
+4. A release needs all quality gates: code, gameplay, regression, performance, interface, production. That means the full suite green (`bash tests/run-all.sh`) and CI green. Then:
+   - Tag `vX.Y.Z` on main and create a GitHub Release where allowed.
+   - Update CHANGELOG, RELEASE_HISTORY, QUALITY_METRICS, ROADMAP, PRODUCT_BACKLOG and AUTONOMOUS_DEVELOPMENT.
+5. Never force-push, rewrite history or delete releases. Never touch other repositories (Domain Breaker, slope). No paid services, accounts, ads or third-party assets. Never fabricate test or hardware results.
+6. Owner commands: PAUSE / RESUME / STOP DEVELOPMENT, STATUS REPORT, PRIORITIZE: X, STABILITY MODE / FEATURE MODE, FREEZE / RESUME RELEASES.
+7. Run heavy suites one at a time. In-container parallel runs slow the headless game about 20× and break timing-based waits.

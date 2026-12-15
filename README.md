@@ -23,6 +23,7 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 |---|---|
 | Steer | A / ← and D / → |
 | Jump | ↑ / W, or Space during a run (no double jump; holding the key does not repeat) |
+| Fast fall | hold ↓ / S in the air (drops faster; forward speed is kept) |
 | Start / retry | Space or Enter |
 | Pause / back | Esc or P |
 | Instant restart | R |
@@ -31,11 +32,11 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Customisation studio | C |
 | Developer tools (non-competitive modes only) | \` |
 
-Touch: hold the left or right half of the screen (optional on-screen buttons) and tap ▲ to jump. Gamepad: left stick / d-pad steers, A starts and jumps, d-pad ↑ jumps, Start pauses, menus are navigable with the d-pad.
+Touch: hold the left or right half of the screen (optional on-screen buttons) tap ▲ to jump and hold ▼ to fast-fall. Gamepad: left stick / d-pad steers, A starts and jumps, d-pad ↑ jumps, d-pad ↓ or stick down fast-falls, Start pauses, menus are navigable with the d-pad.
 
 ## Features
 
-- **Physics:** fixed 120 Hz timestep with sub-stepping (no tunnelling at any speed), momentum steering, gravity on slopes, ramps and airborne flight with reduced air control, landings, wall crashes, void falls. **Manual jump** from any surface: momentum is kept, air steering is limited, no double jump, 0.1 s coyote time and input buffer; it can be turned off (Settings → Controls), and jump height / gravity are adjustable in Practice and Custom. Courses never require jumping.
+- **Physics:** fixed 120 Hz timestep with sub-stepping (no tunnelling at any speed), momentum steering, gravity on slopes, ramps and airborne flight with reduced air control, landings, wall crashes, void falls. **Manual jump** from any surface: momentum is kept, air steering is limited, no double jump, 0.1 s coyote time and input buffer; hold ↓ / S in the air to **fast-fall**; it can be turned off (Settings → Controls), and jump height / gravity are adjustable in Practice and Custom. Courses never require jumping.
 - **Procedural course:** 25 segment types (straights, declines, narrow bridges, wide platforms, ramps, big jumps, split / converging paths, curves, tunnels, zigzags, moving platforms, rotating obstacles, alternating platforms, boost pads, precision landings, spiral descent, collapsing tiles, floating islands, risk-reward shortcuts, slaloms…). **Rideable tunnels** in 12 styles (standard, wide rooftop, narrow precision, curved, sloped, entrance ramps, roof-gap chains, split-level, rooftop obstacles, roof openings, side-by-side, elevated bridges): solid roofs you can reach by ramp or jump, the interior is the safe route, rooftops score double distance plus landing/chain/shortcut bonuses, and the camera lowers inside tunnels and fades roofs that would block the view. A *safe corridor* is threaded through every row and jump gaps are sized from the projected speed window, so a reachable route always exists. Seeded and replayable; share a seed with `?seed=YOURSEED`.
 - **Customisation studio:** every colour of the sphere, trail, track, environment, hazards and interface, with a picker (SV square, hue, RGB, HEX, brightness, saturation), opacity/glow sliders, gradient editors, rainbow cycling, per-colour locks, randomise / reset per category or everything, undo/redo, copy/paste, recent colours and favourites, contrast warnings plus automatic contrast protection, live 3D preview. Save, rename, duplicate and delete themes; share them as compact `PD1.` codes or JSON files.
 - **29 themes:** Prism (default), 25 named presets (Toxic Green, Blood Moon, Arctic Ice, … Rainbow Rush) and three colour-vision-friendly presets.

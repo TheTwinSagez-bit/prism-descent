@@ -3,20 +3,20 @@
 const ACTIONS = [
   ['left', 'Steer left'], ['right', 'Steer right'], ['start', 'Start / restart'], ['pause', 'Pause / back'],
   ['restart', 'Restart'], ['fullscreen', 'Fullscreen'], ['mute', 'Mute'], ['customize', 'Open customisation'],
-  ['jump', 'Jump (Start keys also jump during a run)'],
+  ['jump', 'Jump (Start keys also jump during a run)'], ['drop', 'Fast fall (hold in the air)'],
 ];
 const KEY_NAMES = { Space: 'Space', Escape: 'Esc', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: 'Enter', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl', Backspace: 'Backspace', Tab: 'Tab' };
 function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KEY_NAMES[code]; return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '); }
 
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
-  touch: { left: false, right: false, steer: 0, active: false, ids: new Map() },
-  pad: { steer: 0, prev: [], connected: false, navT: 0 },
+  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false },
+  pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
     window.addEventListener('keydown', Input._kd, true);
     window.addEventListener('keyup', (e) => { Input.down.delete(e.code); });
-    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = false; });
+    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });
   },
@@ -25,7 +25,12 @@ const Input = {
     for (const a of Object.keys(k)) if (k[a].includes(code)) return a;
     return null;
   },
-  _typing(e) { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); },
+  // only text entry counts as typing: toggles, sliders and colour inputs must not swallow Esc / game keys
+  _typing(e) {
+    const t = e.target; if (!t) return false;
+    if (t.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'color', 'button', 'submit'].includes((t.type || '').toLowerCase());
+    return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+  },
   _kd(e) {
     if (Input.capturing) {
       e.preventDefault(); e.stopPropagation();
@@ -36,7 +41,7 @@ const Input = {
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
-    if (a === 'left' || a === 'right') { Input.down.add(e.code); if (playing) e.preventDefault(); }
+    if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
     // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
     if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
@@ -58,6 +63,11 @@ const Input = {
     s = clamp(s, -1, 1);
     return Input.cfg.invert ? -s : s;
   },
+  // fast-fall control held (keyboard, touch ▼, gamepad d-pad down / stick down)
+  drop() {
+    for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
+    return Input.touch.drop || Input.pad.drop;
+  },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
@@ -65,7 +75,7 @@ const Input = {
   },
   // ---- gamepad ----
   pollPad() {
-    Input.pad.steer = 0;
+    Input.pad.steer = 0; Input.pad.drop = false;
     if (!Input.cfg.gamepad || !navigator.getGamepads) return;
     let gp = null;
     try { for (const g of navigator.getGamepads()) if (g && g.connected) { gp = g; break; } } catch (e) { return; }
@@ -83,6 +93,7 @@ const Input = {
     if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');
+    if (playing) Input.pad.drop = btn(13) || (gp.axes[1] || 0) > 0.6;
     if (!playing && (typeof UI !== 'undefined')) {
       Input.pad.navT -= 1 / 60;
       const ay = gp.axes[1] || 0;
@@ -111,6 +122,12 @@ const Input = {
     // jump button: one jump per press (holding it does not repeat)
     for (const b of $$('[data-jump]')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });
+    }
+    // fast-fall button: held
+    for (const b of $$('[data-drop]')) {
+      const on = (e) => { e.preventDefault(); e.stopPropagation(); T.drop = true; try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } };
+      const off = () => { T.drop = false; };
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
     // visible buttons (pointer events so mouse works too)
     for (const b of $$('[data-steer]')) {

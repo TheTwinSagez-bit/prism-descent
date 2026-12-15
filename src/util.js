@@ -1,6 +1,6 @@
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -147,7 +147,8 @@ const Store = {
 // ---------- misc ----------
 function fmtTime(sec) {
   sec = Math.max(0, sec);
-  const m = Math.floor(sec / 60), s = Math.floor(sec % 60), t = Math.floor((sec * 10) % 10);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60), t = Math.floor((sec * 10) % 10);
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}.${t}` : `${s}.${t}s`;
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }

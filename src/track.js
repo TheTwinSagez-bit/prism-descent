@@ -11,6 +11,7 @@ const PHYS = {
   COYOTE: 0.1, JUMP_BUF: 0.1, // seconds of grace after leaving an edge / before landing
   R: 0.5, // collision radius of the sphere. Cosmetics never change it.
   GRAV: 38, // gravity (u/s²)
+  DROP: 1.6, // fast fall: extra gravity (× normal) while the drop control is held in the air
   STEP: 0.32, // tallest step-up the sphere can roll onto
   THICK: 0.7, // platform thickness
   CORR: 0.6, // corridor half-width for the sphere centre
@@ -97,12 +98,33 @@ const Track = {
     return n;
   },
   // projected speed window at distance s (used for jump sizing)
+  // Integrates the same speed law as Physics (engine accel + slope pull, capped by vmax) for the gentlest and
+  // the steepest pitch the generator uses, so jump sizing matches what the sphere will really do.
   speedWindow(s) {
     const P = Track.P;
     if (P.fixedSpeed) return [P.v0 * 0.97, P.v0 * 1.03 + 0.5];
-    const a = PHYS.ACC * Math.max(0.05, P.accel) * 0.8;
-    const v = Math.min(P.vmax, Math.sqrt(P.v0 * P.v0 + 2 * a * s));
-    return [Math.max(P.v0 * 0.95, v * 0.72), Math.min(P.vmax * 1.32, v * 1.25 + 8)];
+    const T = Track._speedTable(), i = Math.max(0, s) / T.step, k = Math.min(T.lo.length - 2, Math.floor(i)), f = Math.min(1, i - k);
+    const lo = T.lo[k] + (T.lo[k + 1] - T.lo[k]) * f, hi = T.hi[k] + (T.hi[k + 1] - T.hi[k]) * f;
+    // + boost-pad headroom (pads add speed and allow up to 1.3 × vmax briefly)
+    return [Math.max(P.v0 * 0.95, lo * 0.92), Math.min(P.vmax * 1.32, hi * 1.08 + 8)];
+  },
+  _speedTable() {
+    const P = Track.P, key = [P.v0, P.vmax, P.accel, P.gravity].join();
+    if (Track._vt && Track._vt.key === key) return Track._vt;
+    const step = 20, n = 20000; // 400 km of table, then constant
+    const run = (pitch) => {
+      const out = new Float32Array(n + 2); let v = P.v0, s = 0, idx = 0; const dt = 1 / 30;
+      const a0 = PHYS.ACC * P.accel + PHYS.GRAV * P.gravity * Math.sin(pitch) * 0.16;
+      while (idx <= n + 1) {
+        while (s >= idx * step && idx <= n + 1) out[idx++] = v;
+        const k = 1 - (v / P.vmax) ** 2;
+        v = Math.max(4, v + a0 * Math.max(-0.5, k) * dt); s += v * dt;
+        if (Math.abs(k) < 1e-4) { while (idx <= n + 1) out[idx++] = v; }
+      }
+      return out;
+    };
+    Track._vt = { key, step, lo: run(0.07), hi: run(0.38) };
+    return Track._vt;
   },
   _genRow() {
     if (!Track.queue.length) Track._genSegment();
@@ -435,7 +457,9 @@ function Builder(G, segId, sStart) {
       while (m > 0.14 && flightDist(vmax, vmax * m, dh, g) > (o.maxFly || 64)) m -= 0.03;
       const rampRows = o.rampRows || 3, top = m * rampRows * ROW;
       // airborne horizontal reach measured from the ramp top
-      const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m, dh - top, g);
+      // the far landing also covers a manual jump at the lip (launch + jump speed)
+      const vjLip = P.jump !== false ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
+      const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m + vjLip, dh - top, g);
       let gapRows = o.gap === false ? 0 : Math.max(0, Math.floor(0.62 * dMin / ROW));
       if (o.gapMax != null) gapRows = Math.min(gapRows, o.gapMax);
       const landRows = Math.ceil(Math.max(0, dMax - gapRows * ROW) / ROW) + 6;

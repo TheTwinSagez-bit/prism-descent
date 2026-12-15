@@ -17,8 +17,8 @@ vec3 hue2rgb(float h){ return clamp(abs(mod(h*6.0+vec3(0,4,2),6.0)-3.0)-1.0, 0.0
 const GLSL_FOG = `float fogF(float d, float dens){ return 1.0 - exp(-dens*dens*d*d); }`;
 
 const GFX_PRESETS = {
-  ultralow: { scale: 0.45, dist: 90, particles: 0.3, aa: false, bloom: false, glow: false, shadows: false, reflections: false, detail: 0, motionBlur: false },
-  low: { scale: 0.62, dist: 120, particles: 0.6, aa: false, bloom: false, glow: true, shadows: true, reflections: false, detail: 1, motionBlur: false },
+  ultralow: { scale: 0.45, dist: 115, particles: 0.3, aa: false, bloom: false, glow: false, shadows: false, reflections: false, detail: 0, motionBlur: false },
+  low: { scale: 0.62, dist: 140, particles: 0.6, aa: false, bloom: false, glow: true, shadows: true, reflections: false, detail: 1, motionBlur: false },
   medium: { scale: 0.8, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true, reflections: false, detail: 2, motionBlur: false },
   high: { scale: 1, dist: 220, particles: 1.3, aa: true, bloom: true, glow: true, shadows: true, reflections: true, detail: 2, motionBlur: false },
   ultra: { scale: 1.25, dist: 300, particles: 2, aa: true, bloom: true, glow: true, shadows: true, reflections: true, detail: 3, motionBlur: false },
@@ -52,9 +52,16 @@ const Render = {
     if (!r.getContext()) throw new Error('no WebGL context');
     r.outputEncoding = THREE.LinearEncoding;
     r.setClearColor(0x000000, 1);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
-    canvas.addEventListener('webglcontextrestored', () => { Render.lost = false; });
-    if (old) { old.replaceWith(canvas); if (Render.renderer) Render.renderer.dispose(); } else Render.host.prepend(canvas);
+    // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
+    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) Render.lost = false; });
+    if (old) {
+      old.replaceWith(canvas);
+      // release the old context now: browsers cap live WebGL contexts (~16) and kill the oldest otherwise
+      const P = Render._post; if (P) for (const k of Object.keys(P)) if (P[k] && P[k].isWebGLRenderTarget) P[k].dispose();
+      if (Render.renderer) { Render.renderer.dispose(); try { Render.renderer.forceContextLoss(); } catch (e) { /* ignore */ } }
+    } else Render.host.prepend(canvas);
+    Render.lost = false;
     Render.canvas = canvas; Render.renderer = r; Render.aa = aa;
     Render._post = null;
   },
@@ -341,7 +348,9 @@ const Render = {
         Render._attr(T.corr, 'iData', nc, r.gap ? 1 : 0, 0, 0, 0); nc++;
       }
     }
-    const fin = (m, n, attrs) => { m.count = n; m.instanceMatrix.needsUpdate = true; for (const a of attrs) m.geometry.attributes[a].needsUpdate = true; };
+    // upload only the live instances (the buffers are sized for the worst case: whole-array uploads cost ~0.7 MB a frame)
+    const up = (at, n) => { at.updateRange.offset = 0; at.updateRange.count = n * at.itemSize; at.needsUpdate = true; };
+    const fin = (m, n, attrs) => { m.count = n; up(m.instanceMatrix, n); for (const a of attrs) up(m.geometry.attributes[a], n); };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
     fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
     Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
@@ -485,6 +494,7 @@ const Render = {
     if (n <= 0) return;
     const c = P.tmp.set(color), O = Render.origin;
     const sp = o.spread ?? 4, up = o.up ?? 2, life = o.life ?? 0.8, size = o.size ?? 0.18;
+    if (n > 0) P.emitted = true;
     for (let k = 0; k < n; k++) {
       const i = P.cursor; P.cursor = (P.cursor + 1) % P.N;
       P.pos[i * 3] = x - O[0] + (o.jit || 0) * (Math.random() - 0.5); P.pos[i * 3 + 1] = y - O[1] + (o.jit || 0) * (Math.random() - 0.5); P.pos[i * 3 + 2] = z - O[2] + (o.jit || 0) * (Math.random() - 0.5);
@@ -496,15 +506,20 @@ const Render = {
   },
   _updParticles(dt) {
     const P = Render.P;
+    let live = 0;
     for (let i = 0; i < P.N; i++) {
       if (P.life[i] <= 0) { if (P.alpha[i] !== 0) P.alpha[i] = 0; continue; }
+      live++;
       P.life[i] -= dt;
       P.vel[i * 3 + 1] -= P.grav[i] * dt;
       P.pos[i * 3] += P.vel[i * 3] * dt; P.pos[i * 3 + 1] += P.vel[i * 3 + 1] * dt; P.pos[i * 3 + 2] += P.vel[i * 3 + 2] * dt;
       P.alpha[i] = Math.max(0, P.life[i] / P.max[i]);
     }
+    // upload only while something is alive (plus one frame to clear); colours / sizes only change on emit
     const a = P.points.geometry.attributes;
-    a.position.needsUpdate = a.color.needsUpdate = a.aSize.needsUpdate = a.aAlpha.needsUpdate = true;
+    if (live || P.wasLive) { a.position.needsUpdate = a.aAlpha.needsUpdate = true; }
+    if (P.emitted) { a.color.needsUpdate = a.aSize.needsUpdate = true; P.emitted = false; }
+    P.wasLive = live > 0;
     P.mat.uniforms.scale.value = Render.H * Render.renderer.getPixelRatio() * 0.6;
   },
   clearParticles() { const P = Render.P; P.life.fill(0); P.alpha.fill(0); Render.F.live = 0; Render.F.mesh.count = 0; },
@@ -566,7 +581,7 @@ const Render = {
           float below = smoothstep(0.0, -0.25, vD.y); c = mix(c, cFog, below * 0.85);
           gl_FragColor = vec4(c, 1.0); }`,
     }));
-    sky.renderOrder = -10; sky.frustumCulled = false;
+    sky.renderOrder = 100; sky.frustumCulled = false; // drawn after the track: depth test skips covered pixels
     Render.sky = sky; Render.scene.add(sky);
     // stars
     const N = 700, sp = new Float32Array(N * 3), ss = new Float32Array(N);
@@ -615,7 +630,7 @@ const Render = {
       city.setMatrixAt(i, m);
       geo.attributes.iData.setXYZW(i, w, h, d, rng.next() * 100);
     }
-    city.frustumCulled = false; city.renderOrder = -8;
+    city.frustumCulled = false; city.renderOrder = 99; // after the track, before the sky (early-z saves fill)
     Render.city = city; Render.scene.add(city);
     // ambient motes around the camera
     const M = 260, mp = new Float32Array(M * 3);
@@ -642,7 +657,7 @@ const Render = {
     set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
-    U.hazGlow.value = ranges.hazardGlowAmt; U.fogD.value = ranges.fogDensity;
+    U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();
     const S = Render.SU;
     S.cP.value.set(c.ballPrimary); S.cS.value.set(c.ballSecondary); S.cGrid.value.set(c.ballGrid); S.cGlow.value.set(c.ballGlow);
     S.cSky.value.set(c.sky); S.cHor.value.set(c.horizon); S.alpha.value = ranges.ballAlpha; S.glowAmt.value = ranges.ballGlowAmt;
@@ -697,9 +712,16 @@ const Render = {
     Render.S.mesh.geometry = new THREE.SphereGeometry(PHYS.R, seg, Math.round(seg * 0.7));
     Render.camera.far = Math.max(1600, g.dist * 3); Render.camera.updateProjectionMatrix();
     if (Render.colors) Render.applyTheme(Render.colors, Render.ranges, Render.gradient);
+    Render._applyFog();
     Render.resize();
   },
 
+  // fog must reach ~80 % by the end of the drawn track (no hard pop-in edge), whatever the theme's density
+  _applyFog() {
+    if (!Render.U) return;
+    const dist = (Render.gfx && Render.gfx.dist) || 160;
+    Render.U.fogD.value = Math.max(Render.themeFog || 0.01, 1.3 / dist);
+  },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {
     const mk = (w, h, o) => new THREE.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: false }, o));
@@ -766,7 +788,8 @@ const Render = {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
     const g = Render.gfx || GFX_PRESETS.medium;
-    Render.U.time.value = time; Render.SKU.time.value = time; Render.starU.time.value = time;
+    const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
+    Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;
     // sphere position
     const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
@@ -786,6 +809,7 @@ const Render = {
     }
     // camera
     Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
+    Render._frameView();
     Render._rebase(Render.camPos[0], Render.camPos[1], Render.camPos[2]);
     const O = Render.origin;
     const S = Render.S;
@@ -842,6 +866,16 @@ const Render = {
     if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
+  },
+  // centre the picture on a page region (the studio's preview strip) instead of the whole canvas
+  _frameView() {
+    const v = Render.viewEl, cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
+    if (!v || !v.isConnected || !cv || Render.camMode !== 'showcase') { if (cam.view && cam.view.enabled) cam.clearViewOffset(); if (v && !v.isConnected) Render.viewEl = null; return; }
+    const r = v.getBoundingClientRect(), c = cv.getBoundingClientRect(), W = c.width, H = c.height;
+    if (W < 2 || H < 2 || r.width < 2 || r.height < 2) return;
+    const dx = W / 2 - (r.left - c.left + r.width / 2), dy = H / 2 - (r.top - c.top + r.height / 2);
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
+    cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.dt;

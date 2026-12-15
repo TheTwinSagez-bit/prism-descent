@@ -84,7 +84,7 @@ function makeTheme(name, a, o = {}) {
 
 const T = (name, sky, hor, trk, trk2, grid, brd, ball, ball2, haz, haz2, acc, o) => makeTheme(name, { sky, hor, trk, trk2, grid, brd, ball, ball2, haz, haz2, acc }, o);
 const PRESETS = [
-  T('Prism', '#120c2c', '#ff7a6b', '#f6f1ff', '#e6dcfb', '#b9a8ff', '#ff4fa0', '#ffd34d', '#36e2d0', '#2a1a55', '#ff8f3d', '#36e2d0', { colors: { fog: '#4a2450', trackUnder: '#3a2a66' }, ranges: { fogDensity: 0.009 } }),
+  T('Prism', '#120c2c', '#ff7a6b', '#f6f1ff', '#e6dcfb', '#b9a8ff', '#ff4fa0', '#ff8a1f', '#36e2d0', '#2a1a55', '#ff8f3d', '#36e2d0', { colors: { fog: '#4a2450', trackUnder: '#3a2a66' }, ranges: { fogDensity: 0.009 } }),
   T('Toxic Green', '#020a03', '#0d2a10', '#07140a', '#0b1d0e', '#39ff6a', '#9dff3a', '#c6ff3d', '#0a3a12', '#ff2f6d', '#2a0010', '#6dff4f'),
   T('Blood Moon', '#12020a', '#5c0a14', '#1b0508', '#260a0e', '#ff3b3b', '#ff8a5c', '#ffd0c0', '#a3001b', '#ffe14a', '#3a0000', '#ff4040', { colors: { stars: '#ffb0a0' } }),
   T('Arctic Ice', '#8fcbf0', '#eef8ff', '#f4fbff', '#d9eefb', '#7cc0ea', '#1f78b4', '#ff5a7a', '#ffffff', '#12355b', '#ff9f1c', '#1f78b4', { ranges: { fogDensity: 0.014 } }),
@@ -92,11 +92,11 @@ const PRESETS = [
   T('Solar Flare', '#3a0f00', '#ff8a00', '#2b1405', '#3a1c08', '#ffb000', '#ffe36e', '#fff4c2', '#ff5a00', '#00d0ff', '#002a3a', '#ffb000', { ranges: { trackGlowAmt: 0.8 } }),
   T('Cyberpunk', '#0b0420', '#ff2a6d', '#120826', '#1a0b33', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', { colors: { windows: '#f9f871', buildingEdge: '#05d9e8' } }),
   T('Ocean Depths', '#000d1a', '#00334d', '#002233', '#003044', '#00c2c7', '#7af5ff', '#ffcf56', '#006c7a', '#ff6b4a', '#200a00', '#3de0e6', { ranges: { fogDensity: 0.02 } }),
-  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#7cc7ff', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
+  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
   T('Golden Eclipse', '#050403', '#3d2a05', '#120e06', '#1c1508', '#d4a017', '#ffe08a', '#fff1b8', '#8a6400', '#ff4a2a', '#2a0800', '#e8b923'),
   T('Monochrome', '#0e0e0e', '#3a3a3a', '#1a1a1a', '#222222', '#8a8a8a', '#ffffff', '#ffffff', '#444444', '#ffffff', '#000000', '#ffffff', { colors: { hazardEdge: '#000000', stars: '#ffffff' } }),
   T('Inferno', '#1a0200', '#b32400', '#240600', '#320a00', '#ff4800', '#ffb200', '#ffef9e', '#ff3000', '#1affd5', '#001a14', '#ff6a00', { ranges: { trackGlowAmt: 0.9 } }),
-  T('Radioactive', '#0d0f00', '#3d4a00', '#141a00', '#1c2400', '#d9ff00', '#f6ff7a', '#1a1a1a', '#d9ff00', '#ff00a8', '#2a0020', '#d9ff00', { colors: { ballOutline: '#d9ff00', ballGlow: '#d9ff00', trail: '#d9ff00' } }),
+  T('Radioactive', '#0d0f00', '#3d4a00', '#141a00', '#1c2400', '#d9ff00', '#f6ff7a', '#d9ff00', '#1a1a1a', '#ff00a8', '#2a0020', '#d9ff00', { colors: { ballOutline: '#d9ff00', ballGlow: '#d9ff00', trail: '#d9ff00' } }),
   T('Vaporwave', '#2b0f54', '#ff6ad5', '#1d0b3a', '#290f4f', '#8cf6ff', '#ff6ad5', '#fffb96', '#01cdfe', '#05ffa1', '#3b0b5c', '#ff71ce'),
   T('Cherry Blossom', '#fff0f3', '#ffd6e0', '#fdf6f0', '#f8e6ea', '#f49ab3', '#c2185b', '#5a3a2e', '#ffb7c5', '#3b2a4a', '#ffe066', '#e05a8a'),
   T('Deep Space', '#000005', '#0a0a2a', '#05051a', '#0a0a24', '#4a6cff', '#a6b8ff', '#ffffff', '#4a6cff', '#ff7a00', '#200a00', '#7d95ff', { ranges: { fogDensity: 0.006 } }),
@@ -105,10 +105,10 @@ const PRESETS = [
   T('Whiteout', '#ffffff', '#f0f0f0', '#ffffff', '#f2f2f2', '#c8c8c8', '#202020', '#ff2d55', '#ffffff', '#111111', '#ffcc00', '#222222', { colors: { ballOutline: '#202020' } }),
   T('Emerald City', '#001a0f', '#00663d', '#002616', '#00331e', '#00e676', '#b9ffd9', '#ffd700', '#00a85a', '#ff3d71', '#33000f', '#2bff9a'),
   T('Crimson Void', '#050000', '#2a0005', '#0a0003', '#140006', '#dc143c', '#ff6b81', '#ffffff', '#dc143c', '#f5f5f5', '#400010', '#ff2a4f'),
-  T('Tropical Sunset', '#2d1b69', '#ff7e5f', '#fff1d6', '#ffe2b8', '#ff9a5a', '#e8435a', '#1fb5a5', '#ffffff', '#3a1c71', '#ffd200', '#ff7e5f', { colors: { trackUnder: '#7a3a50' } }),
+  T('Tropical Sunset', '#2d1b69', '#ff7e5f', '#fff1d6', '#ffe2b8', '#ff9a5a', '#fff1a8', '#1fb5a5', '#ffffff', '#3a1c71', '#ffd200', '#ff7e5f', { colors: { trackUnder: '#7a3a50' } }),
   T('Aurora Borealis', '#020b1a', '#0a3a4a', '#06121f', '#0a1a2c', '#3dffb0', '#b48cff', '#e8fff6', '#3dffb0', '#ff5c8a', '#2a0614', '#5cffc8', { rainbow: ['horizon'], rainbowSpeed: 0.15 }),
   T('Amethyst Storm', '#140a24', '#4b2a78', '#1e1033', '#281645', '#b57bff', '#e8d0ff', '#ffe66d', '#7a3cff', '#48f0ff', '#0a2a30', '#c79bff'),
-  T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#ff8ce6', '#b7fff0', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
+  T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#7f9cff', '#8a5cff', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
   T('Rainbow Rush', '#10061f', '#3a0d5c', '#120a22', '#1a0f30', '#ff3b3b', '#ffd23b', '#ffffff', '#ff3b3b', '#ffffff', '#000000', '#ff3bd2', { rainbow: ['trackGrid', 'trackBorder', 'ballSecondary', 'trail', 'trail2', 'hudAccent', 'buildingEdge'], rainbowSpeed: 1, colors: { hazardEdge: '#000000' } }),
   // accessibility presets
   T('Deutan / Protan Safe', '#0b1b33', '#2b4a7a', '#10203a', '#162a4a', '#56b4e9', '#f0e442', '#ffffff', '#0072b2', '#e69f00', '#000000', '#56b4e9', { tags: ['colorblind'], colors: { hazardEdge: '#000000' } }),

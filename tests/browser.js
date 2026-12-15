@@ -194,6 +194,20 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok((await hops()) === h2, 'disabled'); ok((await state()) === 'playing', 'Space did not restart');
     await ev(() => { Save.data.settings.controls.manualJump = true; });
     await shot('07b-jump');
+    // fast fall: hold S in the air -> shorter flight, flagged on landing; the key never scrolls the page
+    await ev(() => { window.__lands = []; const h = Main.handle; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
+    const flight = async (hold) => {
+      await landed(); await ev(() => { window.__lands.length = 0; });
+      await page.keyboard.press('ArrowUp'); await wait(60);
+      if (hold) await page.keyboard.down('KeyS');
+      await page.waitForFunction(() => window.__lands.length > 0, null, { timeout: 5000 });
+      if (hold) await page.keyboard.up('KeyS');
+      return ev(() => window.__lands[0]);
+    };
+    const [n, d] = [await flight(false), await flight(true)];
+    ok(!n[1] && d[1], 'fast-fall flag ' + JSON.stringify([n, d]));
+    ok(d[0] < n[0] * 0.85, 'fast fall shortens the flight ' + JSON.stringify([n, d]));
+    ok((await ev(() => window.scrollY)) === 0 && (await state()) === 'playing', 'no scroll, still playing');
   });
 
   await t('jump: gamepad A and D-pad up jump; Space still starts from the menu', async () => {
@@ -286,7 +300,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await shot('09-results');
     const r = await ev(() => ({ runs: Save.data.stats.runs, best: Save.data.records.classic && Save.data.records.classic.best, seed: Main.run.seed, stored: !!localStorage.getItem('prism-descent-save') }));
     ok(r.runs === runs0 + 1, 'runs counted'); ok(r.best > 0, 'record saved'); ok(r.stored, 'persisted to localStorage');
-    await clickText('Replay same seed'); await wait(150);
+    await clickText('Same seed'); await wait(150);
     ok((await ev(() => Main.run.seed)) === r.seed && (await state()) === 'playing', 'same seed');
     await ev(() => Main.endRun('crash')); await wait(100);
     await page.keyboard.press('Space'); await wait(150);
@@ -339,6 +353,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.ok && r.g > 0, p + ' ' + JSON.stringify(r));
       await wait(150);
     }
+    // regression: switching anti-aliasing recreates the WebGL context; 20 switches must not exhaust the
+    // browser's context limit or leave the game frozen (Render.lost) — the 1.1 bug
+    for (let i = 0; i < 20; i++) { await ev((p) => { Save.data.settings.gfx.preset = p; Main.applySettings(); }, i % 2 ? 'medium' : 'low'); await wait(40); }
+    await wait(300);
+    const gl = await ev(() => ({ lost: Render.lost, ok: Render.ok, canvases: document.querySelectorAll('canvas#gl').length, ctx: !Render.renderer.getContext().isContextLost() }));
+    ok(!gl.lost && gl.ok && gl.ctx && gl.canvases === 1, 'context survives 20 AA switches ' + JSON.stringify(gl));
+    await ev(() => { Save.data.settings.gfx.preset = 'auto'; Main.applySettings(); });
     await ev(() => UI.show('settings', { tab: 'graphics' })); await wait(100); await shot('11-settings-gfx');
     await ev(() => UI.show('settings', { tab: 'controls' })); await wait(100); await shot('12-settings-controls');
     const c = await ev(() => { const k = Save.data.settings.controls.keys; const old = k.right[0]; k.right[0] = k.left[0]; const n = Input.conflicts().size; k.right[0] = old; return n; });

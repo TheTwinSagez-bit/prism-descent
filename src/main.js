@@ -25,7 +25,12 @@ const Main = {
     const unlock = () => { Sound.init(); Sound.apply(Save.data.settings.audio); };
     window.addEventListener('pointerdown', unlock, { once: false, passive: true });
     window.addEventListener('keydown', unlock, { once: false });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) Main.autoPause(); });
+    // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
+    document.addEventListener('visibilitychange', () => {
+      Sound.hidden = document.hidden;
+      if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
+    });
+    window.addEventListener('pagehide', () => Save.flush());
     window.addEventListener('blur', Main.autoPause);
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -56,7 +61,11 @@ const Main = {
   // ------------------------------------------------------------ settings / theme
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
-    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? 'medium' : S.gfx.preset] || {});
+    // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
+    if (Main.autoTier == null) Main.autoTier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0;
+    const autoBase = ['medium', 'medium', 'low', 'ultralow'][Main.autoTier];
+    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
+    if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
     Main.gfx = g;
@@ -213,8 +222,11 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7];
-        if (tile && tile.roof && air > 0.15) {
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8];
+        if (dropped) run.fastFalls++;
+        // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
+        // Hopping in place on the same roof earns nothing extra (it still scores double distance).
+        if (tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
           run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
           const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
           if (up) run.shortcuts++;
@@ -244,6 +256,7 @@ const Main = {
         break;
       }
       case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'drop': Sound.play('drop'); break;
       case 'ceiling': run.ceilings++; Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
       case 'jump': run.hops++; Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
       case 'hurdle': {
@@ -267,7 +280,7 @@ const Main = {
       }
       case 'shard': {
         run.shards++;
-        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard');
+        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard', true);
         UI.pop(`Shard +${pts}`); Sound.play('shard');
         Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
         break;
@@ -345,9 +358,17 @@ const Main = {
     if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') return;
     Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
     if (Main.perfT >= 2.5) {
-      const avg = Main.perfAcc / Main.perfN;
-      if (avg > 1 / 48 && Render.autoScale > 0.5) { Render.autoScale = Math.max(0.5, Render.autoScale * 0.86); Render.resize(); }
-      else if (avg < 1 / 58 && Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+      const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
+      const target = lim ? 1 / lim : 1 / 60; // a 30 fps cap is not "slow"
+      if (avg > target * 1.25) {
+        Main.autoFast = 0;
+        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
+      } else if (avg < target * 1.05) {
+        if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+        // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
+        else if (++Main.autoFast >= 6 && Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+      } else Main.autoFast = 0;
       Main.perfAcc = Main.perfN = Main.perfT = 0;
     }
   },
@@ -379,10 +400,17 @@ const Main = {
       } else if (Main.state === 'playing') {
         const scale = Main.debug && Main.dbg.slow ? 0.35 : 1;
         Main.acc += dt * scale;
-        const steer = Input.steer();
+        // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
+        // releasing and reversing stay fast. Analogue sticks pass through unchanged.
+        const raw = Input.steer(), cur = run.steerS || 0;
+        const fast = Math.abs(raw) < Math.abs(cur) || raw * cur < 0 || Input.pad.steer !== 0;
+        const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt;
+        run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
+        const steer = run.steerS;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        st.drop = !auto && Input.drop();
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes

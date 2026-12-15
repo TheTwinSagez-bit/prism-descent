@@ -130,7 +130,7 @@ const Progress = {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
-      S.hops += run.hops; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
+      S.hops += run.hops; S.fastFalls += run.fastFalls || 0; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
       S.bestRoofChain = Math.max(S.bestRoofChain, run.bestRoofChain || 0); S.roofDistance += Math.floor(run.roofDist || 0);
       if (!run.st.alive) { if (run.st.cause === 'fall') S.falls++; else S.crashes++; }
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
@@ -163,7 +163,8 @@ const Progress = {
     const xp = Scoring.xp(run);
     const lvlBefore = Progress.level();
     Progress.addXP(xp);
-    const ach = Progress.check(run);
+    // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
+    const ach = Progress.check(run.mode === 'practice' || run.invincible ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };

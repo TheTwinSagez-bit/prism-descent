@@ -10,6 +10,7 @@ const Physics = {
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
       jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0,
+      drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
   },
   // Ask for a manual jump: buffered for PHYS.JUMP_BUF seconds, so a press just before landing still counts.
@@ -36,9 +37,10 @@ const Physics = {
       if (P.jump !== false && (st.grounded || st.coyote > 0)) {
         const vj = Physics.jumpSpeed(P);
         st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
+        // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
+        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h;
         st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
         st.manualAir = true; st.overGap = false; st.launched = false;
-        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
         ev.push(['jump', vj]);
       } else st.jumpBuf -= dt;
     }
@@ -54,6 +56,8 @@ const Physics = {
       if (st.vs > P.vmax) st.vs -= (st.vs - P.vmax) * 0.5 * dt;
     }
     if (st.boostT > 0) st.boostT -= dt;
+    // boost pads add their speed over ~0.3 s (a surge, not a one-step jolt), never above 1.3 × vmax
+    if (st.boostAdd > 0) { const dv = Math.min(st.boostAdd, 30 * dt); st.boostAdd -= dv; if (st.vs < P.vmax * 1.3) st.vs = Math.min(st.vs + dv, P.vmax * 1.3); }
     st.vs = Math.max(4, st.vs);
     if (st.vs > st.maxSpeed) st.maxSpeed = st.vs;
     // ---- lateral control (momentum based) ----
@@ -97,7 +101,11 @@ const Physics = {
         if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
-      st.vh -= g * dt;
+      // fast fall: extra downward pull while held; forward speed is untouched (no speed exploit)
+      const dropping = st.drop && P.fastFall !== false;
+      if (dropping && !st.dropping) ev.push(['drop']);
+      st.dropping = dropping;
+      st.vh -= g * dt * (dropping ? 1 + PHYS.DROP : 1);
       const hPrev = st.h;
       st.h += st.vh * dt;
       st.airT += dt;
@@ -107,23 +115,35 @@ const Physics = {
       surfH = Track._h;
       // a gap: nothing below, or (from a roof) nothing but the ground far beneath
       if (st.manualAir && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) st.overGap = true;
-      if (r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02)) {
-        // rising into an underside = bump your head on the ceiling; anything else is a face: crash
-        if (st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) {
-          st.h = Track._bb - D - 1e-3; ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2);
+      const bt = r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02);
+      const mid = (Track._bb + Track._bh) / 2;
+      if (bt && bt.roof && st.h + PHYS.R >= mid) {
+        // clipping the thin front edge of a tunnel roof with the sphere's centre above the slab's middle: roll up onto it
+        st.h = Track._bh; st.vh = Math.max(0, st.vh);
+      } else if (bt && bt.roof) {
+        // centre below the roof's middle: deflect underneath (a ceiling bump while rising)
+        st.h = Track._bb - D - 1e-3;
+        if (st.vh > 0) { ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2); }
+      } else if (bt) {
+        // under a slab (centre below its underside: a tunnel roof / ceiling) = bump your head and get pushed down,
+        // whether rising or already falling (hopping into a tunnel mouth must never kill). Only a real face hit crashes.
+        if ((st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) || hPrev + PHYS.R < Track._bb) {
+          st.h = Track._bb - D - 1e-3;
+          if (st.vh > 0) { ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2); }
         } else return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
       } else if (tile && st.h <= surfH) {
         const impact = -st.vh;
         st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
         st.landImpact = impact;
-        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof]);
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping]);
+        st.dropping = false;
         st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
     }
     // ---- pads, shards, obstacles, near misses ----
     if (r) {
-      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
+      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.boostAdd = 9; st.boostT = 1.2; ev.push(['boost']); }
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
@@ -221,7 +241,7 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
-    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
   },
 };
 

@@ -26,6 +26,8 @@ a { color: var(--accent); }
 #ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 .screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; }
 .screen.center { align-items: center; justify-content: center; }
+/* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
+.screen.center > .panel { margin: auto; flex-shrink: 0; }
 .screen.dim { background: rgba(0, 0, 0, .45); }
 @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
@@ -82,7 +84,15 @@ p { margin: 0 0 10px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-width: 760px) { .menu-wrap { grid-template-columns: 1fr; } .menu-right { display: none; } .logo .word { font-size: calc(34px * var(--fs)); } }
-@media (max-height: 560px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .logo .word { font-size: 30px; } }
+@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
+@media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
+/* desktop menu: information column beside the menu */
+.menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
+.menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
+.menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
+.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+.menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-height: 600px) { .menu-cards .tip { display: none; } }
 
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -138,13 +148,24 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
 
 /* touch */
 #touchpad { position: absolute; inset: auto 0 0 0; height: 0; z-index: 6; }
-.tbtn { position: absolute; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; }
-.tleft { left: max(18px, env(safe-area-inset-left)); }
-.tright { right: max(18px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 130px)); }
-.tjump { left: 50%; transform: translateX(-50%); bottom: max(26px, calc(env(safe-area-inset-bottom) + 16px)); width: 96px; height: 96px; font-size: 32px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
+/* thumb layout: steer buttons in the two bottom corners (same height); jump + fast fall stacked above the right thumb,
+   so nothing sits on the road ahead of the sphere. With zone steering (no steer buttons) they move down into the corner. */
+#touchpad { --tb: max(22px, calc(env(safe-area-inset-bottom) + 14px)); --tr: max(18px, env(safe-area-inset-right)); --tl: max(18px, env(safe-area-inset-left)); }
+.tbtn { position: absolute; bottom: var(--tb); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; -webkit-user-select: none; user-select: none; }
+.tleft { left: var(--tl); }
+.tright { right: var(--tr); }
+.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
 .tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); }
+.tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
+.tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
+#touchpad.zones .tjump { bottom: var(--tb); }
+#touchpad.zones .tdrop { bottom: calc(var(--tb) + 14px); }
 #touchpad.nojump .tjump { display: none; }
+#touchpad.nodrop .tdrop { display: none; }
+/* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
+#app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+#app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */
 #toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
@@ -228,3 +249,17 @@ th { font-size: 12px; opacity: .7; font-weight: 600; }
 kbd { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
 .theater .screen.dim { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
+
+/* results: arcade layout */
+.res-main { margin: 14px 0 4px; gap: 8px; flex-wrap: wrap; }
+.res-main .btn { flex: 1 1 110px; }
+.res-main .btn.big { flex: 2 1 180px; font-size: calc(20px * var(--fs)); padding: 14px 18px; }
+.results .res-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.res-more { gap: 6px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
+@media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
+/* narrow portrait: speedometer sits below the centred score, compact */
+@media (max-width: 560px) { #app.touchui .speedo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); width: 128px; } #app.touchui .combo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); } }
+/* studio header: the title never runs into the undo / redo / done buttons */
+.studio .head { gap: 8px; }
+.studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }

@@ -120,7 +120,7 @@ const Studio = {
     const camBtn = el('button', { class: 'btn sm', onclick: () => { UI.studioCam = !UI.studioCam; camBtn.textContent = UI.studioCam ? 'Chase view' : 'Orbit view'; } }, UI.studioCam ? 'Chase view' : 'Orbit view');
     const node = el('div', { id: 'studio' },
       el('div', { class: 'studio' },
-        el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' }))),
+        (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' })))),
         el('div', { class: 'side panel' },
           el('div', { class: 'head' }, el('h2', { text: 'Customisation' }),
             el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
@@ -342,6 +342,7 @@ const Studio = {
         el('button', { class: 'btn primary', onclick: async () => {
           const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
           if (!n) return;
+          if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
           const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = n.slice(0, 40); c.base = t.base;
           D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
           Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();

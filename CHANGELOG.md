@@ -2,6 +2,49 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.2.0] — 2026-12-15 — Fast Fall & Fair Play
+
+Purpose: fix every P0/P1 defect from the 1.2 audit and add the fast-fall mechanic.
+
+### Added
+- **Fast fall:** hold ↓ / S in the air to drop faster (gravity ×2.6, forward speed unchanged). It works on touch (▼ button above the jump button) and on a gamepad (d-pad ↓ or stick down). It can be turned off in Settings → Controls, the keys can be remapped, and old saves get the default keys that are still free. There is a new statistic, "Fast-fall landings".
+- **Main menu side cards:** today's daily challenge (with a Play button), your last run, and a tip that changes daily.
+- **Results screen redesign:** a large Retry right under the score, then Same seed and Menu. Jumps and rooftop stats are shown when used. Sharing tools are grouped below.
+
+### Fixed
+- **P0:** a hop in front of a tunnel mouth, or inside a sloped or chain tunnel, could kill with "wall". Now hitting a roof underside pushes you down, and clipping a thin roof edge rolls you up or deflects you.
+- **P0:** ramp gaps were sized from a speed model that ignored slope acceleration, so launches overshot (up to 5.4 s flights in Practice). The speed window is now integrated from the physics law. Practice with acceleration 0 is truly fixed-speed.
+- **P1:** switching graphics presets repeatedly leaked WebGL contexts until the game froze. Old renderers are now disposed.
+- **P1:** roof-to-roof hops were scored as shortcuts, and hopping in place on one roof farmed chain bonuses. Landings now score only when jumping up onto a roof or across a gap.
+- **P1 balance:**
+  - Shards are worth 25 (was 100) and no longer build the combo.
+  - Boost pads accelerate over about 0.3 s instead of a single step.
+  - Keyboard steering ramps in over 0.1 s, so short taps at speed are no longer twitchy. Releasing and reversing stay instant.
+- **P1 interface:**
+  - A stray "null" on Settings → Controls is gone.
+  - Leaving the screen cancels a pending key rebind.
+  - The tutorial scrolls on small screens.
+  - On touch screens, the buttons no longer cover the speedometer or the road.
+  - The studio preview frames the sphere on portrait phones.
+  - Dialogs trap focus and close with Esc.
+  - Esc works while a toggle or slider is focused.
+- **P1 saves:**
+  - Progress is saved when the tab is hidden or closed.
+  - The theme limit was raised from 60 to 200 and is enforced with a message, instead of silently dropping themes.
+  - A full storage quota now shows a warning.
+  - Corrupt record and leaderboard values and XP are sanitised.
+- Five presets (Prism, Cotton Candy, Radioactive, Tropical Sunset, Holographic) failed the studio's own readability check. Their sphere or edge colour was adjusted. A unit test now checks every preset.
+- "Race seed" from a Time Trial record uses that record's duration.
+- The audio master has a limiter, so loud overlapping sounds no longer clip. Audio is suspended while the tab is hidden, and the game auto-pauses.
+
+### Changed
+- **Automatic graphics:**
+  - It starts one tier lower on machines with 4 or fewer CPU threads.
+  - When resolution scaling is not enough, it steps down a preset tier (Medium → Low → Ultra Low) and turns anti-aliasing off.
+  - It honours the FPS limit.
+- Render distance on Ultra Low and Low was raised (90 → 115, 120 → 140) to give more preview at high speed. Fog was adjusted so the far edge stays hidden.
+- Particle and instance uploads only send changed data. Shader time wraps hourly to keep precision on long sessions.
+
 ## [1.1.0] — 2026-12-15 — manual jump and rideable tunnels
 
 ### Added

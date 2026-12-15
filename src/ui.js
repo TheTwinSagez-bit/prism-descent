@@ -15,7 +15,8 @@ const UI = {
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {
-    if (UI.modal) { UI.modal.remove(); UI.modal = null; }
+    UI.closeModal();
+    Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
     UI.current = name;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
@@ -40,7 +41,7 @@ const UI = {
   back() {
     const c = UI.current;
     Sound.play('back');
-    if (UI.modal) { UI.modal.remove(); UI.modal = null; return; }
+    if (UI.modal) { UI.closeModal(); return; }
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
@@ -65,14 +66,30 @@ const UI = {
     $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
     Sound.play('achieve');
   },
+  // dismiss the open dialog as if cancelled (its promise always settles)
+  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; } },
+  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
+  _openModal(m, cancel) {
+    UI.closeModal();
+    const back = document.activeElement;
+    m._cancel = () => { cancel(); if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } };
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); UI.closeModal(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...m.querySelectorAll('button, input, select, textarea, [tabindex]')].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    });
+    UI.modal = m; UI.root.append(m);
+  },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
         el('div', { class: 'panel dialog' }, el('p', { text: msg }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
-      if (UI.modal) UI.modal.remove();
-      UI.modal = m; UI.root.append(m);
+      UI._openModal(m, () => close(false));
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
@@ -80,12 +97,11 @@ const UI = {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); if (e.key === 'Escape') close(null); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
           el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
-      if (UI.modal) UI.modal.remove();
-      UI.modal = m; UI.root.append(m);
+      UI._openModal(m, () => close(null));
       setTimeout(() => { UI.focus(inp); inp.select(); }, 20);
     });
   },
@@ -114,7 +130,9 @@ const UI = {
     UI.showTouch = steerBtns || jumpBtn;
     const tp = $('#touchpad');
     tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    tp.classList.toggle('nodrop', !jumpBtn || Save.data.settings.controls.fastFall === false);
     tp.hidden = !(UI.showTouch && Main.playing());
+    $('#app').classList.toggle('touchui', !!UI.showTouch);
   },
   // gamepad focus navigation
   padNav(dir) {
@@ -231,6 +249,20 @@ const W = {
 const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M32 6 58 54H6z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 30 60 41v6L31 37z" fill="var(--accent)"/><path d="M31 37 60 47v5L32 43z" fill="var(--hud)"/><path d="M32 43 60 52v4L33 48z" fill="var(--speedo)"/><circle cx="21" cy="44" r="5" fill="var(--score)"/></svg>`;
 
 // ---------------------------------------------------------------- screens
+  // side cards on wide screens: today's daily challenge, the last run, a rotating tip
+function menuCards() {
+    const D = Save.data, today = D.daily.date === localDateKey(), lr = D.lastRun;
+    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', 'Jump at the edge: you still have 0.1 s after rolling off.', 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
+    return el('div', { class: 'menu-cards' },
+      el('div', { class: 'card panel' }, el('h4', { text: 'Daily challenge' }),
+        el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
+        el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily')),
+      lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
+        el('span', { class: 'small muted', text: `${MODES[lr.mode] ? MODES[lr.mode].name : lr.mode} · ${fmtNum(lr.dist)} m · ${fmtTime(lr.time)}` })) : null,
+      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
+  }
+
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
@@ -257,7 +289,7 @@ const SCREENS = {
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
-        el('div', { class: 'menu-right' })));
+        el('div', { class: 'menu-right' }, menuCards())));
   },
   modes() {
     const S = Save.data.settings, D = Save.data;
@@ -343,7 +375,10 @@ const SCREENS = {
     const importText = (txt) => {
       try {
         txt = txt.trim();
-        const list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        let list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        const room = MAX_THEMES - customs.length;
+        if (room <= 0) throw new Error(`You already have ${MAX_THEMES} themes. Delete some first.`);
+        if (list.length > room) { UI.toast(`Only ${room} more fit (limit ${MAX_THEMES}); the rest were skipped.`); list = list.slice(0, room); }
         for (const t of list) { t.id = 'custom-' + hashStr(Math.random() + t.name).toString(36); customs.push(t); }
         D.stats.themesImported += list.length; Save.touch(); Progress.check();
         Main.setTheme(list[0]); UI.show('themes'); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
@@ -384,7 +419,7 @@ const SCREENS = {
       el('h3', { text: 'Lifetime' }),
       kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
         ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
+        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Fast-fall landings', fmtNum(S.fastFalls)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
         ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
         ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
         ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
@@ -392,7 +427,7 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }) }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
@@ -466,18 +501,19 @@ const SCREENS = {
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
       });
-      body.append(dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
+      body.append(...[dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
         el('p', { class: 'small muted', text: 'Click a key slot, then press the new key. Backspace clears a slot, Escape cancels.' }),
         el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Action' }), el('th', { text: 'Key 1' }), el('th', { text: 'Key 2' }))), el('tbody', null, rows))),
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
         W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
-        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' }));
+        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' })].filter(Boolean));
     } else if (tab === 'access') {
       const A = S.access;
       body.append(W.toggle('High-contrast mode', A.highContrast, (v) => { A.highContrast = v; apply(); }, 'Solid panels, stronger outlines, guaranteed hazard contrast.'),
@@ -531,7 +567,7 @@ const SCREENS = {
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
-        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts.',
+        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts. Hold ↓ / S in the air to fast-fall and pick your landing spot.',
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
@@ -570,18 +606,22 @@ const SCREENS = {
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
       el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'First record for this mode.', compare ? ' · ' + compare : ''),
-      el('div', { class: 'kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Survival time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
-        kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Level ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
-        kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo))),
-      el('p', { class: 'small muted', text: `Course seed ${run.seed}` }),
-      el('div', { class: 'btn-grid' },
-        el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
-        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Replay same seed'),
-        el('button', { class: 'btn', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
-        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Main menu'),
-        el('button', { class: 'btn', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
-        el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot')),
+      // primary actions first, so Retry is always on screen (phones included)
+      el('div', { class: 'row res-main' },
+        el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
+        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
+        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
+      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
+        kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
+        kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
+        run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
+        run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
+      el('div', { class: 'row res-more' },
+        el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
+        el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
   },
   tutorial(d) {

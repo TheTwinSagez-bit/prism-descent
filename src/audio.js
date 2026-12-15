@@ -4,13 +4,16 @@ const Sound = {
   ctx: null, ok: false, master: null, bus: {}, cfg: null, noise: null,
   roll: null, wind: null, music: null,
   init() {
-    if (Sound.ctx) { if (Sound.ctx.state === 'suspended') Sound.ctx.resume().catch(() => {}); return; }
+    if (Sound.ctx) { if (Sound.ctx.state !== 'running' && !Sound.hidden) Sound.ctx.resume().catch(() => {}); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       const ctx = Sound.ctx = new AC();
       Sound.master = ctx.createGain(); Sound.master.connect(ctx.destination);
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+      // master → brick-wall limiter → speakers: many overlapping effects can't clip
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
+      Sound.master.disconnect(); Sound.master.connect(lim); lim.connect(ctx.destination);
       comp.connect(Sound.master);
       for (const k of ['music', 'sfx', 'ui', 'env']) { Sound.bus[k] = ctx.createGain(); Sound.bus[k].connect(comp); }
       const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -78,6 +81,7 @@ const Sound = {
     switch (name) {
       case 'launch': Sound.tone('sfx', 'triangle', 220, 520, 0.22, 0.25); Sound.burst('sfx', 1200, 1, 0.25, 0.12, 'bandpass', 0, 3000); break;
       case 'jump': Sound.tone('sfx', 'sine', 260, 620, 0.14, 0.2); Sound.burst('sfx', 900, 1.2, 0.1, 0.08, 'bandpass', 0, 2200); break;
+      case 'drop': Sound.tone('sfx', 'sine', 520, 160, 0.16, 0.12); Sound.burst('sfx', 1400, 0.7, 0.12, 0.06, 'bandpass', 0, 500); break;
       case 'hop': Sound.tone('sfx', 'sine', 120, 70, 0.1, 0.22); Sound.burst('sfx', 500, 0.9, 0.07, 0.12, 'lowpass'); break;
       case 'roof': { const f = 520 * Math.pow(1.122, Math.min(4, x) - 1); Sound.tone('sfx', 'triangle', f, f * 1.5, 0.14, 0.16); Sound.burst('sfx', 700, 1, 0.08, 0.12, 'lowpass'); break; }
       case 'hurdle': Sound.tone('sfx', 'triangle', 700, 1050, 0.1, 0.14); Sound.tone('sfx', 'triangle', 1050, 1400, 0.12, 0.12, 0.06); break;

@@ -47,6 +47,7 @@
 **Everywhere**
 - [ ] Listen to the music and effects (mix, volume balance).
 - [ ] A gamepad, if you have one: stick/d-pad steers, A starts and jumps, d-pad ↑ jumps, Start pauses, menus navigate.
+- [ ] Fast fall: hold ↓ / S (or ▼ / d-pad ↓) mid-air — it should feel like a controlled drop onto a landing, never like a crash; Automatic graphics on a Chromebook should settle at a steady frame rate within a few seconds.
 - [ ] Jump feel: timing at the edge of a platform (coyote time), pressing just before landing (buffer), air steering, jump height / gravity sliders in Practice.
 - [ ] Tunnels (Practice → Segments: tunnel, try each *Tunnel style*): the camera lowers smoothly inside, roofs fade out instead of blocking the view, no snapping on entry/exit, rooftop colours readable in your favourite themes, rooftop jumps feel fair at high speed.
 - [ ] Gut feel: difficulty curve, steering response, readability of your favourite themes.

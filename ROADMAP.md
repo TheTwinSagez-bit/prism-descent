@@ -10,6 +10,11 @@
 | 1.0.0-rc.1 | release candidate: all automated suites green locally and in CI | ✅ |
 | 1.0.0 | stable release: embed/portrait/fullscreen fixes, deployment tests, GitHub Pages workflow | ✅ code · 🟡 live URL and real-hardware checks (see DEVELOPMENT.md checklist) |
 | 1.1.0 | manual jump, rideable tunnels (12 variants) | ✅ (unit + tunnels + reach + browser + deploy) · 🟡 feel / camera review on real devices |
+| 1.2.0 | Fast Fall & Fair Play: audit P0/P1 fixes, fast fall, menu cards, results redesign, auto-graphics tiers | ✅ (unit 46 + tunnels + reach + browser 29 + deploy 10) · 🟡 fast-fall feel, real Chromebook frame rate |
+| 1.3.0 | generation director + new segment types toward 50 variations, less filler, stress QA (10k segments, 1k jumps, 1k tunnel transitions) | ⬜ next |
+| 1.4.0 | biomes with transitions, themes toward 50 | ⬜ |
+| 1.5.0 | studio upgrades (trail designer, grouped stats) | ⬜ |
+| 1.6–1.8 | progression, new modes, ghost race | ⬜ |
 
 ## Features
 | Area | Status |
@@ -17,8 +22,9 @@
 | Physics, steering, jumps, falls, crashes | ✅ (unit + reach) |
 | 25 segment types with guaranteed route | ✅ (unit + reach) |
 | Manual jump (keyboard, touch button, gamepad A, toggle, remap, coyote/buffer) | ✅ (unit + browser + deploy; gamepad mocked) · 🟡 real controller / touchscreen feel |
+| Fast fall (↓ / S, touch ▼, gamepad d-pad ↓, toggle, remap) | ✅ (unit + browser) · 🟡 feel on real devices |
 | Rideable tunnels: 12 variants, solid roofs, rooftop routes, scoring, camera, colours | ✅ (unit + tunnels.js + browser) · 🟡 visual review of camera fade |
-| Customisation studio, 29 themes, codes / JSON | ✅ (unit + browser) |
+| Customisation studio, 29 themes (all pass the readability check), codes / JSON | ✅ (unit + browser) |
 | Cosmetics (materials, patterns, trails) | ✅ runs without errors · 🟡 visual review of every combination |
 | 7 modes, records, leaderboards | ✅ (browser) |
 | Achievements, XP, statistics | ✅ (browser, partial — not every achievement is triggered by a test) |

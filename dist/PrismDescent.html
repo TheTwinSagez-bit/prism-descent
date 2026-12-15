@@ -37,6 +37,8 @@ a { color: var(--accent); }
 #ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 .screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; }
 .screen.center { align-items: center; justify-content: center; }
+/* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
+.screen.center > .panel { margin: auto; flex-shrink: 0; }
 .screen.dim { background: rgba(0, 0, 0, .45); }
 @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
@@ -93,7 +95,15 @@ p { margin: 0 0 10px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-width: 760px) { .menu-wrap { grid-template-columns: 1fr; } .menu-right { display: none; } .logo .word { font-size: calc(34px * var(--fs)); } }
-@media (max-height: 560px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .logo .word { font-size: 30px; } }
+@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
+@media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
+/* desktop menu: information column beside the menu */
+.menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
+.menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
+.menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
+.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+.menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-height: 600px) { .menu-cards .tip { display: none; } }
 
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -149,13 +159,24 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
 
 /* touch */
 #touchpad { position: absolute; inset: auto 0 0 0; height: 0; z-index: 6; }
-.tbtn { position: absolute; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; }
-.tleft { left: max(18px, env(safe-area-inset-left)); }
-.tright { right: max(18px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 130px)); }
-.tjump { left: 50%; transform: translateX(-50%); bottom: max(26px, calc(env(safe-area-inset-bottom) + 16px)); width: 96px; height: 96px; font-size: 32px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
+/* thumb layout: steer buttons in the two bottom corners (same height); jump + fast fall stacked above the right thumb,
+   so nothing sits on the road ahead of the sphere. With zone steering (no steer buttons) they move down into the corner. */
+#touchpad { --tb: max(22px, calc(env(safe-area-inset-bottom) + 14px)); --tr: max(18px, env(safe-area-inset-right)); --tl: max(18px, env(safe-area-inset-left)); }
+.tbtn { position: absolute; bottom: var(--tb); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; -webkit-user-select: none; user-select: none; }
+.tleft { left: var(--tl); }
+.tright { right: var(--tr); }
+.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
 .tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); }
+.tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
+.tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
+#touchpad.zones .tjump { bottom: var(--tb); }
+#touchpad.zones .tdrop { bottom: calc(var(--tb) + 14px); }
 #touchpad.nojump .tjump { display: none; }
+#touchpad.nodrop .tdrop { display: none; }
+/* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
+#app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+#app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */
 #toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
@@ -239,6 +260,20 @@ th { font-size: 12px; opacity: .7; font-weight: 600; }
 kbd { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
 .theater .screen.dim { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
+
+/* results: arcade layout */
+.res-main { margin: 14px 0 4px; gap: 8px; flex-wrap: wrap; }
+.res-main .btn { flex: 1 1 110px; }
+.res-main .btn.big { flex: 2 1 180px; font-size: calc(20px * var(--fs)); padding: 14px 18px; }
+.results .res-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.res-more { gap: 6px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
+@media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
+/* narrow portrait: speedometer sits below the centred score, compact */
+@media (max-width: 560px) { #app.touchui .speedo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); width: 128px; } #app.touchui .combo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); } }
+/* studio header: the title never runs into the undo / redo / done buttons */
+.studio .head { gap: 8px; }
+.studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
 </style>
 <script>
 window.PD_STANDALONE = true;
@@ -254,6 +289,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
     <button class="tbtn tleft" data-steer="-1" aria-label="Steer left">◀</button>
     <button class="tbtn tright" data-steer="1" aria-label="Steer right">▶</button>
     <button class="tbtn tjump" data-jump="1" aria-label="Jump">▲</button>
+    <button class="tbtn tdrop" data-drop="1" aria-label="Fast fall">▼</button>
   </div>
   <div id="ui"></div>
   <div id="toasts" role="status" aria-live="polite"></div>
@@ -276,7 +312,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -423,7 +459,8 @@ const Store = {
 // ---------- misc ----------
 function fmtTime(sec) {
   sec = Math.max(0, sec);
-  const m = Math.floor(sec / 60), s = Math.floor(sec % 60), t = Math.floor((sec * 10) % 10);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60), t = Math.floor((sec * 10) % 10);
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return m > 0 ? `${m}:${String(s).padStart(2, '0')}.${t}` : `${s}.${t}s`;
 }
 function fmtNum(n) { return Math.round(n).toLocaleString('en-US'); }
@@ -550,7 +587,7 @@ function makeTheme(name, a, o = {}) {
 
 const T = (name, sky, hor, trk, trk2, grid, brd, ball, ball2, haz, haz2, acc, o) => makeTheme(name, { sky, hor, trk, trk2, grid, brd, ball, ball2, haz, haz2, acc }, o);
 const PRESETS = [
-  T('Prism', '#120c2c', '#ff7a6b', '#f6f1ff', '#e6dcfb', '#b9a8ff', '#ff4fa0', '#ffd34d', '#36e2d0', '#2a1a55', '#ff8f3d', '#36e2d0', { colors: { fog: '#4a2450', trackUnder: '#3a2a66' }, ranges: { fogDensity: 0.009 } }),
+  T('Prism', '#120c2c', '#ff7a6b', '#f6f1ff', '#e6dcfb', '#b9a8ff', '#ff4fa0', '#ff8a1f', '#36e2d0', '#2a1a55', '#ff8f3d', '#36e2d0', { colors: { fog: '#4a2450', trackUnder: '#3a2a66' }, ranges: { fogDensity: 0.009 } }),
   T('Toxic Green', '#020a03', '#0d2a10', '#07140a', '#0b1d0e', '#39ff6a', '#9dff3a', '#c6ff3d', '#0a3a12', '#ff2f6d', '#2a0010', '#6dff4f'),
   T('Blood Moon', '#12020a', '#5c0a14', '#1b0508', '#260a0e', '#ff3b3b', '#ff8a5c', '#ffd0c0', '#a3001b', '#ffe14a', '#3a0000', '#ff4040', { colors: { stars: '#ffb0a0' } }),
   T('Arctic Ice', '#8fcbf0', '#eef8ff', '#f4fbff', '#d9eefb', '#7cc0ea', '#1f78b4', '#ff5a7a', '#ffffff', '#12355b', '#ff9f1c', '#1f78b4', { ranges: { fogDensity: 0.014 } }),
@@ -558,11 +595,11 @@ const PRESETS = [
   T('Solar Flare', '#3a0f00', '#ff8a00', '#2b1405', '#3a1c08', '#ffb000', '#ffe36e', '#fff4c2', '#ff5a00', '#00d0ff', '#002a3a', '#ffb000', { ranges: { trackGlowAmt: 0.8 } }),
   T('Cyberpunk', '#0b0420', '#ff2a6d', '#120826', '#1a0b33', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', { colors: { windows: '#f9f871', buildingEdge: '#05d9e8' } }),
   T('Ocean Depths', '#000d1a', '#00334d', '#002233', '#003044', '#00c2c7', '#7af5ff', '#ffcf56', '#006c7a', '#ff6b4a', '#200a00', '#3de0e6', { ranges: { fogDensity: 0.02 } }),
-  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#7cc7ff', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
+  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
   T('Golden Eclipse', '#050403', '#3d2a05', '#120e06', '#1c1508', '#d4a017', '#ffe08a', '#fff1b8', '#8a6400', '#ff4a2a', '#2a0800', '#e8b923'),
   T('Monochrome', '#0e0e0e', '#3a3a3a', '#1a1a1a', '#222222', '#8a8a8a', '#ffffff', '#ffffff', '#444444', '#ffffff', '#000000', '#ffffff', { colors: { hazardEdge: '#000000', stars: '#ffffff' } }),
   T('Inferno', '#1a0200', '#b32400', '#240600', '#320a00', '#ff4800', '#ffb200', '#ffef9e', '#ff3000', '#1affd5', '#001a14', '#ff6a00', { ranges: { trackGlowAmt: 0.9 } }),
-  T('Radioactive', '#0d0f00', '#3d4a00', '#141a00', '#1c2400', '#d9ff00', '#f6ff7a', '#1a1a1a', '#d9ff00', '#ff00a8', '#2a0020', '#d9ff00', { colors: { ballOutline: '#d9ff00', ballGlow: '#d9ff00', trail: '#d9ff00' } }),
+  T('Radioactive', '#0d0f00', '#3d4a00', '#141a00', '#1c2400', '#d9ff00', '#f6ff7a', '#d9ff00', '#1a1a1a', '#ff00a8', '#2a0020', '#d9ff00', { colors: { ballOutline: '#d9ff00', ballGlow: '#d9ff00', trail: '#d9ff00' } }),
   T('Vaporwave', '#2b0f54', '#ff6ad5', '#1d0b3a', '#290f4f', '#8cf6ff', '#ff6ad5', '#fffb96', '#01cdfe', '#05ffa1', '#3b0b5c', '#ff71ce'),
   T('Cherry Blossom', '#fff0f3', '#ffd6e0', '#fdf6f0', '#f8e6ea', '#f49ab3', '#c2185b', '#5a3a2e', '#ffb7c5', '#3b2a4a', '#ffe066', '#e05a8a'),
   T('Deep Space', '#000005', '#0a0a2a', '#05051a', '#0a0a24', '#4a6cff', '#a6b8ff', '#ffffff', '#4a6cff', '#ff7a00', '#200a00', '#7d95ff', { ranges: { fogDensity: 0.006 } }),
@@ -571,10 +608,10 @@ const PRESETS = [
   T('Whiteout', '#ffffff', '#f0f0f0', '#ffffff', '#f2f2f2', '#c8c8c8', '#202020', '#ff2d55', '#ffffff', '#111111', '#ffcc00', '#222222', { colors: { ballOutline: '#202020' } }),
   T('Emerald City', '#001a0f', '#00663d', '#002616', '#00331e', '#00e676', '#b9ffd9', '#ffd700', '#00a85a', '#ff3d71', '#33000f', '#2bff9a'),
   T('Crimson Void', '#050000', '#2a0005', '#0a0003', '#140006', '#dc143c', '#ff6b81', '#ffffff', '#dc143c', '#f5f5f5', '#400010', '#ff2a4f'),
-  T('Tropical Sunset', '#2d1b69', '#ff7e5f', '#fff1d6', '#ffe2b8', '#ff9a5a', '#e8435a', '#1fb5a5', '#ffffff', '#3a1c71', '#ffd200', '#ff7e5f', { colors: { trackUnder: '#7a3a50' } }),
+  T('Tropical Sunset', '#2d1b69', '#ff7e5f', '#fff1d6', '#ffe2b8', '#ff9a5a', '#fff1a8', '#1fb5a5', '#ffffff', '#3a1c71', '#ffd200', '#ff7e5f', { colors: { trackUnder: '#7a3a50' } }),
   T('Aurora Borealis', '#020b1a', '#0a3a4a', '#06121f', '#0a1a2c', '#3dffb0', '#b48cff', '#e8fff6', '#3dffb0', '#ff5c8a', '#2a0614', '#5cffc8', { rainbow: ['horizon'], rainbowSpeed: 0.15 }),
   T('Amethyst Storm', '#140a24', '#4b2a78', '#1e1033', '#281645', '#b57bff', '#e8d0ff', '#ffe66d', '#7a3cff', '#48f0ff', '#0a2a30', '#c79bff'),
-  T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#ff8ce6', '#b7fff0', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
+  T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#7f9cff', '#8a5cff', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
   T('Rainbow Rush', '#10061f', '#3a0d5c', '#120a22', '#1a0f30', '#ff3b3b', '#ffd23b', '#ffffff', '#ff3b3b', '#ffffff', '#000000', '#ff3bd2', { rainbow: ['trackGrid', 'trackBorder', 'ballSecondary', 'trail', 'trail2', 'hudAccent', 'buildingEdge'], rainbowSpeed: 1, colors: { hazardEdge: '#000000' } }),
   // accessibility presets
   T('Deutan / Protan Safe', '#0b1b33', '#2b4a7a', '#10203a', '#162a4a', '#56b4e9', '#f0e442', '#ffffff', '#0072b2', '#e69f00', '#000000', '#56b4e9', { tags: ['colorblind'], colors: { hazardEdge: '#000000' } }),
@@ -797,9 +834,10 @@ const Cosmetics = {
 const SAVE_KEY = 'prism-descent-save';
 const SAVE_VERSION = 3;
 
+const MAX_THEMES = 200; // custom themes kept in the save
 const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], start: ['Space', 'Enter'], pause: ['Escape', 'KeyP'],
-  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'],
+  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'], drop: ['ArrowDown', 'KeyS'],
 };
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -809,7 +847,7 @@ const DEFAULT_SAVE = {
       reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
-    controls: { keys: DEFAULT_KEYS, manualJump: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
@@ -822,7 +860,7 @@ const DEFAULT_SAVE = {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
-    hops: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
+    hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -883,10 +921,12 @@ const Save = {
       const k = d.settings.controls.keys[a];
       keys[a] = Array.isArray(k) ? k.filter((x) => typeof x === 'string').slice(0, 3) : DEFAULT_KEYS[a].slice();
     }
-    // saves from before the jump action: give it the default keys that the player hasn't used for something else
-    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys.jump)) {
-      const used = new Set(Object.entries(keys).filter(([a]) => a !== 'jump').flatMap(([, c]) => c));
-      keys.jump = DEFAULT_KEYS.jump.filter((c) => !used.has(c));
+    // saves from before the jump (1.1) / fast-fall (1.2) actions: give them the default keys the player hasn't used elsewhere
+    for (const act of ['jump', 'drop']) {
+      if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys[act])) {
+        const used = new Set(Object.entries(keys).filter(([a]) => a !== act).flatMap(([, c]) => c));
+        keys[act] = DEFAULT_KEYS[act].filter((c) => !used.has(c));
+      }
     }
     d.settings.controls.keys = keys;
     const g = d.settings.gfx;
@@ -905,7 +945,7 @@ const Save = {
     C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
     C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
     // themes
-    d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, 60).map((t) => {
+    d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, MAX_THEMES).map((t) => {
       const s = Themes.sanitize(t); s.id = typeof t.id === 'string' && t.id.startsWith('custom-') ? t.id : 'custom-' + hashStr(JSON.stringify(t) + Math.random()).toString(36); return s;
     });
     const ids = new Set(d.theme.custom.map((t) => t.id));
@@ -915,14 +955,17 @@ const Save = {
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
-    d.progress.xp = Math.max(0, d.progress.xp);
+    d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
     d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
     d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
-    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; }
+    // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
+    const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
+    const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });
+    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else d.records[k] = row(r, 'best'); }
     for (const k of Object.keys(d.boards)) {
-      d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && Number.isFinite(e.score)).slice(0, 10) : [];
+      d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
     for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k])) delete d.daily.history[k];
     return d;
@@ -943,7 +986,19 @@ const Save = {
     try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
-  write() { if (Save.data) Store.set(SAVE_KEY, Save.data); },
+  // returns false when the browser refused the write (storage blocked or full); tells the player once
+  write() {
+    clearTimeout(Save._timer); Save._timer = null;
+    if (!Save.data) return true;
+    const ok = Store.set(SAVE_KEY, Save.data);
+    if (!ok && Store.ok && !Save._warned && typeof UI !== 'undefined' && UI.toast) {
+      Save._warned = true; Save.status = 'full';
+      UI.toast('Export your save from Settings → Data to keep it.', "Progress can't be saved (storage full)");
+    }
+    return ok;
+  },
+  // write now if a save is pending (page hidden / closing)
+  flush() { if (Save._timer) Save.write(); },
   // debounced save
   touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
   exportText() { return JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data }); },
@@ -966,13 +1021,16 @@ const Sound = {
   ctx: null, ok: false, master: null, bus: {}, cfg: null, noise: null,
   roll: null, wind: null, music: null,
   init() {
-    if (Sound.ctx) { if (Sound.ctx.state === 'suspended') Sound.ctx.resume().catch(() => {}); return; }
+    if (Sound.ctx) { if (Sound.ctx.state !== 'running' && !Sound.hidden) Sound.ctx.resume().catch(() => {}); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       const ctx = Sound.ctx = new AC();
       Sound.master = ctx.createGain(); Sound.master.connect(ctx.destination);
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+      // master → brick-wall limiter → speakers: many overlapping effects can't clip
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
+      Sound.master.disconnect(); Sound.master.connect(lim); lim.connect(ctx.destination);
       comp.connect(Sound.master);
       for (const k of ['music', 'sfx', 'ui', 'env']) { Sound.bus[k] = ctx.createGain(); Sound.bus[k].connect(comp); }
       const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -1040,6 +1098,7 @@ const Sound = {
     switch (name) {
       case 'launch': Sound.tone('sfx', 'triangle', 220, 520, 0.22, 0.25); Sound.burst('sfx', 1200, 1, 0.25, 0.12, 'bandpass', 0, 3000); break;
       case 'jump': Sound.tone('sfx', 'sine', 260, 620, 0.14, 0.2); Sound.burst('sfx', 900, 1.2, 0.1, 0.08, 'bandpass', 0, 2200); break;
+      case 'drop': Sound.tone('sfx', 'sine', 520, 160, 0.16, 0.12); Sound.burst('sfx', 1400, 0.7, 0.12, 0.06, 'bandpass', 0, 500); break;
       case 'hop': Sound.tone('sfx', 'sine', 120, 70, 0.1, 0.22); Sound.burst('sfx', 500, 0.9, 0.07, 0.12, 'lowpass'); break;
       case 'roof': { const f = 520 * Math.pow(1.122, Math.min(4, x) - 1); Sound.tone('sfx', 'triangle', f, f * 1.5, 0.14, 0.16); Sound.burst('sfx', 700, 1, 0.08, 0.12, 'lowpass'); break; }
       case 'hurdle': Sound.tone('sfx', 'triangle', 700, 1050, 0.1, 0.14); Sound.tone('sfx', 'triangle', 1050, 1400, 0.12, 0.12, 0.06); break;
@@ -1130,6 +1189,7 @@ const PHYS = {
   COYOTE: 0.1, JUMP_BUF: 0.1, // seconds of grace after leaving an edge / before landing
   R: 0.5, // collision radius of the sphere. Cosmetics never change it.
   GRAV: 38, // gravity (u/s²)
+  DROP: 1.6, // fast fall: extra gravity (× normal) while the drop control is held in the air
   STEP: 0.32, // tallest step-up the sphere can roll onto
   THICK: 0.7, // platform thickness
   CORR: 0.6, // corridor half-width for the sphere centre
@@ -1216,12 +1276,33 @@ const Track = {
     return n;
   },
   // projected speed window at distance s (used for jump sizing)
+  // Integrates the same speed law as Physics (engine accel + slope pull, capped by vmax) for the gentlest and
+  // the steepest pitch the generator uses, so jump sizing matches what the sphere will really do.
   speedWindow(s) {
     const P = Track.P;
     if (P.fixedSpeed) return [P.v0 * 0.97, P.v0 * 1.03 + 0.5];
-    const a = PHYS.ACC * Math.max(0.05, P.accel) * 0.8;
-    const v = Math.min(P.vmax, Math.sqrt(P.v0 * P.v0 + 2 * a * s));
-    return [Math.max(P.v0 * 0.95, v * 0.72), Math.min(P.vmax * 1.32, v * 1.25 + 8)];
+    const T = Track._speedTable(), i = Math.max(0, s) / T.step, k = Math.min(T.lo.length - 2, Math.floor(i)), f = Math.min(1, i - k);
+    const lo = T.lo[k] + (T.lo[k + 1] - T.lo[k]) * f, hi = T.hi[k] + (T.hi[k + 1] - T.hi[k]) * f;
+    // + boost-pad headroom (pads add speed and allow up to 1.3 × vmax briefly)
+    return [Math.max(P.v0 * 0.95, lo * 0.92), Math.min(P.vmax * 1.32, hi * 1.08 + 8)];
+  },
+  _speedTable() {
+    const P = Track.P, key = [P.v0, P.vmax, P.accel, P.gravity].join();
+    if (Track._vt && Track._vt.key === key) return Track._vt;
+    const step = 20, n = 20000; // 400 km of table, then constant
+    const run = (pitch) => {
+      const out = new Float32Array(n + 2); let v = P.v0, s = 0, idx = 0; const dt = 1 / 30;
+      const a0 = PHYS.ACC * P.accel + PHYS.GRAV * P.gravity * Math.sin(pitch) * 0.16;
+      while (idx <= n + 1) {
+        while (s >= idx * step && idx <= n + 1) out[idx++] = v;
+        const k = 1 - (v / P.vmax) ** 2;
+        v = Math.max(4, v + a0 * Math.max(-0.5, k) * dt); s += v * dt;
+        if (Math.abs(k) < 1e-4) { while (idx <= n + 1) out[idx++] = v; }
+      }
+      return out;
+    };
+    Track._vt = { key, step, lo: run(0.07), hi: run(0.38) };
+    return Track._vt;
   },
   _genRow() {
     if (!Track.queue.length) Track._genSegment();
@@ -1554,7 +1635,9 @@ function Builder(G, segId, sStart) {
       while (m > 0.14 && flightDist(vmax, vmax * m, dh, g) > (o.maxFly || 64)) m -= 0.03;
       const rampRows = o.rampRows || 3, top = m * rampRows * ROW;
       // airborne horizontal reach measured from the ramp top
-      const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m, dh - top, g);
+      // the far landing also covers a manual jump at the lip (launch + jump speed)
+      const vjLip = P.jump !== false ? Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH || 1.6)) : 0;
+      const dMin = flightDist(vmin, vmin * m, dh - top, g), dMax = flightDist(vmax, vmax * m + vjLip, dh - top, g);
       let gapRows = o.gap === false ? 0 : Math.max(0, Math.floor(0.62 * dMin / ROW));
       if (o.gapMax != null) gapRows = Math.min(gapRows, o.gapMax);
       const landRows = Math.ceil(Math.max(0, dMax - gapRows * ROW) / ROW) + 6;
@@ -2022,6 +2105,7 @@ const Physics = {
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
       jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0,
+      drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
   },
   // Ask for a manual jump: buffered for PHYS.JUMP_BUF seconds, so a press just before landing still counts.
@@ -2048,9 +2132,10 @@ const Physics = {
       if (P.jump !== false && (st.grounded || st.coyote > 0)) {
         const vj = Physics.jumpSpeed(P);
         st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
+        // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
+        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h;
         st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
         st.manualAir = true; st.overGap = false; st.launched = false;
-        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
         ev.push(['jump', vj]);
       } else st.jumpBuf -= dt;
     }
@@ -2066,6 +2151,8 @@ const Physics = {
       if (st.vs > P.vmax) st.vs -= (st.vs - P.vmax) * 0.5 * dt;
     }
     if (st.boostT > 0) st.boostT -= dt;
+    // boost pads add their speed over ~0.3 s (a surge, not a one-step jolt), never above 1.3 × vmax
+    if (st.boostAdd > 0) { const dv = Math.min(st.boostAdd, 30 * dt); st.boostAdd -= dv; if (st.vs < P.vmax * 1.3) st.vs = Math.min(st.vs + dv, P.vmax * 1.3); }
     st.vs = Math.max(4, st.vs);
     if (st.vs > st.maxSpeed) st.maxSpeed = st.vs;
     // ---- lateral control (momentum based) ----
@@ -2109,7 +2196,11 @@ const Physics = {
         if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
-      st.vh -= g * dt;
+      // fast fall: extra downward pull while held; forward speed is untouched (no speed exploit)
+      const dropping = st.drop && P.fastFall !== false;
+      if (dropping && !st.dropping) ev.push(['drop']);
+      st.dropping = dropping;
+      st.vh -= g * dt * (dropping ? 1 + PHYS.DROP : 1);
       const hPrev = st.h;
       st.h += st.vh * dt;
       st.airT += dt;
@@ -2119,23 +2210,35 @@ const Physics = {
       surfH = Track._h;
       // a gap: nothing below, or (from a roof) nothing but the ground far beneath
       if (st.manualAir && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) st.overGap = true;
-      if (r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02)) {
-        // rising into an underside = bump your head on the ceiling; anything else is a face: crash
-        if (st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) {
-          st.h = Track._bb - D - 1e-3; ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2);
+      const bt = r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02);
+      const mid = (Track._bb + Track._bh) / 2;
+      if (bt && bt.roof && st.h + PHYS.R >= mid) {
+        // clipping the thin front edge of a tunnel roof with the sphere's centre above the slab's middle: roll up onto it
+        st.h = Track._bh; st.vh = Math.max(0, st.vh);
+      } else if (bt && bt.roof) {
+        // centre below the roof's middle: deflect underneath (a ceiling bump while rising)
+        st.h = Track._bb - D - 1e-3;
+        if (st.vh > 0) { ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2); }
+      } else if (bt) {
+        // under a slab (centre below its underside: a tunnel roof / ceiling) = bump your head and get pushed down,
+        // whether rising or already falling (hopping into a tunnel mouth must never kill). Only a real face hit crashes.
+        if ((st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) || hPrev + PHYS.R < Track._bb) {
+          st.h = Track._bb - D - 1e-3;
+          if (st.vh > 0) { ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2); }
         } else return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
       } else if (tile && st.h <= surfH) {
         const impact = -st.vh;
         st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
         st.landImpact = impact;
-        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof]);
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof, st.dropping]);
+        st.dropping = false;
         st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
     }
     // ---- pads, shards, obstacles, near misses ----
     if (r) {
-      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
+      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.boostAdd = 9; st.boostT = 1.2; ev.push(['boost']); }
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
@@ -2233,7 +2336,7 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
-    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
   },
 };
 
@@ -2295,8 +2398,8 @@ vec3 hue2rgb(float h){ return clamp(abs(mod(h*6.0+vec3(0,4,2),6.0)-3.0)-1.0, 0.0
 const GLSL_FOG = `float fogF(float d, float dens){ return 1.0 - exp(-dens*dens*d*d); }`;
 
 const GFX_PRESETS = {
-  ultralow: { scale: 0.45, dist: 90, particles: 0.3, aa: false, bloom: false, glow: false, shadows: false, reflections: false, detail: 0, motionBlur: false },
-  low: { scale: 0.62, dist: 120, particles: 0.6, aa: false, bloom: false, glow: true, shadows: true, reflections: false, detail: 1, motionBlur: false },
+  ultralow: { scale: 0.45, dist: 115, particles: 0.3, aa: false, bloom: false, glow: false, shadows: false, reflections: false, detail: 0, motionBlur: false },
+  low: { scale: 0.62, dist: 140, particles: 0.6, aa: false, bloom: false, glow: true, shadows: true, reflections: false, detail: 1, motionBlur: false },
   medium: { scale: 0.8, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true, reflections: false, detail: 2, motionBlur: false },
   high: { scale: 1, dist: 220, particles: 1.3, aa: true, bloom: true, glow: true, shadows: true, reflections: true, detail: 2, motionBlur: false },
   ultra: { scale: 1.25, dist: 300, particles: 2, aa: true, bloom: true, glow: true, shadows: true, reflections: true, detail: 3, motionBlur: false },
@@ -2330,9 +2433,16 @@ const Render = {
     if (!r.getContext()) throw new Error('no WebGL context');
     r.outputEncoding = THREE.LinearEncoding;
     r.setClearColor(0x000000, 1);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
-    canvas.addEventListener('webglcontextrestored', () => { Render.lost = false; });
-    if (old) { old.replaceWith(canvas); if (Render.renderer) Render.renderer.dispose(); } else Render.host.prepend(canvas);
+    // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
+    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) Render.lost = false; });
+    if (old) {
+      old.replaceWith(canvas);
+      // release the old context now: browsers cap live WebGL contexts (~16) and kill the oldest otherwise
+      const P = Render._post; if (P) for (const k of Object.keys(P)) if (P[k] && P[k].isWebGLRenderTarget) P[k].dispose();
+      if (Render.renderer) { Render.renderer.dispose(); try { Render.renderer.forceContextLoss(); } catch (e) { /* ignore */ } }
+    } else Render.host.prepend(canvas);
+    Render.lost = false;
     Render.canvas = canvas; Render.renderer = r; Render.aa = aa;
     Render._post = null;
   },
@@ -2619,7 +2729,9 @@ const Render = {
         Render._attr(T.corr, 'iData', nc, r.gap ? 1 : 0, 0, 0, 0); nc++;
       }
     }
-    const fin = (m, n, attrs) => { m.count = n; m.instanceMatrix.needsUpdate = true; for (const a of attrs) m.geometry.attributes[a].needsUpdate = true; };
+    // upload only the live instances (the buffers are sized for the worst case: whole-array uploads cost ~0.7 MB a frame)
+    const up = (at, n) => { at.updateRange.offset = 0; at.updateRange.count = n * at.itemSize; at.needsUpdate = true; };
+    const fin = (m, n, attrs) => { m.count = n; up(m.instanceMatrix, n); for (const a of attrs) up(m.geometry.attributes[a], n); };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
     fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
     Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
@@ -2763,6 +2875,7 @@ const Render = {
     if (n <= 0) return;
     const c = P.tmp.set(color), O = Render.origin;
     const sp = o.spread ?? 4, up = o.up ?? 2, life = o.life ?? 0.8, size = o.size ?? 0.18;
+    if (n > 0) P.emitted = true;
     for (let k = 0; k < n; k++) {
       const i = P.cursor; P.cursor = (P.cursor + 1) % P.N;
       P.pos[i * 3] = x - O[0] + (o.jit || 0) * (Math.random() - 0.5); P.pos[i * 3 + 1] = y - O[1] + (o.jit || 0) * (Math.random() - 0.5); P.pos[i * 3 + 2] = z - O[2] + (o.jit || 0) * (Math.random() - 0.5);
@@ -2774,15 +2887,20 @@ const Render = {
   },
   _updParticles(dt) {
     const P = Render.P;
+    let live = 0;
     for (let i = 0; i < P.N; i++) {
       if (P.life[i] <= 0) { if (P.alpha[i] !== 0) P.alpha[i] = 0; continue; }
+      live++;
       P.life[i] -= dt;
       P.vel[i * 3 + 1] -= P.grav[i] * dt;
       P.pos[i * 3] += P.vel[i * 3] * dt; P.pos[i * 3 + 1] += P.vel[i * 3 + 1] * dt; P.pos[i * 3 + 2] += P.vel[i * 3 + 2] * dt;
       P.alpha[i] = Math.max(0, P.life[i] / P.max[i]);
     }
+    // upload only while something is alive (plus one frame to clear); colours / sizes only change on emit
     const a = P.points.geometry.attributes;
-    a.position.needsUpdate = a.color.needsUpdate = a.aSize.needsUpdate = a.aAlpha.needsUpdate = true;
+    if (live || P.wasLive) { a.position.needsUpdate = a.aAlpha.needsUpdate = true; }
+    if (P.emitted) { a.color.needsUpdate = a.aSize.needsUpdate = true; P.emitted = false; }
+    P.wasLive = live > 0;
     P.mat.uniforms.scale.value = Render.H * Render.renderer.getPixelRatio() * 0.6;
   },
   clearParticles() { const P = Render.P; P.life.fill(0); P.alpha.fill(0); Render.F.live = 0; Render.F.mesh.count = 0; },
@@ -2844,7 +2962,7 @@ const Render = {
           float below = smoothstep(0.0, -0.25, vD.y); c = mix(c, cFog, below * 0.85);
           gl_FragColor = vec4(c, 1.0); }`,
     }));
-    sky.renderOrder = -10; sky.frustumCulled = false;
+    sky.renderOrder = 100; sky.frustumCulled = false; // drawn after the track: depth test skips covered pixels
     Render.sky = sky; Render.scene.add(sky);
     // stars
     const N = 700, sp = new Float32Array(N * 3), ss = new Float32Array(N);
@@ -2893,7 +3011,7 @@ const Render = {
       city.setMatrixAt(i, m);
       geo.attributes.iData.setXYZW(i, w, h, d, rng.next() * 100);
     }
-    city.frustumCulled = false; city.renderOrder = -8;
+    city.frustumCulled = false; city.renderOrder = 99; // after the track, before the sky (early-z saves fill)
     Render.city = city; Render.scene.add(city);
     // ambient motes around the camera
     const M = 260, mp = new Float32Array(M * 3);
@@ -2920,7 +3038,7 @@ const Render = {
     set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
-    U.hazGlow.value = ranges.hazardGlowAmt; U.fogD.value = ranges.fogDensity;
+    U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();
     const S = Render.SU;
     S.cP.value.set(c.ballPrimary); S.cS.value.set(c.ballSecondary); S.cGrid.value.set(c.ballGrid); S.cGlow.value.set(c.ballGlow);
     S.cSky.value.set(c.sky); S.cHor.value.set(c.horizon); S.alpha.value = ranges.ballAlpha; S.glowAmt.value = ranges.ballGlowAmt;
@@ -2975,9 +3093,16 @@ const Render = {
     Render.S.mesh.geometry = new THREE.SphereGeometry(PHYS.R, seg, Math.round(seg * 0.7));
     Render.camera.far = Math.max(1600, g.dist * 3); Render.camera.updateProjectionMatrix();
     if (Render.colors) Render.applyTheme(Render.colors, Render.ranges, Render.gradient);
+    Render._applyFog();
     Render.resize();
   },
 
+  // fog must reach ~80 % by the end of the drawn track (no hard pop-in edge), whatever the theme's density
+  _applyFog() {
+    if (!Render.U) return;
+    const dist = (Render.gfx && Render.gfx.dist) || 160;
+    Render.U.fogD.value = Math.max(Render.themeFog || 0.01, 1.3 / dist);
+  },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {
     const mk = (w, h, o) => new THREE.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: false }, o));
@@ -3044,7 +3169,8 @@ const Render = {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
     const g = Render.gfx || GFX_PRESETS.medium;
-    Render.U.time.value = time; Render.SKU.time.value = time; Render.starU.time.value = time;
+    const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
+    Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;
     // sphere position
     const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
@@ -3064,6 +3190,7 @@ const Render = {
     }
     // camera
     Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
+    Render._frameView();
     Render._rebase(Render.camPos[0], Render.camPos[1], Render.camPos[2]);
     const O = Render.origin;
     const S = Render.S;
@@ -3120,6 +3247,16 @@ const Render = {
     if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
+  },
+  // centre the picture on a page region (the studio's preview strip) instead of the whole canvas
+  _frameView() {
+    const v = Render.viewEl, cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
+    if (!v || !v.isConnected || !cv || Render.camMode !== 'showcase') { if (cam.view && cam.view.enabled) cam.clearViewOffset(); if (v && !v.isConnected) Render.viewEl = null; return; }
+    const r = v.getBoundingClientRect(), c = cv.getBoundingClientRect(), W = c.width, H = c.height;
+    if (W < 2 || H < 2 || r.width < 2 || r.height < 2) return;
+    const dx = W / 2 - (r.left - c.left + r.width / 2), dy = H / 2 - (r.top - c.top + r.height / 2);
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
+    cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.dt;
@@ -3205,7 +3342,7 @@ const MODES = {
   timetrial: { name: 'Time Trial', desc: 'Go as far as you can before the clock runs out: 30, 60, 90 or 180 seconds.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
   practice: { name: 'Practice', desc: 'Tune speed, acceleration and gravity, pick segments, use checkpoints. Never affects records.', competitive: false, mul: 0,
-    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: Math.max(p.startSpeed, 90), accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
+    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: p.accel === 0 ? p.startSpeed : Math.max(p.startSpeed, 90), fixedSpeed: p.accel === 0, accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
@@ -3228,6 +3365,7 @@ const Modes = {
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
+  params.fastFall = S.controls.fastFall !== false;
   params.jump = S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
@@ -3242,7 +3380,7 @@ function createRun(mode, S, seed, opts = {}) {
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
     competitive: M.competitive && !opts.debug,
     time: 0, dist: 0, bonus: 0, combo: 0, comboT: 0, bestCombo: 0, mult: 1,
-    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
+    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
@@ -3252,13 +3390,16 @@ function createRun(mode, S, seed, opts = {}) {
 }
 
 const Scoring = {
-  NEAR: 50, PERFECT: 75, SHARD: 100, BOOST: 20, LAND: 10, HURDLE: 60, GAP: 80,
+  NEAR: 50, PERFECT: 75, SHARD: 25, BOOST: 20, LAND: 10, HURDLE: 60, GAP: 80,
   ROOF: 40, SHORTCUT: 120, ROOF_DIST: 1, // rooftop landing (× chain, up to 4), jump up onto a roof, extra points per metre on roofs
   score(run) { return Math.floor(run.dist * run.M.mul + run.bonus); },
   // apply a bonus with the combo multiplier; returns points
-  bonus(run, base, label) {
-    run.combo++; run.comboT = 4; run.bestCombo = Math.max(run.bestCombo, run.combo);
-    run.mult = Math.min(5, 1 + 0.25 * (run.combo - 1));
+  // pickups (shards) use the current multiplier but don't build or extend the combo: only skill moves do
+  bonus(run, base, label, pickup = false) {
+    if (!pickup) {
+      run.combo++; run.comboT = 4; run.bestCombo = Math.max(run.bestCombo, run.combo);
+      run.mult = Math.min(5, 1 + 0.25 * (run.combo - 1));
+    }
     const pts = Math.round(base * run.mult * Math.max(0.5, run.M.mul || 0.5));
     run.bonus += pts;
     run.log.push([label, pts]);
@@ -3408,7 +3549,7 @@ const Progress = {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
-      S.hops += run.hops; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
+      S.hops += run.hops; S.fastFalls += run.fastFalls || 0; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
       S.bestRoofChain = Math.max(S.bestRoofChain, run.bestRoofChain || 0); S.roofDistance += Math.floor(run.roofDist || 0);
       if (!run.st.alive) { if (run.st.cause === 'fall') S.falls++; else S.crashes++; }
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
@@ -3441,7 +3582,8 @@ const Progress = {
     const xp = Scoring.xp(run);
     const lvlBefore = Progress.level();
     Progress.addXP(xp);
-    const ach = Progress.check(run);
+    // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
+    const ach = Progress.check(run.mode === 'practice' || run.invincible ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
@@ -3460,20 +3602,20 @@ const Progress = {
 const ACTIONS = [
   ['left', 'Steer left'], ['right', 'Steer right'], ['start', 'Start / restart'], ['pause', 'Pause / back'],
   ['restart', 'Restart'], ['fullscreen', 'Fullscreen'], ['mute', 'Mute'], ['customize', 'Open customisation'],
-  ['jump', 'Jump (Start keys also jump during a run)'],
+  ['jump', 'Jump (Start keys also jump during a run)'], ['drop', 'Fast fall (hold in the air)'],
 ];
 const KEY_NAMES = { Space: 'Space', Escape: 'Esc', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: 'Enter', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl', Backspace: 'Backspace', Tab: 'Tab' };
 function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KEY_NAMES[code]; return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '); }
 
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
-  touch: { left: false, right: false, steer: 0, active: false, ids: new Map() },
-  pad: { steer: 0, prev: [], connected: false, navT: 0 },
+  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false },
+  pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
     window.addEventListener('keydown', Input._kd, true);
     window.addEventListener('keyup', (e) => { Input.down.delete(e.code); });
-    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = false; });
+    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });
   },
@@ -3482,7 +3624,12 @@ const Input = {
     for (const a of Object.keys(k)) if (k[a].includes(code)) return a;
     return null;
   },
-  _typing(e) { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); },
+  // only text entry counts as typing: toggles, sliders and colour inputs must not swallow Esc / game keys
+  _typing(e) {
+    const t = e.target; if (!t) return false;
+    if (t.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'color', 'button', 'submit'].includes((t.type || '').toLowerCase());
+    return t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable;
+  },
   _kd(e) {
     if (Input.capturing) {
       e.preventDefault(); e.stopPropagation();
@@ -3493,7 +3640,7 @@ const Input = {
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
-    if (a === 'left' || a === 'right') { Input.down.add(e.code); if (playing) e.preventDefault(); }
+    if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
     // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
     if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
@@ -3515,6 +3662,11 @@ const Input = {
     s = clamp(s, -1, 1);
     return Input.cfg.invert ? -s : s;
   },
+  // fast-fall control held (keyboard, touch ▼, gamepad d-pad down / stick down)
+  drop() {
+    for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
+    return Input.touch.drop || Input.pad.drop;
+  },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
@@ -3522,7 +3674,7 @@ const Input = {
   },
   // ---- gamepad ----
   pollPad() {
-    Input.pad.steer = 0;
+    Input.pad.steer = 0; Input.pad.drop = false;
     if (!Input.cfg.gamepad || !navigator.getGamepads) return;
     let gp = null;
     try { for (const g of navigator.getGamepads()) if (g && g.connected) { gp = g; break; } } catch (e) { return; }
@@ -3540,6 +3692,7 @@ const Input = {
     if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');
+    if (playing) Input.pad.drop = btn(13) || (gp.axes[1] || 0) > 0.6;
     if (!playing && (typeof UI !== 'undefined')) {
       Input.pad.navT -= 1 / 60;
       const ay = gp.axes[1] || 0;
@@ -3568,6 +3721,12 @@ const Input = {
     // jump button: one jump per press (holding it does not repeat)
     for (const b of $$('[data-jump]')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });
+    }
+    // fast-fall button: held
+    for (const b of $$('[data-drop]')) {
+      const on = (e) => { e.preventDefault(); e.stopPropagation(); T.drop = true; try { b.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ } };
+      const off = () => { T.drop = false; };
+      b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
     }
     // visible buttons (pointer events so mouse works too)
     for (const b of $$('[data-steer]')) {
@@ -3599,7 +3758,8 @@ const UI = {
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {
-    if (UI.modal) { UI.modal.remove(); UI.modal = null; }
+    UI.closeModal();
+    Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
     UI.current = name;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
@@ -3624,7 +3784,7 @@ const UI = {
   back() {
     const c = UI.current;
     Sound.play('back');
-    if (UI.modal) { UI.modal.remove(); UI.modal = null; return; }
+    if (UI.modal) { UI.closeModal(); return; }
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
@@ -3649,14 +3809,30 @@ const UI = {
     $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
     Sound.play('achieve');
   },
+  // dismiss the open dialog as if cancelled (its promise always settles)
+  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; } },
+  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
+  _openModal(m, cancel) {
+    UI.closeModal();
+    const back = document.activeElement;
+    m._cancel = () => { cancel(); if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } };
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); UI.closeModal(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...m.querySelectorAll('button, input, select, textarea, [tabindex]')].filter((x) => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    });
+    UI.modal = m; UI.root.append(m);
+  },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
         el('div', { class: 'panel dialog' }, el('p', { text: msg }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
-      if (UI.modal) UI.modal.remove();
-      UI.modal = m; UI.root.append(m);
+      UI._openModal(m, () => close(false));
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
@@ -3664,12 +3840,11 @@ const UI = {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); if (e.key === 'Escape') close(null); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
           el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
-      if (UI.modal) UI.modal.remove();
-      UI.modal = m; UI.root.append(m);
+      UI._openModal(m, () => close(null));
       setTimeout(() => { UI.focus(inp); inp.select(); }, 20);
     });
   },
@@ -3698,7 +3873,9 @@ const UI = {
     UI.showTouch = steerBtns || jumpBtn;
     const tp = $('#touchpad');
     tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    tp.classList.toggle('nodrop', !jumpBtn || Save.data.settings.controls.fastFall === false);
     tp.hidden = !(UI.showTouch && Main.playing());
+    $('#app').classList.toggle('touchui', !!UI.showTouch);
   },
   // gamepad focus navigation
   padNav(dir) {
@@ -3815,6 +3992,20 @@ const W = {
 const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M32 6 58 54H6z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 30 60 41v6L31 37z" fill="var(--accent)"/><path d="M31 37 60 47v5L32 43z" fill="var(--hud)"/><path d="M32 43 60 52v4L33 48z" fill="var(--speedo)"/><circle cx="21" cy="44" r="5" fill="var(--score)"/></svg>`;
 
 // ---------------------------------------------------------------- screens
+  // side cards on wide screens: today's daily challenge, the last run, a rotating tip
+function menuCards() {
+    const D = Save.data, today = D.daily.date === localDateKey(), lr = D.lastRun;
+    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', 'Jump at the edge: you still have 0.1 s after rolling off.', 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
+    return el('div', { class: 'menu-cards' },
+      el('div', { class: 'card panel' }, el('h4', { text: 'Daily challenge' }),
+        el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
+        el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily')),
+      lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
+        el('span', { class: 'small muted', text: `${MODES[lr.mode] ? MODES[lr.mode].name : lr.mode} · ${fmtNum(lr.dist)} m · ${fmtTime(lr.time)}` })) : null,
+      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
+  }
+
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
@@ -3841,7 +4032,7 @@ const SCREENS = {
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             el('div', { class: 'stat' }, el('b', { text: D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—' }), el('span', null, 'Daily best'))),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
-        el('div', { class: 'menu-right' })));
+        el('div', { class: 'menu-right' }, menuCards())));
   },
   modes() {
     const S = Save.data.settings, D = Save.data;
@@ -3927,7 +4118,10 @@ const SCREENS = {
     const importText = (txt) => {
       try {
         txt = txt.trim();
-        const list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        let list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        const room = MAX_THEMES - customs.length;
+        if (room <= 0) throw new Error(`You already have ${MAX_THEMES} themes. Delete some first.`);
+        if (list.length > room) { UI.toast(`Only ${room} more fit (limit ${MAX_THEMES}); the rest were skipped.`); list = list.slice(0, room); }
         for (const t of list) { t.id = 'custom-' + hashStr(Math.random() + t.name).toString(36); customs.push(t); }
         D.stats.themesImported += list.length; Save.touch(); Progress.check();
         Main.setTheme(list[0]); UI.show('themes'); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
@@ -3968,7 +4162,7 @@ const SCREENS = {
       el('h3', { text: 'Lifetime' }),
       kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
         ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
+        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Fast-fall landings', fmtNum(S.fastFalls)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
         ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
         ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
         ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
@@ -3976,7 +4170,7 @@ const SCREENS = {
       recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }) }, 'Race seed') : null))))))
+          el('td', null, r.seed && !k.startsWith('daily') ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
   },
@@ -4050,18 +4244,19 @@ const SCREENS = {
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
       });
-      body.append(dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
+      body.append(...[dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
         el('p', { class: 'small muted', text: 'Click a key slot, then press the new key. Backspace clears a slot, Escape cancels.' }),
         el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Action' }), el('th', { text: 'Key 1' }), el('th', { text: 'Key 2' }))), el('tbody', null, rows))),
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
         W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
-        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' }));
+        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' })].filter(Boolean));
     } else if (tab === 'access') {
       const A = S.access;
       body.append(W.toggle('High-contrast mode', A.highContrast, (v) => { A.highContrast = v; apply(); }, 'Solid panels, stronger outlines, guaranteed hazard contrast.'),
@@ -4115,7 +4310,7 @@ const SCREENS = {
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
-        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts.',
+        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts. Hold ↓ / S in the air to fast-fall and pick your landing spot.',
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
@@ -4154,18 +4349,22 @@ const SCREENS = {
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
       el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'First record for this mode.', compare ? ' · ' + compare : ''),
-      el('div', { class: 'kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Survival time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
-        kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Level ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
-        kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo))),
-      el('p', { class: 'small muted', text: `Course seed ${run.seed}` }),
-      el('div', { class: 'btn-grid' },
-        el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
-        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Replay same seed'),
-        el('button', { class: 'btn', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
-        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Main menu'),
-        el('button', { class: 'btn', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
-        el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot')),
+      // primary actions first, so Retry is always on screen (phones included)
+      el('div', { class: 'row res-main' },
+        el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
+        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
+        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
+      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
+        kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
+        kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
+        run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
+        run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
+      el('div', { class: 'row res-more' },
+        el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
+        el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
+        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${location.origin}${location.pathname}?seed=${encodeURIComponent(run.seed)}`)) ? 'Seed link copied' : 'Copy failed') , disabled: run.mode === 'daily' }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), ' to retry instantly.')));
   },
   tutorial(d) {
@@ -4350,7 +4549,7 @@ const Studio = {
     const camBtn = el('button', { class: 'btn sm', onclick: () => { UI.studioCam = !UI.studioCam; camBtn.textContent = UI.studioCam ? 'Chase view' : 'Orbit view'; } }, UI.studioCam ? 'Chase view' : 'Orbit view');
     const node = el('div', { id: 'studio' },
       el('div', { class: 'studio' },
-        el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' }))),
+        (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' })))),
         el('div', { class: 'side panel' },
           el('div', { class: 'head' }, el('h2', { text: 'Customisation' }),
             el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
@@ -4572,6 +4771,7 @@ const Studio = {
         el('button', { class: 'btn primary', onclick: async () => {
           const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
           if (!n) return;
+          if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
           const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = n.slice(0, 40); c.base = t.base;
           D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
           Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
@@ -4622,7 +4822,12 @@ const Main = {
     const unlock = () => { Sound.init(); Sound.apply(Save.data.settings.audio); };
     window.addEventListener('pointerdown', unlock, { once: false, passive: true });
     window.addEventListener('keydown', unlock, { once: false });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) Main.autoPause(); });
+    // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
+    document.addEventListener('visibilitychange', () => {
+      Sound.hidden = document.hidden;
+      if (document.hidden) { Main.autoPause(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
+    });
+    window.addEventListener('pagehide', () => Save.flush());
     window.addEventListener('blur', Main.autoPause);
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -4653,7 +4858,11 @@ const Main = {
   // ------------------------------------------------------------ settings / theme
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
-    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? 'medium' : S.gfx.preset] || {});
+    // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
+    if (Main.autoTier == null) Main.autoTier = (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0;
+    const autoBase = ['medium', 'medium', 'low', 'ultralow'][Main.autoTier];
+    const g = S.gfx.preset === 'custom' ? S.gfx : Object.assign({}, S.gfx, GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
+    if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
     Main.gfx = g;
@@ -4810,8 +5019,11 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7];
-        if (tile && tile.roof && air > 0.15) {
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8];
+        if (dropped) run.fastFalls++;
+        // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
+        // Hopping in place on the same roof earns nothing extra (it still scores double distance).
+        if (tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
           run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
           const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
           if (up) run.shortcuts++;
@@ -4841,6 +5053,7 @@ const Main = {
         break;
       }
       case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'drop': Sound.play('drop'); break;
       case 'ceiling': run.ceilings++; Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
       case 'jump': run.hops++; Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
       case 'hurdle': {
@@ -4864,7 +5077,7 @@ const Main = {
       }
       case 'shard': {
         run.shards++;
-        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard');
+        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard', true);
         UI.pop(`Shard +${pts}`); Sound.play('shard');
         Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
         break;
@@ -4942,9 +5155,17 @@ const Main = {
     if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') return;
     Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
     if (Main.perfT >= 2.5) {
-      const avg = Main.perfAcc / Main.perfN;
-      if (avg > 1 / 48 && Render.autoScale > 0.5) { Render.autoScale = Math.max(0.5, Render.autoScale * 0.86); Render.resize(); }
-      else if (avg < 1 / 58 && Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+      const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
+      const target = lim ? 1 / lim : 1 / 60; // a 30 fps cap is not "slow"
+      if (avg > target * 1.25) {
+        Main.autoFast = 0;
+        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
+      } else if (avg < target * 1.05) {
+        if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+        // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
+        else if (++Main.autoFast >= 6 && Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+      } else Main.autoFast = 0;
       Main.perfAcc = Main.perfN = Main.perfT = 0;
     }
   },
@@ -4976,10 +5197,17 @@ const Main = {
       } else if (Main.state === 'playing') {
         const scale = Main.debug && Main.dbg.slow ? 0.35 : 1;
         Main.acc += dt * scale;
-        const steer = Input.steer();
+        // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
+        // releasing and reversing stay fast. Analogue sticks pass through unchanged.
+        const raw = Input.steer(), cur = run.steerS || 0;
+        const fast = Math.abs(raw) < Math.abs(cur) || raw * cur < 0 || Input.pad.steer !== 0;
+        const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt;
+        run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
+        const steer = run.steerS;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        st.drop = !auto && Input.drop();
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
