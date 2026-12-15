@@ -2,6 +2,23 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.1.0] — 2026-12-15 — manual jump and rideable tunnels
+
+### Added
+- **Manual jump:** ↑ / W (and Space during a run), a touch ▲ button, gamepad A and d-pad ↑. It works from any grounded surface and keeps momentum. Air steering is limited and there is no double jump. Held keys never repeat. A 0.1 s coyote time and a 0.1 s input buffer help timing. Ramp launches are unchanged.
+- Jump settings: an on/off toggle, remappable keys (old saves get the default keys that are still free), and jump height and gravity sliders in Practice and Custom. There are jump and landing particle effects (colours in the studio) and jump sounds.
+- **Rideable tunnels** (12 variants, picked by difficulty tier; Practice has a *Tunnel style* picker):
+  - Physics: roofs are solid, there are walls and ceilings, and you can stack surfaces. Jump onto roofs, between roofs, over roof openings and over rooftop obstacles, or fall off the sides. You cannot pass through a ceiling, a wall or a floor.
+  - Generation: access ramps, ledges, gaps, hurdles and landing aprons are sized from the speed, jump height and gravity, so every rooftop route the generator creates can be completed. The interior is always a safe ground route.
+  - Scoring: double distance points on roofs, a roof-landing bonus with a chain multiplier, a shortcut bonus for jumping up onto a roof, and roof boost pads.
+  - Camera: it lowers smoothly inside tunnels, and roofs fade out while they would block the view.
+  - Customisation: seven new tunnel colours (exterior, interior, rooftop, rooftop grid, lighting, entrance outlines, rooftop edge glow). Theme codes are now version 3; older codes still load and derive these colours.
+- Achievements: 10 new, 61 in total. Tutorial step for tunnels; new statistics.
+- Tests: `tests/tunnels.js` runs 12 variants × 8 speed, gravity and jump-height profiles with static checks, a ground-route bot and a rooftop bot. There are new unit tests (jump physics, coyote time and buffer, hurdles, tunnel collision on every surface, ceiling hits, theme code v1/v2 compatibility). New browser tests cover jump keys, the held key, no page scroll, the toggle, gamepad, touch and a rooftop ride. The deploy test now checks jumping inside cross-origin embeds while the host page stays unscrolled.
+
+### Changed
+- The save format is now version 3 (migrated automatically).
+
 ## [1.0.0] — 2026-12-15 — stable release
 
 ### Fixed

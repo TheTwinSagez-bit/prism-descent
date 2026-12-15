@@ -26,7 +26,9 @@ const TRAILS = [
   ['smoke', 'Smoke', 1], ['comet', 'Comets', 7], ['stardust', 'Stardust', 3], ['rainbow', 'Rainbow', 14],
   ['pixel', 'Pixel particles', 4], ['waves', 'Energy waves', 17], ['none', 'Disabled', 1],
 ];
-const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
+// jump take-off and landing particle styles (colours come from the theme's Jump / Landing effect colours)
+const FX_STYLES = [['burst', 'Burst', 1], ['ring', 'Shock ring', 1], ['cloud', 'Dust cloud', 1], ['sparks', 'Sparks', 3], ['none', 'Off', 1]];
+const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
 
 const Cosmetics = {
   idx(list, id) { const i = list.findIndex((m) => m[0] === id); return i < 0 ? 0 : i; },
@@ -37,6 +39,8 @@ const Cosmetics = {
     if (MATERIALS.some((m) => m[0] === c.material)) o.material = c.material;
     if (PATTERNS.some((m) => m[0] === c.pattern)) o.pattern = c.pattern;
     if (TRAILS.some((m) => m[0] === c.trail)) o.trail = c.trail;
+    if (FX_STYLES.some((m) => m[0] === c.jumpFx)) o.jumpFx = c.jumpFx;
+    if (FX_STYLES.some((m) => m[0] === c.landFx)) o.landFx = c.landFx;
     if (Array.isArray(c.gradient)) {
       const g = c.gradient.filter((s) => s && typeof s === 'object').slice(0, 4).map((s) => ({ p: clamp(Number(s.p) || 0, 0, 1), c: Color.norm(s.c, '#ffffff') }));
       if (g.length >= 2) o.gradient = g.sort((a, b) => a.p - b.p);
@@ -49,6 +53,7 @@ const Cosmetics = {
       ...MATERIALS.map((m) => ({ kind: 'Material', id: m[0], name: m[1], level: m[2] })),
       ...PATTERNS.map((m) => ({ kind: 'Pattern', id: m[0], name: m[1], level: m[2] })),
       ...TRAILS.map((m) => ({ kind: 'Trail', id: m[0], name: m[1], level: m[2] })),
+      ...FX_STYLES.map((m) => ({ kind: 'Jump/landing effect', id: m[0], name: m[1], level: m[2] })),
     ].sort((a, b) => a.level - b.level);
   },
 };

@@ -10,11 +10,11 @@ const MODES = {
   timetrial: { name: 'Time Trial', desc: 'Go as far as you can before the clock runs out: 30, 60, 90 or 180 seconds.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
   practice: { name: 'Practice', desc: 'Tune speed, acceleration and gravity, pick segments, use checkpoints. Never affects records.', competitive: false, mul: 0,
-    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: Math.max(p.startSpeed, 90), accel: p.accel, gravity: p.gravity, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
+    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: Math.max(p.startSpeed, 90), accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
-    params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
+    params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom'];
 
@@ -33,6 +33,7 @@ const Modes = {
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
+  params.jump = S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -46,7 +47,8 @@ function createRun(mode, S, seed, opts = {}) {
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
     competitive: M.competitive && !opts.debug,
     time: 0, dist: 0, bonus: 0, combo: 0, comboT: 0, bestCombo: 0, mult: 1,
-    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, airTime: 0, maxAir: 0,
+    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
+    roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
   };
@@ -55,7 +57,8 @@ function createRun(mode, S, seed, opts = {}) {
 }
 
 const Scoring = {
-  NEAR: 50, PERFECT: 75, SHARD: 100, BOOST: 20, LAND: 10,
+  NEAR: 50, PERFECT: 75, SHARD: 100, BOOST: 20, LAND: 10, HURDLE: 60, GAP: 80,
+  ROOF: 40, SHORTCUT: 120, ROOF_DIST: 1, // rooftop landing (× chain, up to 4), jump up onto a roof, extra points per metre on roofs
   score(run) { return Math.floor(run.dist * run.M.mul + run.bonus); },
   // apply a bonus with the combo multiplier; returns points
   bonus(run, base, label) {

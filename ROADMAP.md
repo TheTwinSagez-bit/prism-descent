@@ -9,12 +9,15 @@
 | 0.9.1 | QA fixes (daily countdown, trail blending), CI green | ✅ |
 | 1.0.0-rc.1 | release candidate: all automated suites green locally and in CI | ✅ |
 | 1.0.0 | stable release: embed/portrait/fullscreen fixes, deployment tests, GitHub Pages workflow | ✅ code · 🟡 live URL and real-hardware checks (see DEVELOPMENT.md checklist) |
+| 1.1.0 | manual jump, rideable tunnels (12 variants) | ✅ (unit + tunnels + reach + browser + deploy) · 🟡 feel / camera review on real devices |
 
 ## Features
 | Area | Status |
 |---|---|
 | Physics, steering, jumps, falls, crashes | ✅ (unit + reach) |
 | 25 segment types with guaranteed route | ✅ (unit + reach) |
+| Manual jump (keyboard, touch button, gamepad A, toggle, remap, coyote/buffer) | ✅ (unit + browser + deploy; gamepad mocked) · 🟡 real controller / touchscreen feel |
+| Rideable tunnels: 12 variants, solid roofs, rooftop routes, scoring, camera, colours | ✅ (unit + tunnels.js + browser) · 🟡 visual review of camera fade |
 | Customisation studio, 29 themes, codes / JSON | ✅ (unit + browser) |
 | Cosmetics (materials, patterns, trails) | ✅ runs without errors · 🟡 visual review of every combination |
 | 7 modes, records, leaderboards | ✅ (browser) |

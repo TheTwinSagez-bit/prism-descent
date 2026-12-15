@@ -77,6 +77,10 @@ const Sound = {
     if (!Sound.ok) return;
     switch (name) {
       case 'launch': Sound.tone('sfx', 'triangle', 220, 520, 0.22, 0.25); Sound.burst('sfx', 1200, 1, 0.25, 0.12, 'bandpass', 0, 3000); break;
+      case 'jump': Sound.tone('sfx', 'sine', 260, 620, 0.14, 0.2); Sound.burst('sfx', 900, 1.2, 0.1, 0.08, 'bandpass', 0, 2200); break;
+      case 'hop': Sound.tone('sfx', 'sine', 120, 70, 0.1, 0.22); Sound.burst('sfx', 500, 0.9, 0.07, 0.12, 'lowpass'); break;
+      case 'roof': { const f = 520 * Math.pow(1.122, Math.min(4, x) - 1); Sound.tone('sfx', 'triangle', f, f * 1.5, 0.14, 0.16); Sound.burst('sfx', 700, 1, 0.08, 0.12, 'lowpass'); break; }
+      case 'hurdle': Sound.tone('sfx', 'triangle', 700, 1050, 0.1, 0.14); Sound.tone('sfx', 'triangle', 1050, 1400, 0.12, 0.12, 0.06); break;
       case 'land': Sound.tone('sfx', 'sine', 140, 45, 0.18, clamp(0.2 + x * 0.02, 0.2, 0.6)); Sound.burst('sfx', 400, 0.8, 0.12, 0.2, 'lowpass'); break;
       case 'perfect': Sound.tone('sfx', 'sine', 880, 880, 0.12, 0.18); Sound.tone('sfx', 'sine', 1320, 1320, 0.2, 0.15, 0.07); break;
       case 'nearmiss': Sound.burst('sfx', 600, 2, 0.22, 0.25, 'bandpass', 0, 4000); Sound.tone('sfx', 'sine', 660, 990, 0.12, 0.1); break;

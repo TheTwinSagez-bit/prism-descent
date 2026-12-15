@@ -1,11 +1,11 @@
 // save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
 'use strict';
 const SAVE_KEY = 'prism-descent-save';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], start: ['Space', 'Enter'], pause: ['Escape', 'KeyP'],
-  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'],
+  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'],
 };
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -15,11 +15,11 @@ const DEFAULT_SAVE = {
       reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
-    controls: { keys: DEFAULT_KEYS, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    controls: { keys: DEFAULT_KEYS, manualJump: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
-    practice: { startSpeed: 22, accel: 1, gravity: 1, invincible: false, checkpoints: true, segments: [] },
-    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
+    practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
+    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
   },
   theme: { current: 'prism', custom: [], favorites: [], recent: [], locks: [], draft: null },
   cosmetics: COSMETIC_DEFAULT,
@@ -28,6 +28,7 @@ const DEFAULT_SAVE = {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
+    hops: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -83,9 +84,15 @@ const Save = {
     d.v = SAVE_VERSION;
     // controls: every action needs an array of strings
     const keys = {};
+    const rawKeys = o && o.settings && o.settings.controls && o.settings.controls.keys;
     for (const a of Object.keys(DEFAULT_KEYS)) {
       const k = d.settings.controls.keys[a];
       keys[a] = Array.isArray(k) ? k.filter((x) => typeof x === 'string').slice(0, 3) : DEFAULT_KEYS[a].slice();
+    }
+    // saves from before the jump action: give it the default keys that the player hasn't used for something else
+    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys.jump)) {
+      const used = new Set(Object.entries(keys).filter(([a]) => a !== 'jump').flatMap(([, c]) => c));
+      keys.jump = DEFAULT_KEYS.jump.filter((c) => !used.has(c));
     }
     d.settings.controls.keys = keys;
     const g = d.settings.gfx;
@@ -98,10 +105,10 @@ const Save = {
     if (!['auto', 'on', 'off'].includes(c.touchButtons)) c.touchButtons = 'auto';
     d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
     d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
-    const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2);
+    const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2); P.jumpH = clamp(P.jumpH, 0.8, 3); if (typeof TUNNEL_PLANS === 'undefined' || !TUNNEL_PLANS[P.tunnel]) P.tunnel = '';
     P.segments = P.segments.filter((s) => typeof s === 'string');
     const C = d.settings.custom; C.startSpeed = clamp(C.startSpeed, 10, 70); C.maxSpeed = clamp(C.maxSpeed, C.startSpeed, 90); C.accel = clamp(C.accel, 0, 3);
-    C.gravity = clamp(C.gravity, 0.4, 2); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
+    C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
     C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
     // themes
     d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, 60).map((t) => {

@@ -12,6 +12,8 @@ const ICONS = {
   daily: 'M5 4h2V2h2v2h6V2h2v2h2a1 1 0 011 1v15a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zm-1 6v10h16V10z', hard: 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z',
   hidden: 'M12 2a10 10 0 110 20 10 10 0 010-20zm-1 14v2h2v-2zm1-10a4 4 0 00-4 4h2a2 2 0 114 0c0 2-3 1.8-3 5h2c0-2.3 3-2.5 3-5a4 4 0 00-4-4z',
   shard: 'M12 2l7 9-7 11-7-11z',
+  jump: 'M12 2l6 7h-4v5h-4V9H6zM4 18c2.5-2 5.5-3 8-3s5.5 1 8 3v3H4z',
+  roof: 'M2 20V10h20v10h-4v-6H6v6zM2 8l2-3h16l2 3z',
 };
 // [id, name, description, icon, tier(1-3), progress(D, run) -> [value, target], hidden]
 const ACH = [
@@ -66,6 +68,18 @@ const ACH = [
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
   ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && Save.data.settings.controls.invert ? r.dist : 0, 500], true],
   ['air', 'Frequent Flyer', 'Spend 60 seconds airborne in total.', 'hidden', 2, (D) => [D.stats.airTime, 60], true],
+  // manual jumping (1.1)
+  ['hop1', 'Lift Off', 'Jump for the first time.', 'jump', 1, (D) => [D.stats.hops, 1]],
+  ['hop500', 'Spring Loaded', 'Jump 500 times.', 'jump', 2, (D) => [D.stats.hops, 500]],
+  ['hurdle1', 'Over the Top', 'Clear an obstacle with a jump.', 'jump', 1, (D) => [D.stats.hurdles, 1]],
+  ['hurdle50', 'Hurdler', 'Clear 50 obstacles with jumps.', 'jump', 2, (D) => [D.stats.hurdles, 50]],
+  ['hurdlerun', 'Steeplechase', 'Clear 5 obstacles with jumps in one run.', 'jump', 3, (D, r) => [r ? r.hurdles : 0, 5]],
+  ['gap10', 'Mind the Gap', 'Jump across 10 gaps.', 'jump', 2, (D) => [D.stats.gapJumps, 10]],
+  // tunnel rooftops (1.1)
+  ['roof1', 'Rooftop Rider', 'Land on a tunnel roof.', 'roof', 1, (D) => [D.stats.roofLandings, 1]],
+  ['roof3', 'Roof Runner', 'Land on 3 tunnel roofs in a row.', 'roof', 2, (D) => [D.stats.bestRoofChain, 3]],
+  ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
+  ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
 ];
 const ACH_XP = [0, 100, 250, 500];
 
@@ -116,6 +130,8 @@ const Progress = {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
+      S.hops += run.hops; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
+      S.bestRoofChain = Math.max(S.bestRoofChain, run.bestRoofChain || 0); S.roofDistance += Math.floor(run.roofDist || 0);
       if (!run.st.alive) { if (run.st.cause === 'fall') S.falls++; else S.crashes++; }
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;

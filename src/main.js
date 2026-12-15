@@ -117,6 +117,8 @@ const Main = {
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
     Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.timeScale = 1;
     Input.down.clear();
+    // a focused menu button would otherwise also react to Space during the run
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     UI.hud(true);
     Music.set(mode === 'zen' ? 'zen' : 'run');
     if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
@@ -139,7 +141,7 @@ const Main = {
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
-      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; }
+      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
       for (const p of r.pads) p.used = false;
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
@@ -186,6 +188,15 @@ const Main = {
       if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.run && Main.run.mode === 'practice' && Main.run.checkpoints && st !== 'over') return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
+    if (a === 'jump' || (a === 'start' && (st === 'playing' || st === 'countdown'))) {
+      // Space / Enter keep starting and restarting everywhere else; during a run they jump
+      if (st === 'playing' && Main.run) {
+        if (Save.data.settings.controls.manualJump === false) return true; // still swallow the key: no page scrolling
+        Physics.requestJump(Main.run.st); return true;
+      }
+      if (st === 'countdown') return true; // swallow (no page scroll), nothing to jump yet
+      if (a === 'jump') return false;
+    }
     if (a === 'start') {
       if (st === 'over' || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
@@ -202,15 +213,29 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3];
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7];
+        if (tile && tile.roof && air > 0.15) {
+          run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
+          const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
+          if (up) run.shortcuts++;
+          const pts = Scoring.bonus(run, (up ? Scoring.SHORTCUT : Scoring.ROOF) * Math.min(4, run.roofChain), 'roof');
+          UI.pop(up ? `Rooftop shortcut +${pts}` : run.roofChain > 1 ? `Rooftop chain ×${run.roofChain} +${pts}` : `Rooftop landing +${pts}`);
+          Sound.play('roof', run.roofChain);
+        }
+        if (manual && overGap) {
+          run.gapJumps++;
+          const pts = Scoring.bonus(run, Scoring.GAP, 'gap');
+          UI.pop(`Gap jump +${pts}`); Sound.play('perfect');
+        }
         if (air > 0.25) {
           run.landings++;
-          Sound.play('land', impact);
-          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * 0.02);
-          Render.emit(10 + impact, wp[0], wp[1] - PHYS.R, wp[2], c.landFx, { spread: 6, up: 2.5, life: 0.5, size: 0.16 });
+          Sound.play(manual ? 'hop' : 'land', impact);
+          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * (manual ? 0.008 : 0.02));
+          Main.fx('landFx', wp[0], wp[1] - PHYS.R, wp[2], 1 + impact / 20);
           const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
           const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
-          if (air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
+          // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
+          if (!manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
             run.perfects++;
             const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
             UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');
@@ -219,6 +244,14 @@ const Main = {
         break;
       }
       case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'ceiling': run.ceilings++; Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
+      case 'jump': run.hops++; Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
+      case 'hurdle': {
+        run.hurdles++;
+        const pts = Scoring.bonus(run, Scoring.HURDLE, 'hurdle');
+        UI.pop(`Hurdle +${pts}`); Sound.play('hurdle');
+        break;
+      }
       case 'nearmiss': {
         run.nearMisses++;
         const pts = Scoring.bonus(run, Scoring.NEAR, 'near');
@@ -243,6 +276,30 @@ const Main = {
       case 'recover': run.recovers++; Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
       case 'die': Main.die(run, e[1], wp); break;
     }
+  },
+  // rooftops: distance there scores double; touching anything else ends a rooftop chain
+  roofTick(run, st, ds) {
+    if (!st.grounded || !st.tile) return;
+    if (st.tile.roof) {
+      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul;
+      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
+    } else { run.onRoof = false; run.roofChain = 0; }
+  },
+  // jump / landing particles in the player's chosen style and theme colour
+  fx(key, x, y, z, k = 1) {
+    const style = Save.data.cosmetics[key] || 'burst', col = Main.colors[key];
+    if (!col || style === 'none') return;
+    const n = (m) => Math.round(m * k);
+    if (style === 'burst') Render.emit(n(14), x, y, z, col, { spread: 5, up: 2.5, life: 0.45, size: 0.15 });
+    else if (style === 'ring') Render.emit(n(22), x, y + 0.05, z, col, { spread: 9, up: 0.25, life: 0.35, size: 0.12, grav: 0 });
+    else if (style === 'cloud') Render.emit(n(10), x, y + 0.1, z, col, { spread: 2.2, up: 0.8, life: 0.8, size: 0.32, grav: -0.4 });
+    else if (style === 'sparks') Render.emit(n(18), x, y, z, col, { spread: 7, up: 6, life: 0.35, size: 0.07, grav: 9 });
+  },
+  previewFx(key) {
+    const st = Main.run ? Main.run.st : Main.demo && Main.demo.st; if (!st) return;
+    const wp = Track.world(st.s + 2, st.x, st.h, [0, 0, 0]);
+    Main.fx(key, wp[0], wp[1], wp[2], 1.4);
+    Sound.play(key === 'jumpFx' ? 'jump' : 'hop', 4);
   },
   die(run, cause, wp) {
     const c = Main.colors, st = run.st, S = Save.data.settings;
@@ -309,7 +366,8 @@ const Main = {
       const D = Main.demo || (Main.startDemo(), Main.demo);
       st = D.st;
       const steps = Math.min(30, Math.round(dt / SIM_DT));
-      for (let i = 0; i < steps; i++) { Physics.step(st, Bot.steer(st, D.P), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
+      // the menu demo rides the rooftop routes (and jumps where they need it) to show them off
+      for (let i = 0; i < steps; i++) { if (Bot.wantJump(st, D.P)) Physics.requestJump(st); Physics.step(st, Bot.steer(st, D.P, true), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
       if (!st.alive) Physics.recover(st);
       Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(st.s - 30);
       Sound.update(0, false, false);
@@ -327,10 +385,13 @@ const Main = {
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
-          Physics.step(st, auto ? Bot.steer(st, run.P) : steer, SIM_DT, run.P, opts, Main.ev);
+          const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
+          if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
+          Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
           Main.acc -= SIM_DT;
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
+          Main.roofTick(run, st, st.s - s0);
           if (!st.alive) break;
         }
         run.time += dt * scale;

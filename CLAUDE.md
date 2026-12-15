@@ -9,7 +9,7 @@ Prism Descent: an original single-page 3D endless downhill game (Three.js r149, 
 - No external assets or network calls at runtime. Art and audio are procedural.
 - After changing `src/`, run `node tools/build.js`; `index.html`, `dist/PrismDescent.html` and `sw.js` are committed build outputs and CI checks they are in sync.
 - Cosmetics are visual only — the collision radius is `PHYS.R`.
-- Every course row must keep a reachable safe corridor: run `node tests/unit.js` and `node tests/reach.js` after touching `track.js` or `physics.js`.
+- Every course row must keep a reachable safe corridor: run `node tests/unit.js`, `node tests/reach.js` and `node tests/tunnels.js` after touching `track.js` or `physics.js`. Courses must stay completable without jumping; tunnel rooftop routes must stay completable for every speed / gravity / jump-height profile.
 - Don't mark anything verified that was not executed; hardware-only checks go under "Needs real hardware" in DEVELOPMENT.md.
 
 ## Layout (load order = `ORDER` in `tools/build.js`)

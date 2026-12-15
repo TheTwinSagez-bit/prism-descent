@@ -50,7 +50,7 @@ t('contrast protection lifts hazards', () => {
 t('rainbow cycling changes colours over time', () => { const rr = G.PRESETS.find((p) => p.name === 'Rainbow Rush'); const a = G.Themes.resolve(rr, 0, false), b = G.Themes.resolve(rr, 1.3, false); ok(a.trackGrid !== b.trackGrid); });
 
 // ---- save ----
-t('save defaults valid', () => { const d = G.Save.validate({}); eq(d.v, 2); ok(d.settings.controls.keys.left.includes('KeyA')); });
+t('save defaults valid', () => { const d = G.Save.validate({}); eq(d.v, 3); ok(d.settings.controls.keys.left.includes('KeyA')); });
 t('save survives garbage', () => {
   for (const junk of [null, 5, 'x', [], { settings: 'no' }, { settings: { gfx: { scale: 'big', fov: 9999 } } }, { stats: { runs: -5 } }, { theme: { custom: [null, 3, { colors: {} }], current: 'nope' } }]) {
     const d = G.Save.validate(junk); ok(d.settings.gfx.scale >= 0.35 && d.settings.gfx.fov <= 100); ok(d.stats.runs >= 0); ok(Array.isArray(d.theme.custom));
@@ -127,6 +127,134 @@ t('physics: ramp launches and lands', () => {
   ok(st.alive, 'survived ramps'); ok(seen.has('launch') && seen.has('land'), [...seen].join(','));
 });
 t('cosmetics sanitize', () => { const c = G.Cosmetics.sanitize({ material: 'nope', trail: 'fire', gradient: 'x' }); eq(c.material, 'solid'); eq(c.trail, 'fire'); ok(c.gradient.length >= 2); });
+
+// ---- manual jump ----
+const flat = (seed, v, extra) => { G.Track.reset(seed, Object.assign({ segments: ['straight'], v0: v, vmax: v, fixedSpeed: true, d0: 0 }, extra || {})); G.Track.ensure(4000); return G.Track.P; };
+const jumpRun = (P, st, steps, press) => { const ev = []; const all = []; for (let i = 0; i < steps && st.alive; i++) { if (press && press(i, st)) G.Physics.requestJump(st); G.Physics.step(st, 0, G.SIM_DT, P, { lethal: true }, ev); for (const e of ev) all.push([i, ...e]); ev.length = 0; } return all; };
+t('jump: same arc (height, air time) at min and max speed', () => {
+  const res = [];
+  for (const v of [12, 30, 90]) {
+    const P = flat('J' + v, v), st = G.Physics.create(P); let maxH = 0, air = 0;
+    const evs = jumpRun(P, st, 400, (i, s) => { if (!s.grounded) { air += G.SIM_DT; maxH = Math.max(maxH, s.h); } return i === 10; });
+    ok(evs.some((e) => e[1] === 'jump') && evs.some((e) => e[1] === 'land'), 'jumped and landed at ' + v);
+    res.push([maxH, air]);
+  }
+  for (const [h, a] of res) { ok(Math.abs(h - 1.6) < 0.1, 'apex ' + h); ok(Math.abs(a - res[0][1]) < 0.03, 'air time ' + a); }
+});
+t('jump: no double jump, no repeat while held, buffered press before landing', () => {
+  const P = flat('JD', 24), st = G.Physics.create(P);
+  const evs = jumpRun(P, st, 120, (i) => i === 5 || i === 20 || i === 40); // 20 and 40 are mid-air
+  eq(evs.filter((e) => e[1] === 'jump').length, 1, 'jumps while airborne');
+  const st2 = G.Physics.create(P); let landAt = -1;
+  const e2 = jumpRun(P, st2, 200, (i, s) => i === 5 || (!s.grounded && s.vh < 0 && s.h < 0.4 && landAt < 0 && (landAt = i)));
+  eq(e2.filter((e) => e[1] === 'jump').length, 2, 'buffered re-jump');
+});
+t('jump: coyote time after rolling off an edge, but not after a ramp launch', () => {
+  G.Track.reset('JC', { segments: ['islands'], v0: 30, vmax: 30, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
+  const P = G.Track.P; let st = G.Physics.create(P); const ev = []; let edgeJump = false;
+  for (let i = 0; i < 4000 && st.alive && !edgeJump; i++) {
+    const was = st.grounded; G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: false }, ev);
+    if (was && !st.grounded && !st.launched) { G.Physics.requestJump(st); G.Physics.step(st, 0, G.SIM_DT, P, { lethal: false }, ev); edgeJump = ev.some((e) => e[0] === 'jump'); }
+    ev.length = 0;
+  }
+  ok(edgeJump, 'coyote jump after an edge');
+  G.Track.reset('JR', { segments: ['ramp'], v0: 40, vmax: 40, fixedSpeed: true, d0: 1 }); G.Track.ensure(3000);
+  st = G.Physics.create(G.Track.P); let launched = false, after = false;
+  for (let i = 0; i < 4000 && st.alive && !launched; i++) {
+    G.Physics.step(st, G.Bot.steer(st, G.Track.P), G.SIM_DT, G.Track.P, { lethal: false }, ev);
+    if (ev.some((e) => e[0] === 'launch')) { launched = true; G.Physics.requestJump(st); ev.length = 0; G.Physics.step(st, 0, G.SIM_DT, G.Track.P, { lethal: false }, ev); after = ev.some((e) => e[0] === 'jump'); }
+    ev.length = 0;
+  }
+  ok(launched && !after, 'no jump on top of a ramp launch');
+});
+t('jump: clears blocks and sliders (hurdle), never tall pillars; disabled = no jump', () => {
+  for (const [type, extra, clears] of [['block', { w: 2, d: 0.9, ht: 1.4 }, true], ['slider', { w: 1.4, d: 0.9, ht: 1.3, amp: 0, freq: 1, ph: 0 }, true], ['pillar', { r: 0.42, w: 0.84, d: 0.84, ht: 2.2 }, false]]) {
+    for (const v of [14, 40, 90]) {
+      const P = flat('JO' + type + v, v), r = G.Track.row(40);
+      r.obs.push(Object.assign({ type, x: 0, so: 1, amp: 0, freq: 0, ph: 0, hb: 0 }, extra));
+      const st = G.Physics.create(P), reach = v * G.Physics.jumpSpeed(P) / (38 * Math.cos(r.pitch));
+      const evs = jumpRun(P, st, Math.ceil((r.s0 + 30) / v / G.SIM_DT), (i, s) => s.grounded && r.s0 + 1 - s.s <= reach && s.s < r.s0);
+      if (clears) { ok(st.alive, `${type} @${v} cleared`); ok(evs.some((e) => e[1] === 'hurdle'), `${type} @${v} hurdle event`); }
+      else ok(!st.alive && st.cause === 'crash', `${type} @${v} should be too tall`);
+    }
+  }
+  const P = flat('JOFF', 30, { jump: false }), st = G.Physics.create(P);
+  ok(!jumpRun(P, st, 100, (i) => i === 5).some((e) => e[1] === 'jump'), 'jump disabled');
+});
+t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
+  const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
+  jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];
+  for (let i = 0; i < 6; i++) { G.Physics.step(a, 0, G.SIM_DT, P, { lethal: false }, ev); G.Physics.step(b, 0, G.SIM_DT, P, { lethal: false }, ev); }
+  ok(a.vx > b.vx, 'airborne keeps more lateral momentum ' + a.vx + ' vs ' + b.vx);
+  ok(a.x > 0.3, 'kept moving sideways ' + a.x);
+});
+
+// ---- rideable tunnels ----
+const tunnelTrack = (variant, v) => {
+  G.Track.reset('TU-' + variant, { segments: ['tunnel'], tunnelVariant: variant, d0: 1, v0: v, vmax: v, fixedSpeed: true }); G.Track.ensure(1500);
+  const i = G.Track.rows.findIndex((r) => r.tubes); const r = G.Track.rows[i + 6]; return { P: G.Track.P, r, roof: r.tiles.find((t) => t.roof), tb: r.tubes[0] };
+};
+t('tunnels: 12 variants, all reachable from the generator', () => {
+  eq(G.TUNNEL_VARIANTS.length, 12); for (const v of G.TUNNEL_VARIANTS) ok(G.TUNNEL_PLANS[v], v);
+  const seen = new Set(); for (let i = 0; i < 12; i++) { G.Track.reset('TV' + i, { segments: ['tunnel'], d0: 1 }); G.Track.ensure(12000); for (const k in G.Track.counts) if (k.startsWith('tunnel:')) seen.add(k.slice(7)); }
+  for (const v of G.TUNNEL_VARIANTS) ok(seen.has(v), 'variant ' + v);
+});
+t('tunnels: stacked surfaces (floor below, roof above, picked by height)', () => {
+  const { r, roof, tb } = tunnelTrack('split', 30), s = r.s0 + 1, x = (tb[0] + tb[1]) / 2;
+  ok(G.Track.surface(s, x, 0, r, 0.3) && Math.abs(G.Track._h) < 1e-9, 'floor');
+  ok(G.Track.surface(s, x, 0, r) === roof, 'highest = roof');
+  ok(G.Track.ceiling(s, x, 1) === tb[2], 'ceiling = roof underside');
+  ok(r.tiles.some((t) => t.deck), 'split level has an interior deck');
+});
+t('tunnels: ride inside, bump the ceiling when jumping, walls keep you in', () => {
+  const { P, r, tb } = tunnelTrack('standard', 30), st = G.Physics.create(P, r.s0 - 2);
+  st.x = (tb[0] + tb[1]) / 2; P.jumpH = 3; // a jump that would rise above the roof
+  const evs = jumpRun(P, st, 60, (i) => i === 2);
+  ok(st.alive, 'alive'); ok(evs.some((e) => e[1] === 'ceiling'), 'ceiling bump'); ok(st.h + 1 <= tb[2] + 1e-6, 'stayed under the roof');
+  const s2 = G.Physics.create(P, r.s0); s2.x = tb[1] - 0.6; const ev = [];
+  for (let i = 0; i < 60; i++) G.Physics.step(s2, 1, G.SIM_DT, P, { lethal: true }, ev);
+  ok(s2.alive && s2.x <= tb[1] - 0.5 + 1e-6, 'wall clamp ' + s2.x);
+});
+t('tunnels: land on a roof at any speed, crash into its front face, roll off its side', () => {
+  for (const v of [12, 60, 150]) {
+    const { P, r, roof } = tunnelTrack('wide', v), x = (roof.x0 + roof.x1) / 2;
+    const st = G.Physics.create(P, r.s0 - v * 0.3); st.x = x; st.grounded = false; st.h = roof.h0 + 3; st.vh = 0;
+    const evs = jumpRun(P, st, 200, null);
+    const land = evs.find((e) => e[1] === 'land'); ok(land && land[4].roof && st.alive, 'landed on the roof at ' + v);
+  }
+  const { P, r, roof } = tunnelTrack('standard', 40), mouth = G.Track.rows.find((q) => q.tubes);
+  const st = G.Physics.create(P, mouth.s0 - 1.5); st.x = (roof.x0 + roof.x1) / 2; st.grounded = false; st.h = roof.h0 - 0.8; st.vh = 0;
+  jumpRun(P, st, 60, null); ok(!st.alive && st.cause === 'wall', 'front face: ' + st.cause);
+  const s3 = G.Physics.create(P, r.s0); s3.x = roof.x1 - 0.2; s3.h = roof.h0; s3.tile = roof; const ev = [];
+  let n = 0; while (s3.alive && n++ < 400) G.Physics.step(s3, 1, G.SIM_DT, P, { lethal: true }, ev);
+  ok(!s3.alive && s3.cause === 'fall', 'rolled off the side: ' + s3.cause);
+});
+t('tunnels: static checks pass for every variant (corridor inside, nothing overhead)', () => {
+  for (const v of G.TUNNEL_VARIANTS) for (const prof of [{}, { v0: 70, vmax: 90, accel: 2, gravity: 2 }, { v0: 14, vmax: 14, accel: 0, fixedSpeed: true, jumpH: 3 }]) {
+    G.Track.reset('TC-' + v, Object.assign({ segments: ['tunnel'], tunnelVariant: v, d0: 1 }, prof)); G.Track.ensure(3000);
+    const pr = G.Track.check(G.Track.base, G.Track.base + G.Track.rows.length); ok(!pr.length, v + ' ' + JSON.stringify(pr.slice(0, 2)));
+  }
+});
+
+// ---- backwards compatibility ----
+const oldCode = (p, keys, ver) => { // encode the way 1.0 (ver 1) / 1.1 before tunnels (ver 2) did
+  const b = [ver]; for (const k of keys) b.push(...G.Color.rgb(p.colors[k]));
+  for (const [k, , , lo, hi] of G.THEME_RANGES) b.push(Math.round(255 * (p.ranges[k] - lo) / (hi - lo)));
+  b.push(p.gradient.length); for (const s of p.gradient) b.push(Math.round(s.p * 255), ...G.Color.rgb(s.c));
+  b.push(0, 0, 0, 0, 0, 0, 153); return 'PD1.' + G.b64uEncode(b);
+};
+t('theme codes from earlier versions still import (v1, v2)', () => {
+  for (const p of G.PRESETS) {
+    const d2 = G.Themes.decode(oldCode(p, G.COLOR_KEYS_V2, 2)); eq(d2.colors, p.colors, 'v2 ' + p.name);
+    const d1 = G.Themes.decode(oldCode(p, G.COLOR_KEYS_V1, 1)); eq(d1.colors.jumpFx, p.colors.landFx, 'v1 jumpFx');
+    for (const k of ['tunnelExt', 'roof', 'roofEdge']) ok(G.Color.valid(d1.colors[k]), k);
+  }
+});
+t('save migration gives old saves a free jump binding', () => {
+  const d = G.Save.validate({ v: 2, settings: { controls: { keys: { left: ['ArrowLeft', 'KeyW'], right: ['ArrowRight', 'KeyD'] } } } });
+  eq(d.v, 3); eq(d.settings.controls.keys.jump, ['ArrowUp'], 'W is taken by steering'); ok(d.settings.controls.manualJump === true);
+  const e = G.Save.validate({ v: 2 }); eq(e.settings.controls.keys.jump, G.DEFAULT_KEYS.jump);
+});
 
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

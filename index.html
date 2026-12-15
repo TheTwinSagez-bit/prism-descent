@@ -152,6 +152,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
 .tbtn { position: absolute; bottom: max(70px, calc(env(safe-area-inset-bottom) + 60px)); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; }
 .tleft { left: max(18px, env(safe-area-inset-left)); }
 .tright { right: max(18px, env(safe-area-inset-right)); bottom: max(140px, calc(env(safe-area-inset-bottom) + 130px)); }
+.tjump { left: 50%; transform: translateX(-50%); bottom: max(26px, calc(env(safe-area-inset-bottom) + 16px)); width: 96px; height: 96px; font-size: 32px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
+.tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); }
+#touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
+#touchpad.nojump .tjump { display: none; }
 
 /* toasts */
 #toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
@@ -249,6 +253,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
   <div id="touchpad" hidden>
     <button class="tbtn tleft" data-steer="-1" aria-label="Steer left">◀</button>
     <button class="tbtn tright" data-steer="1" aria-label="Steer right">▶</button>
+    <button class="tbtn tjump" data-jump="1" aria-label="Jump">▲</button>
   </div>
   <div id="ui"></div>
   <div id="toasts" role="status" aria-live="polite"></div>
@@ -271,7 +276,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -473,7 +478,7 @@ const THEME_COLORS = [
   ['trackPrimary', 'Surface primary', 'track'], ['trackSecondary', 'Surface secondary', 'track'],
   ['trackGrid', 'Grid lines', 'track'], ['trackBorder', 'Platform borders', 'track'],
   ['trackUnder', 'Platform undersides', 'track'], ['trackGlow', 'Track glow', 'track'],
-  ['ramp', 'Ramps', 'track'], ['tunnel', 'Tunnels', 'track'], ['boost', 'Speed boosts', 'track'],
+  ['ramp', 'Ramps', 'track'], ['tunnel', 'Open-tunnel ribs', 'tunnel'], ['boost', 'Speed boosts', 'track'],
   // ENVIRONMENT
   ['sky', 'Sky', 'env'], ['horizon', 'Horizon', 'env'], ['fog', 'Fog', 'env'], ['skyline', 'Skyline', 'env'],
   ['buildingEdge', 'Building outlines', 'env'], ['windows', 'Building windows', 'env'], ['stars', 'Stars', 'env'],
@@ -484,6 +489,12 @@ const THEME_COLORS = [
   // INTERFACE
   ['hudAccent', 'HUD accent', 'ui'], ['menuAccent', 'Menu accent', 'ui'], ['button', 'Buttons', 'ui'],
   ['score', 'Score', 'ui'], ['speedo', 'Speedometer', 'ui'], ['text', 'Text', 'ui'], ['panel', 'Panels', 'ui'],
+  // added in 1.1 — appended so version-1 theme codes keep their byte layout
+  ['jumpFx', 'Jump effect', 'player'],
+  // added with rideable tunnels (code version 3)
+  ['tunnelExt', 'Tunnel exterior', 'tunnel'], ['tunnelInt', 'Tunnel interior', 'tunnel'], ['roof', 'Rooftop surface', 'tunnel'],
+  ['roofGrid', 'Rooftop grid', 'tunnel'], ['tunnelLight', 'Tunnel lighting', 'tunnel'], ['tunnelEdge', 'Entrance outlines', 'tunnel'],
+  ['roofEdge', 'Rooftop edge glow', 'tunnel'],
 ];
 // Non-colour numeric fields: [key, label, category, min, max, step, default]
 const THEME_RANGES = [
@@ -494,8 +505,20 @@ const THEME_RANGES = [
   ['hazardGlowAmt', 'Hazard glow intensity', 'hazard', 0, 1.5, 0.01, 0.5],
   ['uiAlpha', 'Interface opacity', 'ui', 0.35, 1, 0.01, 0.86],
 ];
-const THEME_CATS = [['player', 'Player'], ['track', 'Track'], ['env', 'Environment'], ['hazard', 'Obstacles'], ['ui', 'Interface']];
+const THEME_CATS = [['player', 'Player'], ['track', 'Track'], ['tunnel', 'Tunnels'], ['env', 'Environment'], ['hazard', 'Obstacles'], ['ui', 'Interface']];
 const COLOR_KEYS = THEME_COLORS.map((c) => c[0]);
+const COLOR_KEYS_V1 = COLOR_KEYS.slice(0, COLOR_KEYS.indexOf('jumpFx')); // layout of PD1 codes with version byte 1
+const COLOR_KEYS_V2 = COLOR_KEYS.slice(0, COLOR_KEYS.indexOf('jumpFx') + 1); // version byte 2
+const TUNNEL_KEYS = COLOR_KEYS.slice(COLOR_KEYS.indexOf('tunnelExt'));
+// tunnel colours derived from a theme's other colours (themes and codes made before tunnels were rideable)
+function deriveTunnelColors(c, light) {
+  const M = Color.mix;
+  if (light == null) light = Color.lum(c.sky) > 0.35;
+  return {
+    tunnelExt: M(c.tunnel, c.trackUnder, 0.45), tunnelInt: M(c.trackUnder, c.tunnel, 0.3), roof: M(c.trackPrimary, c.tunnel, 0.5),
+    roofGrid: M(c.trackGrid, c.ramp, 0.45), tunnelLight: M(c.trackGlow, '#ffffff', 0.35), tunnelEdge: c.ramp, roofEdge: M(c.ramp, '#ffffff', 0.2),
+  };
+}
 const RANGE_KEYS = THEME_RANGES.map((r) => r[0]);
 
 // Build a complete theme from a handful of anchor colours; anything given in `o` overrides.
@@ -504,7 +527,7 @@ function makeTheme(name, a, o = {}) {
   const M = Color.mix;
   const c = {
     ballPrimary: a.ball, ballSecondary: a.ball2, ballOutline: a.ball2, ballGrid: M(a.ball2, a.ball, 0.25), ballGlow: a.ball,
-    trail: a.ball, trail2: a.acc, particles: M(a.ball, '#ffffff', 0.3), landFx: a.acc, deathFx: a.haz,
+    trail: a.ball, trail2: a.acc, particles: M(a.ball, '#ffffff', 0.3), landFx: a.acc, deathFx: a.haz, jumpFx: M(a.acc, a.ball, 0.45),
     trackPrimary: a.trk, trackSecondary: a.trk2, trackGrid: a.grid, trackBorder: a.brd, trackUnder: M(a.trk, light ? '#556070' : '#000000', 0.55),
     trackGlow: a.brd, ramp: a.acc, tunnel: M(a.grid, a.sky, 0.35), boost: M(a.acc, '#ffffff', 0.25),
     sky: a.sky, horizon: a.hor, fog: a.fog || M(a.sky, a.hor, 0.55), skyline: M(a.sky, light ? '#7a8090' : '#000000', 0.35),
@@ -516,6 +539,8 @@ function makeTheme(name, a, o = {}) {
     speedo: a.acc, text: light ? '#15131f' : '#f5f3ff', panel: light ? M(a.sky, '#ffffff', 0.7) : M(a.sky, '#05040a', 0.55),
   };
   Object.assign(c, o.colors || {});
+  const tun = deriveTunnelColors(c, light);
+  for (const k in tun) if (!(o.colors && o.colors[k])) c[k] = tun[k];
   const ranges = {};
   THEME_RANGES.forEach((r) => { ranges[r[0]] = r[6]; });
   Object.assign(ranges, o.ranges || {});
@@ -569,6 +594,8 @@ const Themes = {
     if (typeof t.base === 'string' && PRESET_BY_ID[t.base]) out.base = t.base; else if (base.builtIn) out.base = base.id;
     const c = t.colors && typeof t.colors === 'object' ? t.colors : {};
     for (const k of COLOR_KEYS) out.colors[k] = Color.norm(c[k], base.colors[k]);
+    if (!c.jumpFx && c.landFx) out.colors.jumpFx = out.colors.landFx; // themes saved before 1.1
+    if (TUNNEL_KEYS.some((k) => !c[k])) { const d = deriveTunnelColors(out.colors); for (const k of TUNNEL_KEYS) if (!c[k]) out.colors[k] = d[k]; }
     const r = t.ranges && typeof t.ranges === 'object' ? t.ranges : {};
     for (const [k, , , lo, hi] of THEME_RANGES) { const v = Number(r[k]); out.ranges[k] = Number.isFinite(v) ? clamp(v, lo, hi) : base.ranges[k]; }
     if (Array.isArray(t.gradient)) {
@@ -581,14 +608,14 @@ const Themes = {
   },
   // ---- compact share codes: "PD1." + base64url(bytes) ----
   encode(t) {
-    const bytes = [1];
+    const bytes = [3];
     for (const k of COLOR_KEYS) bytes.push(...Color.rgb(t.colors[k]));
     for (const [k, , , lo, hi] of THEME_RANGES) bytes.push(Math.round(255 * (clamp(t.ranges[k], lo, hi) - lo) / (hi - lo)));
     const g = (t.gradient || []).slice(0, 6);
     bytes.push(g.length);
     for (const s of g) bytes.push(Math.round(s.p * 255), ...Color.rgb(s.c));
-    // rainbow: bitmask over COLOR_KEYS (6 bytes covers 48 keys) + speed byte
-    const mask = new Array(6).fill(0);
+    // rainbow: bitmask over COLOR_KEYS (7 bytes covers 56 keys; codes before version 3 used 6) + speed byte
+    const mask = new Array(7).fill(0);
     (t.rainbow?.keys || []).forEach((k) => { const i = COLOR_KEYS.indexOf(k); if (i >= 0) mask[i >> 3] |= 1 << (i & 7); });
     bytes.push(...mask, Math.round(clamp(t.rainbow?.speed || 0.6, 0.05, 3) / 3 * 255));
     const name = unescape(encodeURIComponent((t.name || 'Custom').slice(0, 24)));
@@ -602,15 +629,18 @@ const Themes = {
     try { b = b64uDecode(code.slice(4)); } catch (e) { throw new Error('That theme code is not valid'); }
     let i = 0;
     const need = (n) => { if (i + n > b.length) throw new Error('That theme code is incomplete'); };
-    need(1); if (b[i++] !== 1) throw new Error('Unsupported theme code version');
+    need(1); const ver = b[i++]; if (ver < 1 || ver > 3) throw new Error('Unsupported theme code version');
+    const KEYS = ver === 1 ? COLOR_KEYS_V1 : ver === 2 ? COLOR_KEYS_V2 : COLOR_KEYS;
+    const MASK = ver < 3 ? 6 : 7;
     const t = { colors: {}, ranges: {}, gradient: [], rainbow: { keys: [] } };
-    for (const k of COLOR_KEYS) { need(3); t.colors[k] = Color.hex(b[i], b[i + 1], b[i + 2]); i += 3; }
+    for (const k of KEYS) { need(3); t.colors[k] = Color.hex(b[i], b[i + 1], b[i + 2]); i += 3; }
+    if (ver === 1) t.colors.jumpFx = t.colors.landFx;
     for (const [k, , , lo, hi] of THEME_RANGES) { need(1); t.ranges[k] = lo + (hi - lo) * b[i++] / 255; }
     need(1); const gn = Math.min(6, b[i++]);
     for (let j = 0; j < gn; j++) { need(4); t.gradient.push({ p: b[i] / 255, c: Color.hex(b[i + 1], b[i + 2], b[i + 3]) }); i += 4; }
-    need(7);
-    for (let j = 0; j < COLOR_KEYS.length; j++) if (b[i + (j >> 3)] & (1 << (j & 7))) t.rainbow.keys.push(COLOR_KEYS[j]);
-    i += 6; t.rainbow.speed = b[i++] / 255 * 3;
+    need(MASK + 1);
+    for (let j = 0; j < KEYS.length; j++) if (b[i + (j >> 3)] & (1 << (j & 7))) t.rainbow.keys.push(KEYS[j]);
+    i += MASK; t.rainbow.speed = b[i++] / 255 * 3;
     if (i < b.length) {
       const n = b[i++]; let s = '';
       for (let j = 0; j < n && i < b.length; j++) s += String.fromCharCode(b[i++]);
@@ -728,7 +758,9 @@ const TRAILS = [
   ['smoke', 'Smoke', 1], ['comet', 'Comets', 7], ['stardust', 'Stardust', 3], ['rainbow', 'Rainbow', 14],
   ['pixel', 'Pixel particles', 4], ['waves', 'Energy waves', 17], ['none', 'Disabled', 1],
 ];
-const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
+// jump take-off and landing particle styles (colours come from the theme's Jump / Landing effect colours)
+const FX_STYLES = [['burst', 'Burst', 1], ['ring', 'Shock ring', 1], ['cloud', 'Dust cloud', 1], ['sparks', 'Sparks', 3], ['none', 'Off', 1]];
+const COSMETIC_DEFAULT = { material: 'solid', pattern: 'grid', trail: 'ribbon', jumpFx: 'burst', landFx: 'ring', gradient: [{ p: 0, c: '#ffd34d' }, { p: 1, c: '#ff4fa0' }] };
 
 const Cosmetics = {
   idx(list, id) { const i = list.findIndex((m) => m[0] === id); return i < 0 ? 0 : i; },
@@ -739,6 +771,8 @@ const Cosmetics = {
     if (MATERIALS.some((m) => m[0] === c.material)) o.material = c.material;
     if (PATTERNS.some((m) => m[0] === c.pattern)) o.pattern = c.pattern;
     if (TRAILS.some((m) => m[0] === c.trail)) o.trail = c.trail;
+    if (FX_STYLES.some((m) => m[0] === c.jumpFx)) o.jumpFx = c.jumpFx;
+    if (FX_STYLES.some((m) => m[0] === c.landFx)) o.landFx = c.landFx;
     if (Array.isArray(c.gradient)) {
       const g = c.gradient.filter((s) => s && typeof s === 'object').slice(0, 4).map((s) => ({ p: clamp(Number(s.p) || 0, 0, 1), c: Color.norm(s.c, '#ffffff') }));
       if (g.length >= 2) o.gradient = g.sort((a, b) => a.p - b.p);
@@ -751,6 +785,7 @@ const Cosmetics = {
       ...MATERIALS.map((m) => ({ kind: 'Material', id: m[0], name: m[1], level: m[2] })),
       ...PATTERNS.map((m) => ({ kind: 'Pattern', id: m[0], name: m[1], level: m[2] })),
       ...TRAILS.map((m) => ({ kind: 'Trail', id: m[0], name: m[1], level: m[2] })),
+      ...FX_STYLES.map((m) => ({ kind: 'Jump/landing effect', id: m[0], name: m[1], level: m[2] })),
     ].sort((a, b) => a.level - b.level);
   },
 };
@@ -760,11 +795,11 @@ const Cosmetics = {
 // save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
 'use strict';
 const SAVE_KEY = 'prism-descent-save';
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], start: ['Space', 'Enter'], pause: ['Escape', 'KeyP'],
-  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'],
+  restart: ['KeyR'], fullscreen: ['KeyF'], mute: ['KeyM'], customize: ['KeyC'], jump: ['ArrowUp', 'KeyW'],
 };
 const DEFAULT_SAVE = {
   v: SAVE_VERSION,
@@ -774,11 +809,11 @@ const DEFAULT_SAVE = {
       reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
-    controls: { keys: DEFAULT_KEYS, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
+    controls: { keys: DEFAULT_KEYS, manualJump: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30,
-    practice: { startSpeed: 22, accel: 1, gravity: 1, invincible: false, checkpoints: true, segments: [] },
-    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
+    practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
+    custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '' },
   },
   theme: { current: 'prism', custom: [], favorites: [], recent: [], locks: [], draft: null },
   cosmetics: COSMETIC_DEFAULT,
@@ -787,6 +822,7 @@ const DEFAULT_SAVE = {
     runs: 0, distance: 0, time: 0, nearMisses: 0, perfectLandings: 0, maxSpeed: 0, bestCombo: 0, falls: 0, crashes: 0,
     themesCreated: 0, themesImported: 0, themesShared: 0, colorEdits: 0, dailyPlayed: 0, boosts: 0, shards: 0, airTime: 0, restarts: 0,
     bestDistance: 0, longestRun: 0, jumps: 0, screenshots: 0,
+    hops: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
   },
   records: {}, // mode key -> {best, dist, time, date, seed}
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
@@ -842,9 +878,15 @@ const Save = {
     d.v = SAVE_VERSION;
     // controls: every action needs an array of strings
     const keys = {};
+    const rawKeys = o && o.settings && o.settings.controls && o.settings.controls.keys;
     for (const a of Object.keys(DEFAULT_KEYS)) {
       const k = d.settings.controls.keys[a];
       keys[a] = Array.isArray(k) ? k.filter((x) => typeof x === 'string').slice(0, 3) : DEFAULT_KEYS[a].slice();
+    }
+    // saves from before the jump action: give it the default keys that the player hasn't used for something else
+    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys.jump)) {
+      const used = new Set(Object.entries(keys).filter(([a]) => a !== 'jump').flatMap(([, c]) => c));
+      keys.jump = DEFAULT_KEYS.jump.filter((c) => !used.has(c));
     }
     d.settings.controls.keys = keys;
     const g = d.settings.gfx;
@@ -857,10 +899,10 @@ const Save = {
     if (!['auto', 'on', 'off'].includes(c.touchButtons)) c.touchButtons = 'auto';
     d.settings.timeTrial = [30, 60, 90, 180].includes(d.settings.timeTrial) ? d.settings.timeTrial : 60;
     d.settings.zenSpeed = clamp(d.settings.zenSpeed, 10, 70);
-    const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2);
+    const P = d.settings.practice; P.startSpeed = clamp(P.startSpeed, 10, 70); P.accel = clamp(P.accel, 0, 3); P.gravity = clamp(P.gravity, 0.4, 2); P.jumpH = clamp(P.jumpH, 0.8, 3); if (typeof TUNNEL_PLANS === 'undefined' || !TUNNEL_PLANS[P.tunnel]) P.tunnel = '';
     P.segments = P.segments.filter((s) => typeof s === 'string');
     const C = d.settings.custom; C.startSpeed = clamp(C.startSpeed, 10, 70); C.maxSpeed = clamp(C.maxSpeed, C.startSpeed, 90); C.accel = clamp(C.accel, 0, 3);
-    C.gravity = clamp(C.gravity, 0.4, 2); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
+    C.gravity = clamp(C.gravity, 0.4, 2); C.jumpH = clamp(C.jumpH, 0.8, 3); C.width = clamp(C.width, 0.6, 1.6); for (const k of ['obstacles', 'jumps', 'moving']) C[k] = clamp(C[k], 0, 2);
     C.segments = C.segments.filter((s) => typeof s === 'string'); C.seed = cleanSeed(C.seed);
     // themes
     d.theme.custom = d.theme.custom.filter((t) => t && typeof t === 'object').slice(0, 60).map((t) => {
@@ -997,6 +1039,10 @@ const Sound = {
     if (!Sound.ok) return;
     switch (name) {
       case 'launch': Sound.tone('sfx', 'triangle', 220, 520, 0.22, 0.25); Sound.burst('sfx', 1200, 1, 0.25, 0.12, 'bandpass', 0, 3000); break;
+      case 'jump': Sound.tone('sfx', 'sine', 260, 620, 0.14, 0.2); Sound.burst('sfx', 900, 1.2, 0.1, 0.08, 'bandpass', 0, 2200); break;
+      case 'hop': Sound.tone('sfx', 'sine', 120, 70, 0.1, 0.22); Sound.burst('sfx', 500, 0.9, 0.07, 0.12, 'lowpass'); break;
+      case 'roof': { const f = 520 * Math.pow(1.122, Math.min(4, x) - 1); Sound.tone('sfx', 'triangle', f, f * 1.5, 0.14, 0.16); Sound.burst('sfx', 700, 1, 0.08, 0.12, 'lowpass'); break; }
+      case 'hurdle': Sound.tone('sfx', 'triangle', 700, 1050, 0.1, 0.14); Sound.tone('sfx', 'triangle', 1050, 1400, 0.12, 0.12, 0.06); break;
       case 'land': Sound.tone('sfx', 'sine', 140, 45, 0.18, clamp(0.2 + x * 0.02, 0.2, 0.6)); Sound.burst('sfx', 400, 0.8, 0.12, 0.2, 'lowpass'); break;
       case 'perfect': Sound.tone('sfx', 'sine', 880, 880, 0.12, 0.18); Sound.tone('sfx', 'sine', 1320, 1320, 0.2, 0.15, 0.07); break;
       case 'nearmiss': Sound.burst('sfx', 600, 2, 0.22, 0.25, 'bandpass', 0, 4000); Sound.tone('sfx', 'sine', 660, 990, 0.12, 0.1); break;
@@ -1081,6 +1127,7 @@ const Music = {
 'use strict';
 const ROW = 2; // length of one row of track (world units)
 const PHYS = {
+  COYOTE: 0.1, JUMP_BUF: 0.1, // seconds of grace after leaving an edge / before landing
   R: 0.5, // collision radius of the sphere. Cosmetics never change it.
   GRAV: 38, // gravity (u/s²)
   STEP: 0.32, // tallest step-up the sphere can roll onto
@@ -1093,6 +1140,9 @@ const PHYS = {
 // Max corridor shift per row (units). The sphere can move ~0.42 u laterally per unit travelled;
 // the generator only uses ~60 % of that so every route is comfortably reachable.
 const MAX_SHIFT = ROW * 0.42 * 0.55;
+// Rideable tunnels: interior clearance above the floor, roof slab thickness, wall thickness.
+const TUN = { CLEAR: 2.4, RTH: 0.5, WT: 0.3 };
+const TUNNEL_VARIANTS = ['standard', 'wide', 'narrow', 'curved', 'sloped', 'ramps', 'chain', 'split', 'roofobs', 'holes', 'twin', 'bridge'];
 
 // ---------- segment catalogue ----------
 // tier: difficulty (0..1) from which the segment may appear. kind scales its weight by mode settings.
@@ -1109,7 +1159,7 @@ const SEGMENTS = [
   { id: 'bankL', name: 'Left-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
   { id: 'bankR', name: 'Right-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
   { id: 'curve', name: 'Curved track', tier: 0.03, w: 0.8, kind: 'basic' },
-  { id: 'tunnel', name: 'Enclosed tunnel', tier: 0.1, w: 0.6, kind: 'obstacle' },
+  { id: 'tunnel', name: 'Rideable tunnel', tier: 0.06, w: 0.75, kind: 'obstacle' },
   { id: 'opentunnel', name: 'Open tunnel', tier: 0.08, w: 0.6, kind: 'basic' },
   { id: 'zigzag', name: 'Zigzag path', tier: 0.2, w: 0.7, kind: 'basic' },
   { id: 'moving', name: 'Moving platforms', tier: 0.3, w: 0.6, kind: 'moving' },
@@ -1129,6 +1179,7 @@ const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 const TRACK_DEFAULTS = {
   v0: 24, vmax: 72, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1,
   rampDist: 4200, d0: 0, segments: null, fixedSpeed: false, lethal: true,
+  jump: true, jumpH: 1.6, // manual jump: enabled, apex height above the surface (units)
 };
 
 function flightDist(v, vh, dh, g) { // horizontal distance of a jump launched at v (along) / vh (up), landing dh higher
@@ -1180,7 +1231,7 @@ const Track = {
       i: c.i, s0: c.i * ROW, x: c.x, y: c.y, z: c.z, yaw: c.yaw,
       pitch: spec.pitch, curv: spec.curv, bank0: spec.bank0, bank1: spec.bank1,
       tiles: spec.tiles, obs: spec.obs, pads: spec.pads, shards: spec.shards,
-      tunnel: spec.tunnel, walls: spec.walls, safe0: spec.safe0, safe1: spec.safe1,
+      tunnel: spec.tunnel, tubes: spec.tubes, safe0: spec.safe0, safe1: spec.safe1, rx: spec.rx, rh: spec.rh, rj: spec.rj, tv: spec.tv,
       gap: spec.tiles.length === 0, seg: spec.seg, segIdx: spec.segIdx, air: !!spec.air, gen: Track.gen,
     };
     // advance the centre line: chord using the mid-row heading
@@ -1216,7 +1267,30 @@ const Track = {
   tileVel(tile, time) { return tile.mv ? tile.mv * tile.mf * Math.cos(time * tile.mf + tile.mp) : 0; },
   // surface under (s, x) at time: returns tile or null; writes height to Track._h
   _h: 0,
-  surface(s, x, time, row) {
+  // Surfaces stack (tunnel floor, interior deck, roof): this returns the highest one under (s, x)
+  // whose top is no higher than `top` (default: any height).
+  surface(s, x, time, row, top = Infinity) {
+    const r = row || Track.rowAt(s);
+    if (!r) return null;
+    const f = (s - r.s0) / ROW;
+    let best = null, bh = -Infinity;
+    for (let k = 0; k < r.tiles.length; k++) {
+      const tl = r.tiles[k];
+      if (tl.fall > 0.4) continue;
+      const off = tl.mv ? Track.tileX(tl, time) : 0;
+      if (x >= tl.x0 + off && x <= tl.x1 + off) {
+        const h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0);
+        if (h <= top + 1e-9 && h > bh) { bh = h; best = tl; }
+      }
+    }
+    if (best) Track._h = bh;
+    return best;
+  },
+  // A tile under (s, x) whose top is above `top` and whose slab overlaps heights [lo, hi]: something
+  // the sphere would run into (a raised platform's face, a tunnel roof's front edge or underside).
+  // Writes its top to Track._bh and its underside to Track._bb.
+  _bh: 0, _bb: 0,
+  blocker(s, x, time, row, top, lo, hi) {
     const r = row || Track.rowAt(s);
     if (!r) return null;
     const f = (s - r.s0) / ROW;
@@ -1224,9 +1298,24 @@ const Track = {
       const tl = r.tiles[k];
       if (tl.fall > 0.4) continue;
       const off = tl.mv ? Track.tileX(tl, time) : 0;
-      if (x >= tl.x0 + off && x <= tl.x1 + off) { Track._h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0); return tl; }
+      if (x < tl.x0 + off || x > tl.x1 + off) continue;
+      const h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0), b = h - (tl.th || PHYS.THICK);
+      if (h > top + 1e-9 && b < hi && h > lo) { Track._bh = h; Track._bb = b; return tl; }
     }
     return null;
+  },
+  // lowest underside of a slab above height h at (s, x); Infinity under open sky (camera helper)
+  ceiling(s, x, h, row) {
+    const r = row || Track.rowAt(s);
+    if (!r) return Infinity;
+    const f = (s - r.s0) / ROW;
+    let c = Infinity;
+    for (const tl of r.tiles) {
+      if (x < tl.x0 || x > tl.x1) continue;
+      const b = tl.h0 + (tl.h1 - tl.h0) * f - (tl.th || PHYS.THICK);
+      if (b > h && b < c) c = b;
+    }
+    return c;
   },
 
   // ================= generator =================
@@ -1251,7 +1340,9 @@ const Track = {
     G.segCount++; G.segIdx++;
     Track.counts[seg.id] = (Track.counts[seg.id] || 0) + 1;
     const B = Builder(G, seg.id, sNow);
+    G.variant = null;
     GEN[seg.id](B, G, rng, P);
+    if (G.variant) Track.counts['tunnel:' + G.variant] = (Track.counts['tunnel:' + G.variant] || 0) + 1;
     B.settle(); // return to a centred, standard state
     B.finalize();
     Track.queue.push(...B.out);
@@ -1268,7 +1359,23 @@ const Track = {
       if (!r.gap) {
         if (!Track._supported(r)) probs.push([i, 'corridor not supported', r.seg]);
       }
+      if (!r.gap) {
+        // nothing overhead may cut into the corridor (roof undersides, raised lanes)
+        const h = Track._corrH(r, 0.5);
+        for (const x of [r.safe0, (r.safe0 + r.safe1) / 2, r.safe1]) {
+          if (Track.blocker(r.s0 + ROW / 2, x, 0, r, h + PHYS.STEP, h, h + 2 * PHYS.R + 0.25)) { probs.push([i, 'overhead blocks corridor', r.seg]); break; }
+        }
+        if (r.tubes) {
+          const tb = r.tubes.find((t) => c >= t[0] && c <= t[1]);
+          if (!tb) probs.push([i, 'corridor outside tunnel', r.seg]);
+          else {
+            if (r.safe0 < tb[0] + PHYS.R - 1e-6 || r.safe1 > tb[1] - PHYS.R + 1e-6) probs.push([i, 'corridor touches tunnel wall', r.seg]);
+            if (tb[2] - h < 2 * PHYS.R + 0.6) probs.push([i, 'tunnel too low', r.seg]);
+          }
+        }
+      }
       for (const o of r.obs) {
+        if (o.roof) continue; // rooftop hazards sit above the corridor (checked with the rooftop route)
         const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
         const ox = o.x;
         const gapL = r.safe0 - PHYS.R - (ox + reach), gapR = (ox - reach) - (r.safe1 + PHYS.R);
@@ -1291,7 +1398,7 @@ const Track = {
     const c = (r.safe0 + r.safe1) / 2;
     const h = Track._corrH(r, 0);
     if (h < -1e8) return false;
-    const iv = r.tiles.filter((t) => Math.abs(t.h0 - h) < 0.02 || (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c))
+    const iv = r.tiles.filter((t) => !t.roof && !t.deck).filter((t) => Math.abs(t.h0 - h) < 0.02 || (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c))
       .map((t) => [t.x0 + (t.mv || 0), t.x1 - (t.mv || 0)]).sort((a, b) => a[0] - b[0]);
     let reach = -Infinity;
     for (const [a, b] of iv) {
@@ -1304,7 +1411,7 @@ const Track = {
   _corrH(r, f) {
     const c = (r.safe0 + r.safe1) / 2;
     let best = -1e9;
-    for (const t of r.tiles) if (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c) best = Math.max(best, t.h0 + (t.h1 - t.h0) * f);
+    for (const t of r.tiles) if (!t.roof && !t.deck && t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c) best = Math.max(best, t.h0 + (t.h1 - t.h0) * f);
     return best;
   },
 };
@@ -1318,7 +1425,7 @@ function Builder(G, segId, sStart) {
       const hw = PHYS.CORR;
       const s = {
         pitch: G.pitch, curv: G.curv, bank0: G.bank, bank1: G.bank, tiles: [], obs: [], pads: [], shards: [],
-        tunnel: 0, walls: null, safe0: G.c - hw, safe1: G.c + hw, seg: segId, segIdx: G.segIdx, air: false,
+        tunnel: 0, tubes: null, rx: null, rh: 0, rj: 0, tv: null, safe0: G.c - hw, safe1: G.c + hw, seg: segId, segIdx: G.segIdx, air: false,
       };
       return Object.assign(s, o);
     },
@@ -1431,10 +1538,11 @@ function Builder(G, segId, sStart) {
         for (let j = Math.max(0, i - K); j <= Math.min(out.length - 1, i + K); j++) { lo = Math.min(lo, out[j].safe0); hi = Math.max(hi, out[j].safe1); }
         const r = out[i];
         r.obs = r.obs.filter((o) => {
+          if (o.roof) return true;
           const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
           return o.x + reach < lo - m || o.x - reach > hi + m;
         });
-        for (const t of r.tiles) if (t.kind === 5 && !(t.x1 < lo - m || t.x0 > hi + m)) { t.h0 = t.h1 = 0; t.kind = 0; }
+        for (const t of r.tiles) if (t.kind === 5 && !t.roof && !t.deck && !(t.x1 < lo - m || t.x0 > hi + m)) { t.h0 = t.h1 = 0; t.kind = 0; }
       }
     },
     // ramp + optional gap + landing. Returns nothing; pushes rows. width: ramp/landing width (null = full)
@@ -1472,9 +1580,186 @@ function Builder(G, segId, sStart) {
         for (let k = 0; k < n; k++) { const s = B.spec(); const h0 = dh + k * 0.25, h1 = Math.min(0, h0 + 0.25); B.std(s, h0); s.tiles[0].h1 = h1; s.tiles[0].kind = 3; B.push(s); }
       }
     },
+    // ---- rideable tunnels ----
+    // A tunnel run: access lane(s) up to the roof, one or more tubes (floor, walls, roof slab), an apron.
+    // The safe corridor always stays on the floor inside the first tube; rooftops are optional routes.
+    // Rows on the rooftop route carry rx (route x), rh (route height) and rj (next jump: {s, t}) so tests
+    // can drive it. o: { tubes:[{c,hw}], lanes:[±1], access:'ramp'|'ledge', len | parts:[...], eave, clear,
+    //   floorH, rise, curv, laneW, shelf, holes, roofObs, routeOff, cRange }
+    tunnelRun(rng, P, o) {
+      const WT = TUN.WT, RT = TUN.RTH, R = PHYS.R;
+      const g = PHYS.GRAV * P.gravity;
+      const vj = Math.sqrt(2 * g * Math.max(0.3, P.jumpH || 1.6)), jh = Math.max(0.3, P.jumpH || 1.6);
+      const floorH = o.floorH || 0, clear = o.clear || TUN.CLEAR, eave = o.eave || 0, laneW = o.laneW || 2.2, rise = o.rise || 0;
+      const top0 = floorH + clear + RT; // roof top (at the exit when sloped)
+      // lateral layout, centred on the track
+      const tubes = o.tubes.map((t) => ({ c: t.c, hw: t.hw }));
+      let L = Infinity, Rr = -Infinity;
+      for (const t of tubes) { L = Math.min(L, t.c - t.hw - WT - eave); Rr = Math.max(Rr, t.c + t.hw + WT + eave); }
+      const lanes = (o.lanes || []).map((side) => (side > 0 ? [Rr, Rr + laneW] : [L - laneW, L]));
+      let lo = L, hi = Rr; for (const l of lanes) { lo = Math.min(lo, l[0]); hi = Math.max(hi, l[1]); }
+      const sh = -(lo + hi) / 2;
+      for (const t of tubes) t.c += sh;
+      L += sh; Rr += sh; lo += sh; hi += sh;
+      for (const l of lanes) { l[0] += sh; l[1] += sh; }
+      const tA = tubes[0];
+      let cLo = tA.c - tA.hw + R + PHYS.CORR + 0.1, cHi = tA.c + tA.hw - R - PHYS.CORR - 0.1;
+      if (o.cRange) { cLo = Math.max(cLo, tA.c + o.cRange[0]); cHi = Math.min(cHi, tA.c + o.cRange[1]); }
+      const corrX = clamp(tA.c, cLo, cHi);
+      const laneC = lanes.length ? (lanes[0][0] + lanes[0][1]) / 2 : null;
+      const rTube = laneC == null ? tA : tubes.reduce((a, t) => (Math.abs(t.c - laneC) < Math.abs(a.c - laneC) ? t : a), tubes[0]);
+      // the rooftop route keeps to the lane side of the roof it is reached from
+      const lsd = laneC != null && laneC < rTube.c ? -1 : 1, halfRoof = rTube.hw + WT + eave;
+      const routeX = rTube.c + lsd * Math.max(0, halfRoof - 1.4);
+      // the route runs straight on along the side deck for a moment (time to settle at speed), then moves over
+      const hold = clamp(Math.ceil(Track.speedWindow(B.sStart)[1] * 0.18 / ROW), 2, 10);
+      const deckRows = laneC == null ? 0 : hold + clamp(Math.ceil(Math.abs(routeX - laneC) / (0.6 * MAX_SHIFT)) + 2, 4, 20);
+      let rxCur = laneC == null ? routeX : laneC;
+      const routeStep = (target) => { rxCur += clamp(target - rxCur, -0.6 * MAX_SHIFT, 0.6 * MAX_SHIFT); return rxCur; };
+      const sNext = () => B.sStart + B.out.length * ROW;
+      const ground = (s, h0, h1 = h0, kind = 0) => B.tile(s, L, Rr, h0, h1, kind);
+      // 1) take the layout's width and line the corridor up with the first tube
+      B.ease(4, { W: hi - lo, ox: 0, curv: 0, bank: 0 });
+      B.goto(corrX);
+      if (floorH > 0) { // elevated tunnel bridge: the whole track rises (never more than a step per row)
+        const n = Math.ceil(floorH / 0.25);
+        for (let k = 0; k < n; k++) { const s = B.spec(); B.steer(corrX, 1); B.tile(s, lo, hi, k * 0.25, Math.min(floorH, (k + 1) * 0.25), 3); s.rx = laneC; s.rh = floorH; B.push(s); }
+      }
+      // 2) access lanes: flush (time to move across), then a ramp up to the roof, or up to a ledge one jump below it
+      const mouthTop = top0 + rise, ledge = o.access === 'ledge';
+      const laneTop = mouthTop - (ledge ? clamp(0.5 * jh, 0.45, 1.1) : 0);
+      const m = 0.26, nUp = Math.ceil((laneTop - floorH) / (m * ROW) - 1e-9);
+      const nFlush = lanes.length ? Math.ceil(Math.abs(laneC - corrX) / MAX_SHIFT) + 3 : 0;
+      // a flat ledge long enough to take off from at any speed in the window (apex over the step)
+      const nLedge = ledge ? Math.ceil(Track.speedWindow(B.sStart)[1] * vj / g / ROW) + 2 : 0;
+      const Jl = ledge ? { s: 0, t: 'apex', h: mouthTop } : null;
+      if (lanes.length) {
+        for (let k = 0; k < nFlush + nUp + nLedge; k++) {
+          const s = B.spec(); B.steer(corrX, 1);
+          const up = k - nFlush;
+          const h0 = up < 0 ? floorH : Math.min(laneTop, floorH + up * m * ROW), h1 = up < 0 ? floorH : Math.min(laneTop, floorH + (up + 1) * m * ROW);
+          ground(s, floorH);
+          for (const l of lanes) B.tile(s, l[0], l[1], h0, h1, up >= 0 && up < nUp ? 3 : 0, { deck: 1 });
+          s.rx = laneC; s.rh = h1; s.rj = Jl;
+          if (up === nUp - 1 || (up >= 0 && up % 3 === 1)) s.shards.push({ x: laneC, h: h1 + 0.9, taken: false });
+          B.push(s);
+        }
+      }
+      if (Jl) Jl.s = sNext();
+      // 3) the tubes
+      const Tair = 2 * vj / g, [vmin, vmaxW] = Track.speedWindow(sNext());
+      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 2, 4), gapL = gapRows * ROW;
+      // Gaps between roofs: fast enough and you roll across; slower, jump so the apex is over the gap.
+      // Each roof is long enough to take off from and land on for the slowest speed that has to jump.
+      const vRoll = Math.min(vmaxW, gapL / Math.sqrt(2 * 0.2 / g));
+      const minPart = Math.ceil((vRoll * Tair / 2 + gapL / 2 + 6) / ROW);
+      const parts = (o.parts || [o.len || 18]).map((n) => (o.parts ? Math.max(n, minPart) : n));
+      const Jg = parts.map(() => ({ s: 0, t: 'gap', h: top0, len: gapL }));
+      // hurdles on the roof: one jump apart at the top of the speed window
+      const hurdleGap = Math.ceil(vmaxW * Tair / ROW) + 3;
+      G.ox = tA.c; G.W = 2 * Math.max(0.2, tA.hw - 0.45); // interior frame for scatter()
+      let ct = corrX;
+      const holeSide = -lsd, obsSide = -lsd;
+      for (let p = 0; p < parts.length; p++) {
+        const n = parts[p];
+        const routeJ = []; // hurdles on the rooftop route (roofObs)
+        const upRows = Math.ceil(vmaxW * vj / g / ROW) + 1; // take-off distance before an apex
+        let nextHurdle = (p === 0 ? deckRows : 0) + upRows + 2;
+        for (let k = 0; k < n; k++) {
+          if (o.curv) G.curv = o.curv * smooth(Math.min(1, (k + 1) / 5));
+          const s = B.spec({ tunnel: 1 });
+          if (rng.chance(0.08)) ct = rng.range(cLo, cHi);
+          B.steer(clamp(ct, cLo, cHi), 0.7); G.c = clamp(G.c, cLo, cHi);
+          const t0 = top0 + rise * (1 - k / n), t1 = top0 + rise * (1 - (k + 1) / n);
+          const edge = (k === 0 ? 1 : 0) + (k === n - 1 ? 2 : 0);
+          ground(s, floorH);
+          s.tubes = tubes.map((t) => [t.c - t.hw, t.c + t.hw, Math.min(t0, t1) - RT, floorH]);
+          s.tm = edge;
+          const rx = p === 0 && k < hold ? rxCur : routeStep(routeX);
+          for (const t of tubes) {
+            const x0 = t.c - t.hw - WT - eave, x1 = t.c + t.hw + WT + eave;
+            const ex = { roof: 1, th: RT, mouth: edge };
+            if (o.holes && t === rTube && k > 3 && k < n - 2 && k % 4 === 1) {
+              // an opening in the roof (drops you back inside); the route keeps to the solid side
+              const hc = t.c + holeSide * 0.9, hw2 = 0.8;
+              B.tile(s, x0, hc - hw2, t0, t1, 8, ex); B.tile(s, hc + hw2, x1, t0, t1, 8, ex);
+              s.hole = 1;
+            } else B.tile(s, x0, x1, t0, t1, 8, ex);
+          }
+          // side decks at roof height let the access lanes run straight onto the roof
+          if (p === 0 && k < deckRows) for (const l of lanes) B.tile(s, l[0], l[1], t0, t1, 8, { roof: 1, th: RT, mouth: edge });
+          // split level: an interior deck (with its own ramp) above half of the floor
+          if (o.shelf) {
+            const sx0 = tA.c + (o.shelf > 0 ? 0.25 : -tA.hw), sx1 = tA.c + (o.shelf > 0 ? tA.hw : -0.25), shH = 1.7;
+            if (k < n - 1) {
+              if (k < 4) B.tile(s, sx0, sx1, floorH + shH * k / 4, floorH + shH * (k + 1) / 4, 3, { deck: 1, th: 0.4 });
+              else B.tile(s, sx0, sx1, floorH + shH, floorH + shH, 6, { deck: 1, th: 0.4 });
+            }
+          }
+          // rooftop hazards: off the route, plus low hurdles on it that need a jump
+          if (o.roofObs && k > 4 && k < n - 2) {
+            if (k === nextHurdle && (n - k) * ROW > P.vmax * 1.32 * Tair / 2 + 6) {
+              nextHurdle += hurdleGap;
+              const J = { s: sNext() + ROW / 2, t: 'apex', h: t0 + 0.6 };
+              s.obs.push({ type: 'block', x: rx, w: 1.2, d: 0.5, ht: 0.5, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 });
+              routeJ.push([B.out.length, J]);
+            } else if (k % 3 === 0) {
+              const x = routeX + obsSide * rng.range(2.1, Math.max(2.2, 2 * halfRoof - 2));
+              const pil = rng.chance(0.35);
+              s.obs.push(pil ? { type: 'pillar', x, r: 0.4, w: 0.8, d: 0.8, ht: 1.8, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 }
+                : { type: 'block', x, w: 0.9, d: 0.9, ht: 1.1, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 });
+            }
+          }
+          if (k % 4 === 1 && !s.hole) s.shards.push({ x: rx, h: t0 + 0.9, taken: false });
+          // one rooftop speed boost per roof
+          if (k === Math.min(n - 3, (p === 0 ? hold : 0) + 2)) s.pads.push({ x0: rx - 0.9, x1: rx + 0.9, used: false, h: (t0 + t1) / 2, roof: 1 });
+          if (k > 2 && k < n - 2 && k % 3 === 0) B.scatter(s, rng, (0.06 + 0.12 * G.d) * P.obstacles);
+          for (const ob of s.obs) if (!ob.roof) ob.ht = Math.min(ob.ht, clear - 0.05);
+          s.rx = rx; s.rh = t1; s.rj = p < parts.length - 1 ? Jg[p] : null;
+          B.push(s);
+        }
+        // hurdles on the roof take precedence over the gap jump in the rows just before them
+        for (const [idx, J] of routeJ) for (let q = Math.max(0, idx - upRows); q <= idx; q++) B.out[q].rj = J;
+        if (p < parts.length - 1) {
+          Jg[p].s = sNext() + gapL / 2;
+          for (let k = 0; k < gapRows; k++) { const s = B.spec(); B.steer(clamp(ct, cLo, cHi), 0.7); ground(s, floorH); s.rx = routeStep(routeX); s.rh = top0; s.rj = Jg[p]; B.push(s); }
+        }
+      }
+      // 4) apron: wide enough to catch anything leaving the roofs (fall time at the top of the speed window)
+      G.ox = (L + Rr) / 2; G.W = Rr - L;
+      const fall = Math.sqrt(2 * (top0 - floorH + 0.5) / g), vTop = Track.speedWindow(sNext())[1];
+      const nA = Math.ceil(vTop * fall / ROW) + 3;
+      for (let k = 0; k < nA; k++) {
+        if (o.curv) G.curv = o.curv * (1 - smooth(Math.min(1, (k + 1) / 6)));
+        const s = B.spec(); B.steer(clamp(G.c, B.lo(), B.hi()), 0.8); ground(s, floorH);
+        s.rx = k < nA / 2 ? rxCur : routeStep(G.c); // straight on off the roof, then back to the corridor
+        B.push(s);
+      }
+      G.curv = 0;
+      if (floorH > 0) {
+        const n = Math.ceil(floorH / 0.25);
+        for (let k = 0; k < n; k++) { const s = B.spec(); B.steer(clamp(G.c, B.lo(), B.hi()), 0.8); ground(s, floorH - k * 0.25, Math.max(0, floorH - (k + 1) * 0.25), 3); B.push(s); }
+      }
+    },
   };
   return B;
 }
+
+// Rideable tunnel variants (see Builder.tunnelRun). tier = difficulty from which each can appear.
+const TUNNEL_PLANS = {
+  standard: { name: 'Standard', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(16, 22) }) },
+  wide: { name: 'Wide rooftop', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], eave: 1.4, lanes: [rng.sign()], len: rng.int(16, 22) }) },
+  ramps: { name: 'Entrance ramps', tier: 0.05, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.6, lanes: rng.chance(0.5) ? [1, -1] : [-1, 1], len: rng.int(14, 20) }) },
+  curved: { name: 'Curved', tier: 0.1, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(18, 24), curv: rng.range(0.012, 0.02) * rng.sign() }) },
+  sloped: { name: 'Sloped rooftop', tier: 0.14, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], lanes: [rng.sign()], len: rng.int(14, 18), rise: rng.range(1.2, 1.8) }) },
+  chain: { name: 'Consecutive, roof gaps', tier: 0.18, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], lanes: [rng.sign()], parts: [rng.int(12, 14), rng.int(12, 14), rng.int(12, 14)] }) },
+  twin: { name: 'Side by side', tier: 0.2, plan: (G, rng) => { const side = rng.sign(); return { tubes: [{ c: -side * 2.8, hw: 1.6 }, { c: side * 2.8, hw: 1.6 }], lanes: [side], len: rng.int(16, 22) }; } },
+  split: { name: 'Split-level', tier: 0.22, plan: (G, rng) => { const side = rng.sign(); return { tubes: [{ c: 0, hw: 2.7 }], clear: 3.6, lanes: [side], shelf: side, cRange: side > 0 ? [-9, -0.5] : [0.5, 9], len: rng.int(16, 22) }; } },
+  roofobs: { name: 'Rooftop obstacles', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.5, lanes: [rng.sign()], routeOff: -1.6, roofObs: true, len: rng.int(22, 30) }) },
+  holes: { name: 'Roof openings', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.3, lanes: [rng.sign()], holes: true, len: rng.int(18, 24) }) },
+  bridge: { name: 'Elevated bridge', tier: 0.3, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.6 }], lanes: [rng.sign()], floorH: 1.2, len: rng.int(16, 22) }) },
+  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
+};
 
 // ---------- the 25 segment generators ----------
 const GEN = {
@@ -1549,18 +1834,16 @@ const GEN = {
     B.ease(8, { curv: -k }); B.straight(rng.int(8, 12), rng, { obs: 0.08 * G.d * P.obstacles, rate: 0.6 });
     B.ease(6, { curv: 0 });
   },
+  // rideable tunnel: drive through (safe corridor) or ride the roof (12 variants)
   tunnel(B, G, rng, P) {
-    const n = rng.int(16, 26);
-    const curv = rng.chance(0.5) ? rng.range(0.006, 0.014) * rng.sign() : 0;
-    B.ease(4, { curv, W: Math.min(G.W, 7.5) });
-    for (let k = 0; k < n; k++) {
-      const s = B.spec({ tunnel: 1 });
-      s.walls = [G.ox - G.W / 2, G.ox + G.W / 2];
-      B.wander(rng, 0.7); B.std(s);
-      if (k > 2 && k < n - 2 && k % 2 === 0) B.scatter(s, rng, (0.15 + 0.25 * G.d) * P.obstacles);
-      B.push(s);
+    let v = Track._forceVariant || (P.tunnelVariant && TUNNEL_PLANS[P.tunnelVariant] ? P.tunnelVariant : null);
+    Track._forceVariant = null;
+    if (!TUNNEL_PLANS[v]) {
+      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant);
+      v = rng.pick(pool.length ? pool : ['standard']);
     }
-    B.ease(4, { curv: 0 });
+    G.variant = G.lastVariant = v;
+    B.tunnelRun(rng, P, TUNNEL_PLANS[v].plan(G, rng, P));
   },
   opentunnel(B, G, rng, P) {
     const n = rng.int(14, 22);
@@ -1738,8 +2021,13 @@ const Physics = {
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
+      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0,
     };
   },
+  // Ask for a manual jump: buffered for PHYS.JUMP_BUF seconds, so a press just before landing still counts.
+  requestJump(st) { st.jumpBuf = PHYS.JUMP_BUF; },
+  // vertical launch speed for a jump that peaks jumpH above the take-off surface
+  jumpSpeed(P) { return Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH)); },
   // One fixed step. P = track params, opts: {lethal, invincible, sens}. ev = event sink (array).
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
@@ -1755,6 +2043,18 @@ const Physics = {
     for (let i = 0; i < sub && st.alive; i++) Physics._sub(st, steerIn, h, P, opts, ev);
   },
   _sub(st, steerIn, dt, P, opts, ev) {
+    // ---- manual jump: grounded or within coyote time, one jump per take-off, buffered presses ----
+    if (st.jumpBuf > 0) {
+      if (P.jump !== false && (st.grounded || st.coyote > 0)) {
+        const vj = Physics.jumpSpeed(P);
+        st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
+        st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
+        st.manualAir = true; st.overGap = false; st.launched = false;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
+        ev.push(['jump', vj]);
+      } else st.jumpBuf -= dt;
+    }
+    if (!st.grounded && st.coyote > 0) st.coyote -= dt;
     const row = Track.rowAt(st.s);
     const pitch = row ? row.pitch : 0.14, g = PHYS.GRAV * P.gravity * Math.cos(pitch);
     // ---- speed (gravity-driven, capped smoothly by vmax) ----
@@ -1784,51 +2084,58 @@ const Physics = {
     const sPrev = st.s;
     st.s += st.vs * dt;
     st.spin += st.vs * dt / PHYS.R;
-    // ---- walls (enclosed tunnels) ----
+    // ---- tunnel walls (only below the roof: on top you can roll off the sides) ----
     const r = Track.rowAt(st.s);
     st.row = r;
-    if (r && r.walls) {
-      const lo = r.walls[0] + PHYS.R, hi = r.walls[1] - PHYS.R;
-      if (st.x < lo) { st.x = lo; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } }
-      if (st.x > hi) { st.x = hi; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } }
-    }
-    // ---- surface ----
-    const tile = r ? Track.surface(st.s, st.x, st.t, r) : null;
-    const surfH = Track._h;
+    if (r && r.tubes) Physics._walls(st, r, ev);
+    // ---- surfaces: they can stack (tunnel floor, interior deck, roof) ----
+    const D = 2 * PHYS.R;
+    let tile, surfH;
     if (st.grounded) {
-      if (tile && surfH > st.h + PHYS.STEP) return Physics._hitWall(st, opts, ev, 'wall');
+      if (r && Track.blocker(st.s, st.x, st.t, r, st.h + PHYS.STEP, st.h + 0.02, st.h + D - 0.02)) return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
+      tile = r ? Track.surface(st.s, st.x, st.t, r, st.h + PHYS.STEP) : null;
+      surfH = Track._h;
       if (tile && st.h - surfH < 0.15) {
         const newVh = (surfH - st.h) / dt;
         st.vh = clamp(newVh, -30, 40);
-        st.h = surfH; st.tile = tile; st.coyote = 0.08;
+        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE;
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
-        st.grounded = false; st.airT = 0; st.tile = null;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
+        st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
-        if (st.vh > 3) ev.push(['launch', st.vh]);
+        // ramp launches keep their natural arc: no coyote jump on top of a launch
+        if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
       st.vh -= g * dt;
       const hPrev = st.h;
       st.h += st.vh * dt;
       st.airT += dt;
-      if (tile && st.h <= surfH) {
-        if (hPrev >= surfH - 0.3 - Math.abs(st.vh) * dt) {
-          const impact = -st.vh;
-          st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
-          st.landImpact = impact;
-          ev.push(['land', st.airT, impact, tile, st.x]);
-          st.airT = 0;
-        } else if (st.h + 2 * PHYS.R > surfH - PHYS.THICK) {
-          return Physics._hitWall(st, opts, ev, 'wall');
-        }
+      // anything it could land on this step: tops no higher than where it was (plus tolerance)
+      const top = hPrev + 0.3 + Math.abs(st.vh) * dt;
+      tile = r ? Track.surface(st.s, st.x, st.t, r, top) : null;
+      surfH = Track._h;
+      // a gap: nothing below, or (from a roof) nothing but the ground far beneath
+      if (st.manualAir && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) st.overGap = true;
+      if (r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02)) {
+        // rising into an underside = bump your head on the ceiling; anything else is a face: crash
+        if (st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) {
+          st.h = Track._bb - D - 1e-3; ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2);
+        } else return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
+      } else if (tile && st.h <= surfH) {
+        const impact = -st.vh;
+        st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
+        st.landImpact = impact;
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof]);
+        st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
     }
     // ---- pads, shards, obstacles, near misses ----
     if (r) {
-      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
+      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
@@ -1851,10 +2158,14 @@ const Physics = {
           return Physics._die(st, ev, 'crash');
         }
         // near-miss bookkeeping: closest approach while alongside
-        if (Math.abs(st.s - os) < o.d / 2 + 1) { if (o.md == null || d < o.md) o.md = d; }
-        else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
+        if (Math.abs(st.s - os) < o.d / 2 + 1) {
+          if (o.md == null || d < o.md) o.md = d;
+          // passing over the top of it (horizontally overlapping, vertically clear) = a hurdle
+          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = true;
+        } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
           o.nm = true;
-          if (o.md < 0.55) ev.push(['nearmiss', o.md]);
+          if (o.over) ev.push(['hurdle', o.type]);
+          else if (o.md < 0.55) ev.push(['nearmiss', o.md]);
         }
       }
     }
@@ -1869,10 +2180,10 @@ const Physics = {
   sideForce(row, vs) { return clamp(-row.curv * vs * vs * 0.3, -14, 14) - PHYS.GRAV * Math.sin(row.bank0) * 0.6; },
   _obsX(o, t) { return o.type === 'slider' ? o.x + o.amp * Math.sin(t * o.freq + o.ph) : o.x; },
   // signed-ish distance (negative = overlapping) between sphere and obstacle, horizontal plane + height check
-  _obsDist(o, os, st) {
+  _obsDist(o, os, st, flat) {
     const R = PHYS.R * 0.88;
     const cy = st.h + PHYS.R;
-    if (cy - R > o.hb + o.ht || cy + R < o.hb) return 9;
+    if (!flat && (cy - R > o.hb + o.ht || cy + R < o.hb)) return 9;
     const t = st.t;
     if (o.type === 'pillar') return Math.hypot(st.x - o.x, st.s - os) - o.r - R;
     if (o.type === 'spinner') {
@@ -1885,10 +2196,25 @@ const Physics = {
     const dx = Math.max(Math.abs(st.x - ox) - o.w / 2, 0), dz = Math.max(Math.abs(st.s - os) - o.d / 2, 0);
     return Math.hypot(dx, dz) - R;
   },
-  _hitWall(st, opts, ev, cause) {
+  // keep the sphere inside a tube it is in (or outside one it is beside) while it is below that tube's roof
+  _walls(st, r, ev) {
+    const R = PHYS.R, WT = TUN.WT;
+    for (const tb of r.tubes) {
+      if (st.h >= tb[2]) continue;
+      const a = tb[0], b = tb[1];
+      if (st.x >= a - WT / 2 && st.x <= b + WT / 2) {
+        if (st.x < a + R) { st.x = a + R; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } }
+        else if (st.x > b - R) { st.x = b - R; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } }
+        return;
+      }
+      if (st.x > a - WT - R && st.x < a) { st.x = a - WT - R; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } return; }
+      if (st.x < b + WT + R && st.x > b) { st.x = b + WT + R; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } return; }
+    }
+  },
+  _hitWall(st, opts, ev, cause, h) {
     if (opts.invincible || opts.lethal === false) {
       // ghost through: put the sphere on top so play continues
-      st.h = Track._h; st.vh = 0; st.grounded = true; if (opts.lethal === false) { st.vs *= 0.8; ev.push(['bump', 8]); }
+      st.h = h != null ? h : Track._h; st.vh = 0; st.grounded = true; if (opts.lethal === false) { st.vs *= 0.8; ev.push(['bump', 8]); }
       return;
     }
     return Physics._die(st, ev, cause);
@@ -1907,22 +2233,37 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false;
   },
 };
 
 // Autopilot: follows the safe corridor. Used by the menu background, Zen demo and tests.
 const Bot = {
-  // corridor centre at distance s (linear between rows)
-  corr(s) {
+  // corridor centre at distance s (linear between rows); roof = follow rooftop routes where there are any
+  _c(r, roof) { return roof && r.rx != null ? r.rx : (r.safe0 + r.safe1) / 2; },
+  corr(s, roof) {
     const r = Track.rowAt(s); if (!r) return null;
     const n = Track.row(r.i + 1);
-    const c0 = (r.safe0 + r.safe1) / 2, c1 = n ? (n.safe0 + n.safe1) / 2 : c0;
+    const c0 = Bot._c(r, roof), c1 = n ? Bot._c(n, roof) : c0;
     return lerp(c0, c1, (s - r.s0) / ROW);
   },
-  steer(st, P) {
+  // rooftop driving: when to press jump for the next jump the route needs (a ledge, a gap between roofs, a hurdle)
+  wantJump(st, P) {
+    const r = st.row || Track.rowAt(st.s);
+    if (!r || P.jump === false || !(st.grounded || st.coyote > 0)) return false;
+    const v = st.vs, g = PHYS.GRAV * P.gravity * Math.cos(r.pitch), reach = v * Physics.jumpSpeed(P) / g;
+    // the next jump the route needs, within take-off reach
+    let J = null;
+    for (let i = r.i; i <= r.i + Math.ceil(reach / ROW) + 1 && !J; i++) { const q = Track.row(i); if (q && q.rj && q.rj.s > st.s) J = q.rj; }
+    if (!J) return false;
+    const d = J.s - st.s;
+    if (J.t === 'gap') { const tr = J.len / v; if (0.5 * g * tr * tr < 0.2) return false; } // fast enough to roll across
+    return d <= reach; // apex over the hazard / the middle of the gap
+  },
+  steer(st, P, roof) {
     const v = st.vs;
     const lag = 1 / (8 + 0.1 * v); // the sphere's lateral response time
-    const cNear = Bot.corr(st.s + v * lag + 0.3), cA = Bot.corr(st.s + v * lag), cB = Bot.corr(st.s + v * (lag + 0.12) + 1);
+    const cNear = Bot.corr(st.s + v * lag + 0.3, roof), cA = Bot.corr(st.s + v * lag, roof), cB = Bot.corr(st.s + v * (lag + 0.12) + 1, roof);
     if (cNear == null || cA == null || cB == null) return 0;
     const slope = (cB - cA) / (v * 0.12 + 1); // lateral units per unit travelled
     const row = Track.rowAt(st.s);
@@ -1965,6 +2306,7 @@ const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
   camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0,
+  camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
 
@@ -2024,6 +2366,8 @@ const Render = {
       cTunnel: { value: new THREE.Color() }, cHaz: { value: new THREE.Color() }, cHaz2: { value: new THREE.Color() }, cMoving: { value: new THREE.Color() },
       cHazEdge: { value: new THREE.Color() }, cHazGlow: { value: new THREE.Color() }, cWarn: { value: new THREE.Color() }, cTrail2: { value: new THREE.Color() },
       glowAmt: { value: 0.5 }, hazGlow: { value: 0.5 }, reflect: { value: 0 }, flash: { value: 0 },
+      cTunExt: { value: new THREE.Color() }, cTunInt: { value: new THREE.Color() }, cRoof: { value: new THREE.Color() }, cRoofGrid: { value: new THREE.Color() },
+      cTunLight: { value: new THREE.Color() }, cTunEdge: { value: new THREE.Color() }, cRoofEdge: { value: new THREE.Color() },
     };
     const T = Render.T = {};
     const MAXT = 3000;
@@ -2038,12 +2382,16 @@ const Render = {
           gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `
         uniform vec3 cA,cB,cGrid,cBorder,cUnder,cGlow,cRamp,cBoost,cHaz,cHaz2,cFog,cAmb,cSun,cSky,cMoving,cTrail2; uniform vec3 sunDir;
+        uniform vec3 cTunExt,cTunInt,cRoof,cRoofGrid,cTunLight,cTunEdge,cRoofEdge;
         uniform float glowAmt, fogD, time, reflect;
         varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV;
         ${GLSL_FOG}
         void main(){
+          // see-through (dithered) while a roof sits between the camera and the sphere
+          if (vD2.w > 0.0) { float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < vD2.w) discard; }
           vec2 p = vec2(vL.x * vD.x, vL.z * vD.y);
           float kind = vD.z;
+          bool roof = kind > 7.5;
           float edge = min(vD.x * 0.5 - abs(p.x), vD.y * 0.5 - abs(p.y));
           float lat = p.x + vD.w;
           vec3 col; vec3 emis = vec3(0.0);
@@ -2063,19 +2411,34 @@ const Render = {
             else if (kind > 3.5 && kind < 4.5) { col = mix(col, cMoving, 0.35); }
             else if (kind > 4.5 && kind < 5.5) { // raised wall platform: hazard stripes
               float st = step(0.5, fract((p.x + p.y) * 0.9)); col = mix(cHaz, cHaz2, st); }
-            else if (kind > 6.5) { col = mix(col, cTrail2, 0.25 + 0.15 * sin(time * 6.0 + p.y)); }
-            float b = 1.0 - smoothstep(0.05, 0.16, edge);
-            col = mix(col, cBorder, b);
-            emis = cGlow * glowAmt * (b * 0.9 + line * 0.25);
+            else if (kind > 6.5 && kind < 7.5) { col = mix(col, cTrail2, 0.25 + 0.15 * sin(time * 6.0 + p.y)); }
+            else if (roof) { // tunnel rooftop: its own surface + grid
+              col = mix(cRoof, mix(cRoof, cRoofGrid, 0.16), chk);
+              col = mix(col, cRoofGrid, line * 0.85); }
+            float b = 1.0 - smoothstep(0.05, roof ? 0.22 : 0.16, edge);
+            col = mix(col, roof ? cRoofEdge : cBorder, b);
+            emis = (roof ? cRoofEdge * (b * 1.3 + line * 0.2) : cGlow * (b * 0.9 + line * 0.25)) * glowAmt;
             float dif = max(dot(vN, sunDir), 0.0);
             col = col * (cAmb * 0.62 + cSun * dif * 0.5) + emis;
             if (reflect > 0.0) { float fr = pow(1.0 - max(dot(vN, vV), 0.0), 3.0); col = mix(col, cSky, fr * 0.45 * reflect); }
           } else if (vLN.y < -0.5) {
-            col = cUnder * (cAmb * 0.5 + 0.1);
+            if (roof) { // tunnel ceiling: interior colour with a light strip down the middle and cross lights
+              float ls = 1.0 - smoothstep(0.08, 0.22, abs(p.x));
+              float cl = 1.0 - smoothstep(0.04, 0.1, abs(fract(p.y * 0.5) - 0.5));
+              col = cTunInt * (cAmb * 0.5 + 0.2) + cTunLight * (ls * (0.35 + 0.35 * glowAmt) + cl * 0.12);
+            } else col = cUnder * (cAmb * 0.5 + 0.1);
           } else {
             float b = smoothstep(0.38, 0.5, vL.y + 0.0);
-            col = mix(cBorder * 0.55, cBorder, b) * (cAmb * 0.6 + 0.25) + cGlow * glowAmt * b * 0.6;
-            if (kind > 4.5 && kind < 5.5) col = mix(col, cHaz, 0.6);
+            if (roof) {
+              col = cTunExt * (cAmb * 0.6 + 0.25) + cRoofEdge * glowAmt * b * 0.9;
+              float m = vLN.z > 0.5 ? mod(vD2.y, 2.0) : (vLN.z < -0.5 ? step(1.5, vD2.y) : 0.0);
+              float e = min((0.5 - abs(vL.x)) * vD.x, (0.5 - abs(vL.y)) * 0.5);
+              float o = (1.0 - smoothstep(0.03, 0.1, e)) * m;
+              col = mix(col, cTunEdge, o) + cTunEdge * glowAmt * o * 0.8;
+            } else {
+              col = mix(cBorder * 0.55, cBorder, b) * (cAmb * 0.6 + 0.25) + cGlow * glowAmt * b * 0.6;
+              if (kind > 4.5 && kind < 5.5) col = mix(col, cHaz, 0.6);
+            }
           }
           col = mix(col, cFog, fogF(vDist, fogD));
           gl_FragColor = vec4(col, 1.0);
@@ -2125,14 +2488,40 @@ const Render = {
     T.pads = new THREE.InstancedMesh(mk(tileGeo, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog,cA; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float ch = step(0.5, fract(vL.z * 3.0 + abs(vL.x) * 1.5 + time * 3.0)); vec3 c = mix(cBoost, cBoost * 0.35 + cA * 0.2, ch);
         gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD) * 0.8), 1.0); }`), 300);
-    // tunnels: enclosed shells and open ribs
-    const shell = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, -Math.PI / 2, Math.PI);
-    shell.rotateX(Math.PI / 2); // axis along z, arch over +y
-    T.shells = new THREE.InstancedMesh(mk(shell, 500, [['iData', 4]]), flatMat(flatV, `uniform vec3 cTunnel,cGlow,cFog; uniform float time, fogD, glowAmt; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
-      void main(){ float a = atan(vL.y, vL.x); float rib = 1.0 - smoothstep(0.0, 0.06, abs(fract(vL.z * 1.0 + 0.5) - 0.5));
-        float ln = 1.0 - smoothstep(0.0, 0.05, abs(fract(a * 3.0) - 0.5) * 0.4);
-        vec3 c = cTunnel * (0.35 + 0.25 * ln) + cGlow * glowAmt * (rib * 0.9 + ln * 0.2);
-        gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD)), 0.78); }`, { transparent: true, side: THREE.DoubleSide, depthWrite: false }), 500);
+    // rideable tunnels: walls (the roof is a tile); open tunnels: ribs
+    const wallMat = new THREE.ShaderMaterial({
+      uniforms: U,
+      vertexShader: tileMat.vertexShader,
+      fragmentShader: `
+        uniform vec3 cTunExt,cTunInt,cTunLight,cTunEdge,cRoofEdge,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float glowAmt, fogD, time;
+        varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV;
+        ${GLSL_FOG}
+        void main(){
+          if (vD2.w > 0.0) { float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < vD2.w) discard; }
+          vec3 sz = vD.xyz; vec3 lp = vL * sz; float side = vD.w;
+          float dif = max(dot(vN, sunDir), 0.0);
+          vec3 col;
+          if (vLN.x * side < -0.5) { // inside face: light strip under the roof, faint ribs
+            float y = vL.y + 0.5;
+            float strip = 1.0 - smoothstep(0.015, 0.05, abs(y - 0.84));
+            float rib = 1.0 - smoothstep(0.03, 0.08, abs(fract(lp.z * 0.5) - 0.5));
+            col = cTunInt * (cAmb * 0.55 + 0.2) + cTunLight * (strip * (0.4 + 0.35 * glowAmt) + rib * 0.2 * glowAmt * y);
+          } else if (abs(vLN.z) > 0.5) { // end faces: entrance outlines
+            float m = vLN.z > 0.5 ? mod(vD2.y, 2.0) : step(1.5, vD2.y);
+            float e = min((0.5 - abs(vL.x)) * sz.x, (0.5 - abs(vL.y)) * sz.y);
+            float o = (1.0 - smoothstep(0.03, 0.1, e)) * m;
+            col = cTunExt * (cAmb * 0.6 + cSun * dif * 0.4);
+            col = mix(col, cTunEdge, o) + cTunEdge * glowAmt * o * 0.8;
+          } else {
+            float pan = 1.0 - smoothstep(0.02, 0.06, abs(fract(lp.z * 0.25) - 0.5));
+            float topE = smoothstep(0.46, 0.5, vL.y);
+            col = cTunExt * (cAmb * 0.6 + cSun * dif * 0.5) * (1.0 - pan * 0.25) + cRoofEdge * glowAmt * topE * 0.4;
+          }
+          col = mix(col, cFog, fogF(vDist, fogD));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    T.walls = new THREE.InstancedMesh(mk(tileGeo, 1200, [['iData', 4], ['iData2', 4]]), wallMat, 1200);
     const ribGeo = new THREE.TorusGeometry(1, 0.035, 5, 22, Math.PI);
     T.ribs = new THREE.InstancedMesh(mk(ribGeo, 500, [['iData', 4]]), flatMat(flatV, `uniform vec3 cTunnel,cGlow,cFog; uniform float fogD, glowAmt; varying float vDist; ${GLSL_FOG}
       void main(){ gl_FragColor = vec4(mix(mix(cTunnel, cGlow, 0.35 * glowAmt + 0.2), cFog, fogF(vDist, fogD)), 1.0); }`), 500);
@@ -2140,7 +2529,7 @@ const Render = {
     T.corr = new THREE.InstancedMesh(mk(tileGeo, MAXT, [['iData', 4]]), flatMat(flatV, `varying vec4 vD; void main(){ gl_FragColor = vec4(vD.x > 0.5 ? vec3(1.0,0.2,0.2) : vec3(0.2,1.0,0.4), 0.45); }`, { transparent: true, depthWrite: false }), MAXT);
     T.corr.visible = false;
     for (const k in T) { T[k].frustumCulled = false; T[k].count = 0; T[k].instanceMatrix.setUsage(THREE.DynamicDrawUsage); Render.scene.add(T[k]); }
-    T.shells.renderOrder = 2; T.corr.renderOrder = 3;
+    T.corr.renderOrder = 3;
   },
   // write a box instance: centre (s, x, h) in track space, sizes, optional ramp tilt / yaw about U
   _m: new Float64Array(16),
@@ -2158,24 +2547,25 @@ const Render = {
   _attr(mesh, name, i, a, b, c, d) { const arr = mesh.geometry.attributes[name].array, o = i * 4; arr[o] = a; arr[o + 1] = b; arr[o + 2] = c; arr[o + 3] = d; },
   updateTrack(sFrom, sTo, time) {
     const T = Render.T;
-    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nsh = 0, nrib = 0, nc = 0;
-    const MAXT = T.tiles.instanceMatrix.count, TH = PHYS.THICK;
+    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
+    const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible;
     for (let i = i0; i <= i1; i++) {
       const r = Track.row(i); if (!r) continue;
       const sm = r.s0 + ROW / 2;
       const ext = Math.abs(r.curv) * ROW * 5 + Math.abs(r.bank1 - r.bank0) * 4;
+      const fade = Render.fadeA > 0.01 && r.s0 + ROW > Render.fadeS0 && r.s0 < Render.fadeS1 ? Render.fadeA : 0;
       for (const tl of r.tiles) {
         if (nt >= MAXT) break;
         if (tl.fall > 30) continue;
         const off = tl.mv ? Track.tileX(tl, time) : 0;
         const w = tl.x1 - tl.x0, dh = tl.h1 - tl.h0, len = Math.hypot(ROW, dh);
-        const hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0);
+        const hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0), TH = tl.th || PHYS.THICK;
         // centre of the box is half a thickness below the surface (along the tilted up axis)
         Render._box(T.tiles, nt, sm, (tl.x0 + tl.x1) / 2 + off, hm - TH / 2, w, TH, len + ext + 0.02, Math.atan2(dh, ROW), 0);
         Render._attr(T.tiles, 'iData', nt, w, len + ext, tl.kind, (tl.x0 + tl.x1) / 2 + off);
-        Render._attr(T.tiles, 'iData2', nt, i & 1, 0, clamp((tl.fall || 0) / 3, 0, 1), 0);
+        Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
       for (const o of r.obs) {
@@ -2200,8 +2590,7 @@ const Render = {
       }
       for (const p of r.pads) {
         if (npad >= 300) break;
-        const tl = Track.surface(sm, (p.x0 + p.x1) / 2, time, r);
-        const hh = tl ? Track._h : 0;
+        const hh = p.h != null ? p.h : Track.surface(sm, (p.x0 + p.x1) / 2, time, r, 1) ? Track._h : 0;
         Render._box(T.pads, npad, sm, (p.x0 + p.x1) / 2, hh + 0.025, p.x1 - p.x0, 0.04, ROW * 0.85); Render._attr(T.pads, 'iData', npad, 0, 0, 0, 0); npad++;
       }
       for (const sh of r.shards) {
@@ -2209,12 +2598,20 @@ const Render = {
         Render._box(T.shards, ns, sm, sh.x, sh.h + 0.1 * Math.sin(time * 3 + i), 0.3, 0.42, 0.3, 0, time * 2.5 + i);
         Render._attr(T.shards, 'iData', ns, i, 0, 0, 0); ns++;
       }
-      if (r.tunnel && nsh < 500) {
-        if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = r.walls ? (r.walls[1] - r.walls[0]) / 2 + 0.15 : m + 0.3; }
+      if (r.tubes) {
+        for (const tb of r.tubes) {
+          if (nwl > MAXW - 2) break;
+          const base = tb[3] - PHYS.THICK, ht = tb[2] - base;
+          for (let sd = -1; sd <= 1; sd += 2) {
+            Render._box(T.walls, nwl, sm, sd < 0 ? tb[0] - WT / 2 : tb[1] + WT / 2, base + ht / 2, WT, ht, ROW + ext + 0.02);
+            Render._attr(T.walls, 'iData', nwl, WT, ht, ROW + ext, sd);
+            Render._attr(T.walls, 'iData2', nwl, 0, r.tm || 0, 0, fade); nwl++;
+          }
+        }
+      } else if (r.tunnel === 2 && i % 2 === 0 && nrib < 500) {
+        if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = m + 0.3; }
         const w = r._tw;
-        const cx = r.walls ? (r.walls[0] + r.walls[1]) / 2 : 0;
-        if (r.tunnel === 1) { Render._box(T.shells, nsh, sm, cx, -0.2, w, w * 0.8, ROW + ext + 0.02); Render._attr(T.shells, 'iData', nsh, 0, 0, 0, 0); nsh++; }
-        else if (i % 2 === 0 && nrib < 500) { Render._box(T.ribs, nrib, sm, cx, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++; }
+        Render._box(T.ribs, nrib, sm, 0, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
       }
       if (debug && nc < MAXT) {
         const c = (r.safe0 + r.safe1) / 2, hh = r.gap ? 0 : Track._corrH(r, 0.5);
@@ -2224,8 +2621,8 @@ const Render = {
     }
     const fin = (m, n, attrs) => { m.count = n; m.instanceMatrix.needsUpdate = true; for (const a of attrs) m.geometry.attributes[a].needsUpdate = true; };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
-    fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.shells, nsh, ['iData']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
-    Render.stats.objects = nt + nb + np + nw + ns + npad + nsh + nrib;
+    fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
+    Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
   },
 
   // ------------------------------------------------------------------ sphere
@@ -2519,7 +2916,7 @@ const Render = {
     const U = Render.U, c = colors;
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
-    set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
+    set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
     set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
@@ -2625,7 +3022,7 @@ const Render = {
         P.blur.uniforms.t.value = P.b.texture; P.blur.uniforms.d.value.set(0, 1 / P.a.height); Render._pass(P.blur, P.a);
       }
     }
-    P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.85 : 0;
+    P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.92 : 0;
     P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
@@ -2652,6 +3049,19 @@ const Render = {
     const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
     const fx = b[0], fy = b[1], fz = b[2], ux = b[6], uy = b[7], uz = b[8], rx = b[3], ry = b[4], rz = b[5];
+    // tunnels: lower the camera under roofs, see through roof / wall pieces between camera and sphere
+    {
+      const hb = st.h + 2 * PHYS.R - 0.1, cb = Track.ceiling(st.s, st.x, hb);
+      const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
+      const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
+      // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
+      const fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
+      if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
+      Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
+      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8));
+      Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5;
+      if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
+    }
     // camera
     Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
     Render._rebase(Render.camPos[0], Render.camPos[1], Render.camPos[2]);
@@ -2670,7 +3080,7 @@ const Render = {
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
     if (g.shadows && alive) {
-      const tl = Track.surface(st.s, st.x, st.t);
+      const tl = Track.surface(st.s, st.x, st.t, null, st.h + 0.35);
       if (tl && st.h - Track._h < 12) {
         const sp = Track.world(st.s, st.x, Track._h + 0.03, Render._p, Render._b);
         S.shadow.visible = true; S.shadow.position.set(sp[0] - O[0], sp[1] - O[1], sp[2] - O[2]);
@@ -2723,9 +3133,9 @@ const Render = {
       tx += fx * 2.2; tz += fz * 2.2;
       lx = bx + fx * 1.2; ly = by; lz = bz + fz * 1.2;
     } else {
-      const back = 6.4, up = 2.5;
-      // look ahead along the track so curves are visible early
-      const ahead = Track.world(st.s + 14, st.x * 0.5, 0.4, Render._ahead || (Render._ahead = [0, 0, 0]));
+      const back = 6.4, up = Render.camUp;
+      // look ahead along the track so curves are visible early (at the height the sphere rides at)
+      const ahead = Track.world(st.s + 14, st.x * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
       if (st.alive || !view.dead) {
         tx = bx - fx * back + ux * up; ty = by - fy * back + uy * up + 0.4; tz = bz - fz * back + uz * up;
         lx = ahead[0]; ly = ahead[1]; lz = ahead[2];
@@ -2795,11 +3205,11 @@ const MODES = {
   timetrial: { name: 'Time Trial', desc: 'Go as far as you can before the clock runs out: 30, 60, 90 or 180 seconds.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 78, accel: 1.3 }) },
   practice: { name: 'Practice', desc: 'Tune speed, acceleration and gravity, pick segments, use checkpoints. Never affects records.', competitive: false, mul: 0,
-    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: Math.max(p.startSpeed, 90), accel: p.accel, gravity: p.gravity, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
+    params: (S) => { const p = S.practice; return { v0: p.startSpeed, vmax: Math.max(p.startSpeed, 90), accel: p.accel, gravity: p.gravity, jumpH: p.jumpH, tunnelVariant: p.tunnel || null, segments: p.segments.slice(), d0: p.segments.length ? 1 : 0 }; } },
   daily: { name: 'Daily Challenge', desc: 'One fixed course per day, the same for everyone on this version. Beat your daily best.', competitive: true, mul: 1,
     params: () => ({ v0: 26, vmax: 76, accel: 1.1, d0: 0.1 }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
-    params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
+    params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'practice', 'daily', 'custom'];
 
@@ -2818,6 +3228,7 @@ const Modes = {
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
+  params.jump = S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
   if (mode === 'daily') seed = Modes.dailySeed();
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -2831,7 +3242,8 @@ function createRun(mode, S, seed, opts = {}) {
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
     competitive: M.competitive && !opts.debug,
     time: 0, dist: 0, bonus: 0, combo: 0, comboT: 0, bestCombo: 0, mult: 1,
-    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, airTime: 0, maxAir: 0,
+    nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
+    roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
   };
@@ -2840,7 +3252,8 @@ function createRun(mode, S, seed, opts = {}) {
 }
 
 const Scoring = {
-  NEAR: 50, PERFECT: 75, SHARD: 100, BOOST: 20, LAND: 10,
+  NEAR: 50, PERFECT: 75, SHARD: 100, BOOST: 20, LAND: 10, HURDLE: 60, GAP: 80,
+  ROOF: 40, SHORTCUT: 120, ROOF_DIST: 1, // rooftop landing (× chain, up to 4), jump up onto a roof, extra points per metre on roofs
   score(run) { return Math.floor(run.dist * run.M.mul + run.bonus); },
   // apply a bonus with the combo multiplier; returns points
   bonus(run, base, label) {
@@ -2877,6 +3290,8 @@ const ICONS = {
   daily: 'M5 4h2V2h2v2h6V2h2v2h2a1 1 0 011 1v15a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zm-1 6v10h16V10z', hard: 'M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5L5.5 21l2-7.5L2 9h7z',
   hidden: 'M12 2a10 10 0 110 20 10 10 0 010-20zm-1 14v2h2v-2zm1-10a4 4 0 00-4 4h2a2 2 0 114 0c0 2-3 1.8-3 5h2c0-2.3 3-2.5 3-5a4 4 0 00-4-4z',
   shard: 'M12 2l7 9-7 11-7-11z',
+  jump: 'M12 2l6 7h-4v5h-4V9H6zM4 18c2.5-2 5.5-3 8-3s5.5 1 8 3v3H4z',
+  roof: 'M2 20V10h20v10h-4v-6H6v6zM2 8l2-3h16l2 3z',
 };
 // [id, name, description, icon, tier(1-3), progress(D, run) -> [value, target], hidden]
 const ACH = [
@@ -2931,6 +3346,18 @@ const ACH = [
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
   ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && Save.data.settings.controls.invert ? r.dist : 0, 500], true],
   ['air', 'Frequent Flyer', 'Spend 60 seconds airborne in total.', 'hidden', 2, (D) => [D.stats.airTime, 60], true],
+  // manual jumping (1.1)
+  ['hop1', 'Lift Off', 'Jump for the first time.', 'jump', 1, (D) => [D.stats.hops, 1]],
+  ['hop500', 'Spring Loaded', 'Jump 500 times.', 'jump', 2, (D) => [D.stats.hops, 500]],
+  ['hurdle1', 'Over the Top', 'Clear an obstacle with a jump.', 'jump', 1, (D) => [D.stats.hurdles, 1]],
+  ['hurdle50', 'Hurdler', 'Clear 50 obstacles with jumps.', 'jump', 2, (D) => [D.stats.hurdles, 50]],
+  ['hurdlerun', 'Steeplechase', 'Clear 5 obstacles with jumps in one run.', 'jump', 3, (D, r) => [r ? r.hurdles : 0, 5]],
+  ['gap10', 'Mind the Gap', 'Jump across 10 gaps.', 'jump', 2, (D) => [D.stats.gapJumps, 10]],
+  // tunnel rooftops (1.1)
+  ['roof1', 'Rooftop Rider', 'Land on a tunnel roof.', 'roof', 1, (D) => [D.stats.roofLandings, 1]],
+  ['roof3', 'Roof Runner', 'Land on 3 tunnel roofs in a row.', 'roof', 2, (D) => [D.stats.bestRoofChain, 3]],
+  ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
+  ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
 ];
 const ACH_XP = [0, 100, 250, 500];
 
@@ -2981,6 +3408,8 @@ const Progress = {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
       S.shards += run.shards; S.boosts += run.boosts; S.airTime += run.airTime; S.jumps += run.jumps;
+      S.hops += run.hops; S.hurdles += run.hurdles; S.gapJumps += run.gapJumps; S.roofLandings += run.roofLandings || 0;
+      S.bestRoofChain = Math.max(S.bestRoofChain, run.bestRoofChain || 0); S.roofDistance += Math.floor(run.roofDist || 0);
       if (!run.st.alive) { if (run.st.cause === 'fall') S.falls++; else S.crashes++; }
       S.bestDistance = Math.max(S.bestDistance, dist); S.longestRun = Math.max(S.longestRun, run.time);
       if (run.mode === 'timetrial' && run.result === 'time') S.ttFinished = (S.ttFinished || 0) + 1;
@@ -3031,6 +3460,7 @@ const Progress = {
 const ACTIONS = [
   ['left', 'Steer left'], ['right', 'Steer right'], ['start', 'Start / restart'], ['pause', 'Pause / back'],
   ['restart', 'Restart'], ['fullscreen', 'Fullscreen'], ['mute', 'Mute'], ['customize', 'Open customisation'],
+  ['jump', 'Jump (Start keys also jump during a run)'],
 ];
 const KEY_NAMES = { Space: 'Space', Escape: 'Esc', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: 'Enter', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl', Backspace: 'Backspace', Tab: 'Tab' };
 function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KEY_NAMES[code]; return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '); }
@@ -3062,8 +3492,10 @@ const Input = {
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
     const a = Input.actionFor(e.code);
-    if (a === 'left' || a === 'right') { Input.down.add(e.code); if ((typeof Main !== 'undefined') && Main.playing()) e.preventDefault(); }
-    if (e.repeat) return;
+    const playing = (typeof Main !== 'undefined') && Main.playing();
+    if (a === 'left' || a === 'right') { Input.down.add(e.code); if (playing) e.preventDefault(); }
+    // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
+    if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
       // Space/Enter on a focused button should click it, not start a run
       const fb = document.activeElement;
@@ -3107,6 +3539,7 @@ const Input = {
     if (edge(9)) Input.onAction && Input.onAction('pause');
     if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
+    if (playing && edge(12)) Input.onAction && Input.onAction('jump');
     if (!playing && (typeof UI !== 'undefined')) {
       Input.pad.navT -= 1 / 60;
       const ay = gp.axes[1] || 0;
@@ -3132,6 +3565,10 @@ const Input = {
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
     layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', end);
+    // jump button: one jump per press (holding it does not repeat)
+    for (const b of $$('[data-jump]')) {
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });
+    }
     // visible buttons (pointer events so mouse works too)
     for (const b of $$('[data-steer]')) {
       const dir = Number(b.dataset.steer);
@@ -3255,8 +3692,13 @@ const UI = {
   },
   touchButtons() {
     const mode = Save.data.settings.controls.touchButtons;
-    UI.showTouch = mode === 'on' || (mode === 'auto' && Input.isTouch());
-    $('#touchpad').hidden = !(UI.showTouch && Main.playing());
+    // steering buttons follow the setting; the jump button appears on any touch device (or with buttons forced on)
+    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch());
+    const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
+    UI.showTouch = steerBtns || jumpBtn;
+    const tp = $('#touchpad');
+    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    tp.hidden = !(UI.showTouch && Main.playing());
   },
   // gamepad focus navigation
   padNav(dir) {
@@ -3422,9 +3864,17 @@ const SCREENS = {
           W.slider('Starting speed', P.startSpeed, 10, 70, 1, (v) => { P.startSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
           W.slider('Acceleration', P.accel, 0, 3, 0.1, (v) => { P.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', P.gravity, 0.4, 2, 0.05, (v) => { P.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Jump height', P.jumpH, 0.8, 3, 0.05, (v) => { P.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
           W.toggle('Invincibility', P.invincible, (v) => { P.invincible = v; Save.touch(); }),
           W.toggle('Checkpoints', P.checkpoints, (v) => { P.checkpoints = v; Save.touch(); }, 'Saved every 300 m; press R to return to the last one.'),
-          W.field('Track segments', W.segPicker(P.segments, () => Save.touch()))));
+          W.field('Track segments', W.segPicker(P.segments, () => Save.touch())),
+          W.field('Tunnel style', (() => {
+            const sel = el('select', { 'aria-label': 'Tunnel style' }, el('option', { value: '', text: 'Any (random)' }),
+              ...TUNNEL_VARIANTS.map((v) => el('option', { value: v, text: TUNNEL_PLANS[v].name })));
+            sel.value = P.tunnel || '';
+            sel.addEventListener('change', () => { P.tunnel = sel.value; Save.touch(); });
+            return sel;
+          })())));
       }
       if (m === 'custom') {
         const C = S.custom;
@@ -3435,6 +3885,7 @@ const SCREENS = {
           W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
           W.slider('Acceleration', C.accel, 0, 3, 0.1, (v) => { C.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', C.gravity, 0.4, 2, 0.05, (v) => { C.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Jump height', C.jumpH, 0.8, 3, 0.05, (v) => { C.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
           W.slider('Track width', C.width, 0.6, 1.6, 0.05, (v) => { C.width = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
           W.slider('Obstacle density', C.obstacles, 0, 2, 0.1, (v) => { C.obstacles = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Jump frequency', C.jumps, 0, 2, 0.1, (v) => { C.jumps = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
@@ -3517,7 +3968,8 @@ const SCREENS = {
       el('h3', { text: 'Lifetime' }),
       kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
         ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Jumps', fmtNum(S.jumps)], ['Air time', fmtTime(S.airTime)],
+        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
+        ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
         ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
         ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
       el('h3', { text: 'Records by mode' }),
@@ -3604,6 +4056,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
@@ -3657,14 +4110,16 @@ const SCREENS = {
       el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
       el('h3', { text: 'Controls' }),
       el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
-        row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen. Gamepad: stick or D-pad.' }),
+        row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
+      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer; tap ▲ to jump. Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
-        'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.']
+        'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
+        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts.',
+        'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
-      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -3720,12 +4175,14 @@ const SCREENS = {
     const svg = (p) => `<svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>`;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel', style: { width: 'min(760px, 100%)' } },
       el('h2', { text: 'Welcome to Prism Descent' }),
-      el('p', { class: 'muted', text: 'The sphere rolls by itself and speeds up. You only steer.' }),
+      el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
         step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Hold the left or right half of the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, shards and boosts chain into combos.')),
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Tap the ▲ button' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
+        step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
+        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, shards and boosts chain into combos.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
   },
   nogl() {
@@ -4092,8 +4549,15 @@ const Studio = {
         return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]),
           onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
       })),
+      ...[['jumpFx', 'Jump effect'], ['landFx', 'Landing effect']].flatMap(([key, title]) => [
+        el('h3', { text: title }),
+        el('div', { class: 'mats' }, FX_STYLES.map((m) => {
+          const ok = Cosmetics.unlocked(m, L);
+          return el('button', { class: 'btn' + (C[key] === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C[key] === m[0]),
+            onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
+        }))]),
       el('h3', { text: 'Trail & effect colours' }),
-      el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
+      el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'jumpFx', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
         el('span', { class: 'chip sm', style: { background: Studio.draft.colors[k] } }), THEME_COLORS.find((c) => c[0] === k)[1]))),
     ];
   },
@@ -4250,6 +4714,8 @@ const Main = {
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
     Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.timeScale = 1;
     Input.down.clear();
+    // a focused menu button would otherwise also react to Space during the run
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     UI.hud(true);
     Music.set(mode === 'zen' ? 'zen' : 'run');
     if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
@@ -4272,7 +4738,7 @@ const Main = {
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
-      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; }
+      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
       for (const p of r.pads) p.used = false;
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
@@ -4319,6 +4785,15 @@ const Main = {
       if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.run && Main.run.mode === 'practice' && Main.run.checkpoints && st !== 'over') return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
+    if (a === 'jump' || (a === 'start' && (st === 'playing' || st === 'countdown'))) {
+      // Space / Enter keep starting and restarting everywhere else; during a run they jump
+      if (st === 'playing' && Main.run) {
+        if (Save.data.settings.controls.manualJump === false) return true; // still swallow the key: no page scrolling
+        Physics.requestJump(Main.run.st); return true;
+      }
+      if (st === 'countdown') return true; // swallow (no page scroll), nothing to jump yet
+      if (a === 'jump') return false;
+    }
     if (a === 'start') {
       if (st === 'over' || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
@@ -4335,15 +4810,29 @@ const Main = {
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
     switch (e[0]) {
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3];
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7];
+        if (tile && tile.roof && air > 0.15) {
+          run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
+          const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
+          if (up) run.shortcuts++;
+          const pts = Scoring.bonus(run, (up ? Scoring.SHORTCUT : Scoring.ROOF) * Math.min(4, run.roofChain), 'roof');
+          UI.pop(up ? `Rooftop shortcut +${pts}` : run.roofChain > 1 ? `Rooftop chain ×${run.roofChain} +${pts}` : `Rooftop landing +${pts}`);
+          Sound.play('roof', run.roofChain);
+        }
+        if (manual && overGap) {
+          run.gapJumps++;
+          const pts = Scoring.bonus(run, Scoring.GAP, 'gap');
+          UI.pop(`Gap jump +${pts}`); Sound.play('perfect');
+        }
         if (air > 0.25) {
           run.landings++;
-          Sound.play('land', impact);
-          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * 0.02);
-          Render.emit(10 + impact, wp[0], wp[1] - PHYS.R, wp[2], c.landFx, { spread: 6, up: 2.5, life: 0.5, size: 0.16 });
+          Sound.play(manual ? 'hop' : 'land', impact);
+          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * (manual ? 0.008 : 0.02));
+          Main.fx('landFx', wp[0], wp[1] - PHYS.R, wp[2], 1 + impact / 20);
           const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
           const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
-          if (air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
+          // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
+          if (!manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
             run.perfects++;
             const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
             UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');
@@ -4352,6 +4841,14 @@ const Main = {
         break;
       }
       case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'ceiling': run.ceilings++; Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
+      case 'jump': run.hops++; Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
+      case 'hurdle': {
+        run.hurdles++;
+        const pts = Scoring.bonus(run, Scoring.HURDLE, 'hurdle');
+        UI.pop(`Hurdle +${pts}`); Sound.play('hurdle');
+        break;
+      }
       case 'nearmiss': {
         run.nearMisses++;
         const pts = Scoring.bonus(run, Scoring.NEAR, 'near');
@@ -4376,6 +4873,30 @@ const Main = {
       case 'recover': run.recovers++; Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
       case 'die': Main.die(run, e[1], wp); break;
     }
+  },
+  // rooftops: distance there scores double; touching anything else ends a rooftop chain
+  roofTick(run, st, ds) {
+    if (!st.grounded || !st.tile) return;
+    if (st.tile.roof) {
+      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul;
+      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; UI.pop('Rooftop: double distance points'); } }
+    } else { run.onRoof = false; run.roofChain = 0; }
+  },
+  // jump / landing particles in the player's chosen style and theme colour
+  fx(key, x, y, z, k = 1) {
+    const style = Save.data.cosmetics[key] || 'burst', col = Main.colors[key];
+    if (!col || style === 'none') return;
+    const n = (m) => Math.round(m * k);
+    if (style === 'burst') Render.emit(n(14), x, y, z, col, { spread: 5, up: 2.5, life: 0.45, size: 0.15 });
+    else if (style === 'ring') Render.emit(n(22), x, y + 0.05, z, col, { spread: 9, up: 0.25, life: 0.35, size: 0.12, grav: 0 });
+    else if (style === 'cloud') Render.emit(n(10), x, y + 0.1, z, col, { spread: 2.2, up: 0.8, life: 0.8, size: 0.32, grav: -0.4 });
+    else if (style === 'sparks') Render.emit(n(18), x, y, z, col, { spread: 7, up: 6, life: 0.35, size: 0.07, grav: 9 });
+  },
+  previewFx(key) {
+    const st = Main.run ? Main.run.st : Main.demo && Main.demo.st; if (!st) return;
+    const wp = Track.world(st.s + 2, st.x, st.h, [0, 0, 0]);
+    Main.fx(key, wp[0], wp[1], wp[2], 1.4);
+    Sound.play(key === 'jumpFx' ? 'jump' : 'hop', 4);
   },
   die(run, cause, wp) {
     const c = Main.colors, st = run.st, S = Save.data.settings;
@@ -4442,7 +4963,8 @@ const Main = {
       const D = Main.demo || (Main.startDemo(), Main.demo);
       st = D.st;
       const steps = Math.min(30, Math.round(dt / SIM_DT));
-      for (let i = 0; i < steps; i++) { Physics.step(st, Bot.steer(st, D.P), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
+      // the menu demo rides the rooftop routes (and jumps where they need it) to show them off
+      for (let i = 0; i < steps; i++) { if (Bot.wantJump(st, D.P)) Physics.requestJump(st); Physics.step(st, Bot.steer(st, D.P, true), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
       if (!st.alive) Physics.recover(st);
       Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(st.s - 30);
       Sound.update(0, false, false);
@@ -4460,10 +4982,13 @@ const Main = {
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         let n = 0;
         while (Main.acc >= SIM_DT && n++ < 40) {
-          Physics.step(st, auto ? Bot.steer(st, run.P) : steer, SIM_DT, run.P, opts, Main.ev);
+          const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
+          if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
+          Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
           Main.acc -= SIM_DT;
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
+          Main.roofTick(run, st, st.s - s0);
           if (!st.alive) break;
         }
         run.time += dt * scale;

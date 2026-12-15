@@ -46,7 +46,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
   const sitesSandbox = 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox allow-downloads allow-modals';
   const frame = (sandbox) => `<!doctype html><title>host</title><body style="margin:0;background:#fff">
     <p>Host page (simulated Google Sites)</p>
-    <iframe id="g" src="${SITE_URL}" ${sandbox ? `sandbox="${sandbox}"` : ''} allow="fullscreen; autoplay; gamepad" allowfullscreen style="width:960px;height:540px;border:0"></iframe>`;
+    <iframe id="g" src="${SITE_URL}" ${sandbox ? `sandbox="${sandbox}"` : ''} allow="fullscreen; autoplay; gamepad" allowfullscreen style="width:960px;height:540px;border:0"></iframe><div style="height:2400px">tall host content (so stray keys could scroll it)</div>`;
   // a second server = a different origin, like sites.google.com embedding github.io
   const host = await serve(SITE, { '/sites.html': frame(sitesSandbox), '/strict.html': frame('allow-scripts'), '/plain.html': frame('') });
   const HOST_URL = `http://127.0.0.1:${host.address().port}/`;
@@ -120,7 +120,16 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
       const x0 = await f.evaluate(() => Main.run.st.x);
       await p.keyboard.down('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.up('ArrowRight');
       ok((await f.evaluate(() => Main.run.st.x)) > x0 + 0.2, 'steer in iframe');
-      // host page must not scroll from arrow keys while playing
+      // manual jump inside the embed: Space and ArrowUp jump, and neither scrolls the (tall) host page
+      for (const key of ['Space', 'ArrowUp']) {
+        await f.waitForFunction(() => Main.run.st.grounded, null, { timeout: 30000 }).catch(async () => { throw new Error(key + ' never grounded: ' + await f.evaluate(() => JSON.stringify([Main.state, Main.run.st.s | 0, Main.run.st.x, Main.run.st.h, Main.run.st.alive, Main.run.hops]))); });
+        // recentre on the safe corridor first: a jump keeps sideways momentum, and the steering test above drifted right
+        const h0 = await f.evaluate(() => { const st = Main.run.st; st.x = Bot.corr(st.s); st.vx = 0; return Main.run.hops || 0; });
+        await p.keyboard.down(key); await p.waitForTimeout(120); await p.keyboard.up(key);
+        ok((await f.evaluate(() => Main.run.hops || 0)) > h0, key + ' jumps in iframe');
+      }
+      ok((await f.evaluate(() => Main.state)) === 'playing', 'still playing after jumps');
+      // host page must not scroll from arrow keys / Space while playing
       ok((await p.evaluate(() => scrollY)) === 0, 'host scrolled');
       await f.evaluate(() => window.dispatchEvent(new Event('blur')));
       ok((await f.evaluate(() => Main.state)) === 'paused', 'auto-pause on blur');

@@ -1,7 +1,7 @@
 # Development status & resume notes
 
 ## Current state
-- **Version:** 1.0.0 (stable release) · **Branch:** `main` · **Repo:** https://github.com/TheTwinSagez-bit/prism-descent (public)
+- **Version:** 1.1.0 (manual jump + rideable tunnels) · **Branch:** `main` · **Repo:** https://github.com/TheTwinSagez-bit/prism-descent (public)
 - **Live site:** https://thetwinsagez-bit.github.io/prism-descent/ (published by `.github/workflows/deploy.yml` once Pages is enabled; see *Known issues*)
 - **Standalone download:** `dist/PrismDescent.html` (also served at `…/prism-descent/dist/PrismDescent.html`)
 - Every feature in the original brief is implemented. ROADMAP.md marks which are verified by automated tests (✅) and which need a person or real hardware (🟡).
@@ -9,12 +9,14 @@
 ## Test log (executed 2026-12-15, headless Linux container, Chromium + SwiftShader)
 | Suite | Result |
 |---|---|
-| `node tests/unit.js` | 30 passed, 0 failed |
-| `node tests/reach.js 20 5000` | 100 autopilot runs (5 profiles × 20 seeds × 5 km), 0 deaths, 0 static corridor problems, max corridor deviation 1.29 |
-| `node tests/browser.js` | 26 passed, 0 failed, 0 console errors |
-| `node tests/deploy.js` | 10 passed, 0 failed, 0 console errors |
-| Soak (browser suite) | 60 s autopilot run + 25 rapid restarts: JS heap flat (24.5 → 24.5 MB), 19 GPU geometries, 1 texture, no growth |
-| JS cost | `Main.update` (simulation + `Render.frame` submission) ≈ 0.3 ms/frame; 11–14 draw calls, ≈ 6 000 triangles. GPU time can't be measured here (SwiftShader is CPU-emulated). |
+| `node tests/unit.js` | 42 passed, 0 failed |
+| `node tests/reach.js 20 5000` | 100 autopilot runs (5 profiles × 20 seeds × 5 km), 0 deaths, 0 static corridor problems, max corridor deviation 1.25 |
+| `node tests/tunnels.js 3 1400` | 288 combinations (12 tunnel variants × 8 speed/gravity/jump profiles × 3 seeds), 0 failures: ground bot never touched a roof and survived; rooftop bot survived and rode ≥ 60 m of roofs every time |
+| `node tests/browser.js` | 29 passed, 0 failed, 0 console errors |
+| `node tests/deploy.js` | 10 passed, 0 failed, 0 console errors (includes Space/↑ jumps inside three cross-origin embeds with a tall host page that never scrolled) |
+| Soak (browser suite) | 60 s autopilot run + 25 rapid restarts: JS heap flat (17.1 → 17.1 MB), 19 GPU geometries, 1 texture, no growth |
+| JS cost | `Main.update` (simulation + `Render.frame` submission) ≈ 0.35 ms/frame. GPU time can't be measured here (SwiftShader is CPU-emulated). |
+| Note | run the browser and deploy suites on their own: running another heavy suite in parallel in this container slowed the headless game ~20× and made timing-based waits fail |
 | GitHub Actions CI | green on every pushed commit since 0.9.1 |
 
 ## Hardware verification checklist (needs a person with the device)
@@ -33,16 +35,19 @@
 - [ ] Fullscreen button (Android; iPhone Safari doesn't allow page fullscreen, iPad does). Adding to the Home Screen gives a full-screen app on iPhone.
 - [ ] Sound starts after the first tap; the mute switch / M button and the volume sliders work.
 - [ ] Rotating the phone mid-run keeps the game working.
+- [ ] The ▲ jump button: one jump per tap, comfortable to reach with the thumb while steering, never scrolls or zooms the page.
 
 **Google Sites**
 - [ ] Embed the live URL as described in README → *Google Sites* and publish.
-- [ ] On the published page: click into the game, then arrow keys steer without scrolling the page; clicking outside pauses.
+- [ ] On the published page: click into the game, then arrow keys steer and ↑ / Space jump without scrolling the page; clicking outside pauses.
 - [ ] Fullscreen from inside the embed.
 - [ ] Reload the page: check whether progress was kept (depends on the browser's storage rules for embeds).
 
 **Everywhere**
 - [ ] Listen to the music and effects (mix, volume balance).
-- [ ] A gamepad, if you have one: stick/d-pad steers, A starts, Start pauses, menus navigate.
+- [ ] A gamepad, if you have one: stick/d-pad steers, A starts and jumps, d-pad ↑ jumps, Start pauses, menus navigate.
+- [ ] Jump feel: timing at the edge of a platform (coyote time), pressing just before landing (buffer), air steering, jump height / gravity sliders in Practice.
+- [ ] Tunnels (Practice → Segments: tunnel, try each *Tunnel style*): the camera lowers smoothly inside, roofs fade out instead of blocking the view, no snapping on entry/exit, rooftop colours readable in your favourite themes, rooftop jumps feel fair at high speed.
 - [ ] Gut feel: difficulty curve, steering response, readability of your favourite themes.
 
 ## Known issues
@@ -53,7 +58,8 @@
 ## Next tasks
 1. Confirm the live URL loads (owner, after enabling Pages).
 2. Work through the hardware checklist above and note results here.
-3. Balance from playtest notes: `TRACK_DEFAULTS` in `track.js`, steering constants in `physics.js`, mode profiles in `modes.js`.
+3. Rooftop balance from playtest notes: `TUNNEL_PLANS` (variant tiers / sizes) and `Builder.tunnelRun` in `track.js`, `ROOF` / `SHORTCUT` / `ROOF_DIST` scoring in `modes.js`.
+4. Balance from playtest notes: `TRACK_DEFAULTS` in `track.js`, steering constants in `physics.js`, mode profiles in `modes.js`.
 
 ## Resume instructions
 ```bash

@@ -12,7 +12,7 @@ const THEME_COLORS = [
   ['trackPrimary', 'Surface primary', 'track'], ['trackSecondary', 'Surface secondary', 'track'],
   ['trackGrid', 'Grid lines', 'track'], ['trackBorder', 'Platform borders', 'track'],
   ['trackUnder', 'Platform undersides', 'track'], ['trackGlow', 'Track glow', 'track'],
-  ['ramp', 'Ramps', 'track'], ['tunnel', 'Tunnels', 'track'], ['boost', 'Speed boosts', 'track'],
+  ['ramp', 'Ramps', 'track'], ['tunnel', 'Open-tunnel ribs', 'tunnel'], ['boost', 'Speed boosts', 'track'],
   // ENVIRONMENT
   ['sky', 'Sky', 'env'], ['horizon', 'Horizon', 'env'], ['fog', 'Fog', 'env'], ['skyline', 'Skyline', 'env'],
   ['buildingEdge', 'Building outlines', 'env'], ['windows', 'Building windows', 'env'], ['stars', 'Stars', 'env'],
@@ -23,6 +23,12 @@ const THEME_COLORS = [
   // INTERFACE
   ['hudAccent', 'HUD accent', 'ui'], ['menuAccent', 'Menu accent', 'ui'], ['button', 'Buttons', 'ui'],
   ['score', 'Score', 'ui'], ['speedo', 'Speedometer', 'ui'], ['text', 'Text', 'ui'], ['panel', 'Panels', 'ui'],
+  // added in 1.1 — appended so version-1 theme codes keep their byte layout
+  ['jumpFx', 'Jump effect', 'player'],
+  // added with rideable tunnels (code version 3)
+  ['tunnelExt', 'Tunnel exterior', 'tunnel'], ['tunnelInt', 'Tunnel interior', 'tunnel'], ['roof', 'Rooftop surface', 'tunnel'],
+  ['roofGrid', 'Rooftop grid', 'tunnel'], ['tunnelLight', 'Tunnel lighting', 'tunnel'], ['tunnelEdge', 'Entrance outlines', 'tunnel'],
+  ['roofEdge', 'Rooftop edge glow', 'tunnel'],
 ];
 // Non-colour numeric fields: [key, label, category, min, max, step, default]
 const THEME_RANGES = [
@@ -33,8 +39,20 @@ const THEME_RANGES = [
   ['hazardGlowAmt', 'Hazard glow intensity', 'hazard', 0, 1.5, 0.01, 0.5],
   ['uiAlpha', 'Interface opacity', 'ui', 0.35, 1, 0.01, 0.86],
 ];
-const THEME_CATS = [['player', 'Player'], ['track', 'Track'], ['env', 'Environment'], ['hazard', 'Obstacles'], ['ui', 'Interface']];
+const THEME_CATS = [['player', 'Player'], ['track', 'Track'], ['tunnel', 'Tunnels'], ['env', 'Environment'], ['hazard', 'Obstacles'], ['ui', 'Interface']];
 const COLOR_KEYS = THEME_COLORS.map((c) => c[0]);
+const COLOR_KEYS_V1 = COLOR_KEYS.slice(0, COLOR_KEYS.indexOf('jumpFx')); // layout of PD1 codes with version byte 1
+const COLOR_KEYS_V2 = COLOR_KEYS.slice(0, COLOR_KEYS.indexOf('jumpFx') + 1); // version byte 2
+const TUNNEL_KEYS = COLOR_KEYS.slice(COLOR_KEYS.indexOf('tunnelExt'));
+// tunnel colours derived from a theme's other colours (themes and codes made before tunnels were rideable)
+function deriveTunnelColors(c, light) {
+  const M = Color.mix;
+  if (light == null) light = Color.lum(c.sky) > 0.35;
+  return {
+    tunnelExt: M(c.tunnel, c.trackUnder, 0.45), tunnelInt: M(c.trackUnder, c.tunnel, 0.3), roof: M(c.trackPrimary, c.tunnel, 0.5),
+    roofGrid: M(c.trackGrid, c.ramp, 0.45), tunnelLight: M(c.trackGlow, '#ffffff', 0.35), tunnelEdge: c.ramp, roofEdge: M(c.ramp, '#ffffff', 0.2),
+  };
+}
 const RANGE_KEYS = THEME_RANGES.map((r) => r[0]);
 
 // Build a complete theme from a handful of anchor colours; anything given in `o` overrides.
@@ -43,7 +61,7 @@ function makeTheme(name, a, o = {}) {
   const M = Color.mix;
   const c = {
     ballPrimary: a.ball, ballSecondary: a.ball2, ballOutline: a.ball2, ballGrid: M(a.ball2, a.ball, 0.25), ballGlow: a.ball,
-    trail: a.ball, trail2: a.acc, particles: M(a.ball, '#ffffff', 0.3), landFx: a.acc, deathFx: a.haz,
+    trail: a.ball, trail2: a.acc, particles: M(a.ball, '#ffffff', 0.3), landFx: a.acc, deathFx: a.haz, jumpFx: M(a.acc, a.ball, 0.45),
     trackPrimary: a.trk, trackSecondary: a.trk2, trackGrid: a.grid, trackBorder: a.brd, trackUnder: M(a.trk, light ? '#556070' : '#000000', 0.55),
     trackGlow: a.brd, ramp: a.acc, tunnel: M(a.grid, a.sky, 0.35), boost: M(a.acc, '#ffffff', 0.25),
     sky: a.sky, horizon: a.hor, fog: a.fog || M(a.sky, a.hor, 0.55), skyline: M(a.sky, light ? '#7a8090' : '#000000', 0.35),
@@ -55,6 +73,8 @@ function makeTheme(name, a, o = {}) {
     speedo: a.acc, text: light ? '#15131f' : '#f5f3ff', panel: light ? M(a.sky, '#ffffff', 0.7) : M(a.sky, '#05040a', 0.55),
   };
   Object.assign(c, o.colors || {});
+  const tun = deriveTunnelColors(c, light);
+  for (const k in tun) if (!(o.colors && o.colors[k])) c[k] = tun[k];
   const ranges = {};
   THEME_RANGES.forEach((r) => { ranges[r[0]] = r[6]; });
   Object.assign(ranges, o.ranges || {});
@@ -108,6 +128,8 @@ const Themes = {
     if (typeof t.base === 'string' && PRESET_BY_ID[t.base]) out.base = t.base; else if (base.builtIn) out.base = base.id;
     const c = t.colors && typeof t.colors === 'object' ? t.colors : {};
     for (const k of COLOR_KEYS) out.colors[k] = Color.norm(c[k], base.colors[k]);
+    if (!c.jumpFx && c.landFx) out.colors.jumpFx = out.colors.landFx; // themes saved before 1.1
+    if (TUNNEL_KEYS.some((k) => !c[k])) { const d = deriveTunnelColors(out.colors); for (const k of TUNNEL_KEYS) if (!c[k]) out.colors[k] = d[k]; }
     const r = t.ranges && typeof t.ranges === 'object' ? t.ranges : {};
     for (const [k, , , lo, hi] of THEME_RANGES) { const v = Number(r[k]); out.ranges[k] = Number.isFinite(v) ? clamp(v, lo, hi) : base.ranges[k]; }
     if (Array.isArray(t.gradient)) {
@@ -120,14 +142,14 @@ const Themes = {
   },
   // ---- compact share codes: "PD1." + base64url(bytes) ----
   encode(t) {
-    const bytes = [1];
+    const bytes = [3];
     for (const k of COLOR_KEYS) bytes.push(...Color.rgb(t.colors[k]));
     for (const [k, , , lo, hi] of THEME_RANGES) bytes.push(Math.round(255 * (clamp(t.ranges[k], lo, hi) - lo) / (hi - lo)));
     const g = (t.gradient || []).slice(0, 6);
     bytes.push(g.length);
     for (const s of g) bytes.push(Math.round(s.p * 255), ...Color.rgb(s.c));
-    // rainbow: bitmask over COLOR_KEYS (6 bytes covers 48 keys) + speed byte
-    const mask = new Array(6).fill(0);
+    // rainbow: bitmask over COLOR_KEYS (7 bytes covers 56 keys; codes before version 3 used 6) + speed byte
+    const mask = new Array(7).fill(0);
     (t.rainbow?.keys || []).forEach((k) => { const i = COLOR_KEYS.indexOf(k); if (i >= 0) mask[i >> 3] |= 1 << (i & 7); });
     bytes.push(...mask, Math.round(clamp(t.rainbow?.speed || 0.6, 0.05, 3) / 3 * 255));
     const name = unescape(encodeURIComponent((t.name || 'Custom').slice(0, 24)));
@@ -141,15 +163,18 @@ const Themes = {
     try { b = b64uDecode(code.slice(4)); } catch (e) { throw new Error('That theme code is not valid'); }
     let i = 0;
     const need = (n) => { if (i + n > b.length) throw new Error('That theme code is incomplete'); };
-    need(1); if (b[i++] !== 1) throw new Error('Unsupported theme code version');
+    need(1); const ver = b[i++]; if (ver < 1 || ver > 3) throw new Error('Unsupported theme code version');
+    const KEYS = ver === 1 ? COLOR_KEYS_V1 : ver === 2 ? COLOR_KEYS_V2 : COLOR_KEYS;
+    const MASK = ver < 3 ? 6 : 7;
     const t = { colors: {}, ranges: {}, gradient: [], rainbow: { keys: [] } };
-    for (const k of COLOR_KEYS) { need(3); t.colors[k] = Color.hex(b[i], b[i + 1], b[i + 2]); i += 3; }
+    for (const k of KEYS) { need(3); t.colors[k] = Color.hex(b[i], b[i + 1], b[i + 2]); i += 3; }
+    if (ver === 1) t.colors.jumpFx = t.colors.landFx;
     for (const [k, , , lo, hi] of THEME_RANGES) { need(1); t.ranges[k] = lo + (hi - lo) * b[i++] / 255; }
     need(1); const gn = Math.min(6, b[i++]);
     for (let j = 0; j < gn; j++) { need(4); t.gradient.push({ p: b[i] / 255, c: Color.hex(b[i + 1], b[i + 2], b[i + 3]) }); i += 4; }
-    need(7);
-    for (let j = 0; j < COLOR_KEYS.length; j++) if (b[i + (j >> 3)] & (1 << (j & 7))) t.rainbow.keys.push(COLOR_KEYS[j]);
-    i += 6; t.rainbow.speed = b[i++] / 255 * 3;
+    need(MASK + 1);
+    for (let j = 0; j < KEYS.length; j++) if (b[i + (j >> 3)] & (1 << (j & 7))) t.rainbow.keys.push(KEYS[j]);
+    i += MASK; t.rainbow.speed = b[i++] / 255 * 3;
     if (i < b.length) {
       const n = b[i++]; let s = '';
       for (let j = 0; j < n && i < b.length; j++) s += String.fromCharCode(b[i++]);

@@ -8,6 +8,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 node tests/unit.js
 node tests/reach.js "${REACH_SEEDS:-12}" "${REACH_DIST:-4000}"
+node tests/tunnels.js "${TUNNEL_SEEDS:-2}" 1400
 node tests/browser.js
 node tests/deploy.js
 echo "all tests passed"

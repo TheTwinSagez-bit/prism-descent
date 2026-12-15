@@ -3,6 +3,7 @@
 const ACTIONS = [
   ['left', 'Steer left'], ['right', 'Steer right'], ['start', 'Start / restart'], ['pause', 'Pause / back'],
   ['restart', 'Restart'], ['fullscreen', 'Fullscreen'], ['mute', 'Mute'], ['customize', 'Open customisation'],
+  ['jump', 'Jump (Start keys also jump during a run)'],
 ];
 const KEY_NAMES = { Space: 'Space', Escape: 'Esc', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Enter: 'Enter', ShiftLeft: 'L Shift', ShiftRight: 'R Shift', ControlLeft: 'L Ctrl', ControlRight: 'R Ctrl', Backspace: 'Backspace', Tab: 'Tab' };
 function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KEY_NAMES[code]; return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num '); }
@@ -34,8 +35,10 @@ const Input = {
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
     const a = Input.actionFor(e.code);
-    if (a === 'left' || a === 'right') { Input.down.add(e.code); if ((typeof Main !== 'undefined') && Main.playing()) e.preventDefault(); }
-    if (e.repeat) return;
+    const playing = (typeof Main !== 'undefined') && Main.playing();
+    if (a === 'left' || a === 'right') { Input.down.add(e.code); if (playing) e.preventDefault(); }
+    // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
+    if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
       // Space/Enter on a focused button should click it, not start a run
       const fb = document.activeElement;
@@ -79,6 +82,7 @@ const Input = {
     if (edge(9)) Input.onAction && Input.onAction('pause');
     if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
+    if (playing && edge(12)) Input.onAction && Input.onAction('jump');
     if (!playing && (typeof UI !== 'undefined')) {
       Input.pad.navT -= 1 / 60;
       const ay = gp.axes[1] || 0;
@@ -104,6 +108,10 @@ const Input = {
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
     layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', end);
+    // jump button: one jump per press (holding it does not repeat)
+    for (const b of $$('[data-jump]')) {
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });
+    }
     // visible buttons (pointer events so mouse works too)
     for (const b of $$('[data-steer]')) {
       const dir = Number(b.dataset.steer);

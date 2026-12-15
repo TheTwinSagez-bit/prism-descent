@@ -9,8 +9,13 @@ const Physics = {
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
+      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0,
     };
   },
+  // Ask for a manual jump: buffered for PHYS.JUMP_BUF seconds, so a press just before landing still counts.
+  requestJump(st) { st.jumpBuf = PHYS.JUMP_BUF; },
+  // vertical launch speed for a jump that peaks jumpH above the take-off surface
+  jumpSpeed(P) { return Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH)); },
   // One fixed step. P = track params, opts: {lethal, invincible, sens}. ev = event sink (array).
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
@@ -26,6 +31,18 @@ const Physics = {
     for (let i = 0; i < sub && st.alive; i++) Physics._sub(st, steerIn, h, P, opts, ev);
   },
   _sub(st, steerIn, dt, P, opts, ev) {
+    // ---- manual jump: grounded or within coyote time, one jump per take-off, buffered presses ----
+    if (st.jumpBuf > 0) {
+      if (P.jump !== false && (st.grounded || st.coyote > 0)) {
+        const vj = Physics.jumpSpeed(P);
+        st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
+        st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
+        st.manualAir = true; st.overGap = false; st.launched = false;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
+        ev.push(['jump', vj]);
+      } else st.jumpBuf -= dt;
+    }
+    if (!st.grounded && st.coyote > 0) st.coyote -= dt;
     const row = Track.rowAt(st.s);
     const pitch = row ? row.pitch : 0.14, g = PHYS.GRAV * P.gravity * Math.cos(pitch);
     // ---- speed (gravity-driven, capped smoothly by vmax) ----
@@ -55,51 +72,58 @@ const Physics = {
     const sPrev = st.s;
     st.s += st.vs * dt;
     st.spin += st.vs * dt / PHYS.R;
-    // ---- walls (enclosed tunnels) ----
+    // ---- tunnel walls (only below the roof: on top you can roll off the sides) ----
     const r = Track.rowAt(st.s);
     st.row = r;
-    if (r && r.walls) {
-      const lo = r.walls[0] + PHYS.R, hi = r.walls[1] - PHYS.R;
-      if (st.x < lo) { st.x = lo; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } }
-      if (st.x > hi) { st.x = hi; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } }
-    }
-    // ---- surface ----
-    const tile = r ? Track.surface(st.s, st.x, st.t, r) : null;
-    const surfH = Track._h;
+    if (r && r.tubes) Physics._walls(st, r, ev);
+    // ---- surfaces: they can stack (tunnel floor, interior deck, roof) ----
+    const D = 2 * PHYS.R;
+    let tile, surfH;
     if (st.grounded) {
-      if (tile && surfH > st.h + PHYS.STEP) return Physics._hitWall(st, opts, ev, 'wall');
+      if (r && Track.blocker(st.s, st.x, st.t, r, st.h + PHYS.STEP, st.h + 0.02, st.h + D - 0.02)) return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
+      tile = r ? Track.surface(st.s, st.x, st.t, r, st.h + PHYS.STEP) : null;
+      surfH = Track._h;
       if (tile && st.h - surfH < 0.15) {
         const newVh = (surfH - st.h) / dt;
         st.vh = clamp(newVh, -30, 40);
-        st.h = surfH; st.tile = tile; st.coyote = 0.08;
+        st.h = surfH; st.tile = tile; st.coyote = PHYS.COYOTE;
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
-        st.grounded = false; st.airT = 0; st.tile = null;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
+        st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
-        if (st.vh > 3) ev.push(['launch', st.vh]);
+        // ramp launches keep their natural arc: no coyote jump on top of a launch
+        if (st.vh > 3) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
       }
     } else {
       st.vh -= g * dt;
       const hPrev = st.h;
       st.h += st.vh * dt;
       st.airT += dt;
-      if (tile && st.h <= surfH) {
-        if (hPrev >= surfH - 0.3 - Math.abs(st.vh) * dt) {
-          const impact = -st.vh;
-          st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
-          st.landImpact = impact;
-          ev.push(['land', st.airT, impact, tile, st.x]);
-          st.airT = 0;
-        } else if (st.h + 2 * PHYS.R > surfH - PHYS.THICK) {
-          return Physics._hitWall(st, opts, ev, 'wall');
-        }
+      // anything it could land on this step: tops no higher than where it was (plus tolerance)
+      const top = hPrev + 0.3 + Math.abs(st.vh) * dt;
+      tile = r ? Track.surface(st.s, st.x, st.t, r, top) : null;
+      surfH = Track._h;
+      // a gap: nothing below, or (from a roof) nothing but the ground far beneath
+      if (st.manualAir && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) st.overGap = true;
+      if (r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02)) {
+        // rising into an underside = bump your head on the ceiling; anything else is a face: crash
+        if (st.vh > 0 && hPrev + D <= Track._bb + 0.05 + st.vh * dt) {
+          st.h = Track._bb - D - 1e-3; ev.push(['ceiling', st.vh]); st.vh = -Math.min(2, st.vh * 0.2);
+        } else return Physics._hitWall(st, opts, ev, 'wall', Track._bh);
+      } else if (tile && st.h <= surfH) {
+        const impact = -st.vh;
+        st.h = surfH; st.vh = 0; st.grounded = true; st.tile = tile;
+        st.landImpact = impact;
+        ev.push(['land', st.airT, impact, tile, st.x, st.manualAir, st.overGap && surfH > st.takeH - 1.5, st.fromRoof]);
+        st.airT = 0; st.manualAir = false; st.overGap = false; st.launched = false; st.coyote = PHYS.COYOTE;
       }
       if (st.h < -16) return Physics._fall(st, opts, ev);
     }
     // ---- pads, shards, obstacles, near misses ----
     if (r) {
-      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
+      if (st.grounded) for (const p of r.pads) if (!p.used && st.x >= p.x0 && st.x <= p.x1 && (p.roof ? st.tile && st.tile.roof : !(st.tile && st.tile.roof))) { p.used = true; st.vs = Math.min(st.vs + 9, P.vmax * 1.3); st.boostT = 1.2; ev.push(['boost']); }
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
@@ -122,10 +146,14 @@ const Physics = {
           return Physics._die(st, ev, 'crash');
         }
         // near-miss bookkeeping: closest approach while alongside
-        if (Math.abs(st.s - os) < o.d / 2 + 1) { if (o.md == null || d < o.md) o.md = d; }
-        else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
+        if (Math.abs(st.s - os) < o.d / 2 + 1) {
+          if (o.md == null || d < o.md) o.md = d;
+          // passing over the top of it (horizontally overlapping, vertically clear) = a hurdle
+          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = true;
+        } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
           o.nm = true;
-          if (o.md < 0.55) ev.push(['nearmiss', o.md]);
+          if (o.over) ev.push(['hurdle', o.type]);
+          else if (o.md < 0.55) ev.push(['nearmiss', o.md]);
         }
       }
     }
@@ -140,10 +168,10 @@ const Physics = {
   sideForce(row, vs) { return clamp(-row.curv * vs * vs * 0.3, -14, 14) - PHYS.GRAV * Math.sin(row.bank0) * 0.6; },
   _obsX(o, t) { return o.type === 'slider' ? o.x + o.amp * Math.sin(t * o.freq + o.ph) : o.x; },
   // signed-ish distance (negative = overlapping) between sphere and obstacle, horizontal plane + height check
-  _obsDist(o, os, st) {
+  _obsDist(o, os, st, flat) {
     const R = PHYS.R * 0.88;
     const cy = st.h + PHYS.R;
-    if (cy - R > o.hb + o.ht || cy + R < o.hb) return 9;
+    if (!flat && (cy - R > o.hb + o.ht || cy + R < o.hb)) return 9;
     const t = st.t;
     if (o.type === 'pillar') return Math.hypot(st.x - o.x, st.s - os) - o.r - R;
     if (o.type === 'spinner') {
@@ -156,10 +184,25 @@ const Physics = {
     const dx = Math.max(Math.abs(st.x - ox) - o.w / 2, 0), dz = Math.max(Math.abs(st.s - os) - o.d / 2, 0);
     return Math.hypot(dx, dz) - R;
   },
-  _hitWall(st, opts, ev, cause) {
+  // keep the sphere inside a tube it is in (or outside one it is beside) while it is below that tube's roof
+  _walls(st, r, ev) {
+    const R = PHYS.R, WT = TUN.WT;
+    for (const tb of r.tubes) {
+      if (st.h >= tb[2]) continue;
+      const a = tb[0], b = tb[1];
+      if (st.x >= a - WT / 2 && st.x <= b + WT / 2) {
+        if (st.x < a + R) { st.x = a + R; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } }
+        else if (st.x > b - R) { st.x = b - R; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } }
+        return;
+      }
+      if (st.x > a - WT - R && st.x < a) { st.x = a - WT - R; if (st.vx > 0) { if (st.vx > 6) ev.push(['bump', st.vx]); st.vx = -st.vx * 0.35; } return; }
+      if (st.x < b + WT + R && st.x > b) { st.x = b + WT + R; if (st.vx < 0) { if (st.vx < -6) ev.push(['bump', -st.vx]); st.vx = -st.vx * 0.35; } return; }
+    }
+  },
+  _hitWall(st, opts, ev, cause, h) {
     if (opts.invincible || opts.lethal === false) {
       // ghost through: put the sphere on top so play continues
-      st.h = Track._h; st.vh = 0; st.grounded = true; if (opts.lethal === false) { st.vs *= 0.8; ev.push(['bump', 8]); }
+      st.h = h != null ? h : Track._h; st.vh = 0; st.grounded = true; if (opts.lethal === false) { st.vs *= 0.8; ev.push(['bump', 8]); }
       return;
     }
     return Physics._die(st, ev, cause);
@@ -178,22 +221,37 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false;
   },
 };
 
 // Autopilot: follows the safe corridor. Used by the menu background, Zen demo and tests.
 const Bot = {
-  // corridor centre at distance s (linear between rows)
-  corr(s) {
+  // corridor centre at distance s (linear between rows); roof = follow rooftop routes where there are any
+  _c(r, roof) { return roof && r.rx != null ? r.rx : (r.safe0 + r.safe1) / 2; },
+  corr(s, roof) {
     const r = Track.rowAt(s); if (!r) return null;
     const n = Track.row(r.i + 1);
-    const c0 = (r.safe0 + r.safe1) / 2, c1 = n ? (n.safe0 + n.safe1) / 2 : c0;
+    const c0 = Bot._c(r, roof), c1 = n ? Bot._c(n, roof) : c0;
     return lerp(c0, c1, (s - r.s0) / ROW);
   },
-  steer(st, P) {
+  // rooftop driving: when to press jump for the next jump the route needs (a ledge, a gap between roofs, a hurdle)
+  wantJump(st, P) {
+    const r = st.row || Track.rowAt(st.s);
+    if (!r || P.jump === false || !(st.grounded || st.coyote > 0)) return false;
+    const v = st.vs, g = PHYS.GRAV * P.gravity * Math.cos(r.pitch), reach = v * Physics.jumpSpeed(P) / g;
+    // the next jump the route needs, within take-off reach
+    let J = null;
+    for (let i = r.i; i <= r.i + Math.ceil(reach / ROW) + 1 && !J; i++) { const q = Track.row(i); if (q && q.rj && q.rj.s > st.s) J = q.rj; }
+    if (!J) return false;
+    const d = J.s - st.s;
+    if (J.t === 'gap') { const tr = J.len / v; if (0.5 * g * tr * tr < 0.2) return false; } // fast enough to roll across
+    return d <= reach; // apex over the hazard / the middle of the gap
+  },
+  steer(st, P, roof) {
     const v = st.vs;
     const lag = 1 / (8 + 0.1 * v); // the sphere's lateral response time
-    const cNear = Bot.corr(st.s + v * lag + 0.3), cA = Bot.corr(st.s + v * lag), cB = Bot.corr(st.s + v * (lag + 0.12) + 1);
+    const cNear = Bot.corr(st.s + v * lag + 0.3, roof), cA = Bot.corr(st.s + v * lag, roof), cB = Bot.corr(st.s + v * (lag + 0.12) + 1, roof);
     if (cNear == null || cA == null || cB == null) return 0;
     const slope = (cB - cA) / (v * 0.12 + 1); // lateral units per unit travelled
     const row = Track.rowAt(st.s);

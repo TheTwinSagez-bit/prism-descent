@@ -108,8 +108,13 @@ const UI = {
   },
   touchButtons() {
     const mode = Save.data.settings.controls.touchButtons;
-    UI.showTouch = mode === 'on' || (mode === 'auto' && Input.isTouch());
-    $('#touchpad').hidden = !(UI.showTouch && Main.playing());
+    // steering buttons follow the setting; the jump button appears on any touch device (or with buttons forced on)
+    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch());
+    const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
+    UI.showTouch = steerBtns || jumpBtn;
+    const tp = $('#touchpad');
+    tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn);
+    tp.hidden = !(UI.showTouch && Main.playing());
   },
   // gamepad focus navigation
   padNav(dir) {
@@ -275,9 +280,17 @@ const SCREENS = {
           W.slider('Starting speed', P.startSpeed, 10, 70, 1, (v) => { P.startSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
           W.slider('Acceleration', P.accel, 0, 3, 0.1, (v) => { P.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', P.gravity, 0.4, 2, 0.05, (v) => { P.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Jump height', P.jumpH, 0.8, 3, 0.05, (v) => { P.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
           W.toggle('Invincibility', P.invincible, (v) => { P.invincible = v; Save.touch(); }),
           W.toggle('Checkpoints', P.checkpoints, (v) => { P.checkpoints = v; Save.touch(); }, 'Saved every 300 m; press R to return to the last one.'),
-          W.field('Track segments', W.segPicker(P.segments, () => Save.touch()))));
+          W.field('Track segments', W.segPicker(P.segments, () => Save.touch())),
+          W.field('Tunnel style', (() => {
+            const sel = el('select', { 'aria-label': 'Tunnel style' }, el('option', { value: '', text: 'Any (random)' }),
+              ...TUNNEL_VARIANTS.map((v) => el('option', { value: v, text: TUNNEL_PLANS[v].name })));
+            sel.value = P.tunnel || '';
+            sel.addEventListener('change', () => { P.tunnel = sel.value; Save.touch(); });
+            return sel;
+          })())));
       }
       if (m === 'custom') {
         const C = S.custom;
@@ -288,6 +301,7 @@ const SCREENS = {
           W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
           W.slider('Acceleration', C.accel, 0, 3, 0.1, (v) => { C.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', C.gravity, 0.4, 2, 0.05, (v) => { C.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
+          W.slider('Jump height', C.jumpH, 0.8, 3, 0.05, (v) => { C.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
           W.slider('Track width', C.width, 0.6, 1.6, 0.05, (v) => { C.width = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
           W.slider('Obstacle density', C.obstacles, 0, 2, 0.1, (v) => { C.obstacles = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Jump frequency', C.jumps, 0, 2, 0.1, (v) => { C.jumps = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
@@ -370,7 +384,8 @@ const SCREENS = {
       el('h3', { text: 'Lifetime' }),
       kv([['Runs', fmtNum(S.runs)], ['Total distance', fmtNum(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', fmtNum(S.bestDistance) + ' m'],
         ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Near misses', fmtNum(S.nearMisses)], ['Perfect landings', fmtNum(S.perfectLandings)],
-        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Jumps', fmtNum(S.jumps)], ['Air time', fmtTime(S.airTime)],
+        ['Best combo', fmtNum(S.bestCombo)], ['Shards', fmtNum(S.shards)], ['Boosts', fmtNum(S.boosts)], ['Ramp launches', fmtNum(S.jumps)], ['Manual jumps', fmtNum(S.hops)], ['Hurdles', fmtNum(S.hurdles)], ['Gap jumps', fmtNum(S.gapJumps)],
+        ['Rooftop landings', fmtNum(S.roofLandings)], ['Best rooftop chain', fmtNum(S.bestRoofChain)], ['Rooftop distance', fmtNum(S.roofDistance) + ' m'], ['Air time', fmtTime(S.airTime)],
         ['Falls', fmtNum(S.falls)], ['Crashes', fmtNum(S.crashes)], ['Restarts', fmtNum(S.restarts)], ['Themes created', fmtNum(S.themesCreated)], ['Daily challenges', fmtNum(S.dailyPlayed)],
         ['Level', String(Progress.level())], ['Experience', fmtNum(D.progress.xp)]]),
       el('h3', { text: 'Records by mode' }),
@@ -457,6 +472,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
@@ -510,14 +526,16 @@ const SCREENS = {
       el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
       el('h3', { text: 'Controls' }),
       el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
-        row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen. Gamepad: stick or D-pad.' }),
+        row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
+      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer; tap ▲ to jump. Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
-        'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.']
+        'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
+        'Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to 0.1 s after rolling off an edge, and a press just before landing still counts.',
+        'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
-      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses; chain them within 4 seconds to raise the combo multiplier up to ×5.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -573,12 +591,14 @@ const SCREENS = {
     const svg = (p) => `<svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>`;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel', style: { width: 'min(760px, 100%)' } },
       el('h2', { text: 'Welcome to Prism Descent' }),
-      el('p', { class: 'muted', text: 'The sphere rolls by itself and speeds up. You only steer.' }),
+      el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
         step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Hold the left or right half of the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, shards and boosts chain into combos.')),
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Tap the ▲ button' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
+        step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
+        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, shards and boosts chain into combos.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
   },
   nogl() {

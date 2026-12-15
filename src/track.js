@@ -8,6 +8,7 @@
 'use strict';
 const ROW = 2; // length of one row of track (world units)
 const PHYS = {
+  COYOTE: 0.1, JUMP_BUF: 0.1, // seconds of grace after leaving an edge / before landing
   R: 0.5, // collision radius of the sphere. Cosmetics never change it.
   GRAV: 38, // gravity (u/s²)
   STEP: 0.32, // tallest step-up the sphere can roll onto
@@ -20,6 +21,9 @@ const PHYS = {
 // Max corridor shift per row (units). The sphere can move ~0.42 u laterally per unit travelled;
 // the generator only uses ~60 % of that so every route is comfortably reachable.
 const MAX_SHIFT = ROW * 0.42 * 0.55;
+// Rideable tunnels: interior clearance above the floor, roof slab thickness, wall thickness.
+const TUN = { CLEAR: 2.4, RTH: 0.5, WT: 0.3 };
+const TUNNEL_VARIANTS = ['standard', 'wide', 'narrow', 'curved', 'sloped', 'ramps', 'chain', 'split', 'roofobs', 'holes', 'twin', 'bridge'];
 
 // ---------- segment catalogue ----------
 // tier: difficulty (0..1) from which the segment may appear. kind scales its weight by mode settings.
@@ -36,7 +40,7 @@ const SEGMENTS = [
   { id: 'bankL', name: 'Left-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
   { id: 'bankR', name: 'Right-banked turn', tier: 0.06, w: 0.6, kind: 'basic' },
   { id: 'curve', name: 'Curved track', tier: 0.03, w: 0.8, kind: 'basic' },
-  { id: 'tunnel', name: 'Enclosed tunnel', tier: 0.1, w: 0.6, kind: 'obstacle' },
+  { id: 'tunnel', name: 'Rideable tunnel', tier: 0.06, w: 0.75, kind: 'obstacle' },
   { id: 'opentunnel', name: 'Open tunnel', tier: 0.08, w: 0.6, kind: 'basic' },
   { id: 'zigzag', name: 'Zigzag path', tier: 0.2, w: 0.7, kind: 'basic' },
   { id: 'moving', name: 'Moving platforms', tier: 0.3, w: 0.6, kind: 'moving' },
@@ -56,6 +60,7 @@ const SEG_BY_ID = Object.fromEntries(SEGMENTS.map((s) => [s.id, s]));
 const TRACK_DEFAULTS = {
   v0: 24, vmax: 72, accel: 1, gravity: 1, width: 1, obstacles: 1, jumps: 1, moving: 1,
   rampDist: 4200, d0: 0, segments: null, fixedSpeed: false, lethal: true,
+  jump: true, jumpH: 1.6, // manual jump: enabled, apex height above the surface (units)
 };
 
 function flightDist(v, vh, dh, g) { // horizontal distance of a jump launched at v (along) / vh (up), landing dh higher
@@ -107,7 +112,7 @@ const Track = {
       i: c.i, s0: c.i * ROW, x: c.x, y: c.y, z: c.z, yaw: c.yaw,
       pitch: spec.pitch, curv: spec.curv, bank0: spec.bank0, bank1: spec.bank1,
       tiles: spec.tiles, obs: spec.obs, pads: spec.pads, shards: spec.shards,
-      tunnel: spec.tunnel, walls: spec.walls, safe0: spec.safe0, safe1: spec.safe1,
+      tunnel: spec.tunnel, tubes: spec.tubes, safe0: spec.safe0, safe1: spec.safe1, rx: spec.rx, rh: spec.rh, rj: spec.rj, tv: spec.tv,
       gap: spec.tiles.length === 0, seg: spec.seg, segIdx: spec.segIdx, air: !!spec.air, gen: Track.gen,
     };
     // advance the centre line: chord using the mid-row heading
@@ -143,7 +148,30 @@ const Track = {
   tileVel(tile, time) { return tile.mv ? tile.mv * tile.mf * Math.cos(time * tile.mf + tile.mp) : 0; },
   // surface under (s, x) at time: returns tile or null; writes height to Track._h
   _h: 0,
-  surface(s, x, time, row) {
+  // Surfaces stack (tunnel floor, interior deck, roof): this returns the highest one under (s, x)
+  // whose top is no higher than `top` (default: any height).
+  surface(s, x, time, row, top = Infinity) {
+    const r = row || Track.rowAt(s);
+    if (!r) return null;
+    const f = (s - r.s0) / ROW;
+    let best = null, bh = -Infinity;
+    for (let k = 0; k < r.tiles.length; k++) {
+      const tl = r.tiles[k];
+      if (tl.fall > 0.4) continue;
+      const off = tl.mv ? Track.tileX(tl, time) : 0;
+      if (x >= tl.x0 + off && x <= tl.x1 + off) {
+        const h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0);
+        if (h <= top + 1e-9 && h > bh) { bh = h; best = tl; }
+      }
+    }
+    if (best) Track._h = bh;
+    return best;
+  },
+  // A tile under (s, x) whose top is above `top` and whose slab overlaps heights [lo, hi]: something
+  // the sphere would run into (a raised platform's face, a tunnel roof's front edge or underside).
+  // Writes its top to Track._bh and its underside to Track._bb.
+  _bh: 0, _bb: 0,
+  blocker(s, x, time, row, top, lo, hi) {
     const r = row || Track.rowAt(s);
     if (!r) return null;
     const f = (s - r.s0) / ROW;
@@ -151,9 +179,24 @@ const Track = {
       const tl = r.tiles[k];
       if (tl.fall > 0.4) continue;
       const off = tl.mv ? Track.tileX(tl, time) : 0;
-      if (x >= tl.x0 + off && x <= tl.x1 + off) { Track._h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0); return tl; }
+      if (x < tl.x0 + off || x > tl.x1 + off) continue;
+      const h = tl.h0 + (tl.h1 - tl.h0) * f - (tl.fall || 0), b = h - (tl.th || PHYS.THICK);
+      if (h > top + 1e-9 && b < hi && h > lo) { Track._bh = h; Track._bb = b; return tl; }
     }
     return null;
+  },
+  // lowest underside of a slab above height h at (s, x); Infinity under open sky (camera helper)
+  ceiling(s, x, h, row) {
+    const r = row || Track.rowAt(s);
+    if (!r) return Infinity;
+    const f = (s - r.s0) / ROW;
+    let c = Infinity;
+    for (const tl of r.tiles) {
+      if (x < tl.x0 || x > tl.x1) continue;
+      const b = tl.h0 + (tl.h1 - tl.h0) * f - (tl.th || PHYS.THICK);
+      if (b > h && b < c) c = b;
+    }
+    return c;
   },
 
   // ================= generator =================
@@ -178,7 +221,9 @@ const Track = {
     G.segCount++; G.segIdx++;
     Track.counts[seg.id] = (Track.counts[seg.id] || 0) + 1;
     const B = Builder(G, seg.id, sNow);
+    G.variant = null;
     GEN[seg.id](B, G, rng, P);
+    if (G.variant) Track.counts['tunnel:' + G.variant] = (Track.counts['tunnel:' + G.variant] || 0) + 1;
     B.settle(); // return to a centred, standard state
     B.finalize();
     Track.queue.push(...B.out);
@@ -195,7 +240,23 @@ const Track = {
       if (!r.gap) {
         if (!Track._supported(r)) probs.push([i, 'corridor not supported', r.seg]);
       }
+      if (!r.gap) {
+        // nothing overhead may cut into the corridor (roof undersides, raised lanes)
+        const h = Track._corrH(r, 0.5);
+        for (const x of [r.safe0, (r.safe0 + r.safe1) / 2, r.safe1]) {
+          if (Track.blocker(r.s0 + ROW / 2, x, 0, r, h + PHYS.STEP, h, h + 2 * PHYS.R + 0.25)) { probs.push([i, 'overhead blocks corridor', r.seg]); break; }
+        }
+        if (r.tubes) {
+          const tb = r.tubes.find((t) => c >= t[0] && c <= t[1]);
+          if (!tb) probs.push([i, 'corridor outside tunnel', r.seg]);
+          else {
+            if (r.safe0 < tb[0] + PHYS.R - 1e-6 || r.safe1 > tb[1] - PHYS.R + 1e-6) probs.push([i, 'corridor touches tunnel wall', r.seg]);
+            if (tb[2] - h < 2 * PHYS.R + 0.6) probs.push([i, 'tunnel too low', r.seg]);
+          }
+        }
+      }
       for (const o of r.obs) {
+        if (o.roof) continue; // rooftop hazards sit above the corridor (checked with the rooftop route)
         const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
         const ox = o.x;
         const gapL = r.safe0 - PHYS.R - (ox + reach), gapR = (ox - reach) - (r.safe1 + PHYS.R);
@@ -218,7 +279,7 @@ const Track = {
     const c = (r.safe0 + r.safe1) / 2;
     const h = Track._corrH(r, 0);
     if (h < -1e8) return false;
-    const iv = r.tiles.filter((t) => Math.abs(t.h0 - h) < 0.02 || (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c))
+    const iv = r.tiles.filter((t) => !t.roof && !t.deck).filter((t) => Math.abs(t.h0 - h) < 0.02 || (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c))
       .map((t) => [t.x0 + (t.mv || 0), t.x1 - (t.mv || 0)]).sort((a, b) => a[0] - b[0]);
     let reach = -Infinity;
     for (const [a, b] of iv) {
@@ -231,7 +292,7 @@ const Track = {
   _corrH(r, f) {
     const c = (r.safe0 + r.safe1) / 2;
     let best = -1e9;
-    for (const t of r.tiles) if (t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c) best = Math.max(best, t.h0 + (t.h1 - t.h0) * f);
+    for (const t of r.tiles) if (!t.roof && !t.deck && t.x0 + (t.mv || 0) <= c && t.x1 - (t.mv || 0) >= c) best = Math.max(best, t.h0 + (t.h1 - t.h0) * f);
     return best;
   },
 };
@@ -245,7 +306,7 @@ function Builder(G, segId, sStart) {
       const hw = PHYS.CORR;
       const s = {
         pitch: G.pitch, curv: G.curv, bank0: G.bank, bank1: G.bank, tiles: [], obs: [], pads: [], shards: [],
-        tunnel: 0, walls: null, safe0: G.c - hw, safe1: G.c + hw, seg: segId, segIdx: G.segIdx, air: false,
+        tunnel: 0, tubes: null, rx: null, rh: 0, rj: 0, tv: null, safe0: G.c - hw, safe1: G.c + hw, seg: segId, segIdx: G.segIdx, air: false,
       };
       return Object.assign(s, o);
     },
@@ -358,10 +419,11 @@ function Builder(G, segId, sStart) {
         for (let j = Math.max(0, i - K); j <= Math.min(out.length - 1, i + K); j++) { lo = Math.min(lo, out[j].safe0); hi = Math.max(hi, out[j].safe1); }
         const r = out[i];
         r.obs = r.obs.filter((o) => {
+          if (o.roof) return true;
           const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
           return o.x + reach < lo - m || o.x - reach > hi + m;
         });
-        for (const t of r.tiles) if (t.kind === 5 && !(t.x1 < lo - m || t.x0 > hi + m)) { t.h0 = t.h1 = 0; t.kind = 0; }
+        for (const t of r.tiles) if (t.kind === 5 && !t.roof && !t.deck && !(t.x1 < lo - m || t.x0 > hi + m)) { t.h0 = t.h1 = 0; t.kind = 0; }
       }
     },
     // ramp + optional gap + landing. Returns nothing; pushes rows. width: ramp/landing width (null = full)
@@ -399,9 +461,186 @@ function Builder(G, segId, sStart) {
         for (let k = 0; k < n; k++) { const s = B.spec(); const h0 = dh + k * 0.25, h1 = Math.min(0, h0 + 0.25); B.std(s, h0); s.tiles[0].h1 = h1; s.tiles[0].kind = 3; B.push(s); }
       }
     },
+    // ---- rideable tunnels ----
+    // A tunnel run: access lane(s) up to the roof, one or more tubes (floor, walls, roof slab), an apron.
+    // The safe corridor always stays on the floor inside the first tube; rooftops are optional routes.
+    // Rows on the rooftop route carry rx (route x), rh (route height) and rj (next jump: {s, t}) so tests
+    // can drive it. o: { tubes:[{c,hw}], lanes:[±1], access:'ramp'|'ledge', len | parts:[...], eave, clear,
+    //   floorH, rise, curv, laneW, shelf, holes, roofObs, routeOff, cRange }
+    tunnelRun(rng, P, o) {
+      const WT = TUN.WT, RT = TUN.RTH, R = PHYS.R;
+      const g = PHYS.GRAV * P.gravity;
+      const vj = Math.sqrt(2 * g * Math.max(0.3, P.jumpH || 1.6)), jh = Math.max(0.3, P.jumpH || 1.6);
+      const floorH = o.floorH || 0, clear = o.clear || TUN.CLEAR, eave = o.eave || 0, laneW = o.laneW || 2.2, rise = o.rise || 0;
+      const top0 = floorH + clear + RT; // roof top (at the exit when sloped)
+      // lateral layout, centred on the track
+      const tubes = o.tubes.map((t) => ({ c: t.c, hw: t.hw }));
+      let L = Infinity, Rr = -Infinity;
+      for (const t of tubes) { L = Math.min(L, t.c - t.hw - WT - eave); Rr = Math.max(Rr, t.c + t.hw + WT + eave); }
+      const lanes = (o.lanes || []).map((side) => (side > 0 ? [Rr, Rr + laneW] : [L - laneW, L]));
+      let lo = L, hi = Rr; for (const l of lanes) { lo = Math.min(lo, l[0]); hi = Math.max(hi, l[1]); }
+      const sh = -(lo + hi) / 2;
+      for (const t of tubes) t.c += sh;
+      L += sh; Rr += sh; lo += sh; hi += sh;
+      for (const l of lanes) { l[0] += sh; l[1] += sh; }
+      const tA = tubes[0];
+      let cLo = tA.c - tA.hw + R + PHYS.CORR + 0.1, cHi = tA.c + tA.hw - R - PHYS.CORR - 0.1;
+      if (o.cRange) { cLo = Math.max(cLo, tA.c + o.cRange[0]); cHi = Math.min(cHi, tA.c + o.cRange[1]); }
+      const corrX = clamp(tA.c, cLo, cHi);
+      const laneC = lanes.length ? (lanes[0][0] + lanes[0][1]) / 2 : null;
+      const rTube = laneC == null ? tA : tubes.reduce((a, t) => (Math.abs(t.c - laneC) < Math.abs(a.c - laneC) ? t : a), tubes[0]);
+      // the rooftop route keeps to the lane side of the roof it is reached from
+      const lsd = laneC != null && laneC < rTube.c ? -1 : 1, halfRoof = rTube.hw + WT + eave;
+      const routeX = rTube.c + lsd * Math.max(0, halfRoof - 1.4);
+      // the route runs straight on along the side deck for a moment (time to settle at speed), then moves over
+      const hold = clamp(Math.ceil(Track.speedWindow(B.sStart)[1] * 0.18 / ROW), 2, 10);
+      const deckRows = laneC == null ? 0 : hold + clamp(Math.ceil(Math.abs(routeX - laneC) / (0.6 * MAX_SHIFT)) + 2, 4, 20);
+      let rxCur = laneC == null ? routeX : laneC;
+      const routeStep = (target) => { rxCur += clamp(target - rxCur, -0.6 * MAX_SHIFT, 0.6 * MAX_SHIFT); return rxCur; };
+      const sNext = () => B.sStart + B.out.length * ROW;
+      const ground = (s, h0, h1 = h0, kind = 0) => B.tile(s, L, Rr, h0, h1, kind);
+      // 1) take the layout's width and line the corridor up with the first tube
+      B.ease(4, { W: hi - lo, ox: 0, curv: 0, bank: 0 });
+      B.goto(corrX);
+      if (floorH > 0) { // elevated tunnel bridge: the whole track rises (never more than a step per row)
+        const n = Math.ceil(floorH / 0.25);
+        for (let k = 0; k < n; k++) { const s = B.spec(); B.steer(corrX, 1); B.tile(s, lo, hi, k * 0.25, Math.min(floorH, (k + 1) * 0.25), 3); s.rx = laneC; s.rh = floorH; B.push(s); }
+      }
+      // 2) access lanes: flush (time to move across), then a ramp up to the roof, or up to a ledge one jump below it
+      const mouthTop = top0 + rise, ledge = o.access === 'ledge';
+      const laneTop = mouthTop - (ledge ? clamp(0.5 * jh, 0.45, 1.1) : 0);
+      const m = 0.26, nUp = Math.ceil((laneTop - floorH) / (m * ROW) - 1e-9);
+      const nFlush = lanes.length ? Math.ceil(Math.abs(laneC - corrX) / MAX_SHIFT) + 3 : 0;
+      // a flat ledge long enough to take off from at any speed in the window (apex over the step)
+      const nLedge = ledge ? Math.ceil(Track.speedWindow(B.sStart)[1] * vj / g / ROW) + 2 : 0;
+      const Jl = ledge ? { s: 0, t: 'apex', h: mouthTop } : null;
+      if (lanes.length) {
+        for (let k = 0; k < nFlush + nUp + nLedge; k++) {
+          const s = B.spec(); B.steer(corrX, 1);
+          const up = k - nFlush;
+          const h0 = up < 0 ? floorH : Math.min(laneTop, floorH + up * m * ROW), h1 = up < 0 ? floorH : Math.min(laneTop, floorH + (up + 1) * m * ROW);
+          ground(s, floorH);
+          for (const l of lanes) B.tile(s, l[0], l[1], h0, h1, up >= 0 && up < nUp ? 3 : 0, { deck: 1 });
+          s.rx = laneC; s.rh = h1; s.rj = Jl;
+          if (up === nUp - 1 || (up >= 0 && up % 3 === 1)) s.shards.push({ x: laneC, h: h1 + 0.9, taken: false });
+          B.push(s);
+        }
+      }
+      if (Jl) Jl.s = sNext();
+      // 3) the tubes
+      const Tair = 2 * vj / g, [vmin, vmaxW] = Track.speedWindow(sNext());
+      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 2, 4), gapL = gapRows * ROW;
+      // Gaps between roofs: fast enough and you roll across; slower, jump so the apex is over the gap.
+      // Each roof is long enough to take off from and land on for the slowest speed that has to jump.
+      const vRoll = Math.min(vmaxW, gapL / Math.sqrt(2 * 0.2 / g));
+      const minPart = Math.ceil((vRoll * Tair / 2 + gapL / 2 + 6) / ROW);
+      const parts = (o.parts || [o.len || 18]).map((n) => (o.parts ? Math.max(n, minPart) : n));
+      const Jg = parts.map(() => ({ s: 0, t: 'gap', h: top0, len: gapL }));
+      // hurdles on the roof: one jump apart at the top of the speed window
+      const hurdleGap = Math.ceil(vmaxW * Tair / ROW) + 3;
+      G.ox = tA.c; G.W = 2 * Math.max(0.2, tA.hw - 0.45); // interior frame for scatter()
+      let ct = corrX;
+      const holeSide = -lsd, obsSide = -lsd;
+      for (let p = 0; p < parts.length; p++) {
+        const n = parts[p];
+        const routeJ = []; // hurdles on the rooftop route (roofObs)
+        const upRows = Math.ceil(vmaxW * vj / g / ROW) + 1; // take-off distance before an apex
+        let nextHurdle = (p === 0 ? deckRows : 0) + upRows + 2;
+        for (let k = 0; k < n; k++) {
+          if (o.curv) G.curv = o.curv * smooth(Math.min(1, (k + 1) / 5));
+          const s = B.spec({ tunnel: 1 });
+          if (rng.chance(0.08)) ct = rng.range(cLo, cHi);
+          B.steer(clamp(ct, cLo, cHi), 0.7); G.c = clamp(G.c, cLo, cHi);
+          const t0 = top0 + rise * (1 - k / n), t1 = top0 + rise * (1 - (k + 1) / n);
+          const edge = (k === 0 ? 1 : 0) + (k === n - 1 ? 2 : 0);
+          ground(s, floorH);
+          s.tubes = tubes.map((t) => [t.c - t.hw, t.c + t.hw, Math.min(t0, t1) - RT, floorH]);
+          s.tm = edge;
+          const rx = p === 0 && k < hold ? rxCur : routeStep(routeX);
+          for (const t of tubes) {
+            const x0 = t.c - t.hw - WT - eave, x1 = t.c + t.hw + WT + eave;
+            const ex = { roof: 1, th: RT, mouth: edge };
+            if (o.holes && t === rTube && k > 3 && k < n - 2 && k % 4 === 1) {
+              // an opening in the roof (drops you back inside); the route keeps to the solid side
+              const hc = t.c + holeSide * 0.9, hw2 = 0.8;
+              B.tile(s, x0, hc - hw2, t0, t1, 8, ex); B.tile(s, hc + hw2, x1, t0, t1, 8, ex);
+              s.hole = 1;
+            } else B.tile(s, x0, x1, t0, t1, 8, ex);
+          }
+          // side decks at roof height let the access lanes run straight onto the roof
+          if (p === 0 && k < deckRows) for (const l of lanes) B.tile(s, l[0], l[1], t0, t1, 8, { roof: 1, th: RT, mouth: edge });
+          // split level: an interior deck (with its own ramp) above half of the floor
+          if (o.shelf) {
+            const sx0 = tA.c + (o.shelf > 0 ? 0.25 : -tA.hw), sx1 = tA.c + (o.shelf > 0 ? tA.hw : -0.25), shH = 1.7;
+            if (k < n - 1) {
+              if (k < 4) B.tile(s, sx0, sx1, floorH + shH * k / 4, floorH + shH * (k + 1) / 4, 3, { deck: 1, th: 0.4 });
+              else B.tile(s, sx0, sx1, floorH + shH, floorH + shH, 6, { deck: 1, th: 0.4 });
+            }
+          }
+          // rooftop hazards: off the route, plus low hurdles on it that need a jump
+          if (o.roofObs && k > 4 && k < n - 2) {
+            if (k === nextHurdle && (n - k) * ROW > P.vmax * 1.32 * Tair / 2 + 6) {
+              nextHurdle += hurdleGap;
+              const J = { s: sNext() + ROW / 2, t: 'apex', h: t0 + 0.6 };
+              s.obs.push({ type: 'block', x: rx, w: 1.2, d: 0.5, ht: 0.5, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 });
+              routeJ.push([B.out.length, J]);
+            } else if (k % 3 === 0) {
+              const x = routeX + obsSide * rng.range(2.1, Math.max(2.2, 2 * halfRoof - 2));
+              const pil = rng.chance(0.35);
+              s.obs.push(pil ? { type: 'pillar', x, r: 0.4, w: 0.8, d: 0.8, ht: 1.8, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 }
+                : { type: 'block', x, w: 0.9, d: 0.9, ht: 1.1, so: ROW / 2, amp: 0, freq: 0, ph: 0, hb: t0, roof: 1 });
+            }
+          }
+          if (k % 4 === 1 && !s.hole) s.shards.push({ x: rx, h: t0 + 0.9, taken: false });
+          // one rooftop speed boost per roof
+          if (k === Math.min(n - 3, (p === 0 ? hold : 0) + 2)) s.pads.push({ x0: rx - 0.9, x1: rx + 0.9, used: false, h: (t0 + t1) / 2, roof: 1 });
+          if (k > 2 && k < n - 2 && k % 3 === 0) B.scatter(s, rng, (0.06 + 0.12 * G.d) * P.obstacles);
+          for (const ob of s.obs) if (!ob.roof) ob.ht = Math.min(ob.ht, clear - 0.05);
+          s.rx = rx; s.rh = t1; s.rj = p < parts.length - 1 ? Jg[p] : null;
+          B.push(s);
+        }
+        // hurdles on the roof take precedence over the gap jump in the rows just before them
+        for (const [idx, J] of routeJ) for (let q = Math.max(0, idx - upRows); q <= idx; q++) B.out[q].rj = J;
+        if (p < parts.length - 1) {
+          Jg[p].s = sNext() + gapL / 2;
+          for (let k = 0; k < gapRows; k++) { const s = B.spec(); B.steer(clamp(ct, cLo, cHi), 0.7); ground(s, floorH); s.rx = routeStep(routeX); s.rh = top0; s.rj = Jg[p]; B.push(s); }
+        }
+      }
+      // 4) apron: wide enough to catch anything leaving the roofs (fall time at the top of the speed window)
+      G.ox = (L + Rr) / 2; G.W = Rr - L;
+      const fall = Math.sqrt(2 * (top0 - floorH + 0.5) / g), vTop = Track.speedWindow(sNext())[1];
+      const nA = Math.ceil(vTop * fall / ROW) + 3;
+      for (let k = 0; k < nA; k++) {
+        if (o.curv) G.curv = o.curv * (1 - smooth(Math.min(1, (k + 1) / 6)));
+        const s = B.spec(); B.steer(clamp(G.c, B.lo(), B.hi()), 0.8); ground(s, floorH);
+        s.rx = k < nA / 2 ? rxCur : routeStep(G.c); // straight on off the roof, then back to the corridor
+        B.push(s);
+      }
+      G.curv = 0;
+      if (floorH > 0) {
+        const n = Math.ceil(floorH / 0.25);
+        for (let k = 0; k < n; k++) { const s = B.spec(); B.steer(clamp(G.c, B.lo(), B.hi()), 0.8); ground(s, floorH - k * 0.25, Math.max(0, floorH - (k + 1) * 0.25), 3); B.push(s); }
+      }
+    },
   };
   return B;
 }
+
+// Rideable tunnel variants (see Builder.tunnelRun). tier = difficulty from which each can appear.
+const TUNNEL_PLANS = {
+  standard: { name: 'Standard', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(16, 22) }) },
+  wide: { name: 'Wide rooftop', tier: 0, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], eave: 1.4, lanes: [rng.sign()], len: rng.int(16, 22) }) },
+  ramps: { name: 'Entrance ramps', tier: 0.05, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.6, lanes: rng.chance(0.5) ? [1, -1] : [-1, 1], len: rng.int(14, 20) }) },
+  curved: { name: 'Curved', tier: 0.1, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.5 }], lanes: [rng.sign()], len: rng.int(18, 24), curv: rng.range(0.012, 0.02) * rng.sign() }) },
+  sloped: { name: 'Sloped rooftop', tier: 0.14, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], lanes: [rng.sign()], len: rng.int(14, 18), rise: rng.range(1.2, 1.8) }) },
+  chain: { name: 'Consecutive, roof gaps', tier: 0.18, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.3 }], lanes: [rng.sign()], parts: [rng.int(12, 14), rng.int(12, 14), rng.int(12, 14)] }) },
+  twin: { name: 'Side by side', tier: 0.2, plan: (G, rng) => { const side = rng.sign(); return { tubes: [{ c: -side * 2.8, hw: 1.6 }, { c: side * 2.8, hw: 1.6 }], lanes: [side], len: rng.int(16, 22) }; } },
+  split: { name: 'Split-level', tier: 0.22, plan: (G, rng) => { const side = rng.sign(); return { tubes: [{ c: 0, hw: 2.7 }], clear: 3.6, lanes: [side], shelf: side, cRange: side > 0 ? [-9, -0.5] : [0.5, 9], len: rng.int(16, 22) }; } },
+  roofobs: { name: 'Rooftop obstacles', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.5, lanes: [rng.sign()], routeOff: -1.6, roofObs: true, len: rng.int(22, 30) }) },
+  holes: { name: 'Roof openings', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.3, lanes: [rng.sign()], holes: true, len: rng.int(18, 24) }) },
+  bridge: { name: 'Elevated bridge', tier: 0.3, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.6 }], lanes: [rng.sign()], floorH: 1.2, len: rng.int(16, 22) }) },
+  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
+};
 
 // ---------- the 25 segment generators ----------
 const GEN = {
@@ -476,18 +715,16 @@ const GEN = {
     B.ease(8, { curv: -k }); B.straight(rng.int(8, 12), rng, { obs: 0.08 * G.d * P.obstacles, rate: 0.6 });
     B.ease(6, { curv: 0 });
   },
+  // rideable tunnel: drive through (safe corridor) or ride the roof (12 variants)
   tunnel(B, G, rng, P) {
-    const n = rng.int(16, 26);
-    const curv = rng.chance(0.5) ? rng.range(0.006, 0.014) * rng.sign() : 0;
-    B.ease(4, { curv, W: Math.min(G.W, 7.5) });
-    for (let k = 0; k < n; k++) {
-      const s = B.spec({ tunnel: 1 });
-      s.walls = [G.ox - G.W / 2, G.ox + G.W / 2];
-      B.wander(rng, 0.7); B.std(s);
-      if (k > 2 && k < n - 2 && k % 2 === 0) B.scatter(s, rng, (0.15 + 0.25 * G.d) * P.obstacles);
-      B.push(s);
+    let v = Track._forceVariant || (P.tunnelVariant && TUNNEL_PLANS[P.tunnelVariant] ? P.tunnelVariant : null);
+    Track._forceVariant = null;
+    if (!TUNNEL_PLANS[v]) {
+      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant);
+      v = rng.pick(pool.length ? pool : ['standard']);
     }
-    B.ease(4, { curv: 0 });
+    G.variant = G.lastVariant = v;
+    B.tunnelRun(rng, P, TUNNEL_PLANS[v].plan(G, rng, P));
   },
   opentunnel(B, G, rng, P) {
     const n = rng.int(14, 22);

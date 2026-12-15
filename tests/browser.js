@@ -167,6 +167,73 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await shot('07-play');
   });
 
+  await t('jump: Up / W / Space jump in a run, held keys do not repeat, page never scrolls', async () => {
+    await ev(() => {
+      Main.startRun('classic', { instant: true, skipTutorial: true }); Main.run.invincible = true;
+      window.__kd = []; window.addEventListener('keydown', (e) => window.__kd.push([e.code, e.defaultPrevented]));
+    });
+    const hops = () => ev(() => Main.run.hops);
+    const landed = () => page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); });
+    for (const key of ['ArrowUp', 'KeyW', 'Space']) {
+      await landed(); const h0 = await hops();
+      await page.keyboard.press(key); await wait(80);
+      ok((await hops()) === h0 + 1, key + ' jumped'); ok((await state()) === 'playing', key + ' kept playing');
+    }
+    await landed(); const h1 = await hops();
+    await page.keyboard.down('ArrowUp'); await wait(900); await page.keyboard.down('ArrowUp'); await page.keyboard.down('ArrowUp'); await wait(900); await page.keyboard.up('ArrowUp');
+    ok((await hops()) === h1 + 1, 'held key jumped once: ' + ((await hops()) - h1));
+    const kd = await ev(() => window.__kd);
+    ok(kd.length >= 5 && kd.every(([c, p]) => p), 'keys default-prevented ' + JSON.stringify(kd.slice(0, 6)));
+    ok((await ev(() => [window.scrollY, document.scrollingElement.scrollTop])).every((v) => v === 0), 'no scroll');
+    // toggle off: no jumps, keys still swallowed
+    await ev(() => { Save.data.settings.controls.manualJump = false; });
+    await landed(); const h2 = await hops();
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space'); await wait(100);
+    ok((await hops()) === h2, 'disabled'); ok((await state()) === 'playing', 'Space did not restart');
+    await ev(() => { Save.data.settings.controls.manualJump = true; });
+    await shot('07b-jump');
+  });
+
+  await t('jump: gamepad A and D-pad up jump; Space still starts from the menu', async () => {
+    await ev(() => {
+      const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+      window.__pad = pad; navigator.getGamepads = () => [pad]; Input.cfg.gamepad = true;
+    });
+    await ev(() => { Main.startRun('classic', { instant: true, skipTutorial: true }); Main.run.invincible = true; });
+    const hops = () => ev(() => Main.run.hops);
+    for (const b of [0, 12]) {
+      await page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 });
+      const h0 = await hops();
+      await ev((i) => { window.__pad.buttons[i].pressed = true; }, b); await wait(120);
+      await ev((i) => { window.__pad.buttons[i].pressed = false; }, b); await wait(60);
+      ok((await hops()) === h0 + 1, 'pad button ' + b);
+    }
+    await ev(() => { navigator.getGamepads = () => []; });
+    await toMenu(); await page.keyboard.press('Space'); await wait(200);
+    ok(['countdown', 'playing', 'tutorial'].includes(await state()) || (await screen()) === 'tutorial', 'Space starts a run: ' + await state());
+    await toMenu();
+  });
+
+  await t('tunnels: ride a rooftop route in the real game (practice, autopilot on the roof)', async () => {
+    await toMenu();
+    await ev(() => {
+      const p = Save.data.settings.practice; p.segments = ['tunnel']; p.invincible = false; p.checkpoints = false; p.startSpeed = 26;
+      Save.data.settings.tutorialDone = true;
+      Main.startRun('practice', { skipTutorial: true, instant: true }); Main.autopilot = 'roof';
+    });
+    await page.waitForFunction(() => Main.run.roofDist > 20 && Main.run.st.tile && Main.run.st.tile.roof, null, { timeout: 60000 })
+      .catch(async () => { throw new Error('never rode a roof: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.mode, Main.run.st.s | 0, Main.run.st.alive, Main.run.roofDist]))); });
+    await shot('07c-rooftop');
+    const r = await ev(() => ({ alive: Main.run.st.alive, rl: Main.run.roofLandings, d: Main.run.roofDist, calls: Render.stats.calls }));
+    ok(r.alive, 'alive on the roof');
+    await ev(() => { Main.autopilot = true; }); // corridor: drive through the inside
+    await page.waitForFunction(() => { const st = Main.run.st; return st.grounded && Track.ceiling(st.s, st.x, st.h + 0.9) < Infinity; }, null, { timeout: 60000 });
+    await wait(400); await shot('07d-inside');
+    ok(await ev(() => Main.run.st.alive && Render.camUp < 2.3), 'camera lowered inside');
+    await ev(() => { Main.autopilot = false; Save.data.settings.practice.segments = []; Main.startRun('classic', { instant: true, skipTutorial: true }); });
+    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 5000 });
+  });
+
   await t('pause / resume / restart / quit flow', async () => {
     await page.keyboard.press('Escape'); await wait(150);
     ok((await state()) === 'paused' && (await screen()) === 'pause', 'paused');
@@ -354,7 +421,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await p.goto(url);
     await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 15000 });
     await p.screenshot({ path: path.join(OUT, '15-mobile-menu.png') });
-    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); });
+    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
     await p.waitForTimeout(300);
     const vis = await p.evaluate(() => { const t = document.getElementById('touchpad'); return t && getComputedStyle(t).display !== 'none' && Input.isTouch(); });
     ok(vis, 'touchpad visible');
@@ -366,6 +433,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const x1 = await p.evaluate(() => Main.run.st.x);
     ok(x1 > x0 + 0.15, `touch steer ${x0} -> ${x1}`);
+    // jump button
+    const jb = await p.evaluate(() => { const b = document.querySelector('[data-jump]'); const r = b.getBoundingClientRect(); return b.offsetParent ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
+    ok(jb, 'jump button visible');
+    await p.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 }).catch(async () => { throw new Error('not grounded ' + await p.evaluate(() => JSON.stringify([Main.state, Main.run.st.alive, Main.run.st.h, Main.run.st.s]))); });
+    const h0 = await p.evaluate(() => Main.run.hops);
+    await p.touchscreen.tap(jb[0], jb[1]); await p.waitForTimeout(100);
+    ok((await p.evaluate(() => Main.run.hops)) === h0 + 1, 'touch jump');
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
     await m.close();
   });

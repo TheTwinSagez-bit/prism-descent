@@ -28,6 +28,7 @@ const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
   camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0,
+  camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
 
@@ -87,6 +88,8 @@ const Render = {
       cTunnel: { value: new THREE.Color() }, cHaz: { value: new THREE.Color() }, cHaz2: { value: new THREE.Color() }, cMoving: { value: new THREE.Color() },
       cHazEdge: { value: new THREE.Color() }, cHazGlow: { value: new THREE.Color() }, cWarn: { value: new THREE.Color() }, cTrail2: { value: new THREE.Color() },
       glowAmt: { value: 0.5 }, hazGlow: { value: 0.5 }, reflect: { value: 0 }, flash: { value: 0 },
+      cTunExt: { value: new THREE.Color() }, cTunInt: { value: new THREE.Color() }, cRoof: { value: new THREE.Color() }, cRoofGrid: { value: new THREE.Color() },
+      cTunLight: { value: new THREE.Color() }, cTunEdge: { value: new THREE.Color() }, cRoofEdge: { value: new THREE.Color() },
     };
     const T = Render.T = {};
     const MAXT = 3000;
@@ -101,12 +104,16 @@ const Render = {
           gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `
         uniform vec3 cA,cB,cGrid,cBorder,cUnder,cGlow,cRamp,cBoost,cHaz,cHaz2,cFog,cAmb,cSun,cSky,cMoving,cTrail2; uniform vec3 sunDir;
+        uniform vec3 cTunExt,cTunInt,cRoof,cRoofGrid,cTunLight,cTunEdge,cRoofEdge;
         uniform float glowAmt, fogD, time, reflect;
         varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV;
         ${GLSL_FOG}
         void main(){
+          // see-through (dithered) while a roof sits between the camera and the sphere
+          if (vD2.w > 0.0) { float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < vD2.w) discard; }
           vec2 p = vec2(vL.x * vD.x, vL.z * vD.y);
           float kind = vD.z;
+          bool roof = kind > 7.5;
           float edge = min(vD.x * 0.5 - abs(p.x), vD.y * 0.5 - abs(p.y));
           float lat = p.x + vD.w;
           vec3 col; vec3 emis = vec3(0.0);
@@ -126,19 +133,34 @@ const Render = {
             else if (kind > 3.5 && kind < 4.5) { col = mix(col, cMoving, 0.35); }
             else if (kind > 4.5 && kind < 5.5) { // raised wall platform: hazard stripes
               float st = step(0.5, fract((p.x + p.y) * 0.9)); col = mix(cHaz, cHaz2, st); }
-            else if (kind > 6.5) { col = mix(col, cTrail2, 0.25 + 0.15 * sin(time * 6.0 + p.y)); }
-            float b = 1.0 - smoothstep(0.05, 0.16, edge);
-            col = mix(col, cBorder, b);
-            emis = cGlow * glowAmt * (b * 0.9 + line * 0.25);
+            else if (kind > 6.5 && kind < 7.5) { col = mix(col, cTrail2, 0.25 + 0.15 * sin(time * 6.0 + p.y)); }
+            else if (roof) { // tunnel rooftop: its own surface + grid
+              col = mix(cRoof, mix(cRoof, cRoofGrid, 0.16), chk);
+              col = mix(col, cRoofGrid, line * 0.85); }
+            float b = 1.0 - smoothstep(0.05, roof ? 0.22 : 0.16, edge);
+            col = mix(col, roof ? cRoofEdge : cBorder, b);
+            emis = (roof ? cRoofEdge * (b * 1.3 + line * 0.2) : cGlow * (b * 0.9 + line * 0.25)) * glowAmt;
             float dif = max(dot(vN, sunDir), 0.0);
             col = col * (cAmb * 0.62 + cSun * dif * 0.5) + emis;
             if (reflect > 0.0) { float fr = pow(1.0 - max(dot(vN, vV), 0.0), 3.0); col = mix(col, cSky, fr * 0.45 * reflect); }
           } else if (vLN.y < -0.5) {
-            col = cUnder * (cAmb * 0.5 + 0.1);
+            if (roof) { // tunnel ceiling: interior colour with a light strip down the middle and cross lights
+              float ls = 1.0 - smoothstep(0.08, 0.22, abs(p.x));
+              float cl = 1.0 - smoothstep(0.04, 0.1, abs(fract(p.y * 0.5) - 0.5));
+              col = cTunInt * (cAmb * 0.5 + 0.2) + cTunLight * (ls * (0.35 + 0.35 * glowAmt) + cl * 0.12);
+            } else col = cUnder * (cAmb * 0.5 + 0.1);
           } else {
             float b = smoothstep(0.38, 0.5, vL.y + 0.0);
-            col = mix(cBorder * 0.55, cBorder, b) * (cAmb * 0.6 + 0.25) + cGlow * glowAmt * b * 0.6;
-            if (kind > 4.5 && kind < 5.5) col = mix(col, cHaz, 0.6);
+            if (roof) {
+              col = cTunExt * (cAmb * 0.6 + 0.25) + cRoofEdge * glowAmt * b * 0.9;
+              float m = vLN.z > 0.5 ? mod(vD2.y, 2.0) : (vLN.z < -0.5 ? step(1.5, vD2.y) : 0.0);
+              float e = min((0.5 - abs(vL.x)) * vD.x, (0.5 - abs(vL.y)) * 0.5);
+              float o = (1.0 - smoothstep(0.03, 0.1, e)) * m;
+              col = mix(col, cTunEdge, o) + cTunEdge * glowAmt * o * 0.8;
+            } else {
+              col = mix(cBorder * 0.55, cBorder, b) * (cAmb * 0.6 + 0.25) + cGlow * glowAmt * b * 0.6;
+              if (kind > 4.5 && kind < 5.5) col = mix(col, cHaz, 0.6);
+            }
           }
           col = mix(col, cFog, fogF(vDist, fogD));
           gl_FragColor = vec4(col, 1.0);
@@ -188,14 +210,40 @@ const Render = {
     T.pads = new THREE.InstancedMesh(mk(tileGeo, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog,cA; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float ch = step(0.5, fract(vL.z * 3.0 + abs(vL.x) * 1.5 + time * 3.0)); vec3 c = mix(cBoost, cBoost * 0.35 + cA * 0.2, ch);
         gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD) * 0.8), 1.0); }`), 300);
-    // tunnels: enclosed shells and open ribs
-    const shell = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, -Math.PI / 2, Math.PI);
-    shell.rotateX(Math.PI / 2); // axis along z, arch over +y
-    T.shells = new THREE.InstancedMesh(mk(shell, 500, [['iData', 4]]), flatMat(flatV, `uniform vec3 cTunnel,cGlow,cFog; uniform float time, fogD, glowAmt; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
-      void main(){ float a = atan(vL.y, vL.x); float rib = 1.0 - smoothstep(0.0, 0.06, abs(fract(vL.z * 1.0 + 0.5) - 0.5));
-        float ln = 1.0 - smoothstep(0.0, 0.05, abs(fract(a * 3.0) - 0.5) * 0.4);
-        vec3 c = cTunnel * (0.35 + 0.25 * ln) + cGlow * glowAmt * (rib * 0.9 + ln * 0.2);
-        gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD)), 0.78); }`, { transparent: true, side: THREE.DoubleSide, depthWrite: false }), 500);
+    // rideable tunnels: walls (the roof is a tile); open tunnels: ribs
+    const wallMat = new THREE.ShaderMaterial({
+      uniforms: U,
+      vertexShader: tileMat.vertexShader,
+      fragmentShader: `
+        uniform vec3 cTunExt,cTunInt,cTunLight,cTunEdge,cRoofEdge,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float glowAmt, fogD, time;
+        varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV;
+        ${GLSL_FOG}
+        void main(){
+          if (vD2.w > 0.0) { float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dn < vD2.w) discard; }
+          vec3 sz = vD.xyz; vec3 lp = vL * sz; float side = vD.w;
+          float dif = max(dot(vN, sunDir), 0.0);
+          vec3 col;
+          if (vLN.x * side < -0.5) { // inside face: light strip under the roof, faint ribs
+            float y = vL.y + 0.5;
+            float strip = 1.0 - smoothstep(0.015, 0.05, abs(y - 0.84));
+            float rib = 1.0 - smoothstep(0.03, 0.08, abs(fract(lp.z * 0.5) - 0.5));
+            col = cTunInt * (cAmb * 0.55 + 0.2) + cTunLight * (strip * (0.4 + 0.35 * glowAmt) + rib * 0.2 * glowAmt * y);
+          } else if (abs(vLN.z) > 0.5) { // end faces: entrance outlines
+            float m = vLN.z > 0.5 ? mod(vD2.y, 2.0) : step(1.5, vD2.y);
+            float e = min((0.5 - abs(vL.x)) * sz.x, (0.5 - abs(vL.y)) * sz.y);
+            float o = (1.0 - smoothstep(0.03, 0.1, e)) * m;
+            col = cTunExt * (cAmb * 0.6 + cSun * dif * 0.4);
+            col = mix(col, cTunEdge, o) + cTunEdge * glowAmt * o * 0.8;
+          } else {
+            float pan = 1.0 - smoothstep(0.02, 0.06, abs(fract(lp.z * 0.25) - 0.5));
+            float topE = smoothstep(0.46, 0.5, vL.y);
+            col = cTunExt * (cAmb * 0.6 + cSun * dif * 0.5) * (1.0 - pan * 0.25) + cRoofEdge * glowAmt * topE * 0.4;
+          }
+          col = mix(col, cFog, fogF(vDist, fogD));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    T.walls = new THREE.InstancedMesh(mk(tileGeo, 1200, [['iData', 4], ['iData2', 4]]), wallMat, 1200);
     const ribGeo = new THREE.TorusGeometry(1, 0.035, 5, 22, Math.PI);
     T.ribs = new THREE.InstancedMesh(mk(ribGeo, 500, [['iData', 4]]), flatMat(flatV, `uniform vec3 cTunnel,cGlow,cFog; uniform float fogD, glowAmt; varying float vDist; ${GLSL_FOG}
       void main(){ gl_FragColor = vec4(mix(mix(cTunnel, cGlow, 0.35 * glowAmt + 0.2), cFog, fogF(vDist, fogD)), 1.0); }`), 500);
@@ -203,7 +251,7 @@ const Render = {
     T.corr = new THREE.InstancedMesh(mk(tileGeo, MAXT, [['iData', 4]]), flatMat(flatV, `varying vec4 vD; void main(){ gl_FragColor = vec4(vD.x > 0.5 ? vec3(1.0,0.2,0.2) : vec3(0.2,1.0,0.4), 0.45); }`, { transparent: true, depthWrite: false }), MAXT);
     T.corr.visible = false;
     for (const k in T) { T[k].frustumCulled = false; T[k].count = 0; T[k].instanceMatrix.setUsage(THREE.DynamicDrawUsage); Render.scene.add(T[k]); }
-    T.shells.renderOrder = 2; T.corr.renderOrder = 3;
+    T.corr.renderOrder = 3;
   },
   // write a box instance: centre (s, x, h) in track space, sizes, optional ramp tilt / yaw about U
   _m: new Float64Array(16),
@@ -221,24 +269,25 @@ const Render = {
   _attr(mesh, name, i, a, b, c, d) { const arr = mesh.geometry.attributes[name].array, o = i * 4; arr[o] = a; arr[o + 1] = b; arr[o + 2] = c; arr[o + 3] = d; },
   updateTrack(sFrom, sTo, time) {
     const T = Render.T;
-    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nsh = 0, nrib = 0, nc = 0;
-    const MAXT = T.tiles.instanceMatrix.count, TH = PHYS.THICK;
+    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
+    const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible;
     for (let i = i0; i <= i1; i++) {
       const r = Track.row(i); if (!r) continue;
       const sm = r.s0 + ROW / 2;
       const ext = Math.abs(r.curv) * ROW * 5 + Math.abs(r.bank1 - r.bank0) * 4;
+      const fade = Render.fadeA > 0.01 && r.s0 + ROW > Render.fadeS0 && r.s0 < Render.fadeS1 ? Render.fadeA : 0;
       for (const tl of r.tiles) {
         if (nt >= MAXT) break;
         if (tl.fall > 30) continue;
         const off = tl.mv ? Track.tileX(tl, time) : 0;
         const w = tl.x1 - tl.x0, dh = tl.h1 - tl.h0, len = Math.hypot(ROW, dh);
-        const hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0);
+        const hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0), TH = tl.th || PHYS.THICK;
         // centre of the box is half a thickness below the surface (along the tilted up axis)
         Render._box(T.tiles, nt, sm, (tl.x0 + tl.x1) / 2 + off, hm - TH / 2, w, TH, len + ext + 0.02, Math.atan2(dh, ROW), 0);
         Render._attr(T.tiles, 'iData', nt, w, len + ext, tl.kind, (tl.x0 + tl.x1) / 2 + off);
-        Render._attr(T.tiles, 'iData2', nt, i & 1, 0, clamp((tl.fall || 0) / 3, 0, 1), 0);
+        Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
       for (const o of r.obs) {
@@ -263,8 +312,7 @@ const Render = {
       }
       for (const p of r.pads) {
         if (npad >= 300) break;
-        const tl = Track.surface(sm, (p.x0 + p.x1) / 2, time, r);
-        const hh = tl ? Track._h : 0;
+        const hh = p.h != null ? p.h : Track.surface(sm, (p.x0 + p.x1) / 2, time, r, 1) ? Track._h : 0;
         Render._box(T.pads, npad, sm, (p.x0 + p.x1) / 2, hh + 0.025, p.x1 - p.x0, 0.04, ROW * 0.85); Render._attr(T.pads, 'iData', npad, 0, 0, 0, 0); npad++;
       }
       for (const sh of r.shards) {
@@ -272,12 +320,20 @@ const Render = {
         Render._box(T.shards, ns, sm, sh.x, sh.h + 0.1 * Math.sin(time * 3 + i), 0.3, 0.42, 0.3, 0, time * 2.5 + i);
         Render._attr(T.shards, 'iData', ns, i, 0, 0, 0); ns++;
       }
-      if (r.tunnel && nsh < 500) {
-        if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = r.walls ? (r.walls[1] - r.walls[0]) / 2 + 0.15 : m + 0.3; }
+      if (r.tubes) {
+        for (const tb of r.tubes) {
+          if (nwl > MAXW - 2) break;
+          const base = tb[3] - PHYS.THICK, ht = tb[2] - base;
+          for (let sd = -1; sd <= 1; sd += 2) {
+            Render._box(T.walls, nwl, sm, sd < 0 ? tb[0] - WT / 2 : tb[1] + WT / 2, base + ht / 2, WT, ht, ROW + ext + 0.02);
+            Render._attr(T.walls, 'iData', nwl, WT, ht, ROW + ext, sd);
+            Render._attr(T.walls, 'iData2', nwl, 0, r.tm || 0, 0, fade); nwl++;
+          }
+        }
+      } else if (r.tunnel === 2 && i % 2 === 0 && nrib < 500) {
+        if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = m + 0.3; }
         const w = r._tw;
-        const cx = r.walls ? (r.walls[0] + r.walls[1]) / 2 : 0;
-        if (r.tunnel === 1) { Render._box(T.shells, nsh, sm, cx, -0.2, w, w * 0.8, ROW + ext + 0.02); Render._attr(T.shells, 'iData', nsh, 0, 0, 0, 0); nsh++; }
-        else if (i % 2 === 0 && nrib < 500) { Render._box(T.ribs, nrib, sm, cx, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++; }
+        Render._box(T.ribs, nrib, sm, 0, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
       }
       if (debug && nc < MAXT) {
         const c = (r.safe0 + r.safe1) / 2, hh = r.gap ? 0 : Track._corrH(r, 0.5);
@@ -287,8 +343,8 @@ const Render = {
     }
     const fin = (m, n, attrs) => { m.count = n; m.instanceMatrix.needsUpdate = true; for (const a of attrs) m.geometry.attributes[a].needsUpdate = true; };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
-    fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.shells, nsh, ['iData']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
-    Render.stats.objects = nt + nb + np + nw + ns + npad + nsh + nrib;
+    fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
+    Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
   },
 
   // ------------------------------------------------------------------ sphere
@@ -582,7 +638,7 @@ const Render = {
     const U = Render.U, c = colors;
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
-    set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
+    set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
     set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
@@ -688,7 +744,7 @@ const Render = {
         P.blur.uniforms.t.value = P.b.texture; P.blur.uniforms.d.value.set(0, 1 / P.a.height); Render._pass(P.blur, P.a);
       }
     }
-    P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.85 : 0;
+    P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.92 : 0;
     P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
@@ -715,6 +771,19 @@ const Render = {
     const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
     const fx = b[0], fy = b[1], fz = b[2], ux = b[6], uy = b[7], uz = b[8], rx = b[3], ry = b[4], rz = b[5];
+    // tunnels: lower the camera under roofs, see through roof / wall pieces between camera and sphere
+    {
+      const hb = st.h + 2 * PHYS.R - 0.1, cb = Track.ceiling(st.s, st.x, hb);
+      const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
+      const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
+      // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
+      const fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
+      if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
+      Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
+      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8));
+      Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5;
+      if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
+    }
     // camera
     Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
     Render._rebase(Render.camPos[0], Render.camPos[1], Render.camPos[2]);
@@ -733,7 +802,7 @@ const Render = {
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
     if (g.shadows && alive) {
-      const tl = Track.surface(st.s, st.x, st.t);
+      const tl = Track.surface(st.s, st.x, st.t, null, st.h + 0.35);
       if (tl && st.h - Track._h < 12) {
         const sp = Track.world(st.s, st.x, Track._h + 0.03, Render._p, Render._b);
         S.shadow.visible = true; S.shadow.position.set(sp[0] - O[0], sp[1] - O[1], sp[2] - O[2]);
@@ -786,9 +855,9 @@ const Render = {
       tx += fx * 2.2; tz += fz * 2.2;
       lx = bx + fx * 1.2; ly = by; lz = bz + fz * 1.2;
     } else {
-      const back = 6.4, up = 2.5;
-      // look ahead along the track so curves are visible early
-      const ahead = Track.world(st.s + 14, st.x * 0.5, 0.4, Render._ahead || (Render._ahead = [0, 0, 0]));
+      const back = 6.4, up = Render.camUp;
+      // look ahead along the track so curves are visible early (at the height the sphere rides at)
+      const ahead = Track.world(st.s + 14, st.x * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
       if (st.alive || !view.dead) {
         tx = bx - fx * back + ux * up; ty = by - fy * back + uy * up + 0.4; tz = bz - fz * back + uz * up;
         lx = ahead[0]; ly = ahead[1]; lz = ahead[2];
