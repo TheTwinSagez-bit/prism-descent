@@ -141,6 +141,7 @@ const Main = {
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
+    Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
@@ -439,6 +440,7 @@ const Main = {
         Main.acc += dt * scale;
         // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
         // releasing and reversing stay fast. Analogue sticks pass through unchanged.
+        if (!Input.cfg.invert) run.mirrored = false; // Mirror World needs inverted steering for the whole run
         const raw = Input.steer(), cur = run.steerS || 0;
         const fast = Math.abs(raw) < Math.abs(cur) || raw * cur < 0 || Input.pad.steer !== 0;
         const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt;

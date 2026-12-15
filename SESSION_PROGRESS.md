@@ -120,6 +120,12 @@
   - the count restarts.
 - **v1.9.13, "Review fixes (pass K)":** K1–K4 fixed. Released together with 1.9.12.
   - Local full suite: unit 62, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 40, deploy 10.
+  - Pushed as `361a88c`; CI green, Pages deploy succeeded.
+- **Regression pass L** (v1.9.13):
+  - the fresh-clone suite of `361a88c` was green (unit 62, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0, browser 40, deploy 10);
+  - the independent review confirmed the jump timers and found one P1 (sideways-hop gap-jump farming, an old exploit) and three P3 (one a 1.9.13 regression in `recover`) — KNOWN_ISSUES L1–L4;
+  - the count restarts.
+- **v1.9.14, "Review fixes (pass L)":** L1–L4 fixed; local results: unit 63, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 (1,000 jumps, 0 deaths), browser 41, deploy 10.
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

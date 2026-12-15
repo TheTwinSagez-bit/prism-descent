@@ -66,7 +66,7 @@ const ACH = [
   ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
   ['owl', 'Night Owl', 'Play a run between midnight and 4 a.m.', 'hidden', 1, (D, r) => [r && new Date().getHours() < 4 ? 1 : 0, 1], true],
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
-  ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && Save.data.settings.controls.invert ? r.dist : 0, 500], true],
+  ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && r.mirrored ? r.dist : 0, 500], true],
   ['air', 'Frequent Flyer', 'Spend 60 seconds airborne in total.', 'hidden', 2, (D) => [D.stats.airTime, 60], true],
   // manual jumping (1.1)
   ['hop1', 'Lift Off', 'Jump for the first time.', 'jump', 1, (D) => [D.stats.hops, 1]],

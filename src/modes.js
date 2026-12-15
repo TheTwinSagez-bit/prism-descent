@@ -40,7 +40,7 @@ const Modes = {
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
-  params.fastFall = S.controls.fastFall !== false;
+  params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }

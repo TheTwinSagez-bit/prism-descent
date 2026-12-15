@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.13';
+const VERSION = '1.9.14';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2492,7 +2492,7 @@ const Physics = {
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
       deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
-      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0,
+      jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
   },
@@ -2521,7 +2521,7 @@ const Physics = {
         const vj = Physics.jumpSpeed(P);
         st.vh = (st.grounded ? st.vh : Math.max(st.vh, 0)) + vj;
         // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
-        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h;
+        st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.h; st.takeX = st.x;
         st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
         st.manualAir = true; st.overGap = false; st.launched = false;
         ev.push(['jump', vj]);
@@ -2577,7 +2577,7 @@ const Physics = {
         if (tile.kind === 2 && tile.trig < 0) tile.trig = st.t;
       } else {
         // left the surface: edge, step down, or ramp lip
-        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h;
+        st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.h; st.takeX = st.x;
         st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
@@ -2597,7 +2597,11 @@ const Physics = {
       tile = r ? Track.surface(st.s, st.x, st.t, r, top) : null;
       surfH = Track._h;
       // a gap: nothing below, or (from a roof) nothing but the ground far beneath
-      if (st.manualAir && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) st.overGap = true;
+      // A sideways overhang past an edge is not a gap: the track must be open along the take-off line too.
+      if (st.manualAir && !st.overGap && (!tile || (st.fromRoof && surfH < st.takeH - 1.5))) {
+        const t2 = Track.surface(st.s, st.takeX, st.t, r, top);
+        if (!t2 || (st.fromRoof && Track._h < st.takeH - 1.5)) st.overGap = true;
+      }
       const bt = r && Track.blocker(st.s, st.x, st.t, r, top, st.h + 0.02, st.h + D - 0.02);
       const mid = (Track._bb + Track._bh) / 2;
       if (bt && bt.roof && st.h + PHYS.R >= mid) {
@@ -2726,7 +2730,8 @@ const Physics = {
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
-    st.jumpBuf = 0; st.airT = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; // the void fall's air time never counts as a landing st.boostAdd = 0; st.drop = false; st.dropping = false;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
+    st.airT = 0; // the void fall's air time never counts as a landing
   },
 };
 
@@ -3832,7 +3837,7 @@ const Modes = {
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
   const params = Object.assign({}, M.params(S));
-  params.fastFall = S.controls.fastFall !== false;
+  params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
   if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
@@ -4079,7 +4084,7 @@ const ACH = [
   ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
   ['owl', 'Night Owl', 'Play a run between midnight and 4 a.m.', 'hidden', 1, (D, r) => [r && new Date().getHours() < 4 ? 1 : 0, 1], true],
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
-  ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && Save.data.settings.controls.invert ? r.dist : 0, 500], true],
+  ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && r.mirrored ? r.dist : 0, 500], true],
   ['air', 'Frequent Flyer', 'Spend 60 seconds airborne in total.', 'hidden', 2, (D) => [D.stats.airTime, 60], true],
   // manual jumping (1.1)
   ['hop1', 'Lift Off', 'Jump for the first time.', 'jump', 1, (D) => [D.stats.hops, 1]],
@@ -4940,7 +4945,7 @@ const SCREENS = {
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
         W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
@@ -5636,6 +5641,7 @@ const Main = {
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
+    Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
@@ -5934,6 +5940,7 @@ const Main = {
         Main.acc += dt * scale;
         // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
         // releasing and reversing stay fast. Analogue sticks pass through unchanged.
+        if (!Input.cfg.invert) run.mirrored = false; // Mirror World needs inverted steering for the whole run
         const raw = Input.steer(), cur = run.steerS || 0;
         const fast = Math.abs(raw) < Math.abs(cur) || raw * cur < 0 || Input.pad.steer !== 0;
         const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt;

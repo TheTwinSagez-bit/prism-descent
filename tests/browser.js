@@ -454,6 +454,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass L: Mirror World needs inverted steering for the whole run; Fast fall setting applies mid-run', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = false; const C = Save.data.settings.controls, A = Save.data.progress.achievements;
+      delete A.mirror; C.invert = false; C.fastFall = true;
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      C.invert = true; for (let i = 0; i < 10; i++) Main.update(1 / 60); Main.run.dist = 600; Main.endRun('crash');
+      const late = !!A.mirror;
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60); Main.run.dist = 600; Main.endRun('crash');
+      const whole = !!A.mirror; C.invert = false; delete A.mirror;
+      Main.startRun('classic', { instant: true }); Main.pause(); UI.show('settings', { tab: 'controls' });
+      const inp = document.querySelector('input[aria-label="Fast fall"]'); if (inp) inp.click();
+      const ff = Main.run.P.fastFall; if (inp) inp.click();
+      return { late, whole, found: !!inp, ff, ff2: Main.run.P.fastFall };
+    });
+    ok(!r.late, 'inverting late does not unlock Mirror World');
+    ok(r.whole, 'a whole inverted run unlocks it');
+    ok(r.found && r.ff === false && r.ff2 === true, 'fast fall follows the setting mid-run: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('review pass E: leaving Automatic graphics restores full resolution', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; const prev = G.preset;

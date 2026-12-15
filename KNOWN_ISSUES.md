@@ -179,6 +179,16 @@ The jump buffer and coyote logic was reviewed and found correct.
 | K3 | P3: a Practice run reopened at its checkpoint and finished again earned its full XP again (unlimited XP) | ✅ 1.9.13 (only new XP is awarded; browser test) |
 | K4 | P3: the results hint said R retries, but in Practice with checkpoints R goes to the last checkpoint | ✅ 1.9.13 (hint names it; browser test) |
 
+## Found by regression pass L (independent full review of `src/` on v1.9.13; one P1)
+The jump buffer and coyote logic was reviewed again and found correct.
+
+| # | Issue | Status |
+|---|---|---|
+| L1 | P1: a small sideways hop that poked past the track edge (or off a roof's open side) scored "Gap jump", and on roofs a rooftop chain landing too. This allowed hop farming in ranked modes and reopened #2 | ✅ 1.9.14 (a gap counts only if the track is also open along the take-off line; unit test with the reviewer's edge hop and a real gap) |
+| L2 | P3: the 1.9.13 K2 fix put a comment mid-line in `Physics.recover`, which disabled the boost and fast-fall reset after it | ✅ 1.9.14 (unit test asserts the reset) |
+| L3 | P3: *Mirror World* checked the invert setting at the end of the run, so turning it on just before crashing unlocked it | ✅ 1.9.14 (the whole run must be inverted; browser test) |
+| L4 | P3: turning Fast fall off or on from the pause menu only took effect on the next run | ✅ 1.9.14 (applies at once, like Manual jump; browser test) |
+
 **Design note for the owner (not a defect, unchanged):**
 - Zen runs cannot be lost, yet they count toward lifetime statistics and the time- and distance-based achievements. This has been deliberate since 1.9.5 ("Zen can be finished and counts").
 - If Zen should not unlock *Five Minutes Flat* and similar achievements, exclude it from the per-run achievement check.

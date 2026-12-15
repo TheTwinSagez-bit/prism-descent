@@ -203,7 +203,35 @@ t('recover: the void fall never counts as air time for the next landing', () => 
     if (!recovered && st.h < -3) { G.Physics.recover(st); recovered = true; }
     ev.length = 0;
   }
-  ok(recovered, 'fell off and recovered'); ok(landAir >= 0 && landAir < 0.5, 'air time of the landing after a recovery: ' + landAir);
+  ok(recovered, 'fell off and recovered'); eq([st.boostAdd, st.drop, st.dropping], [0, false, false], 'recover resets boost and fast fall'); ok(landAir >= 0 && landAir < 0.5, 'air time of the landing after a recovery: ' + landAir);
+});
+t('gap jumps: jumping across a real gap scores, a sideways hop past the edge does not', () => {
+  // a real gap: three rows of track removed straight ahead, jumped from the centre and from near an edge
+  let gaps = 0;
+  for (const x0 of [0, -1.5, 1.5]) {
+    const P = flat('GJ' + x0, 30); for (let i = 44; i < 47; i++) G.Track.row(i).tiles.length = 0;
+    const st = G.Physics.create(P, 40 * G.ROW); st.x = x0; const ev = []; let land = null;
+    for (let k = 0; k < 400 && st.alive && !land; k++) {
+      if (st.s > 42.5 * G.ROW && !st.manualAir && st.grounded) G.Physics.requestJump(st);
+      G.Physics.step(st, 0, G.SIM_DT, P, { lethal: true }, ev);
+      land = ev.find((e) => e[0] === 'land' && e[5]); ev.length = 0;
+    }
+    ok(land, 'cleared the gap from x=' + x0); if (land && land[6]) gaps++;
+  }
+  eq(gaps, 3, 'real gap jumps scored');
+  // sideways: jump near the edge of a plain straight, poke past it, steer back
+  const P = flat('GJS', 30); let fake = 0, tries = 0;
+  for (let i = 30; i < 300; i += 9) {
+    const r = G.Track.row(i); if (!r || r.tiles.length !== 1) continue;
+    const tl = r.tiles[0], st = G.Physics.create(P, r.s0 + 0.1); st.x = tl.x1 - 0.3; st.h = tl.h0; st.grounded = true; st.tile = tl;
+    G.Physics.requestJump(st); const ev = []; tries++;
+    for (let k = 0; k < 300 && st.alive; k++) {
+      G.Physics.step(st, k < 18 ? 1 : -1, G.SIM_DT, P, { lethal: false }, ev);
+      if (ev.some((e) => e[0] === 'land')) { if (ev.find((e) => e[0] === 'land')[6]) fake++; break; }
+      ev.length = 0;
+    }
+  }
+  ok(tries > 10, 'sideways trials'); eq(fake, 0, 'sideways hops scored as gap jumps');
 });
 t('coyote time: never after an intentional takeoff (manual jump off an edge)', () => {
   const P = flat('JT', 30), st = G.Physics.create(P);

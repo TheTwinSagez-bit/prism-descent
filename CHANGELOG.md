@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.14] — 2026-12-15 — Review fixes (pass L)
+
+Patch from regression pass L, an independent full review of `src/` on v1.9.13. It confirmed the jump timers. It found one P1 scoring exploit and three P3 defects, one of which was a 1.9.13 regression. Details are in KNOWN_ISSUES L1–L4.
+
+### Fixed
+- **Gap-jump farming (P1):** hopping sideways so that the ball's centre briefly passed the track edge, or a roof's open side, no longer scores "Gap jump" or a rooftop chain landing. A gap counts only when the track is open along the take-off line too. Real gaps and roof-to-roof jumps still score.
+- **Recovery reset (1.9.13 regression):** a comment in `Physics.recover` had disabled the boost and fast-fall reset; restored.
+- ***Mirror World*:** needs inverted steering for the whole run, not just at the end.
+- **Fast fall setting:** changing it from the pause menu applies at once.
+
 ## [1.9.13] — 2026-12-15 — Review fixes (pass K)
 
 Patch from regression pass K, an independent full review of `src/` on v1.9.12. It confirmed the jump buffer and coyote logic. It found four P3 defects, with no P0–P2 and no regressions. Details are in KNOWN_ISSUES K1–K4.
