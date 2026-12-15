@@ -15,7 +15,7 @@ t('contrast', () => { ok(Math.abs(G.Color.contrast('#000000', '#ffffff') - 21) <
 t('ensureContrast', () => { const c = G.Color.ensureContrast('#808080', '#7a7a7a', 3); ok(G.Color.contrast(c, '#7a7a7a') >= 3, c); });
 
 // ---- themes ----
-t('25+ themed presets (+ accessibility)', () => { ok(G.PRESETS.length >= 26, 'presets ' + G.PRESETS.length); });
+t('50 themed presets (including accessibility)', () => { ok(G.PRESETS.length >= 50, 'presets ' + G.PRESETS.length); });
 const REQUIRED = ['Toxic Green', 'Blood Moon', 'Arctic Ice', 'Midnight Purple', 'Solar Flare', 'Cyberpunk', 'Ocean Depths', 'Cotton Candy', 'Golden Eclipse', 'Monochrome', 'Inferno', 'Radioactive', 'Vaporwave', 'Cherry Blossom', 'Deep Space', 'Electric Blue', 'Blackout', 'Whiteout', 'Emerald City', 'Crimson Void', 'Tropical Sunset', 'Aurora Borealis', 'Amethyst Storm', 'Holographic', 'Rainbow Rush'];
 t('all required preset names exist', () => { for (const n of REQUIRED) ok(G.PRESETS.some((p) => p.name === n), n); });
 t('every preset passes the studio readability check (sphere, hazards, edges, text, score)', () => { for (const p of G.PRESETS) { const w = G.Themes.warnings(p); ok(!w.length, p.name + ': ' + w.join('; ')); } });
@@ -299,6 +299,20 @@ t('theme codes from earlier versions still import (v1, v2)', () => {
     const d1 = G.Themes.decode(oldCode(p, G.COLOR_KEYS_V1, 1)); eq(d1.colors.jumpFx, p.colors.landFx, 'v1 jumpFx');
     for (const k of ['tunnelExt', 'roof', 'roofEdge']) ok(G.Color.valid(d1.colors[k]), k);
   }
+});
+t('biomes: deterministic per seed, start in Neon City, never repeat back to back, blend smoothly', () => {
+  const sched = (seed) => { G.Track.reset(seed, {}); const out = []; for (let s = 0; s < 40000; s += 250) out.push(G.Biomes.at(s).idx); return out.join(); };
+  eq(sched('BIO-A'), sched('BIO-A')); ok(sched('BIO-A') !== sched('BIO-B'), 'seeds differ');
+  G.Track.reset('BIO-A', {});
+  eq(G.Biomes.at(10).idx, 0); eq(G.Biomes.at(5000, false).idx, 0);
+  const off = G.Biomes.at(5000, false).p; for (const k of Object.keys(G.BIOMES[0].p)) eq(off[k], G.BIOMES[0].p[k]);
+  G.Biomes.at(40000);
+  for (let i = 1; i < G.Biomes.sched.length; i++) ok(G.Biomes.sched[i][1] !== G.Biomes.sched[i - 1][1], 'repeat at ' + i);
+  const seen = new Set(G.Biomes.sched.slice(0, 6).map((x) => x[1])); eq(seen.size, G.BIOMES.length, 'all six in the first six stretches');
+  // no parameter jumps: over 1 m the blended values move by at most 1 % of the largest range
+  let prev = Object.assign({}, G.Biomes.at(0.5).p), worst = 0;
+  for (let s = 1; s < 30000; s += 1) { const p = G.Biomes.at(s).p; for (const k in p) worst = Math.max(worst, Math.abs(p[k] - prev[k]) / 30); Object.assign(prev, p); }
+  ok(worst < 0.01, 'largest step ' + worst);
 });
 t('save migration gives old saves a free jump binding', () => {
   const d = G.Save.validate({ v: 2, settings: { controls: { keys: { left: ['ArrowLeft', 'KeyW'], right: ['ArrowRight', 'KeyD'] } } } });

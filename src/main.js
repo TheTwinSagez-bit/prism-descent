@@ -68,6 +68,7 @@ const Main = {
     if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
+    Main.biomes = S.gfx.biomes !== false; Render.flashOK = !S.access.flashReduce && !g.reducedMotion && !S.access.reducedMotion;
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
@@ -449,7 +450,18 @@ const Main = {
     }
     if (Main.debug) Main.dbgFrame(st);
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
+    // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
+    // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
+    if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
+    Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     Render.frame(st, view);
+    // announce a new biome once it dominates the view
+    if (Main.run && Main.state === 'playing' && Render.biome != null) {
+      const run = Main.run;
+      if (run.biome == null) run.biome = Render.biome;
+      else if (Render.biome !== run.biome) { run.biome = Render.biome; run.biomes = (run.biomes || 1) + 1; if (Render.biomesOn) UI.pop(Biomes.name(Render.biome)); }
+    }
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
   takeScreenshot() {

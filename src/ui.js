@@ -481,6 +481,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
+        W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
         W.toggle('FPS counter', G.showFps, (v) => { G.showFps = v; apply(); }),

@@ -40,6 +40,7 @@ const Render = {
     const scene = Render.scene = new THREE.Scene();
     Render.camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 2000);
     Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
+    Render._tA = new THREE.Color(); Render._tB = new THREE.Color();
     Render.ok = true;
     window.addEventListener('resize', Render.resize);
     Render.resize();
@@ -54,7 +55,7 @@ const Render = {
     r.setClearColor(0x000000, 1);
     // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
-    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) Render.lost = false; });
+    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) { Render.lost = false; Render.dirty = true; } });
     if (old) {
       old.replaceWith(canvas);
       // release the old context now: browsers cap live WebGL contexts (~16) and kill the oldest otherwise
@@ -66,6 +67,7 @@ const Render = {
     Render._post = null;
   },
   resize() {
+    Render.dirty = true;
     if (!Render.ok) return;
     const w = Render.host.clientWidth || window.innerWidth, h = Render.host.clientHeight || window.innerHeight;
     Render.W = w; Render.H = h;
@@ -571,14 +573,21 @@ const Render = {
 
   // ------------------------------------------------------------------ sky, stars, skyline, motes
   _buildSky() {
-    const SKU = Render.SKU = { gC: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Color()) }, gP: { value: [0, 0.2, 0.4, 0.6, 0.8, 1] }, gN: { value: 3 }, cFog: { value: new THREE.Color() }, time: { value: 0 } };
+    const SKU = Render.SKU = { gC: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Color()) }, gP: { value: [0, 0.2, 0.4, 0.6, 0.8, 1] }, gN: { value: 3 }, cFog: { value: new THREE.Color() }, time: { value: 0 },
+      tint: { value: new THREE.Color() }, tintAmt: { value: 0 }, aurora: { value: 0 }, flash: { value: 0 }, cAur1: { value: new THREE.Color() }, cAur2: { value: new THREE.Color() } };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 16), new THREE.ShaderMaterial({
       uniforms: SKU, side: THREE.BackSide, depthWrite: false,
       vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 gC[6]; uniform float gP[6]; uniform int gN; uniform vec3 cFog; varying vec3 vD;
+      fragmentShader: `uniform vec3 gC[6]; uniform float gP[6]; uniform int gN; uniform vec3 cFog, tint, cAur1, cAur2; uniform float time, tintAmt, aurora, flash; varying vec3 vD;
         void main(){ float t = clamp(vD.y * 1.6, 0.0, 1.0); vec3 c = gC[0];
           for (int i = 1; i < 6; i++){ if (i >= gN) break; c = mix(c, gC[i], clamp((t - gP[i-1]) / max(gP[i] - gP[i-1], 0.001), 0.0, 1.0)); }
+          c = mix(c, tint, tintAmt);
+          if (aurora > 0.001) { // biome: slow ribbons of light (colours from the theme)
+            float a = atan(vD.z, vD.x), rib = sin(a * 3.0 + time * 0.12 + sin(a * 7.0 + time * 0.27) * 0.7);
+            float y = vD.y - 0.15 - 0.05 * rib, band = exp(-y * y / 0.0035) + 0.6 * exp(-(y - 0.08) * (y - 0.08) / 0.0015);
+            c += mix(cAur1, cAur2, 0.5 + 0.5 * rib) * band * aurora * 0.5 * (0.75 + 0.25 * sin(a * 23.0 + time * 0.5)); }
           float below = smoothstep(0.0, -0.25, vD.y); c = mix(c, cFog, below * 0.85);
+          c = mix(c, vec3(1.0), flash * 0.28 * (1.0 - below));
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     sky.renderOrder = 100; sky.frustumCulled = false; // drawn after the track: depth test skips covered pixels
@@ -605,21 +614,26 @@ const Render = {
     const N = 160;
     const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     geo.setAttribute('iData', new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4));
-    Render.cityU = { cBody: { value: new THREE.Color() }, cEdge: { value: new THREE.Color() }, cWin: { value: new THREE.Color() }, cFog: { value: new THREE.Color() }, fogD: { value: 0.004 }, time: Render.U.time };
+    Render.cityU = { cBody: { value: new THREE.Color() }, cEdge: { value: new THREE.Color() }, cWin: { value: new THREE.Color() }, cFog: { value: new THREE.Color() }, fogD: { value: 0.004 }, time: Render.U.time,
+      spire: { value: 0 }, hMul: { value: 1 }, wMul: { value: 1 }, win: { value: 1 }, edge: { value: 1 }, band: { value: 0 } };
     const city = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
       uniforms: Render.cityU,
-      vertexShader: `attribute vec4 iData; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
-        void main(){ vL = position; vD = iData; vN = normal; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(position,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 cBody,cEdge,cWin,cFog; uniform float fogD, time; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
+      vertexShader: `attribute vec4 iData; uniform float spire, hMul, wMul; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
+        void main(){ vL = position; vD = iData; vN = normal;
+          vec3 p = position; p.y *= hMul; p.xz *= wMul * mix(1.0, max(0.04, 1.0 - 0.96 * position.y), spire); // biome silhouettes
+          vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(p,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 cBody,cEdge,cWin,cFog; uniform float fogD, time, win, edge, band; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
         ${GLSL_NOISE}
         void main(){ vec3 sz = vD.xyz; vec3 c = cBody;
           vec2 f = abs(vN.x) > 0.5 ? vec2(vL.z * sz.z, vL.y * sz.y) : vec2(vL.x * sz.x, vL.y * sz.y);
           if (abs(vN.y) < 0.5) { vec2 cell = floor(f / vec2(4.0, 5.0)); vec2 w = fract(f / vec2(4.0, 5.0));
             float lit = step(0.55, hash13(vec3(cell, vD.w))) * step(0.25, w.x) * step(w.x, 0.75) * step(0.3, w.y) * step(w.y, 0.75);
             lit *= 0.75 + 0.25 * sin(time * 0.7 + vD.w * 13.0 + cell.x);
-            c = mix(c, cWin, lit); }
+            c = mix(c, cWin, lit * win);
+            if (band > 0.001) { float bl = smoothstep(0.80, 0.9, fract(f.y / 11.0 + vD.w)) * (0.7 + 0.3 * sin(time * 1.3 + vD.w * 5.0)); c = mix(c, cEdge, band * bl); c += cEdge * band * bl * 0.5; } }
           vec3 a = abs(vL - vec3(0.0, 0.5, 0.0)) * 2.0; float e = max(max(min(a.x, a.y), min(a.y, a.z)), min(a.x, a.z));
-          c = mix(c, cEdge, smoothstep(0.97, 0.995, e));
+          float el = smoothstep(0.97, 0.995, e);
+          c = mix(c, cEdge, el * min(1.0, edge)); c += cEdge * el * max(0.0, edge - 1.0) * 0.6;
           gl_FragColor = vec4(mix(c, cFog, 1.0 - exp(-fogD * fogD * vDist * vDist)), 1.0); }`,
     }), N);
     const rng = RNG(99), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
@@ -636,10 +650,10 @@ const Render = {
     const M = 260, mp = new Float32Array(M * 3);
     for (let i = 0; i < M * 3; i++) mp[i] = (Math.random() - 0.5) * 60;
     const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3).setUsage(THREE.DynamicDrawUsage));
-    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 } };
+    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 } };
     Render.motes = new THREE.Points(mg, new THREE.ShaderMaterial({
       uniforms: Render.moteU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float scale; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * scale / max(-mv.z, 0.5), 1.0, 8.0); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `uniform float scale, size; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 c; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; if (dot(d,d) > 0.25) discard; gl_FragColor = vec4(c * vA * 0.7, vA); }`,
     }));
     Render.motes.frustumCulled = false; Render.motesP = mp;
@@ -648,6 +662,7 @@ const Render = {
 
   // ------------------------------------------------------------------ theme / cosmetics / gfx
   applyTheme(colors, ranges, gradient) {
+    Render.dirty = true;
     if (!Render.ok) return;
     Render.colors = colors; Render.ranges = ranges;
     const U = Render.U, c = colors;
@@ -671,14 +686,16 @@ const Render = {
     for (let i = 0; i < 6; i++) { const st = g[Math.min(i, g.length - 1)]; SK.gC.value[i].set(st.c); SK.gP.value[i] = st.p; }
     SK.cFog.value.set(c.fog);
     Render.starU.c.value.set(c.stars);
-    Render.starU.amt.value = Color.lum(c.sky) > 0.45 ? 0.25 : 1;
+    Render.starBase = Color.lum(c.sky) > 0.45 ? 0.25 : 1; Render.starU.amt.value = Render.starBase;
+    SK.cAur1.value.set(c.boost); SK.cAur2.value.set(c.trackGlow); Render._bKey = '';
     const CU = Render.cityU; CU.cBody.value.set(c.skyline); CU.cEdge.value.set(c.buildingEdge); CU.cWin.value.set(c.windows); CU.cFog.value.set(c.fog);
-    CU.fogD.value = Math.max(0.0012, ranges.fogDensity * 0.18);
+    Render.cityFogBase = Math.max(0.0012, ranges.fogDensity * 0.18); CU.fogD.value = Render.cityFogBase * (Render.fogMul || 1);
     Render.moteU.c.value.set(c.envParticles);
     Render.lights.amb.color.set(c.ambient); Render.lights.dir.color.set(c.sun);
     Render.renderer.setClearColor(c.fog, 1);
   },
   applyCosmetics(cos) {
+    Render.dirty = true;
     if (!Render.ok) return;
     const S = Render.SU;
     S.mat.value = Cosmetics.idx(MATERIALS, cos.material);
@@ -697,6 +714,7 @@ const Render = {
     Render.S.mesh.renderOrder = 4;
   },
   applyGfx(g) {
+    Render.dirty = true;
     Render.gfx = g;
     if (!Render.ok) return;
     if (g.aa !== Render.aa) { try { Render._createRenderer(g.aa); if ((typeof Main !== 'undefined')) Main.rebindCanvas(); } catch (e) { Log.err(e, 'aa'); } }
@@ -720,7 +738,7 @@ const Render = {
   _applyFog() {
     if (!Render.U) return;
     const dist = (Render.gfx && Render.gfx.dist) || 160;
-    Render.U.fogD.value = Math.max(Render.themeFog || 0.01, 1.3 / dist);
+    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist);
   },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {
@@ -783,6 +801,28 @@ const Render = {
     const F = Render.F;
     for (let i = 0; i < F.live; i++) { F.p[i * 3] -= dx; F.p[i * 3 + 1] -= dy; F.p[i * 3 + 2] -= dz; }
   },
+  // biome scenery at the sphere's distance (Biomes.at blends parameters; colours come from the theme)
+  biomesOn: true, flashOK: true, fogMul: 1, _flash: 0, _bKey: '',
+  _biome(st, dt) {
+    const B = Biomes.at(st.s, Render.biomesOn && !!Render.colors), P = B.p, c = Render.colors;
+    Render.biome = B.idx;
+    const CU = Render.cityU, SK = Render.SKU;
+    CU.spire.value = P.spire; CU.hMul.value = P.hMul; CU.wMul.value = P.wMul; CU.win.value = P.win; CU.edge.value = P.edge; CU.band.value = P.band;
+    if (c) {
+      const key = B.a + '|' + B.b;
+      if (key !== Render._bKey) { Render._bKey = key; Render._tA.set(c[BIOMES[B.a].tint] || c.horizon); Render._tB.set(c[BIOMES[B.b].tint] || c.horizon); }
+      SK.tint.value.copy(Render._tA).lerp(Render._tB, B.t);
+    }
+    SK.tintAmt.value = P.tintAmt; SK.aurora.value = P.aurora;
+    // storm: an occasional distant flash (never with reduced flashes / reduced motion)
+    if (P.storm > 0.5 && Render.flashOK && Math.random() < dt * 0.12 * P.storm) Render._flash = 1;
+    Render._flash = Math.max(0, Render._flash - dt * 3.5);
+    SK.flash.value = Render.flashOK ? Render._flash * Math.min(1, P.storm * 2) : 0;
+    Render.starU.amt.value = (Render.starBase || 1) * P.stars;
+    if (Math.abs(P.fogMul - Render.fogMul) > 1e-3) { Render.fogMul = P.fogMul; Render._applyFog(); CU.fogD.value = (Render.cityFogBase || 0.004) * P.fogMul; }
+    return P;
+  },
+  _tA: null, _tB: null,
   // st: physics state; view: { dt, time, demo, dead }
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
@@ -842,14 +882,18 @@ const Render = {
     // sky / stars / skyline / motes follow the camera
     const cx = Render.camPos[0] - O[0], cy = Render.camPos[1] - O[1], cz = Render.camPos[2] - O[2];
     Render.sky.position.set(cx, cy, cz); Render.stars.position.set(cx, cy, cz); Render.city.position.set(cx, cy, cz);
+    const BP = Render._biome(st, dt);
     if (Render.motes.visible) {
-      const mp = Render.motesP, n = mp.length / 3;
+      const mp = Render.motesP, n = mp.length / 3, vy = BP.vy * dt, vx = BP.vx * dt, wob = BP.wob * dt;
+      const wrap = (k, c) => { const d = mp[k] - c; if (d > 30) mp[k] -= 60; else if (d < -30) mp[k] += 60; };
       for (let i = 0; i < n; i++) {
-        mp[i * 3 + 1] += Math.sin(time * 0.5 + i) * dt * 0.4;
-        for (let j = 0; j < 3; j++) { const c = [cx, cy, cz][j]; let d = mp[i * 3 + j] - c; if (d > 30) mp[i * 3 + j] -= 60; else if (d < -30) mp[i * 3 + j] += 60; }
+        const k = i * 3;
+        mp[k] += vx; mp[k + 1] += vy + Math.sin(time * 0.5 + i) * wob;
+        wrap(k, cx); wrap(k + 1, cy); wrap(k + 2, cz);
       }
       Render.motes.geometry.attributes.position.needsUpdate = true;
       Render.moteU.scale.value = Render.H * Render.renderer.getPixelRatio() * 0.6;
+      Render.moteU.size.value = BP.size;
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);

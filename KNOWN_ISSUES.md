@@ -37,15 +37,15 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | 12 | Practice (including invincible runs) can unlock per-run achievements | ✅ |
 | 13 | Save sanitising: XP has no upper clamp; records and leaderboard fields of the wrong type show NaN or Invalid Date | ✅ |
 | 14 | Saves from a newer version are cut down without a backup | ⬜ |
-| 15 | Text-size setting misses 12 px labels (version line, key hints, stat labels, kbd, table headers) | ⬜ |
+| 15 | Text-size setting misses 12 px labels (version line, key hints, stat labels, kbd, table headers) | 🔧 fixed in unreleased v1.4.0 WIP |
 | 16 | Confirm and prompt dialogs don't trap focus; Esc leaves their promise unresolved | ✅ |
 | 17 | Esc needs two presses when a toggle or slider is focused (`_typing` treats them as text fields) | ✅ |
 | 18 | On Automatic graphics, the sliders show values that aren't in effect | ⬜ |
 | 19 | "Race seed" from a Time Trial record ignores that record's duration | ✅ |
 | 20 | Time played shows minutes only (600:00.0 for 10 h) | ⬜ |
 | 21 | The default Prism theme fails the studio's own sphere/track contrast check (1.2:1); 4 more presets failed it too | ✅ unit "every preset passes the studio readability check" |
-| 22 | Leaderboard and record tables overflow on phones | ⬜ |
-| 23 | Touch targets under 40 px (small buttons, swatches, summaries) | ⬜ |
+| 22 | Leaderboard and record tables overflow on phones | 🔧 fixed in unreleased v1.4.0 WIP |
+| 23 | Touch targets under 40 px (small buttons, swatches, summaries) | 🔧 fixed in unreleased v1.4.0 WIP |
 | 24 | Two open tabs overwrite each other's progress | ⬜ |
 | 25 | Main menu panel clips its bottom stat chips at 1280x720 | ✅ two-column nav on short screens (browser screenshot 01-menu) |
 | 26 | Tunnel roof fade uses a coarse dither that reads as noise across the screen | ⬜ |
@@ -58,7 +58,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | # | Issue | Status |
 |---|---|---|
 | R3 | Bloom adds a full-screen pass even where its effect is small; consider half-resolution bloom on High | ⬜ |
-| R4 | The game keeps rendering every frame while paused | ⬜ |
+| R4 | The game keeps rendering every frame while paused | 🔧 fixed in unreleased v1.4.0 WIP |
 | R5 | Music keeps full volume on the pause menu (no ducking); no tunnel ambience | ⬜ |
 | R6 | The service worker has no network timeout: on a very slow connection the first load waits for the network | ⬜ |
 

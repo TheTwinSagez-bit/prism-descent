@@ -92,7 +92,7 @@ const PRESETS = [
   T('Solar Flare', '#3a0f00', '#ff8a00', '#2b1405', '#3a1c08', '#ffb000', '#ffe36e', '#fff4c2', '#ff5a00', '#00d0ff', '#002a3a', '#ffb000', { ranges: { trackGlowAmt: 0.8 } }),
   T('Cyberpunk', '#0b0420', '#ff2a6d', '#120826', '#1a0b33', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', { colors: { windows: '#f9f871', buildingEdge: '#05d9e8' } }),
   T('Ocean Depths', '#000d1a', '#00334d', '#002233', '#003044', '#00c2c7', '#7af5ff', '#ffcf56', '#006c7a', '#ff6b4a', '#200a00', '#3de0e6', { ranges: { fogDensity: 0.02 } }),
-  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
+  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf', { colors: { speedo: '#c2187f' } }),
   T('Golden Eclipse', '#050403', '#3d2a05', '#120e06', '#1c1508', '#d4a017', '#ffe08a', '#fff1b8', '#8a6400', '#ff4a2a', '#2a0800', '#e8b923'),
   T('Monochrome', '#0e0e0e', '#3a3a3a', '#1a1a1a', '#222222', '#8a8a8a', '#ffffff', '#ffffff', '#444444', '#ffffff', '#000000', '#ffffff', { colors: { hazardEdge: '#000000', stars: '#ffffff' } }),
   T('Inferno', '#1a0200', '#b32400', '#240600', '#320a00', '#ff4800', '#ffb200', '#ffef9e', '#ff3000', '#1affd5', '#001a14', '#ff6a00', { ranges: { trackGlowAmt: 0.9 } }),
@@ -110,6 +110,28 @@ const PRESETS = [
   T('Amethyst Storm', '#140a24', '#4b2a78', '#1e1033', '#281645', '#b57bff', '#e8d0ff', '#ffe66d', '#7a3cff', '#48f0ff', '#0a2a30', '#c79bff'),
   T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#7f9cff', '#8a5cff', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
   T('Rainbow Rush', '#10061f', '#3a0d5c', '#120a22', '#1a0f30', '#ff3b3b', '#ffd23b', '#ffffff', '#ff3b3b', '#ffffff', '#000000', '#ff3bd2', { rainbow: ['trackGrid', 'trackBorder', 'ballSecondary', 'trail', 'trail2', 'hudAccent', 'buildingEdge'], rainbowSpeed: 1, colors: { hazardEdge: '#000000' } }),
+  // added in 1.4 (original palettes)
+  T('Glacier Mint', '#bfeee6', '#f2fffb', '#f7fffd', '#e3f7f1', '#5cc9b0', '#167a6a', '#ff5d73', '#ffffff', '#1d3557', '#ffb703', '#169c86'),
+  T('Desert Mirage', '#3b1f2b', '#f4a261', '#2a1a14', '#38241b', '#e9c46a', '#f4a261', '#2ec4b6', '#fefae0', '#e63946', '#3b0d11', '#e9c46a'),
+  T('Neon Jungle', '#020d06', '#0c3b1c', '#06160b', '#0a2212', '#00ff9c', '#ff3cac', '#ffe600', '#00ff9c', '#ff3cac', '#2b0018', '#00ff9c'),
+  T('Lavender Dusk', '#2b2350', '#c9a7eb', '#1d1838', '#272048', '#b39cff', '#ffc6ff', '#ffd166', '#ffffff', '#ff5d8f', '#30102a', '#c9a7eb'),
+  T('Copper Forge', '#140a05', '#6b2d0f', '#1c110b', '#2a1810', '#ff8c42', '#ffb26b', '#4ee1ff', '#ffffff', '#ffd23f', '#3a1500', '#ff8c42'),
+  T('Sea Glass', '#0f3b47', '#7fd1c7', '#e8f6f3', '#d2eeea', '#3aa6a0', '#063f40', '#ff6f59', '#ffffff', '#123c50', '#ffcf56', '#3aa6a0', { colors: { speedo: '#ffffff' } }),
+  T('Midnight Circuit', '#00040f', '#001a33', '#000a17', '#03142a', '#00b4ff', '#39ff14', '#ff2e88', '#00b4ff', '#ffea00', '#2a2400', '#00b4ff'),
+  T('Peach Fuzz', '#ffd6c2', '#fff1e8', '#fff8f3', '#ffe9dc', '#ff9e7a', '#e0607e', '#5b5fc7', '#ffffff', '#3d2c5c', '#ffb84d', '#e0607e'),
+  T('Thunderhead', '#1b1f2a', '#4a5568', '#20252f', '#2a303c', '#9fb3c8', '#f6e05e', '#f6e05e', '#ffffff', '#fc5c65', '#2d0a0d', '#9fb3c8'),
+  T('Koi Pond', '#062a3a', '#1b6f8a', '#0a3344', '#0e3f53', '#5ec8e5', '#ff7b39', '#ff7b39', '#ffffff', '#ffe066', '#4a1f00', '#5ec8e5'),
+  T('Mono Red', '#0a0a0a', '#2a2a2a', '#111111', '#191919', '#e10600', '#ffffff', '#ffffff', '#e10600', '#e10600', '#300000', '#e10600'),
+  T('Lime Soda', '#e9ffd1', '#fbfff2', '#fbfff5', '#eefbdc', '#8bd346', '#2f7d1c', '#ff4f8b', '#ffffff', '#24324a', '#ffb000', '#4caf27'),
+  T('Ultraviolet', '#0b0018', '#2a0050', '#120022', '#1a0033', '#c04bff', '#00f0ff', '#00f0ff', '#ffffff', '#ff2079', '#300012', '#c04bff'),
+  T('Rust Belt', '#2b1d16', '#8a5a3c', '#3a2a20', '#46342a', '#d9895b', '#f2c29b', '#7dd3fc', '#ffffff', '#ffd54f', '#40220f', '#d9895b'),
+  T('Snowfield', '#cfe2f3', '#ffffff', '#ffffff', '#eef4fa', '#9ab8d6', '#3d6c9e', '#e63946', '#ffffff', '#1d2d44', '#ff9f1c', '#3d6c9e'),
+  T('Abyssal Glow', '#000814', '#001d3d', '#00101f', '#001629', '#00f5d4', '#9b5de5', '#f15bb5', '#00f5d4', '#fee440', '#2b2600', '#00f5d4'),
+  T('Sakura Night', '#1a0b16', '#4a1d3a', '#1f0f1b', '#2a1424', '#ff8fc8', '#ffd1e8', '#9fffe0', '#ffffff', '#ff5470', '#330a14', '#ff8fc8'),
+  T('Gold Rush', '#120d00', '#4d3800', '#1a1300', '#241b00', '#ffcc00', '#fff1a8', '#00e0ff', '#ffffff', '#ff4040', '#330000', '#ffcc00'),
+  T('Citrus Pop', '#fff1c1', '#fffaf0', '#fffdf7', '#fff3d6', '#ff9f1c', '#e0475b', '#2a7de1', '#ffffff', '#2b2d42', '#ff595e', '#ff9f1c', { colors: { speedo: '#c2410c' } }),
+  T('Static Noise', '#1e1e1e', '#3c3c3c', '#2b2b2b', '#333333', '#8c8c8c', '#dcdcdc', '#f5f5f5', '#7a7a7a', '#ff3b3b', '#330000', '#bdbdbd'),
+  T('Volcanic Glass', '#080404', '#3d0c02', '#120808', '#1c0c0a', '#ff4d00', '#ffb000', '#55f7ff', '#ffffff', '#ffe14d', '#3a1a00', '#ff4d00'),
   // accessibility presets
   T('Deutan / Protan Safe', '#0b1b33', '#2b4a7a', '#10203a', '#162a4a', '#56b4e9', '#f0e442', '#ffffff', '#0072b2', '#e69f00', '#000000', '#56b4e9', { tags: ['colorblind'], colors: { hazardEdge: '#000000' } }),
   T('Tritan Safe', '#1a0a0a', '#4a1a1a', '#1c1414', '#261a1a', '#cc79a7', '#ffffff', '#ffffff', '#009e73', '#d55e00', '#000000', '#cc79a7', { tags: ['colorblind'] }),
@@ -214,6 +236,7 @@ const Themes = {
     c.ballPrimary = Color.ensureContrast(c.ballPrimary, surf, 1.9);
     c.trackBorder = Color.ensureContrast(c.trackBorder, c.fog, 1.8);
     c.text = Color.ensureContrast(c.text, c.panel, 4.5);
+    c.speedo = Color.ensureContrast(c.speedo, c.fog, 2.0);
     return c;
   },
   warnings(t) {
@@ -225,6 +248,7 @@ const Themes = {
     chk(c.trackBorder, c.fog, 1.8, 'Track edges fade into the fog');
     chk(c.text, c.panel, 4.5, 'Menu text is hard to read');
     chk(c.score, c.fog, 2.5, 'The score may be hard to read over the sky');
+    chk(c.speedo, c.fog, 2.0, 'The speedometer may be hard to read over the sky');
     return w;
   },
   // Small preview image (canvas) for theme cards.

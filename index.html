@@ -81,12 +81,12 @@ p { margin: 0 0 10px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
 .logo .word span { display: block; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ver { font-size: 12px; opacity: .6; }
+.ver { font-size: calc(12px * var(--fs)); opacity: .6; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
 .nav .btn { justify-content: flex-start; font-size: calc(17px * var(--fs)); padding-left: 16px; }
 .nav .btn.play { font-size: calc(22px * var(--fs)); min-height: 58px; }
-.nav .key { margin-left: auto; font-size: 12px; opacity: .6; font-weight: 500; }
+.nav .key { margin-left: auto; font-size: calc(12px * var(--fs)); opacity: .6; font-weight: 500; }
 .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { background: #0003; border-radius: 10px; padding: 8px 10px; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; }
@@ -109,7 +109,7 @@ p { margin: 0 0 10px; }
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .card h3 { margin: 0; }
-.tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ffffff1a; }
+.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: #ffffff1a; }
 .tag.acc { background: var(--accent); color: #0b0816; }
 
 /* tabs */
@@ -119,11 +119,11 @@ p { margin: 0 0 10px; }
 /* form controls */
 label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #ffffff12; }
 label.f .lab { font-weight: 600; }
-label.f .val { font-family: var(--mono); font-size: 13px; opacity: .8; min-width: 3.5em; text-align: right; }
+label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
 label.f input[type=range] { grid-column: 1 / -1; }
 input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
 input[type=text], input[type=number], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: #0006; border: 1px solid #ffffff33; border-radius: 8px; padding: 8px 10px; min-height: 40px; }
-textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 13px; }
+textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: calc(13px * var(--fs)); }
 .switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: #ffffff2a; position: relative; cursor: pointer; transition: background .15s; flex: none; }
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch:checked { background: var(--accent); }
@@ -207,7 +207,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: 1
 .ach-ic.locked { color: #fff6; filter: grayscale(1); }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #ffffff14; }
-th { font-size: 12px; opacity: .7; font-weight: 600; }
+th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .scroll { overflow-x: auto; }
 
 /* themes */
@@ -257,7 +257,7 @@ th { font-size: 12px; opacity: .7; font-weight: 600; }
 .dialog { width: min(440px, 100%); }
 .err { width: min(560px, 100%); }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
-kbd { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
+kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
 .theater .screen.dim { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
@@ -282,6 +282,16 @@ kbd { font-family: var(--mono); font-size: 12px; padding: 2px 7px; border: 1px s
 .segpick .seg-row { display: flex; flex-wrap: wrap; gap: 6px; }
 /* a mode card with its options open gets two columns (wide screens) */
 @media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }
+
+/* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
+@media (pointer: coarse) {
+  .btn.sm, .tabs .btn, .seg .btn { min-height: 44px; }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .switch { width: 52px; height: 32px; border-radius: 16px; }
+  .switch::after { top: 4px; left: 4px; width: 24px; height: 24px; }
+}
+/* wide tables scroll sideways inside their box instead of squashing columns on narrow screens */
+.scroll > table { min-width: max-content; }
 </style>
 <script>
 window.PD_STANDALONE = false;
@@ -320,7 +330,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -603,7 +613,7 @@ const PRESETS = [
   T('Solar Flare', '#3a0f00', '#ff8a00', '#2b1405', '#3a1c08', '#ffb000', '#ffe36e', '#fff4c2', '#ff5a00', '#00d0ff', '#002a3a', '#ffb000', { ranges: { trackGlowAmt: 0.8 } }),
   T('Cyberpunk', '#0b0420', '#ff2a6d', '#120826', '#1a0b33', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', '#ff2a6d', '#f9f871', '#05d9e8', { colors: { windows: '#f9f871', buildingEdge: '#05d9e8' } }),
   T('Ocean Depths', '#000d1a', '#00334d', '#002233', '#003044', '#00c2c7', '#7af5ff', '#ffcf56', '#006c7a', '#ff6b4a', '#200a00', '#3de0e6', { ranges: { fogDensity: 0.02 } }),
-  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf'),
+  T('Cotton Candy', '#ffd1ec', '#c7e9ff', '#fff5fb', '#ffe3f3', '#ff8fcf', '#3d9be0', '#8a5cff', '#ffffff', '#3a1f5c', '#ffd84d', '#ff6fbf', { colors: { speedo: '#c2187f' } }),
   T('Golden Eclipse', '#050403', '#3d2a05', '#120e06', '#1c1508', '#d4a017', '#ffe08a', '#fff1b8', '#8a6400', '#ff4a2a', '#2a0800', '#e8b923'),
   T('Monochrome', '#0e0e0e', '#3a3a3a', '#1a1a1a', '#222222', '#8a8a8a', '#ffffff', '#ffffff', '#444444', '#ffffff', '#000000', '#ffffff', { colors: { hazardEdge: '#000000', stars: '#ffffff' } }),
   T('Inferno', '#1a0200', '#b32400', '#240600', '#320a00', '#ff4800', '#ffb200', '#ffef9e', '#ff3000', '#1affd5', '#001a14', '#ff6a00', { ranges: { trackGlowAmt: 0.9 } }),
@@ -621,6 +631,28 @@ const PRESETS = [
   T('Amethyst Storm', '#140a24', '#4b2a78', '#1e1033', '#281645', '#b57bff', '#e8d0ff', '#ffe66d', '#7a3cff', '#48f0ff', '#0a2a30', '#c79bff'),
   T('Holographic', '#dfe8ff', '#ffe0f7', '#f2f4ff', '#e6ecff', '#9bb8ff', '#7f9cff', '#8a5cff', '#ff9cf2', '#2b1d52', '#ffe46b', '#8a7dff', { rainbow: ['trackBorder', 'ballSecondary', 'trail2'], rainbowSpeed: 0.35 }),
   T('Rainbow Rush', '#10061f', '#3a0d5c', '#120a22', '#1a0f30', '#ff3b3b', '#ffd23b', '#ffffff', '#ff3b3b', '#ffffff', '#000000', '#ff3bd2', { rainbow: ['trackGrid', 'trackBorder', 'ballSecondary', 'trail', 'trail2', 'hudAccent', 'buildingEdge'], rainbowSpeed: 1, colors: { hazardEdge: '#000000' } }),
+  // added in 1.4 (original palettes)
+  T('Glacier Mint', '#bfeee6', '#f2fffb', '#f7fffd', '#e3f7f1', '#5cc9b0', '#167a6a', '#ff5d73', '#ffffff', '#1d3557', '#ffb703', '#169c86'),
+  T('Desert Mirage', '#3b1f2b', '#f4a261', '#2a1a14', '#38241b', '#e9c46a', '#f4a261', '#2ec4b6', '#fefae0', '#e63946', '#3b0d11', '#e9c46a'),
+  T('Neon Jungle', '#020d06', '#0c3b1c', '#06160b', '#0a2212', '#00ff9c', '#ff3cac', '#ffe600', '#00ff9c', '#ff3cac', '#2b0018', '#00ff9c'),
+  T('Lavender Dusk', '#2b2350', '#c9a7eb', '#1d1838', '#272048', '#b39cff', '#ffc6ff', '#ffd166', '#ffffff', '#ff5d8f', '#30102a', '#c9a7eb'),
+  T('Copper Forge', '#140a05', '#6b2d0f', '#1c110b', '#2a1810', '#ff8c42', '#ffb26b', '#4ee1ff', '#ffffff', '#ffd23f', '#3a1500', '#ff8c42'),
+  T('Sea Glass', '#0f3b47', '#7fd1c7', '#e8f6f3', '#d2eeea', '#3aa6a0', '#063f40', '#ff6f59', '#ffffff', '#123c50', '#ffcf56', '#3aa6a0', { colors: { speedo: '#ffffff' } }),
+  T('Midnight Circuit', '#00040f', '#001a33', '#000a17', '#03142a', '#00b4ff', '#39ff14', '#ff2e88', '#00b4ff', '#ffea00', '#2a2400', '#00b4ff'),
+  T('Peach Fuzz', '#ffd6c2', '#fff1e8', '#fff8f3', '#ffe9dc', '#ff9e7a', '#e0607e', '#5b5fc7', '#ffffff', '#3d2c5c', '#ffb84d', '#e0607e'),
+  T('Thunderhead', '#1b1f2a', '#4a5568', '#20252f', '#2a303c', '#9fb3c8', '#f6e05e', '#f6e05e', '#ffffff', '#fc5c65', '#2d0a0d', '#9fb3c8'),
+  T('Koi Pond', '#062a3a', '#1b6f8a', '#0a3344', '#0e3f53', '#5ec8e5', '#ff7b39', '#ff7b39', '#ffffff', '#ffe066', '#4a1f00', '#5ec8e5'),
+  T('Mono Red', '#0a0a0a', '#2a2a2a', '#111111', '#191919', '#e10600', '#ffffff', '#ffffff', '#e10600', '#e10600', '#300000', '#e10600'),
+  T('Lime Soda', '#e9ffd1', '#fbfff2', '#fbfff5', '#eefbdc', '#8bd346', '#2f7d1c', '#ff4f8b', '#ffffff', '#24324a', '#ffb000', '#4caf27'),
+  T('Ultraviolet', '#0b0018', '#2a0050', '#120022', '#1a0033', '#c04bff', '#00f0ff', '#00f0ff', '#ffffff', '#ff2079', '#300012', '#c04bff'),
+  T('Rust Belt', '#2b1d16', '#8a5a3c', '#3a2a20', '#46342a', '#d9895b', '#f2c29b', '#7dd3fc', '#ffffff', '#ffd54f', '#40220f', '#d9895b'),
+  T('Snowfield', '#cfe2f3', '#ffffff', '#ffffff', '#eef4fa', '#9ab8d6', '#3d6c9e', '#e63946', '#ffffff', '#1d2d44', '#ff9f1c', '#3d6c9e'),
+  T('Abyssal Glow', '#000814', '#001d3d', '#00101f', '#001629', '#00f5d4', '#9b5de5', '#f15bb5', '#00f5d4', '#fee440', '#2b2600', '#00f5d4'),
+  T('Sakura Night', '#1a0b16', '#4a1d3a', '#1f0f1b', '#2a1424', '#ff8fc8', '#ffd1e8', '#9fffe0', '#ffffff', '#ff5470', '#330a14', '#ff8fc8'),
+  T('Gold Rush', '#120d00', '#4d3800', '#1a1300', '#241b00', '#ffcc00', '#fff1a8', '#00e0ff', '#ffffff', '#ff4040', '#330000', '#ffcc00'),
+  T('Citrus Pop', '#fff1c1', '#fffaf0', '#fffdf7', '#fff3d6', '#ff9f1c', '#e0475b', '#2a7de1', '#ffffff', '#2b2d42', '#ff595e', '#ff9f1c', { colors: { speedo: '#c2410c' } }),
+  T('Static Noise', '#1e1e1e', '#3c3c3c', '#2b2b2b', '#333333', '#8c8c8c', '#dcdcdc', '#f5f5f5', '#7a7a7a', '#ff3b3b', '#330000', '#bdbdbd'),
+  T('Volcanic Glass', '#080404', '#3d0c02', '#120808', '#1c0c0a', '#ff4d00', '#ffb000', '#55f7ff', '#ffffff', '#ffe14d', '#3a1a00', '#ff4d00'),
   // accessibility presets
   T('Deutan / Protan Safe', '#0b1b33', '#2b4a7a', '#10203a', '#162a4a', '#56b4e9', '#f0e442', '#ffffff', '#0072b2', '#e69f00', '#000000', '#56b4e9', { tags: ['colorblind'], colors: { hazardEdge: '#000000' } }),
   T('Tritan Safe', '#1a0a0a', '#4a1a1a', '#1c1414', '#261a1a', '#cc79a7', '#ffffff', '#ffffff', '#009e73', '#d55e00', '#000000', '#cc79a7', { tags: ['colorblind'] }),
@@ -725,6 +757,7 @@ const Themes = {
     c.ballPrimary = Color.ensureContrast(c.ballPrimary, surf, 1.9);
     c.trackBorder = Color.ensureContrast(c.trackBorder, c.fog, 1.8);
     c.text = Color.ensureContrast(c.text, c.panel, 4.5);
+    c.speedo = Color.ensureContrast(c.speedo, c.fog, 2.0);
     return c;
   },
   warnings(t) {
@@ -736,6 +769,7 @@ const Themes = {
     chk(c.trackBorder, c.fog, 1.8, 'Track edges fade into the fog');
     chk(c.text, c.panel, 4.5, 'Menu text is hard to read');
     chk(c.score, c.fog, 2.5, 'The score may be hard to read over the sky');
+    chk(c.speedo, c.fog, 2.0, 'The speedometer may be hard to read over the sky');
     return w;
   },
   // Small preview image (canvas) for theme cards.
@@ -773,7 +807,7 @@ const Themes = {
   },
 };
 
-;PD_LOAD(40,"themes.js");</script>
+;PD_LOAD(39,"themes.js");</script>
 <script>/* cosmetics.js */
 // cosmetics.js — sphere materials, patterns and trails. Purely visual: none of these
 // touch physics (the collision radius is PHYS.R in physics.js, never read from here).
@@ -835,7 +869,7 @@ const Cosmetics = {
   },
 };
 
-;PD_LOAD(45,"cosmetics.js");</script>
+;PD_LOAD(44,"cosmetics.js");</script>
 <script>/* save.js */
 // save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
 'use strict';
@@ -852,7 +886,7 @@ const DEFAULT_SAVE = {
   settings: {
     gfx: {
       preset: 'auto', scale: 1, dist: 160, particles: 1, aa: true, bloom: false, glow: true, shadows: true,
-      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false,
+      reflections: false, detail: 2, motionBlur: false, shake: true, fov: 72, fpsLimit: 0, showFps: false, reducedMotion: false, biomes: true,
     },
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
@@ -1021,7 +1055,7 @@ const Save = {
   reset() { Save.data = Save.validate({}); Save.write(); },
 };
 
-;PD_LOAD(50,"save.js");</script>
+;PD_LOAD(49,"save.js");</script>
 <script>/* audio.js */
 // audio.js — everything is synthesised with the Web Audio API (no audio files, nothing licensed).
 'use strict';
@@ -1182,7 +1216,7 @@ const Music = {
   _snare(t) { const ctx = Sound.ctx, s = ctx.createBufferSource(); s.buffer = Sound.noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); s.connect(f); f.connect(g); g.connect(Sound.bus.music); s.start(t, Math.random()); s.stop(t + 0.2); },
 };
 
-;PD_LOAD(55,"audio.js");</script>
+;PD_LOAD(53,"audio.js");</script>
 <script>/* track.js */
 // track.js — endless, seeded, procedural track. Pure logic (no THREE), so tests can run it in Node.
 //
@@ -2317,7 +2351,80 @@ const GEN = {
 
 };
 
-;PD_LOAD(60,"track.js");</script>
+;PD_LOAD(58,"track.js");</script>
+<script>/* biomes.js */
+// biomes.js — scenery biomes along a run (pure logic; Render reads Biomes.at(s)).
+// Biomes: long runs travel through different places. A biome changes the *shape and motion* of the scenery
+// (skyline silhouettes, windows, edge glow, sky effects, drifting particles) and adds at most a light tint
+// taken from the player's own theme colours — it never replaces a theme colour.
+// The schedule is deterministic per course seed (same seed → same biomes) and always starts in Neon City,
+// whose parameters reproduce the classic look exactly (so Biomes = off, the studio and the menu look unchanged).
+
+// p fields (all blended linearly):
+//  spire   0 boxes … 1 pointed crystals      hMul/wMul  building height / width multipliers
+//  win     lit-window amount                 edge       edge-line strength      band  glowing horizontal bands
+//  aurora  animated sky ribbons              storm      occasional sky flashes (off with reduced flashes / motion)
+//  stars   star brightness multiplier         fogMul     fog density multiplier (never below the draw-distance floor)
+//  tintAmt sky tint toward theme colour `tint`
+//  vy, vx  particle drift (u/s), wob particle wobble, size particle size multiplier
+const BIOMES = [
+  { id: 'neon', name: 'Neon City', tint: 'horizon', p: { spire: 0, hMul: 1, wMul: 1, win: 1, edge: 1, band: 0, aurora: 0, storm: 0, stars: 1, fogMul: 1, tintAmt: 0, vy: 0, vx: 0, wob: 0.4, size: 1 } },
+  { id: 'crystal', name: 'Crystal Spires', tint: 'trackGlow', p: { spire: 0.9, hMul: 1.35, wMul: 0.6, win: 0, edge: 1.8, band: 0, aurora: 0, storm: 0, stars: 1.2, fogMul: 0.95, tintAmt: 0.1, vy: 1.2, vx: 0, wob: 0.8, size: 1.3 } },
+  { id: 'monolith', name: 'Monolith Void', tint: 'sky', p: { spire: 0, hMul: 1.9, wMul: 0.35, win: 0, edge: 0.5, band: 0.6, aurora: 0, storm: 0, stars: 1.7, fogMul: 0.85, tintAmt: 0.06, vy: 0, vx: 0, wob: 0.15, size: 0.8 } },
+  { id: 'storm', name: 'Storm Front', tint: 'fog', p: { spire: 0.15, hMul: 0.65, wMul: 1.4, win: 0.35, edge: 0.7, band: 0, aurora: 0, storm: 1, stars: 0.3, fogMul: 1.2, tintAmt: 0.18, vy: -26, vx: 4, wob: 0, size: 0.9 } },
+  { id: 'aurora', name: 'Aurora Heights', tint: 'boost', p: { spire: 0.35, hMul: 0.55, wMul: 1.1, win: 0.2, edge: 1, band: 0, aurora: 1, storm: 0, stars: 1.4, fogMul: 0.9, tintAmt: 0.05, vy: -2.2, vx: 0.6, wob: 0.6, size: 1.2 } },
+  { id: 'ember', name: 'Ember Wastes', tint: 'hazard', p: { spire: 0.5, hMul: 0.8, wMul: 0.9, win: 0, edge: 0.6, band: 1, aurora: 0, storm: 0, stars: 0.6, fogMul: 1.1, tintAmt: 0.12, vy: 3.5, vx: 0, wob: 1.2, size: 1.1 } },
+];
+const BIOME_KEYS = Object.keys(BIOMES[0].p);
+
+const Biomes = {
+  LEN: [1500, 2500], BLEND: 220,
+  sched: [], gen: -1, seed: '',
+  // current blended state (reused object: no per-frame allocation)
+  cur: { a: 0, b: 0, t: 0, idx: 0, p: Object.assign({}, BIOMES[0].p) },
+  // schedule of [start s, biome index]; deterministic from the course seed, extended on demand
+  _ensure(s) {
+    if (typeof Track !== 'undefined' && (Track.gen !== Biomes.gen || Track.seed !== Biomes.seed)) {
+      Biomes.gen = Track.gen; Biomes.seed = Track.seed;
+      Biomes.rng = RNG(hashStr('biomes|' + Track.seed));
+      Biomes.sched = [[0, 0]]; Biomes.bag = BIOMES.map((_, i) => i).filter((i) => i !== 0); // Neon City first, then the other five
+      for (let i = Biomes.bag.length - 1; i > 0; i--) { const j = Biomes.rng.int(0, i); [Biomes.bag[i], Biomes.bag[j]] = [Biomes.bag[j], Biomes.bag[i]]; }
+    }
+    if (!Biomes.sched.length) { Biomes.rng = RNG(hashStr('biomes|')); Biomes.sched = [[0, 0]]; Biomes.bag = null; }
+    const S = Biomes.sched;
+    while (S[S.length - 1][0] < s + Biomes.LEN[1] * 2) {
+      const [s0, b0] = S[S.length - 1], rng = Biomes.rng;
+      // shuffled bag: every biome once before any repeats, never the same biome twice in a row
+      if (!Biomes.bag || !Biomes.bag.length) {
+        const bag = BIOMES.map((_, i) => i);
+        for (let i = bag.length - 1; i > 0; i--) { const j = rng.int(0, i); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+        if (bag[bag.length - 1] === b0) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+        Biomes.bag = bag;
+      }
+      const b = Biomes.bag.pop();
+      S.push([s0 + rng.range(Biomes.LEN[0], Biomes.LEN[1]), b]);
+      if (S.length > 4000) break;
+    }
+  },
+  // blended parameters at distance s; on = false → Neon City (the classic look)
+  at(s, on = true) {
+    const C = Biomes.cur;
+    if (!on || !(s > 0)) { C.a = C.b = C.idx = 0; C.t = 0; Object.assign(C.p, BIOMES[0].p); return C; }
+    Biomes._ensure(s);
+    const S = Biomes.sched;
+    let k = 0; while (k + 1 < S.length && S[k + 1][0] <= s) k++;
+    const next = S[k + 1], a = S[k][1];
+    let b = a, t = 0;
+    if (next && s > next[0] - Biomes.BLEND) { b = next[1]; t = smooth((s - (next[0] - Biomes.BLEND)) / Biomes.BLEND); }
+    C.a = a; C.b = b; C.t = t; C.idx = t < 0.5 ? a : b;
+    const pa = BIOMES[a].p, pb = BIOMES[b].p;
+    for (const key of BIOME_KEYS) C.p[key] = pa[key] + (pb[key] - pa[key]) * t;
+    return C;
+  },
+  name(i) { return BIOMES[i] ? BIOMES[i].name : ''; },
+};
+
+;PD_LOAD(63,"biomes.js");</script>
 <script>/* physics.js */
 // physics.js — fixed-timestep sphere simulation in track space (pure logic, Node-testable).
 'use strict';
@@ -2603,7 +2710,7 @@ const Bot = {
   },
 };
 
-;PD_LOAD(65,"physics.js");</script>
+;PD_LOAD(67,"physics.js");</script>
 <script>/* render.js */
 // render.js — Three.js presentation: track, obstacles, sphere, trail, particles, sky, skyline, post.
 // Everything is instanced / pooled; per-frame work writes into preallocated buffers.
@@ -2647,6 +2754,7 @@ const Render = {
     const scene = Render.scene = new THREE.Scene();
     Render.camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.1, 2000);
     Render._buildSky(); Render._buildTrack(); Render._buildSphere(); Render._buildTrail(); Render._buildParticles(); Render._buildFragments(); Render._buildEnv();
+    Render._tA = new THREE.Color(); Render._tB = new THREE.Color();
     Render.ok = true;
     window.addEventListener('resize', Render.resize);
     Render.resize();
@@ -2661,7 +2769,7 @@ const Render = {
     r.setClearColor(0x000000, 1);
     // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
-    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) Render.lost = false; });
+    canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) { Render.lost = false; Render.dirty = true; } });
     if (old) {
       old.replaceWith(canvas);
       // release the old context now: browsers cap live WebGL contexts (~16) and kill the oldest otherwise
@@ -2673,6 +2781,7 @@ const Render = {
     Render._post = null;
   },
   resize() {
+    Render.dirty = true;
     if (!Render.ok) return;
     const w = Render.host.clientWidth || window.innerWidth, h = Render.host.clientHeight || window.innerHeight;
     Render.W = w; Render.H = h;
@@ -3178,14 +3287,21 @@ const Render = {
 
   // ------------------------------------------------------------------ sky, stars, skyline, motes
   _buildSky() {
-    const SKU = Render.SKU = { gC: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Color()) }, gP: { value: [0, 0.2, 0.4, 0.6, 0.8, 1] }, gN: { value: 3 }, cFog: { value: new THREE.Color() }, time: { value: 0 } };
+    const SKU = Render.SKU = { gC: { value: [0, 1, 2, 3, 4, 5].map(() => new THREE.Color()) }, gP: { value: [0, 0.2, 0.4, 0.6, 0.8, 1] }, gN: { value: 3 }, cFog: { value: new THREE.Color() }, time: { value: 0 },
+      tint: { value: new THREE.Color() }, tintAmt: { value: 0 }, aurora: { value: 0 }, flash: { value: 0 }, cAur1: { value: new THREE.Color() }, cAur2: { value: new THREE.Color() } };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 16), new THREE.ShaderMaterial({
       uniforms: SKU, side: THREE.BackSide, depthWrite: false,
       vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 gC[6]; uniform float gP[6]; uniform int gN; uniform vec3 cFog; varying vec3 vD;
+      fragmentShader: `uniform vec3 gC[6]; uniform float gP[6]; uniform int gN; uniform vec3 cFog, tint, cAur1, cAur2; uniform float time, tintAmt, aurora, flash; varying vec3 vD;
         void main(){ float t = clamp(vD.y * 1.6, 0.0, 1.0); vec3 c = gC[0];
           for (int i = 1; i < 6; i++){ if (i >= gN) break; c = mix(c, gC[i], clamp((t - gP[i-1]) / max(gP[i] - gP[i-1], 0.001), 0.0, 1.0)); }
+          c = mix(c, tint, tintAmt);
+          if (aurora > 0.001) { // biome: slow ribbons of light (colours from the theme)
+            float a = atan(vD.z, vD.x), rib = sin(a * 3.0 + time * 0.12 + sin(a * 7.0 + time * 0.27) * 0.7);
+            float y = vD.y - 0.15 - 0.05 * rib, band = exp(-y * y / 0.0035) + 0.6 * exp(-(y - 0.08) * (y - 0.08) / 0.0015);
+            c += mix(cAur1, cAur2, 0.5 + 0.5 * rib) * band * aurora * 0.5 * (0.75 + 0.25 * sin(a * 23.0 + time * 0.5)); }
           float below = smoothstep(0.0, -0.25, vD.y); c = mix(c, cFog, below * 0.85);
+          c = mix(c, vec3(1.0), flash * 0.28 * (1.0 - below));
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     sky.renderOrder = 100; sky.frustumCulled = false; // drawn after the track: depth test skips covered pixels
@@ -3212,21 +3328,26 @@ const Render = {
     const N = 160;
     const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
     geo.setAttribute('iData', new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4));
-    Render.cityU = { cBody: { value: new THREE.Color() }, cEdge: { value: new THREE.Color() }, cWin: { value: new THREE.Color() }, cFog: { value: new THREE.Color() }, fogD: { value: 0.004 }, time: Render.U.time };
+    Render.cityU = { cBody: { value: new THREE.Color() }, cEdge: { value: new THREE.Color() }, cWin: { value: new THREE.Color() }, cFog: { value: new THREE.Color() }, fogD: { value: 0.004 }, time: Render.U.time,
+      spire: { value: 0 }, hMul: { value: 1 }, wMul: { value: 1 }, win: { value: 1 }, edge: { value: 1 }, band: { value: 0 } };
     const city = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
       uniforms: Render.cityU,
-      vertexShader: `attribute vec4 iData; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
-        void main(){ vL = position; vD = iData; vN = normal; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(position,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform vec3 cBody,cEdge,cWin,cFog; uniform float fogD, time; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
+      vertexShader: `attribute vec4 iData; uniform float spire, hMul, wMul; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
+        void main(){ vL = position; vD = iData; vN = normal;
+          vec3 p = position; p.y *= hMul; p.xz *= wMul * mix(1.0, max(0.04, 1.0 - 0.96 * position.y), spire); // biome silhouettes
+          vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(p,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform vec3 cBody,cEdge,cWin,cFog; uniform float fogD, time, win, edge, band; varying vec3 vL; varying vec4 vD; varying float vDist; varying vec3 vN;
         ${GLSL_NOISE}
         void main(){ vec3 sz = vD.xyz; vec3 c = cBody;
           vec2 f = abs(vN.x) > 0.5 ? vec2(vL.z * sz.z, vL.y * sz.y) : vec2(vL.x * sz.x, vL.y * sz.y);
           if (abs(vN.y) < 0.5) { vec2 cell = floor(f / vec2(4.0, 5.0)); vec2 w = fract(f / vec2(4.0, 5.0));
             float lit = step(0.55, hash13(vec3(cell, vD.w))) * step(0.25, w.x) * step(w.x, 0.75) * step(0.3, w.y) * step(w.y, 0.75);
             lit *= 0.75 + 0.25 * sin(time * 0.7 + vD.w * 13.0 + cell.x);
-            c = mix(c, cWin, lit); }
+            c = mix(c, cWin, lit * win);
+            if (band > 0.001) { float bl = smoothstep(0.80, 0.9, fract(f.y / 11.0 + vD.w)) * (0.7 + 0.3 * sin(time * 1.3 + vD.w * 5.0)); c = mix(c, cEdge, band * bl); c += cEdge * band * bl * 0.5; } }
           vec3 a = abs(vL - vec3(0.0, 0.5, 0.0)) * 2.0; float e = max(max(min(a.x, a.y), min(a.y, a.z)), min(a.x, a.z));
-          c = mix(c, cEdge, smoothstep(0.97, 0.995, e));
+          float el = smoothstep(0.97, 0.995, e);
+          c = mix(c, cEdge, el * min(1.0, edge)); c += cEdge * el * max(0.0, edge - 1.0) * 0.6;
           gl_FragColor = vec4(mix(c, cFog, 1.0 - exp(-fogD * fogD * vDist * vDist)), 1.0); }`,
     }), N);
     const rng = RNG(99), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
@@ -3243,10 +3364,10 @@ const Render = {
     const M = 260, mp = new Float32Array(M * 3);
     for (let i = 0; i < M * 3; i++) mp[i] = (Math.random() - 0.5) * 60;
     const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3).setUsage(THREE.DynamicDrawUsage));
-    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 } };
+    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 } };
     Render.motes = new THREE.Points(mg, new THREE.ShaderMaterial({
       uniforms: Render.moteU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float scale; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * scale / max(-mv.z, 0.5), 1.0, 8.0); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `uniform float scale, size; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 c; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; if (dot(d,d) > 0.25) discard; gl_FragColor = vec4(c * vA * 0.7, vA); }`,
     }));
     Render.motes.frustumCulled = false; Render.motesP = mp;
@@ -3255,6 +3376,7 @@ const Render = {
 
   // ------------------------------------------------------------------ theme / cosmetics / gfx
   applyTheme(colors, ranges, gradient) {
+    Render.dirty = true;
     if (!Render.ok) return;
     Render.colors = colors; Render.ranges = ranges;
     const U = Render.U, c = colors;
@@ -3278,14 +3400,16 @@ const Render = {
     for (let i = 0; i < 6; i++) { const st = g[Math.min(i, g.length - 1)]; SK.gC.value[i].set(st.c); SK.gP.value[i] = st.p; }
     SK.cFog.value.set(c.fog);
     Render.starU.c.value.set(c.stars);
-    Render.starU.amt.value = Color.lum(c.sky) > 0.45 ? 0.25 : 1;
+    Render.starBase = Color.lum(c.sky) > 0.45 ? 0.25 : 1; Render.starU.amt.value = Render.starBase;
+    SK.cAur1.value.set(c.boost); SK.cAur2.value.set(c.trackGlow); Render._bKey = '';
     const CU = Render.cityU; CU.cBody.value.set(c.skyline); CU.cEdge.value.set(c.buildingEdge); CU.cWin.value.set(c.windows); CU.cFog.value.set(c.fog);
-    CU.fogD.value = Math.max(0.0012, ranges.fogDensity * 0.18);
+    Render.cityFogBase = Math.max(0.0012, ranges.fogDensity * 0.18); CU.fogD.value = Render.cityFogBase * (Render.fogMul || 1);
     Render.moteU.c.value.set(c.envParticles);
     Render.lights.amb.color.set(c.ambient); Render.lights.dir.color.set(c.sun);
     Render.renderer.setClearColor(c.fog, 1);
   },
   applyCosmetics(cos) {
+    Render.dirty = true;
     if (!Render.ok) return;
     const S = Render.SU;
     S.mat.value = Cosmetics.idx(MATERIALS, cos.material);
@@ -3304,6 +3428,7 @@ const Render = {
     Render.S.mesh.renderOrder = 4;
   },
   applyGfx(g) {
+    Render.dirty = true;
     Render.gfx = g;
     if (!Render.ok) return;
     if (g.aa !== Render.aa) { try { Render._createRenderer(g.aa); if ((typeof Main !== 'undefined')) Main.rebindCanvas(); } catch (e) { Log.err(e, 'aa'); } }
@@ -3327,7 +3452,7 @@ const Render = {
   _applyFog() {
     if (!Render.U) return;
     const dist = (Render.gfx && Render.gfx.dist) || 160;
-    Render.U.fogD.value = Math.max(Render.themeFog || 0.01, 1.3 / dist);
+    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist);
   },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {
@@ -3390,6 +3515,28 @@ const Render = {
     const F = Render.F;
     for (let i = 0; i < F.live; i++) { F.p[i * 3] -= dx; F.p[i * 3 + 1] -= dy; F.p[i * 3 + 2] -= dz; }
   },
+  // biome scenery at the sphere's distance (Biomes.at blends parameters; colours come from the theme)
+  biomesOn: true, flashOK: true, fogMul: 1, _flash: 0, _bKey: '',
+  _biome(st, dt) {
+    const B = Biomes.at(st.s, Render.biomesOn && !!Render.colors), P = B.p, c = Render.colors;
+    Render.biome = B.idx;
+    const CU = Render.cityU, SK = Render.SKU;
+    CU.spire.value = P.spire; CU.hMul.value = P.hMul; CU.wMul.value = P.wMul; CU.win.value = P.win; CU.edge.value = P.edge; CU.band.value = P.band;
+    if (c) {
+      const key = B.a + '|' + B.b;
+      if (key !== Render._bKey) { Render._bKey = key; Render._tA.set(c[BIOMES[B.a].tint] || c.horizon); Render._tB.set(c[BIOMES[B.b].tint] || c.horizon); }
+      SK.tint.value.copy(Render._tA).lerp(Render._tB, B.t);
+    }
+    SK.tintAmt.value = P.tintAmt; SK.aurora.value = P.aurora;
+    // storm: an occasional distant flash (never with reduced flashes / reduced motion)
+    if (P.storm > 0.5 && Render.flashOK && Math.random() < dt * 0.12 * P.storm) Render._flash = 1;
+    Render._flash = Math.max(0, Render._flash - dt * 3.5);
+    SK.flash.value = Render.flashOK ? Render._flash * Math.min(1, P.storm * 2) : 0;
+    Render.starU.amt.value = (Render.starBase || 1) * P.stars;
+    if (Math.abs(P.fogMul - Render.fogMul) > 1e-3) { Render.fogMul = P.fogMul; Render._applyFog(); CU.fogD.value = (Render.cityFogBase || 0.004) * P.fogMul; }
+    return P;
+  },
+  _tA: null, _tB: null,
   // st: physics state; view: { dt, time, demo, dead }
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
@@ -3449,14 +3596,18 @@ const Render = {
     // sky / stars / skyline / motes follow the camera
     const cx = Render.camPos[0] - O[0], cy = Render.camPos[1] - O[1], cz = Render.camPos[2] - O[2];
     Render.sky.position.set(cx, cy, cz); Render.stars.position.set(cx, cy, cz); Render.city.position.set(cx, cy, cz);
+    const BP = Render._biome(st, dt);
     if (Render.motes.visible) {
-      const mp = Render.motesP, n = mp.length / 3;
+      const mp = Render.motesP, n = mp.length / 3, vy = BP.vy * dt, vx = BP.vx * dt, wob = BP.wob * dt;
+      const wrap = (k, c) => { const d = mp[k] - c; if (d > 30) mp[k] -= 60; else if (d < -30) mp[k] += 60; };
       for (let i = 0; i < n; i++) {
-        mp[i * 3 + 1] += Math.sin(time * 0.5 + i) * dt * 0.4;
-        for (let j = 0; j < 3; j++) { const c = [cx, cy, cz][j]; let d = mp[i * 3 + j] - c; if (d > 30) mp[i * 3 + j] -= 60; else if (d < -30) mp[i * 3 + j] += 60; }
+        const k = i * 3;
+        mp[k] += vx; mp[k + 1] += vy + Math.sin(time * 0.5 + i) * wob;
+        wrap(k, cx); wrap(k + 1, cy); wrap(k + 2, cz);
       }
       Render.motes.geometry.attributes.position.needsUpdate = true;
       Render.moteU.scale.value = Render.H * Render.renderer.getPixelRatio() * 0.6;
+      Render.moteU.size.value = BP.size;
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
@@ -3554,7 +3705,7 @@ const Render = {
   },
 };
 
-;PD_LOAD(70,"render.js");</script>
+;PD_LOAD(72,"render.js");</script>
 <script>/* modes.js */
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
@@ -3641,7 +3792,7 @@ const Scoring = {
   },
 };
 
-;PD_LOAD(75,"modes.js");</script>
+;PD_LOAD(77,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
 'use strict';
@@ -3821,7 +3972,7 @@ const Progress = {
   },
 };
 
-;PD_LOAD(80,"progression.js");</script>
+;PD_LOAD(81,"progression.js");</script>
 <script>/* input.js */
 // input.js — keyboard (remappable), gamepad and touch, merged into one steering value + actions.
 'use strict';
@@ -3965,7 +4116,7 @@ const Input = {
   isTouch() { return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches); },
 };
 
-;PD_LOAD(85,"input.js");</script>
+;PD_LOAD(86,"input.js");</script>
 <script>/* ui.js */
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
@@ -4450,6 +4601,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
+        W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
         W.toggle('FPS counter', G.showFps, (v) => { G.showFps = v; apply(); }),
@@ -4660,7 +4812,7 @@ UI.shareCard = function (run, sum) {
   copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
 };
 
-;PD_LOAD(90,"ui.js");</script>
+;PD_LOAD(91,"ui.js");</script>
 <script>/* studio.js */
 // studio.js — the customisation studio: every colour, gradients, rainbow cycling, locks, undo/redo,
 // favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
@@ -5100,6 +5252,7 @@ const Main = {
     if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
     if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
+    Main.biomes = S.gfx.biomes !== false; Render.flashOK = !S.access.flashReduce && !g.reducedMotion && !S.access.reducedMotion;
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
@@ -5481,7 +5634,18 @@ const Main = {
     }
     if (Main.debug) Main.dbgFrame(st);
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
+    // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
+    // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
+    if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
+    Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     Render.frame(st, view);
+    // announce a new biome once it dominates the view
+    if (Main.run && Main.state === 'playing' && Render.biome != null) {
+      const run = Main.run;
+      if (run.biome == null) run.biome = Render.biome;
+      else if (Render.biome !== run.biome) { run.biome = Render.biome; run.biomes = (run.biomes || 1) + 1; if (Render.biomesOn) UI.pop(Biomes.name(Render.biome)); }
+    }
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
   takeScreenshot() {

@@ -1,5 +1,12 @@
 # Session progress
 
+## Paused 2026-12-15 (owner's instruction)
+- The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
+- The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.
+- **Verified on the WIP code:** unit 47/47, reach 60/0, tunnels 192/0, stress 0 failures, browser 29/29, deploy 10/10.
+- **Remaining:** A/B benchmark, release docs, push and CI/Pages verification. The exact next steps are under *Checkpoint* in AUTONOMOUS_DEVELOPMENT.md.
+- **v1.3.0 CI and deploy:** green on `133f43b`.
+
 ## Session resumed 2026-12-15 (after the owner's computer shut down)
 - **Recovery:** the cloud session and repository were intact. Local and remote `main` were both at `be11bf8` with a clean working tree. CI and the GitHub Pages deployment were green on `be11bf8` (Actions and deployments API). No work was lost or interrupted mid-commit.
 - **v1.3.0, "Director":** a generation director, 14 new segment types (39 types, 50 variations), shard trails and arcs, a grouped segment picker and `tests/stress.js`. Measurements are in CHANGELOG.md and QUALITY_METRICS.md.

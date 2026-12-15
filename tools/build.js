@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ORDER = [
-  'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'physics.js',
+  'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'biomes.js', 'physics.js',
   'render.js', 'modes.js', 'progression.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
