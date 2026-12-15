@@ -2,6 +2,25 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.9.2] — 2026-12-15 — Review fixes (pass A)
+
+Patch from regression pass A: an independent full review of `src/`, plus a CI flake. Details are in KNOWN_ISSUES W1–W9.
+
+### Fixed
+- **Theme names with emoji:** cutting a long name could split an emoji. Sharing, renaming or duplicating such a theme then failed. Names are now cut on whole characters.
+- **Developer tools never affect ranked runs:**
+  - slow motion no longer applies in competitive modes;
+  - turning on slow motion, invincibility or autopilot mid-run now marks the run unranked: no records, stats or achievements.
+- **Theater mode** is saved with the settings and hides the HUD (the pause button stays).
+- **Ghosts survive control changes:** jump and fast-fall settings no longer change the course fingerprint, so changing controls keeps your ghosts.
+- **Duplicate theme** respects the theme limit.
+- **Daily history** keeps only valid date keys and the newest 800 days.
+- **A Daily run that ends after midnight** is credited to the day it started.
+
+### Tests
+- New unit test for the fixes above, and a new browser test that developer tools never affect ranked runs and that they mark unranked runs.
+- The deploy suite's two steer checks now hold the key until the car moves (3 s limit), instead of a fixed 250 ms. On a slow shared CI runner, 250 ms of wall time can be too few frames; this made the v1.9.1 CI run fail once, although the game was unchanged in that area.
+
 ## [1.9.1] — 2026-12-15 — Review fixes
 
 Patch from regression pass 1, an independent code review of everything added in 1.4–1.9. Details are in KNOWN_ISSUES V1–V6.

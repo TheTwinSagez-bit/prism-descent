@@ -145,7 +145,7 @@ const Themes = {
     const out = deepClone(base);
     out.builtIn = false;
     if (!t || typeof t !== 'object') return out;
-    if (typeof t.name === 'string') out.name = t.name.slice(0, 40).trim() || base.name;
+    if (typeof t.name === 'string') out.name = cpSlice(t.name, 40).trim() || base.name;
     if (typeof t.id === 'string') out.id = t.id.slice(0, 64);
     if (typeof t.base === 'string' && PRESET_BY_ID[t.base]) out.base = t.base; else if (base.builtIn) out.base = base.id;
     const c = t.colors && typeof t.colors === 'object' ? t.colors : {};
@@ -174,7 +174,7 @@ const Themes = {
     const mask = new Array(7).fill(0);
     (t.rainbow?.keys || []).forEach((k) => { const i = COLOR_KEYS.indexOf(k); if (i >= 0) mask[i >> 3] |= 1 << (i & 7); });
     bytes.push(...mask, Math.round(clamp(t.rainbow?.speed || 0.6, 0.05, 3) / 3 * 255));
-    const name = unescape(encodeURIComponent((t.name || 'Custom').slice(0, 24)));
+    const name = unescape(encodeURIComponent(cpSlice(t.name || 'Custom', 24)));
     bytes.push(name.length); for (let i = 0; i < name.length; i++) bytes.push(name.charCodeAt(i));
     return 'PD1.' + b64uEncode(bytes);
   },

@@ -259,6 +259,9 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
 kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
 .theater .screen.dim { background: transparent; }
+/* theater mode: no HUD during runs, except the pause button (touch players need it) */
+.theater #hud { visibility: hidden; }
+.theater #hud .hud-pause { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */
@@ -333,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.9.1';
+const VERSION = '1.9.2';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -685,7 +688,7 @@ const Themes = {
     const out = deepClone(base);
     out.builtIn = false;
     if (!t || typeof t !== 'object') return out;
-    if (typeof t.name === 'string') out.name = t.name.slice(0, 40).trim() || base.name;
+    if (typeof t.name === 'string') out.name = cpSlice(t.name, 40).trim() || base.name;
     if (typeof t.id === 'string') out.id = t.id.slice(0, 64);
     if (typeof t.base === 'string' && PRESET_BY_ID[t.base]) out.base = t.base; else if (base.builtIn) out.base = base.id;
     const c = t.colors && typeof t.colors === 'object' ? t.colors : {};
@@ -714,7 +717,7 @@ const Themes = {
     const mask = new Array(7).fill(0);
     (t.rainbow?.keys || []).forEach((k) => { const i = COLOR_KEYS.indexOf(k); if (i >= 0) mask[i >> 3] |= 1 << (i & 7); });
     bytes.push(...mask, Math.round(clamp(t.rainbow?.speed || 0.6, 0.05, 3) / 3 * 255));
-    const name = unescape(encodeURIComponent((t.name || 'Custom').slice(0, 24)));
+    const name = unescape(encodeURIComponent(cpSlice(t.name || 'Custom', 24)));
     bytes.push(name.length); for (let i = 0; i < name.length; i++) bytes.push(name.charCodeAt(i));
     return 'PD1.' + b64uEncode(bytes);
   },
@@ -924,7 +927,7 @@ const DEFAULT_SAVE = {
     audio: { master: 0.8, music: 0.55, sfx: 0.8, ui: 0.6, muted: false, musicOn: true, sfxOn: true, uiOn: true, rollOn: true, windOn: true },
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2 },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
-    tutorialDone: false, timeTrial: 60, zenSpeed: 30,
+    tutorialDone: false, timeTrial: 60, zenSpeed: 30, theater: false,
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
     custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '', name: '' },
   },
@@ -1049,7 +1052,8 @@ const Save = {
     for (const k of Object.keys(d.boards)) {
       d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
-    for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k])) delete d.daily.history[k];
+    for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k]) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) delete d.daily.history[k];
+    { const ks = Object.keys(d.daily.history).sort(); if (ks.length > 800) for (const k of ks.slice(0, ks.length - 800)) delete d.daily.history[k]; } // newest days kept
     return d;
   },
   load() {
@@ -3818,7 +3822,8 @@ function createRun(mode, S, seed, opts = {}) {
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
-  if (mode === 'daily') seed = Modes.dailySeed();
+  let dailyKey = null;
+  if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -3826,7 +3831,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey,
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -3877,7 +3882,8 @@ const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
   MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
   gen() { return VERSION.split('.').slice(0, 2).join('.'); },
-  paramHash(P) { return hashStr(JSON.stringify(P)).toString(36); },
+  // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
+  paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
   // called by createRun's caller once the run exists
   begin(run) {
@@ -4123,7 +4129,7 @@ const Progress = {
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
-    const counts = run.mode !== 'practice'; // practice never touches statistics
+    const counts = run.mode !== 'practice' && !run.debugUsed; // practice and developer-tool runs never touch statistics
     if (counts) {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
@@ -4158,7 +4164,7 @@ const Progress = {
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {
-      const dk = localDateKey();
+      const dk = run.dailyKey || localDateKey(); // the day whose course was raced (a run can end after midnight)
       if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
@@ -4169,7 +4175,7 @@ const Progress = {
     const lvlBefore = Progress.level();
     Progress.addXP(xp);
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
-    const ach = Progress.check(run.mode === 'practice' || run.invincible ? null : run);
+    const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
@@ -4759,8 +4765,8 @@ const SCREENS = {
         el('div', { class: 'row' },
           el('button', { class: 'btn sm primary', onclick: () => apply(t) }, 'Apply'),
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
-          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
-          el('button', { class: 'btn sm', onclick: () => { const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = (t.name + ' copy').slice(0, 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
+          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
+          el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
           el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
           el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
           el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))
@@ -5088,7 +5094,7 @@ const Studio = {
     // editing a built-in preset creates a working draft; custom themes are edited in place
     if (t.builtIn) {
       t = Themes.sanitize(t, t);
-      t.id = 'draft'; t.name = (Main.theme.name + ' (edited)').slice(0, 40); t.base = Main.theme.id;
+      t.id = 'draft'; t.name = cpSlice(Main.theme.name + ' (edited)', 40); t.base = Main.theme.id;
       Studio.isDraft = true;
     } else Studio.isDraft = t.id === 'draft';
     Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false;
@@ -5423,11 +5429,11 @@ const Studio = {
           const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
           if (!n) return;
           if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
-          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = n.slice(0, 40); c.base = t.base;
+          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(n, 40); c.base = t.base;
           D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
           Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
         } }, 'Save as new theme'),
-        t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
+        t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
         el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),
       el('h3', { text: 'Share code' }), code,
       el('div', { class: 'row', style: { marginTop: '8px' } },
@@ -5856,7 +5862,9 @@ const Main = {
         Main.cdT += dt;
         if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
-        const scale = Main.debug && Main.dbg.slow ? 0.35 : 1;
+        const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
+        // developer tools switched on mid-run (unranked modes only) mark the run so it never counts
+        if (!run.competitive && Main.debug && (Main.dbg.slow || Main.dbg.invincible || Main.dbg.autopilot)) run.debugUsed = true;
         Main.acc += dt * scale;
         // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
         // releasing and reversing stay fast. Analogue sticks pass through unchanged.

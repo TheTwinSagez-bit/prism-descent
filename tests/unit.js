@@ -431,5 +431,17 @@ t('review fixes: ghost timing, code-point names, course key uses the raced seed'
   eq(r2.courseKey, G.CourseCode.key(Object.assign({}, S.custom, { seed: '' })), 'a random seed counts as the rules alone');
 });
 
+t('review pass A fixes: theme emoji names, ghost hash, theater, daily history', () => {
+  const th = G.Themes.sanitize({ name: 'A'.repeat(23) + '🎨x' }); G.Themes.encode(th); // used to throw URIError
+  ok(!/[\ud800-\udbff]$/.test(G.Themes.sanitize({ name: 'B'.repeat(39) + '🎨' }).name), 'no lone surrogate in a 40-character name');
+  const P = { v0: 24, vmax: 72, jump: true, fastFall: true };
+  eq(G.Ghost.paramHash(P), G.Ghost.paramHash(Object.assign({}, P, { jump: false, fastFall: false })), 'control settings do not hide a ghost');
+  ok(G.Ghost.paramHash(P) !== G.Ghost.paramHash(Object.assign({}, P, { vmax: 80 })), 'course parameters do');
+  eq(G.Save.validate({ settings: { theater: true } }).settings.theater, true, 'theater mode is saved');
+  const h = {}; for (let i = 0; i < 1000; i++) h[new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)] = i;
+  const v = G.Save.validate({ daily: { history: Object.assign(h, { junk: 5 }) } }).daily.history;
+  ok(Object.keys(v).length === 800 && v['2022-09-26'] === 999 && !('junk' in v), 'newest 800 days kept: ' + Object.keys(v).length);
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

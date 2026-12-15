@@ -11,7 +11,7 @@ const Studio = {
     // editing a built-in preset creates a working draft; custom themes are edited in place
     if (t.builtIn) {
       t = Themes.sanitize(t, t);
-      t.id = 'draft'; t.name = (Main.theme.name + ' (edited)').slice(0, 40); t.base = Main.theme.id;
+      t.id = 'draft'; t.name = cpSlice(Main.theme.name + ' (edited)', 40); t.base = Main.theme.id;
       Studio.isDraft = true;
     } else Studio.isDraft = t.id === 'draft';
     Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false;
@@ -346,11 +346,11 @@ const Studio = {
           const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
           if (!n) return;
           if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
-          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = n.slice(0, 40); c.base = t.base;
+          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(n, 40); c.base = t.base;
           D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
           Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
         } }, 'Save as new theme'),
-        t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
+        t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
         el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),
       el('h3', { text: 'Share code' }), code,
       el('div', { class: 'row', style: { marginTop: '8px' } },

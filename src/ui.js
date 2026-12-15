@@ -430,8 +430,8 @@ const SCREENS = {
         el('div', { class: 'row' },
           el('button', { class: 'btn sm primary', onclick: () => apply(t) }, 'Apply'),
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
-          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = n.slice(0, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
-          el('button', { class: 'btn sm', onclick: () => { const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = (t.name + ' copy').slice(0, 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
+          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
+          el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
           el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
           el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
           el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))

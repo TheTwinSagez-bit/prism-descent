@@ -408,7 +408,9 @@ const Main = {
         Main.cdT += dt;
         if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
-        const scale = Main.debug && Main.dbg.slow ? 0.35 : 1;
+        const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
+        // developer tools switched on mid-run (unranked modes only) mark the run so it never counts
+        if (!run.competitive && Main.debug && (Main.dbg.slow || Main.dbg.invincible || Main.dbg.autopilot)) run.debugUsed = true;
         Main.acc += dt * scale;
         // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
         // releasing and reversing stay fast. Analogue sticks pass through unchanged.

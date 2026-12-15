@@ -29,6 +29,14 @@
   Because pass 1 found defects, two further consecutive clean passes are required.
 - **v1.9.1, "Review fixes":**
   - Local results: unit 53/53, reach 84/0, tunnels 192/0, stress 0 failures, browser 31/31, deploy 10/10.
+  - Pages deploy succeeded on `4356b96`.
+  - **CI failed:** the deploy suite's embed steer check failed once. It held the key for a fixed 250 ms; on a slow runner that is too few frames. All other suites were green in that run. The game was unchanged in that area, but a red CI run is not "green", so the check was fixed in v1.9.2.
+- **Regression pass A** (v1.9.1):
+  - the full suite on a clean clone was green (unit 53, reach 84/0, tunnels 192/0, stress 0, browser 31, deploy 10);
+  - an independent full review of `src/` found eight defects (KNOWN_ISSUES W1–W8);
+  - the count restarts.
+- **v1.9.2, "Review fixes (pass A)":** W1–W8 fixed with regression tests, and the CI steer flake (W9) fixed.
+  - Local results: unit 54/54, reach 84/0, tunnels 192/0 and 1,003 transitions, stress 0 failures, browser 32/32, deploy 10/10.
   - CI and Pages results are recorded below once checked.
 
 ## Paused 2026-12-15 (owner's instruction)

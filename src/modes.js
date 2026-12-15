@@ -41,7 +41,8 @@ function createRun(mode, S, seed, opts = {}) {
   const params = Object.assign({}, M.params(S));
   params.fastFall = S.controls.fastFall !== false;
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping (course layout never depends on it)
-  if (mode === 'daily') seed = Modes.dailySeed();
+  let dailyKey = null;
+  if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
   Track.reset(seed, params);
@@ -49,7 +50,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey,
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -100,7 +101,8 @@ const Ghost = {
   RATE: 0.1, MAX_SAMPLES: 6000, MAX_GHOSTS: 16, MAX_CHARS: 400000, Q: 100, // 10 min at 10 Hz; positions stored in 0.01-unit steps
   MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily'],
   gen() { return VERSION.split('.').slice(0, 2).join('.'); },
-  paramHash(P) { return hashStr(JSON.stringify(P)).toString(36); },
+  // course parameters only: the player's own control settings (manual jump, fast fall) don't change the layout
+  paramHash(P) { const q = Object.assign({}, P); delete q.jump; delete q.fastFall; return hashStr(JSON.stringify(q)).toString(36); },
   eligible(run) { return Ghost.MODES.includes(run.mode) && !run.debugUsed; },
   // called by createRun's caller once the run exists
   begin(run) {

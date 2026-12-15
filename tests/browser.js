@@ -308,6 +308,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('developer tools never affect ranked runs and mark unranked runs', async () => {
+    const r = await ev(() => {
+      Save.data.settings.tutorialDone = true; Main.debug = true; Main.dbg.slow = true;
+      Main.startRun('classic', { instant: true, seed: 'DBGSLOW' }); Main.run.invincible = true; Main.autopilot = true;
+      const t0 = Main.run.time; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      const ranked = { dt: Main.run.time - t0, used: Main.run.debugUsed };
+      Main.startRun('zen', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      const zen = { used: Main.run.debugUsed };
+      Main.debug = false; Main.dbg.slow = false; Main.autopilot = false;
+      return { ranked, zen };
+    });
+    ok(Math.abs(r.ranked.dt - 1) < 0.05 && !r.ranked.used, 'slow motion ignored in Classic: ' + JSON.stringify(r));
+    ok(r.zen.used, 'slow motion in Zen marks the run: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('ghost race: a record run is replayed as a ghost on the same seed', async () => {
     await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.ghost = true; delete Save.data.ghosts.hardcore; delete Save.data.records.hardcore; Main.autopilot = true; Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
     await page.waitForFunction(() => Main.run && Main.run.time > 4, null, { timeout: 240000 });

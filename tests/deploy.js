@@ -85,8 +85,11 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 8000 });
     await page.evaluate(() => { Main.run.invincible = true; });
     const x0 = await page.evaluate(() => Main.run.st.x);
-    await page.keyboard.down('KeyD'); await page.waitForTimeout(250); await page.keyboard.up('KeyD');
-    ok((await page.evaluate(() => Main.run.st.x)) > x0 + 0.2, 'steer');
+    // hold the key until the car has moved (wall-clock frame rate varies a lot on shared CI runners)
+    await page.keyboard.down('KeyD');
+    const moved = await page.waitForFunction(x => Main.run.st.x > x + 0.2, x0, { timeout: 3000 }).then(() => true, () => false);
+    await page.keyboard.up('KeyD');
+    ok(moved, 'steer');
   });
 
   await t('PWA: service worker installs and the game reloads offline', async () => {
@@ -118,8 +121,10 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
       await f.waitForFunction(() => Main.state === 'playing', null, { timeout: 8000 });
       await f.evaluate(() => { Main.run.invincible = true; });
       const x0 = await f.evaluate(() => Main.run.st.x);
-      await p.keyboard.down('ArrowRight'); await p.waitForTimeout(250); await p.keyboard.up('ArrowRight');
-      ok((await f.evaluate(() => Main.run.st.x)) > x0 + 0.2, 'steer in iframe');
+      await p.keyboard.down('ArrowRight');
+      const moved = await f.waitForFunction(x => Main.run.st.x > x + 0.2, x0, { timeout: 3000 }).then(() => true, () => false);
+      await p.keyboard.up('ArrowRight');
+      ok(moved, 'steer in iframe');
       // manual jump inside the embed: Space and ArrowUp jump, and neither scrolls the (tall) host page
       for (const key of ['Space', 'ArrowUp']) {
         await f.waitForFunction(() => Main.run.st.grounded, null, { timeout: 30000 }).catch(async () => { throw new Error(key + ' never grounded: ' + await f.evaluate(() => JSON.stringify([Main.state, Main.run.st.s | 0, Main.run.st.x, Main.run.st.h, Main.run.st.alive, Main.run.hops]))); });

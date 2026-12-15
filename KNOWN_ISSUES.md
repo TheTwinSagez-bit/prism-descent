@@ -72,6 +72,19 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 | V5 | A `?course=` link re-applied itself on every reload, overwriting later Custom edits | ✅ 1.9.1 (parameter removed after loading; browser test) |
 | V6 | Custom bests were keyed by the Custom seed, not the seed actually raced (e.g. from a `?seed=` link) | ✅ 1.9.1 (unit test) |
 
+## Found by regression pass A (independent full review of `src/` on v1.9.1)
+| # | Issue | Status |
+|---|---|---|
+| W1 | Theme names were cut by UTF-16 units, so an emoji could be split; encoding then threw (`URIError`) when sharing, renaming or duplicating | ✅ 1.9.2 (`cpSlice`; unit test) |
+| W2 | Debug slow motion also applied in competitive modes | ✅ 1.9.2 (browser test) |
+| W3 | Turning on debug tools mid-run did not mark the run, so it could still set records and unlock achievements | ✅ 1.9.2 (`run.debugUsed`; browser test) |
+| W4 | Theater mode was not in the saved settings and did not hide the HUD | ✅ 1.9.2 |
+| W5 | The ghost's course fingerprint included control settings (jump, fast-fall), so changing them orphaned saved ghosts | ✅ 1.9.2 (unit test) |
+| W6 | *Duplicate* ignored the theme limit | ✅ 1.9.2 |
+| W7 | Daily history accepted any key and was never pruned | ✅ 1.9.2 (date keys only, newest 800; unit test) |
+| W8 | A Daily run that ended after midnight was credited to the next day | ✅ 1.9.2 (`run.dailyKey`) |
+| W9 | CI flake: the deploy suite's steer check held the key for a fixed 250 ms, too few frames on a slow runner (failed once, on v1.9.1) | ✅ 1.9.2 (waits for movement, 3 s limit) |
+
 ## P3
 | # | Issue | Status |
 |---|---|---|

@@ -248,6 +248,9 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
 kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
 .theater .screen.dim { background: transparent; }
+/* theater mode: no HUD during runs, except the pause button (touch players need it) */
+.theater #hud { visibility: hidden; }
+.theater #hud .hud-pause { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */

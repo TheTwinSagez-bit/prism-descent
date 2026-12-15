@@ -131,7 +131,7 @@ const Progress = {
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
-    const counts = run.mode !== 'practice'; // practice never touches statistics
+    const counts = run.mode !== 'practice' && !run.debugUsed; // practice and developer-tool runs never touch statistics
     if (counts) {
       S.runs++; S.distance += dist; S.time += run.time; S.nearMisses += run.nearMisses; S.perfectLandings += run.perfects;
       S.maxSpeed = Math.max(S.maxSpeed, run.st.maxSpeed); S.bestCombo = Math.max(S.bestCombo, run.bestCombo);
@@ -166,7 +166,7 @@ const Progress = {
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {
-      const dk = localDateKey();
+      const dk = run.dailyKey || localDateKey(); // the day whose course was raced (a run can end after midnight)
       if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
@@ -177,7 +177,7 @@ const Progress = {
     const lvlBefore = Progress.level();
     Progress.addXP(xp);
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
-    const ach = Progress.check(run.mode === 'practice' || run.invincible ? null : run);
+    const ach = Progress.check(run.mode === 'practice' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
