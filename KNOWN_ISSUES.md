@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AJ (independent full review of `src/` on v1.12.15; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AJ1 | P3 (cosmetic) | Side effect of AI1: every resume snapped the camera onto the ball, then it drifted back | ✅ fixed in 1.12.16 (paused camera kept and restored) |
+| AJ2 | P3 (cosmetic) | Camera shake never decayed on Settings / Customise over a paused run | ✅ fixed in 1.12.16 |
+| AJ3 | P3 (cosmetic) | Records and boards rounded run time, screens rounded it down (0.1 s apart) | ✅ fixed in 1.12.16 (earlier records keep their stored time) |
+| AJ4 | P3 (text) | Results said "First record for this mode." for developer-tool runs | ✅ fixed in 1.12.16 |
+
 ## Found by regression pass AI (independent full review of `src/` on v1.12.14; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

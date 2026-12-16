@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.15';
+const VERSION = '1.12.16';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3593,6 +3593,10 @@ const Render = {
   // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
   PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
+  // the camera as it was when the run paused: screens shown over a paused run (Customise, Settings) may move it,
+  // and returning to the pause screen or resuming puts it back exactly, with no jump in the chase lag (pass AJ)
+  saveCam() { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.ok = true; },
+  restoreCam() { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA; return true; },
   resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
@@ -3767,7 +3771,7 @@ const Render = {
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
-    if (Render.shake > 0 && g.shake && !g.reducedMotion) {
+    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) { // frozen time, frozen picture: no jitter over a paused run (pass AJ)
       const a = Render.shake * 0.35;
       Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
     }
@@ -4286,7 +4290,7 @@ const Progress = {
     if (keepRecord && score > recPrev) {
       // dist / time / date / seed describe the record run; maxDist is the furthest any run of this mode went (achievements, Zen best distance) (passes AG, AH)
       const prevMax = D.records[key] ? Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0) : 0;
-      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.floor(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
     } else if (keepRecord && D.records[key]) D.records[key].maxDist = Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
@@ -4296,7 +4300,7 @@ const Progress = {
     }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
-      b.push({ score, dist, time: Math.round(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
+      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {
@@ -5232,7 +5236,7 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
       el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : run.debugUsed ? 'Developer tools — not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
       // primary actions first, so Retry is always on screen (phones included)
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
@@ -5335,8 +5339,8 @@ const Studio = {
   close() {
     Studio.flushPending();
     if (Studio.dirty) Studio.persist();
-    // back to a paused run: snap the camera to the chase view and redraw, so the pause screen (and its screenshot) shows the run, not the studio's orbit view (pass AI)
-    if (Studio.from === 'pause' && Main.state === 'paused') { UI.show('pause'); Main._snap = true; Render.dirty = true; } else UI.show('menu');
+    // back to a paused run: redraw, so the pause screen (and its screenshot) shows the run as paused, not the studio's orbit view (passes AI, AJ)
+    if (Studio.from === 'pause' && Main.state === 'paused') { UI.show('pause'); Render.dirty = true; } else UI.show('menu');
   },
   // keep edits: drafts are stored as the working theme; custom themes are already in the list
   persist() {
@@ -5887,6 +5891,7 @@ const Main = {
   pause() {
     if (Main.state !== 'playing' && Main.state !== 'countdown') return;
     Main.prevState = Main.state; Main.state = 'paused';
+    Render.saveCam(); Main._camAway = false; // (pass AJ)
     UI.show('pause'); Sound.update(0, false, false);
   },
   resume() {
@@ -5895,7 +5900,7 @@ const Main = {
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
-    Main._snap = true; // the camera starts from the chase view, whatever was shown while paused (pass AI)
+    if (Main._camAway) { Render.restoreCam(); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
@@ -6205,7 +6210,11 @@ const Main = {
         if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
       } else if (Main.state === 'over' || Main.state === 'paused') {
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
-        if (Main.state === 'paused') { view.dt = 0; if (UI.current !== 'pause') view.fxDt = dt; }
+        if (Main.state === 'paused') {
+          view.dt = 0;
+          if (UI.current !== 'pause') { view.fxDt = dt; Main._camAway = true; } // Customise / Settings: the camera may move
+          else if (Main._camAway) { Render.restoreCam(); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
+        }
       }
       Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
       UI.updateHud(run, Main.fps);

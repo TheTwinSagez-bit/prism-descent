@@ -175,7 +175,7 @@ const Progress = {
     if (keepRecord && score > recPrev) {
       // dist / time / date / seed describe the record run; maxDist is the furthest any run of this mode went (achievements, Zen best distance) (passes AG, AH)
       const prevMax = D.records[key] ? Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0) : 0;
-      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.floor(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
     } else if (keepRecord && D.records[key]) D.records[key].maxDist = Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
@@ -185,7 +185,7 @@ const Progress = {
     }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
-      b.push({ score, dist, time: Math.round(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
+      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {

@@ -51,6 +51,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.13 | Review fixes (pass AG) | 2026-12-16 | Best distance never lowered, density 0 means no static obstacles, no near miss while invulnerable, Daily clock test | see SESSION_PROGRESS.md | local: unit 79, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 60, deploy 10 |
 | 1.12.14 | Review fixes (pass AH) | 2026-12-16 | Studio camera over a paused run, records describe their own run + separate furthest distance, HUD whole metres | see SESSION_PROGRESS.md | local: unit 79, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 61, deploy 10 |
 | 1.12.15 | Review fixes (pass AI) | 2026-12-16 | Chase view after Customise over a paused run and on resume, developer runs labelled not recorded on the HUD | see SESSION_PROGRESS.md | local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 62, deploy 10 |
+| 1.12.16 | Review fixes (pass AJ) | 2026-12-16 | Paused camera kept and restored, no shake while frozen, record times rounded down like the screens, developer runs labelled on results | see SESSION_PROGRESS.md | local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 63, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

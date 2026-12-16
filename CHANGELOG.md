@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.16] — 2026-12-16 — Review fixes (pass AJ)
+
+Patch from regression pass AJ, an independent full review of `src/` on v1.12.15. It found no P0–P2; four P3 (KNOWN_ISSUES AJ1–AJ4), AJ1 a side effect of the AI1 fix. Generator probes (466 lethal autopilot runs, including 144 rooftop-route runs) found nothing. CI and Pages for v1.12.15 were green.
+
+### Fixed
+- **Camera lurched forward on every resume (AJ1):** since 1.12.15, resuming snapped the camera onto the ball, removing the normal chase lag, and it then drifted back over about half a second. The camera is now kept as it was when the run paused. Returning to the pause screen from Customise or Settings and resuming both put it back exactly, so resuming is seamless again.
+- **Background jittered over a paused run (AJ2):** after a hard landing or a Zen bump, Settings or Customise opened over the paused run kept shaking the camera until you resumed. There is no shake while time is frozen; it carries on when you resume.
+- **Record times 0.1 s off (AJ3):** records and leaderboards rounded run time to tenths while the HUD and results round it down, so about half of all runs showed two different times (59.9s vs 1:00.0). Records and boards now round down too. Records saved earlier keep their stored time.
+- **Results called a developer run a record (AJ4):** the results screen could say "First record for this mode." for a run with developer tools, which is never recorded. It now says "Developer tools — not recorded.", as the HUD does.
+
+### Tests
+- Updated browser test (passes AI/AJ): closing Customise or Settings over a paused run leaves the camera exactly as paused; no shake jitter while time is frozen; resuming continues from the paused camera; HUD and results label developer runs. New browser test: record and board times match the screens. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.15] — 2026-12-16 — Review fixes (pass AI)
 
 Patch from regression pass AI, an independent full review of `src/` on v1.12.14. It found no P0–P2; two P3 (KNOWN_ISSUES AI1–AI2), AI1 a side effect of the AH1 fix. Generator probes (362 lethal autopilot runs across slider limits, single segments and Weekly twists) found nothing. CI and Pages for v1.12.14 were green.

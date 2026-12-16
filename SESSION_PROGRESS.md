@@ -293,6 +293,14 @@
   - under the strict rule the count restarts.
 - **v1.12.15, "Review fixes (pass AI)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 62, deploy 10.
 
+- **v1.12.15** pushed as `e60be22`; CI and Pages succeeded.
+- **Regression pass AJ** (v1.12.15):
+  - the fresh-clone suite of `e60be22` was green (unit 79, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 62, deploy 10);
+  - the independent review found no P0–P2 and four P3 (AJ1–AJ4), AJ1 a side effect of my AI1 fix;
+  - generator probes (466 lethal autopilot runs: Custom extremes, 39 segments alone, Weekly twists, ranked modes, 144 rooftop-route runs) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.16, "Review fixes (pass AJ)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 63, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

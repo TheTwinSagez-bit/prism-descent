@@ -957,33 +957,59 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
-  await t('review pass AI: leaving Customise or resuming snaps the camera back to the chase view; developer runs are labelled not recorded', async () => {
+  await t('review passes AI/AJ: screens over a paused run leave the paused camera as it was; no frozen shake; developer runs labelled not recorded', async () => {
     const r = await ev(() => {
-      const out = {}, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const out = {}, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), g = Render.gfx, gs = [g.shake, g.reducedMotion];
       Save.data.settings.tutorialDone = true; UI.show(null);
-      Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60);
-      Main.pause(); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; Main.update(1 / 60); // the exact chase position
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 90; i++) Main.update(1 / 60);
+      const cPrev = Array.from(Render.camPos); Main.update(1 / 60); out.step = d(Render.camPos, cPrev); // a normal frame's camera move
+      Main.pause(); Main.update(1 / 60);
       const c0 = Array.from(Render.camPos);
       UI.studioCam = true; UI.show('studio'); for (let i = 0; i < 40; i++) Main.update(1 / 60);
       out.orbit = d(Render.camPos, c0);
       Studio.close(); Main.update(1 / 60);
       out.afterClose = d(Render.camPos, c0); out.screen = UI.current;
+      UI.show('settings'); for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      UI.show('pause'); Main.update(1 / 60); out.afterSettings = d(Render.camPos, c0);
+      // shake does not jitter a frozen picture (Settings over a paused run)
+      g.shake = true; g.reducedMotion = false;
+      const shot = (sh) => { Render.restoreCam(); Render.shake = sh; UI.show('settings'); for (let i = 0; i < 10; i++) Main.update(1 / 60); const p = Render.camera.position; return [p.x, p.y, p.z]; };
+      const p1 = shot(0.6); out.shakeLeft = Render.shake; out.shakeDiff = d(p1, shot(0));
+      [g.shake, g.reducedMotion] = gs; Render.shake = 0;
       UI.show('studio'); for (let i = 0; i < 40; i++) Main.update(1 / 60);
       UI.show('pause'); Main.resume(); Main.update(1 / 60);
-      out.afterResume = d(Render.camPos, c0);
-      // a run with developer tools never claims a record
+      out.resumeStep = d(Render.camPos, c0); // continues from the paused camera: no lurch
+      // a run with developer tools never claims a record: HUD and results
       const run = Main.run, rec = Save.data.records[run.key];
       Save.data.records[run.key] = Object.assign({}, rec || {}, { best: 1 });
       run.dist = 800; UI._hud.cache = {}; UI.updateHud(run, 60); out.pbPlain = UI._hud.pb.textContent;
       run.debugUsed = true; UI.updateHud(run, 60); out.pbDev = UI._hud.pb.textContent;
       if (rec) Save.data.records[run.key] = rec; else delete Save.data.records[run.key];
+      Main.endRun('finish'); out.results = document.body.innerText.includes('Developer tools — not recorded.');
       UI.studioCam = false; Main.quitToMenu();
       return out;
     });
     ok(r.orbit > 1 && r.screen === 'pause', 'orbit view moved the camera: ' + JSON.stringify(r));
-    ok(r.afterClose < 0.3, 'closing Customise over a paused run shows the chase view: ' + JSON.stringify(r));
-    ok(r.afterResume < 1, 'resuming starts from the chase view: ' + JSON.stringify(r));
-    ok(r.pbPlain === 'New best!' && r.pbDev === 'Developer tools — not recorded', 'HUD record label: ' + JSON.stringify(r));
+    ok(r.afterClose < 1e-9 && r.afterSettings < 1e-9, 'back on the pause screen the camera is exactly as paused: ' + JSON.stringify(r));
+    ok(r.shakeDiff < 1e-9 && r.shakeLeft === 0.6, 'no shake jitter while time is frozen: ' + JSON.stringify(r));
+    ok(r.resumeStep < 2 * r.step + 0.05, 'resuming continues from the paused camera (no lurch): ' + JSON.stringify(r));
+    ok(r.pbPlain === 'New best!' && r.pbDev === 'Developer tools — not recorded' && r.results, 'HUD and results label developer runs: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AJ: records and boards keep the run time as every screen shows it', async () => {
+    const r = await ev(() => {
+      const snap = JSON.stringify(Save.data), out = {};
+      try {
+        Save.data.settings.tutorialDone = true; UI.show(null);
+        delete Save.data.records.classic; Save.data.boards.classic = [];
+        Main.startRun('classic', { instant: true }); const run = Main.run; run.dist = 900; run.time = 59.96;
+        out.shown = fmtTime(run.time); Progress.finishRun(run); Main.quitToMenu();
+        out.rec = fmtTime(Save.data.records.classic.time); out.board = fmtTime(Save.data.boards.classic[0].time);
+      } finally { Save.data = JSON.parse(snap); Save.touch(); }
+      return out;
+    });
+    ok(r.shown === '59.9s' && r.rec === r.shown && r.board === r.shown, 'record / board time matches the screens: ' + JSON.stringify(r));
     await toMenu();
   });
 

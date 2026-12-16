@@ -769,6 +769,10 @@ const Render = {
   // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
   PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
+  // the camera as it was when the run paused: screens shown over a paused run (Customise, Settings) may move it,
+  // and returning to the pause screen or resuming puts it back exactly, with no jump in the chase lag (pass AJ)
+  saveCam() { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.ok = true; },
+  restoreCam() { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA; return true; },
   resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
@@ -943,7 +947,7 @@ const Render = {
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
-    if (Render.shake > 0 && g.shake && !g.reducedMotion) {
+    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) { // frozen time, frozen picture: no jitter over a paused run (pass AJ)
       const a = Render.shake * 0.35;
       Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
     }

@@ -198,6 +198,7 @@ const Main = {
   pause() {
     if (Main.state !== 'playing' && Main.state !== 'countdown') return;
     Main.prevState = Main.state; Main.state = 'paused';
+    Render.saveCam(); Main._camAway = false; // (pass AJ)
     UI.show('pause'); Sound.update(0, false, false);
   },
   resume() {
@@ -206,7 +207,7 @@ const Main = {
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
-    Main._snap = true; // the camera starts from the chase view, whatever was shown while paused (pass AI)
+    if (Main._camAway) { Render.restoreCam(); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
@@ -516,7 +517,11 @@ const Main = {
         if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
       } else if (Main.state === 'over' || Main.state === 'paused') {
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
-        if (Main.state === 'paused') { view.dt = 0; if (UI.current !== 'pause') view.fxDt = dt; }
+        if (Main.state === 'paused') {
+          view.dt = 0;
+          if (UI.current !== 'pause') { view.fxDt = dt; Main._camAway = true; } // Customise / Settings: the camera may move
+          else if (Main._camAway) { Render.restoreCam(); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
+        }
       }
       Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
       UI.updateHud(run, Main.fps);
