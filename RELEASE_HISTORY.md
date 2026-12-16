@@ -58,6 +58,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.20 | Review fixes (pass AM) | 2026-12-16 | Practice idle auto-pause, No-Jump excludes the jump-only rooftop route (older No-Jump ghosts retired), pause-screen zoom follows resizes | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 67, deploy 10 |
 | 1.12.21 | Review fixes (pass AN) | 2026-12-16 | Bound modifier keys work again, no blind runs while graphics are lost, checkpoint restore resets the idle window, rooftop hurdles documented | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 68, deploy 10 |
 | 1.12.22 | Review fixes (pass AO) | 2026-12-16 | Releasing Cmd releases held keys, no restart while graphics are lost, developer toggle once per plain press | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 69, deploy 10 |
+| 1.12.23 | Review fixes (pass AP) | 2026-12-16 | World keeps moving after a crash, checkpoint restore keeps the top speed, developer route view reset | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 70, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

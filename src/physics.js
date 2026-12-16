@@ -17,16 +17,20 @@ const Physics = {
   requestJump(st) { st.jumpBuf = PHYS.JUMP_BUF; },
   // vertical launch speed for a jump that peaks jumpH above the take-off surface
   jumpSpeed(P) { return Math.sqrt(2 * PHYS.GRAV * P.gravity * Math.max(0.3, P.jumpH)); },
+  // collapsing platforms fall once triggered (after the sphere has rolled on), at clock time t: the physics clock in play,
+  // the render clock after death (they keep falling behind the crash and results; pass AP)
+  collapse(st, t) {
+    const ic = Math.floor(st.s / ROW);
+    for (let i = ic - 10; i <= ic + 1; i++) { // 20 m back: they keep falling while the camera can still see them (pass AB)
+      const rr = Track.row(i); if (!rr) continue;
+      for (const tl of rr.tiles) if (tl.trig >= 0) { const q = Math.max(0, t - tl.trig - 0.3); tl.fall = q * q * 14; }
+    }
+  },
   // One fixed step. P = track params, opts: {lethal, invincible, sens}. ev = event sink (array).
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
     st.t += dt;
-    // collapsing platforms fall once triggered (after the sphere has rolled on)
-    const ic = Math.floor(st.s / ROW);
-    for (let i = ic - 10; i <= ic + 1; i++) { // 20 m back: they keep falling while the camera can still see them (pass AB)
-      const rr = Track.row(i); if (!rr) continue;
-      for (const tl of rr.tiles) if (tl.trig >= 0) { const q = Math.max(0, st.t - tl.trig - 0.3); tl.fall = q * q * 14; }
-    }
+    Physics.collapse(st, st.t);
     const sub = Math.max(1, Math.ceil(st.vs * dt / 0.3));
     const h = dt / sub;
     for (let i = 0; i < sub && st.alive; i++) Physics._sub(st, steerIn, h, P, opts, ev);

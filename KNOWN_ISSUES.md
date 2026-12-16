@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AP (independent full review of `src/` on v1.12.22; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AP1 | P3 (cosmetic) | From the 1.12.6 Z1 fix: moving obstacles and falling tiles froze at death (crash animation, behind results) | ✅ fixed in 1.12.23 (render clock after a run; physics unchanged) |
+| AP2 | P3 | Practice checkpoint restore reset the run's top speed | ✅ fixed in 1.12.23 |
+| AP3 | P3 (developer tools) | Closing the developer panel left the route-view flag on | ✅ fixed in 1.12.23 |
+| AP-note | — | Cmd release (AO1) may also drop a still-held steering key on real macOS | ℹ️ known limitation, documented; dropped is safer than stuck; needs real-Mac verification |
+
 ## Found by regression pass AO (independent full review of `src/` on v1.12.21; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

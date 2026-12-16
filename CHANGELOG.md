@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.23] — 2026-12-16 — Review fixes (pass AP)
+
+Patch from regression pass AP, an independent full review of `src/` on v1.12.22. It found no P0–P2; three P3 (KNOWN_ISSUES AP1–AP3). It confirmed the 1.12.20–1.12.22 changes, including every caller of the graphics-lost guard. Generator probes (1,040 ranked / Daily / Weekly runs on both routes, 1,024 Custom-corner runs, 780 single-segment runs, 360 Practice tunnel runs, all 89 No-Jump roof routes completed without jumping) found no unavoidable death. CI and Pages for v1.12.22 were green.
+
+### Fixed
+- **The world froze when you crashed (AP1):** since 1.12.6 the track is drawn on the physics clock, which stops at death, so moving platforms, sliders, spinners, falling tiles, shards and hazard markers stood still through the crash animation and behind the results screen. They now carry on, on a drawing clock that continues from the physics clock; physics itself is unchanged.
+- **Practice checkpoint restore reset the top speed (AP2):** the results showed only the top speed reached since the last restore. The run's top speed is now kept.
+- **Developer route view out of step (AP3):** closing and reopening the developer panel left the route-view button on with the view hidden. Closing the panel now switches it off too.
+
+### Known limitation (unchanged, documented)
+- The 1.12.22 Cmd-release fix (AO1) releases every held non-modifier key when Cmd is released, because macOS sends no key-release for keys let go while Cmd is down. On a real Mac this may also drop a steering key that is still held, until it is pressed again. A dropped key is safer than a stuck one; not verified on real macOS hardware.
+
+### Tests
+- New browser test: after a crash the track's clock keeps rising through the crash animation and the results; a checkpoint restore keeps the top speed; closing the developer panel resets the route view. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.22] — 2026-12-16 — Review fixes (pass AO)
 
 Patch from regression pass AO, an independent full review of `src/` on v1.12.21. It found no P0–P2; four P3 (KNOWN_ISSUES AO1–AO4), AO1–AO3 edge cases of the 1.12.21 fixes. Generator probes (650 ranked-mode runs including No-Jump rooftop routes without jumping, all 512 Custom slider corners on both routes, every segment and tunnel variant, 1,534 Practice checkpoint restores) found nothing. CI and Pages for v1.12.21 were green.

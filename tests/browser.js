@@ -1234,6 +1234,37 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AP: the world keeps moving after a crash; a checkpoint restore keeps the top speed; closing the developer panel resets the route view', async () => {
+    const r = await ev(() => {
+      const out = {}, ut = Render.updateTrack, times = [];
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      // AP1: moving obstacles and falling tiles run on after death (crash animation, then behind the results)
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Render.updateTrack = (a, b, t) => { times.push(t); return ut(a, b, t); };
+      try {
+        const run = Main.run; run.st.alive = false; run.st.cause = 'crash'; Main.die(run, 'crash', Track.world(run.st.s, run.st.x, run.st.h, [0, 0, 0]));
+        for (let i = 0; i < 150; i++) Main.update(1 / 60);
+      } finally { Render.updateTrack = ut; }
+      out.state = Main.state; out.n = times.length;
+      out.rising = times.length > 100 && times.every((t, i) => i === 0 || t > times[i - 1]);
+      out.span = times[times.length - 1] - times[0];
+      Main.quitToMenu();
+      // AP2: Practice checkpoint restore keeps the run's top speed
+      const P = Save.data.settings.practice, cpWas = P.checkpoints; P.checkpoints = true;
+      Main.startRun('practice', { instant: true }); const pr = Main.run; for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      pr.cps.push({ s: pr.st.s, x: pr.st.x, h: 0, vs: pr.st.vs }); pr.st.maxSpeed = 99.5;
+      Main.restartCheckpoint(); out.top = pr.st.maxSpeed;
+      // AP3: closing the developer panel also switches the route view off
+      Main.toggleDebug(); Main.dbg.corridor = true; Main.toggleDebug(); out.corridor = Main.dbg.corridor;
+      P.checkpoints = cpWas; Main.quitToMenu();
+      return out;
+    });
+    ok(r.state === 'over' && r.rising && r.span > 2, 'track clock keeps running through the crash and results: ' + JSON.stringify(r));
+    ok(r.top === 99.5, 'checkpoint restore keeps the top speed: ' + JSON.stringify(r));
+    ok(r.corridor === false, 'closing the developer panel resets the route view: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

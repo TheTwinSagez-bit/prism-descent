@@ -153,7 +153,7 @@ const Main = {
     Main.demo = null;
     Main.lastMode = mode;
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
-    Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.timeScale = 1;
+    Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main.timeScale = 1;
     // held steering keys stay held across an instant restart (keyup / blur already clear stale keys) (pass Z)
     // a focused menu button would otherwise also react to Space during the run
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
@@ -187,7 +187,8 @@ const Main = {
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
-    Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
+    const top = st.maxSpeed; // the run's top speed survives the restore (pass AP)
+    Object.assign(st, Physics.create(run.P, cp.s)); st.maxSpeed = Math.max(top || 0, st.maxSpeed); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
@@ -196,7 +197,7 @@ const Main = {
       for (const p of r.pads) p.used = false;
       for (const sh of r.shards) sh.taken = false;
     }
-    Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
+    Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.deadClock = 0; Main.state = 'playing';
     run.lastInput = run.time; // restoring is a deliberate action: a fresh idle window (pass AN)
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
   },
@@ -218,6 +219,9 @@ const Main = {
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now();
   },
+  // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
+  // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
+  afterRun(st, dt) { Main.deadClock = (Main.deadClock || 0) + dt; Physics.collapse(st, st.t + Main.deadClock); },
   ZEN_IDLE: 30, // seconds
   IDLE_MODES: ['zen', 'custom', 'practice'], // unranked modes that can run unattended and still earn something: stats, XP (passes AK, AM)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
@@ -385,7 +389,7 @@ const Main = {
   },
   die(run, cause, wp) {
     const c = Main.colors, st = run.st, S = Save.data.settings;
-    Main.state = 'dying'; Main.deadT = 0;
+    Main.state = 'dying'; Main.deadT = 0; Main.deadClock = 0;
     if (cause === 'crash' || cause === 'wall') {
       Sound.play('crash'); Haptics.pulse([45, 30, 70], true);
       Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
@@ -449,6 +453,7 @@ const Main = {
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };
+    view.trackT = null; // set below for a run: the render clock of the track (pass AP)
     Main._snap = false;
     if (Main.state === 'menu' || !run) {
       // attract mode
@@ -520,12 +525,13 @@ const Main = {
         if (!run.lethal || run.invincible || Main.dbg.invincible) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
         Track.trim(keep);
       } else if (Main.state === 'dying') {
-        Main.deadT += dt;
+        Main.deadT += dt; Main.afterRun(st, dt);
         view.dead = true; view.showDead = st.cause === 'fall';
         if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
         else view.hideBall = true;
         if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
       } else if (Main.state === 'over' || Main.state === 'paused') {
+        if (Main.state === 'over') Main.afterRun(st, dt);
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
         if (Main.state === 'paused') {
           view.dt = 0;
@@ -548,6 +554,7 @@ const Main = {
     const R0 = Main.run; let gp = null;
     if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
     Render.ghost = gp;
+    if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)
     // announce a new biome once it dominates the view
@@ -571,7 +578,7 @@ const Main = {
     if (!Main.debug && Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
     Main.debug = !Main.debug;
     UI.debugPanel(Main.debug);
-    if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }
+    if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.corridor = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }
   },
   dbgFrame(st) {
     if (!UI.dbgEl || Main.frameN % 6) return;
