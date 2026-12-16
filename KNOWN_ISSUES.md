@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BE (independent full review of `src/` on v1.12.37; touch gestures)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BE1 | P1 (touch) | A resting second finger that slipped a few pixels took the steering; steering could then flip | ✅ fixed in 1.12.38 (takeover needs a deliberate recent sideways move) |
+| BE2 | P2 (touch) | Another finger's flick took the steering; lifting it dropped steering while the thumb held it | ✅ fixed in 1.12.38 |
+| BE3 | P3 (touch) | A down swipe followed by a slower return could jump, even on the ground | ✅ fixed in 1.12.38 (a return stroke never swipes) |
+| BE4 | P3 (touch) | A repeated sample or one stray step mid-swipe cancelled it | ✅ fixed in 1.12.38 |
+| BE-n | notes | Rotation mid-drag not released; settings touch line not live | ✅ addressed in 1.12.38 |
+| TD-CI2 | P3 (tests) | v1.12.37 CI: CDP touch-profile swipes did not jump on the runner (timestamps not honoured, slow dispatch) | ✅ fixed in 1.12.38 (swipes dispatched in the page) |
+
 ## Found by regression pass BD (independent full review of `src/` on v1.12.36; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|

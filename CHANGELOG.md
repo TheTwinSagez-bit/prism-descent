@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.38] — 2026-12-16 — Touch takeover and return fixes (pass BE)
+
+Fixes what regression pass BE (an independent full review of `src/` on v1.12.37) found in the reworked touch gestures: one P1, one P2 and two P3 (KNOWN_ISSUES BE1–BE4), plus two minor notes. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.
+
+### Fixed (pass BE)
+- **A resting second finger that slipped a few pixels took the steering, which could then flip direction (BE1, P1):** another finger now takes over only with a deliberate sideways move (more than 0.3 of a full deflection within 0.16 s, mostly sideways, not during a swipe), and then steers from where that move began.
+- **Another finger's flick took the steering, and lifting it dropped steering while the thumb still held it (BE2, P2):** a finger making or just after a swipe never takes over.
+- **A down swipe followed by a slower return could jump, even on the ground (BE3):** after a swipe, a finger's return stroke never swipes; it can swipe again once it pauses (0.1 s) or turns back.
+- **A repeated sample or one stray sideways step mid-swipe cancelled the swipe (BE4):** repeated samples are skipped and one small stray step is tolerated.
+- Notes: turning the device releases held fingers (their coordinates change); the touch line in Settings → Controls follows the Manual jump and Fast fall toggles at once.
+
+### Tests
+- Gesture regressions for BE1–BE4 (a slowly slipping resting finger, both fingers in one event, another finger's flick with drift and a slow tail, returns over 0.3–0.5 s on the ground and in the air, repeated samples, a stray step), rotation and the live settings hint. The BE1 test fails on v1.12.37 as reported.
+- New logic mutation-checked: 12 of 13 mutants fail a test; the 13th (the return-block check on swipes) is equivalent, because a finger's history is cleared while it returns.
+- **CI on v1.12.37 failed (TD-CI2, test-only):** the three CDP touch-profile tests' swipes did not jump on the CI runner (CDP event timestamps were not honoured there and headless dispatch is slower than a phone). Their swipes are now dispatched in the page through the playfield's listeners, independent of runner speed; the timing rules stay covered by the explicit-timestamp edge test.
+
 ## [1.12.37] — 2026-12-16 — Touch gesture fixes (pass BD)
 
 Fixes the issues regression pass BD (an independent full review of `src/` on v1.12.36) found in the new touch gestures: one P1, two P2 and four P3 (KNOWN_ISSUES BD1–BD7), plus its notes. Desktop controls, keyboard, physics and jump height are unchanged. All touch results remain emulated (Chromium); no real phone was available.

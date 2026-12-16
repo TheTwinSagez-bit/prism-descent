@@ -126,13 +126,16 @@ const Input = {
   // Playfield gestures (touch layout).
   // Drag: the steering finger's sideways movement steers through a rubber-band anchor: steer = (x - anchor) / R, the
   // anchor trailing the finger once it is a full deflection away. Moving back eases off through neutral into the
-  // other direction without lifting; touching down steers nothing. The first finger steers; a later finger takes over
-  // only once it moves sideways (a resting thumb never does); lifting the steering finger releases the steering.
+  // other direction without lifting; touching down steers nothing. The first finger steers; another finger takes over
+  // only with a deliberate sideways move (more than TAKEOVER R within SWIPE_T s, mostly sideways, not in a swipe), and
+  // then steers from where that move began: a resting or slowly slipping thumb never does. Lifting the steering finger
+  // releases the steering.
   // Swipes: a quick, clearly vertical stroke (at least SWIPE px over the last SWIPE_T s, |dy| >= 2 |dx|) by any finger,
   // also mid-drag. Up = one jump through the normal jump action (its buffer included); down = fast fall while airborne,
-  // held until that finger lifts, moves back up, or the sphere lands; a down swipe never jumps. Each stroke acts once,
-  // the opposite stroke is ignored for SWIPE_LOCK s (a flick's return), and steering holds still during a vertical stroke.
-  SWIPE_T: 0.16, SWIPE_DOM: 2, SWIPE_LOCK: 0.25, TAKEOVER: 0.3,
+  // held until that finger lifts, moves back up, or the sphere lands; a down swipe never jumps. Each stroke acts once;
+  // after a swipe that finger makes no swipe for SWIPE_LOCK s, nor while it returns the other way (until it pauses for
+  // SWIPE_PAUSE s or turns back), and steering holds still during a vertical stroke or a return.
+  SWIPE_T: 0.16, SWIPE_DOM: 2, SWIPE_LOCK: 0.25, SWIPE_PAUSE: 0.1, TAKEOVER: 0.3,
   dragR() { return Math.max(18, 0.1 * Math.min(window.innerWidth, window.innerHeight) / (Input.cfg.touchSens || 1)); },
   swipeD() { return Math.max(30, 0.045 * window.innerHeight); },
   clearTouch() {
@@ -142,31 +145,46 @@ const Input = {
   touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
   _touchDown(id, x, y, t) {
     const T = Input.touch;
-    T.pts.set(id, { x, y, x0: x, ax: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0 });
+    T.pts.set(id, { x, y, ax: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0, blk: 0, mt: 0, ret: false });
     if (T.dragId == null) T.dragId = id;
     Input._touchSteer();
   },
   _touchMove(id, x, y, t) {
     const T = Input.touch, p = T.pts.get(id); if (!p) return;
-    const mx = x - p.x; p.x = x; p.y = y;
-    // the current stroke: walked back through the samples of the last SWIPE_T seconds while each step stays vertical-ish
-    // and keeps its direction (so a sideways drag just before an arc or a flick's return is not part of it), cut at the
-    // window's edge (interpolated between the samples around it: one late move event after a pause is no fast stroke)
-    const W = Input.SWIPE_T, h = p.hist; h.push([t, x, y]);
+    const mx = x - p.x, my = y - p.y; p.x = x; p.y = y;
+    const W = Input.SWIPE_T, h = p.hist, D = Input.swipeD(), R = Input.dragR();
+    // a swipe's return stroke (blk = its direction) is no stroke: it lasts until the finger pauses or turns back
+    if (p.blk) {
+      if (t - p.mt > Input.SWIPE_PAUSE) p.blk = 0;
+      else if (Math.sign(my) === p.blk) { p.mt = t; p.ret = true; } // returning
+      else if (Math.sign(my) === -p.blk) { if (p.ret && Math.abs(my) >= 2) p.blk = 0; else if (!p.ret) p.mt = t; } // still following through, or turned back
+      if (p.blk) h.length = 0; // the next stroke starts where the return ends
+    }
+    h.push([t, x, y]);
     while (h.length > 2 && t - h[1][0] >= W) h.shift();
-    let bx = x, by = y, sdir = 0;
+    // where the finger was SWIPE_T s ago (interpolated between the samples around that moment)
+    let wx = h[0][1], wy = h[0][2];
+    if (h.length > 1 && t - h[0][0] > W) { const k = (t - W - h[0][0]) / Math.max(1e-6, h[1][0] - h[0][0]); wx += (h[1][1] - wx) * k; wy += (h[1][2] - wy) * k; }
+    // the current stroke: walked back through those samples while the steps stay vertical-ish and keep one direction
+    // (a sideways drag just before an arc is not part of it), cut at the window's edge (one late move event after a
+    // pause is no fast stroke). Repeated samples are skipped and one small stray step is tolerated (sensor jitter).
+    let bx = x, by = y, sdir = 0, off = 0;
     for (let i = h.length - 1; i > 0; i--) {
       const a = h[i - 1], b = h[i], sdx = b[1] - a[1], sdy = b[2] - a[2];
-      if (sdy === 0 || Math.abs(sdy) < Math.abs(sdx)) break;
-      const d = Math.sign(sdy); if (sdir && d !== sdir) break; sdir = d;
+      if (sdx || sdy) {
+        const d = Math.sign(sdy);
+        if (sdy !== 0 && Math.abs(sdy) >= Math.abs(sdx) && (!sdir || d === sdir)) sdir = d;
+        else if (off++ || Math.hypot(sdx, sdy) > D * 0.25) break;
+      }
       if (t - a[0] > W) { const k = (t - W - a[0]) / Math.max(1e-6, b[0] - a[0]); bx = a[1] + sdx * k; by = a[2] + sdy * k; break; }
       bx = a[1]; by = a[2];
     }
-    const dx = x - bx, dy = y - by, D = Input.swipeD(), vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
-    const stroke = vert && Math.abs(dy) >= D * 0.4; // a vertical stroke under way: steering holds still meanwhile
-    // steering
-    const R = Input.dragR();
-    if (T.dragId !== id && !stroke && Math.abs(x - p.x0) > R * Input.TAKEOVER) { T.dragId = id; p.ax = p.x0; } // this finger now steers
+    const dx = x - bx, dy = y - by, vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
+    // a vertical stroke or a swipe's return under way: steering holds still meanwhile
+    const stroke = (vert && Math.abs(dy) >= D * 0.4) || (p.blk && Math.abs(my) >= Math.abs(mx));
+    // steering: another finger takes over only with a deliberate sideways move, steering from where that move began
+    const wdx = x - wx;
+    if (T.dragId !== id && !stroke && !p.blk && t >= p.lock && Math.abs(wdx) > R * Input.TAKEOVER && Math.abs(wdx) > Math.abs(y - wy)) { T.dragId = id; p.ax = wx; }
     if (T.dragId === id) {
       if (stroke) p.ax += mx; // keep the steer value through a jump / fast-fall flick
       else if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band
@@ -174,11 +192,11 @@ const Input = {
     }
     // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
-    if (t >= p.lock && p.up && dy <= -D && vert) {
-      p.up = false; p.top = y; p.drop = false; p.lock = t + Input.SWIPE_LOCK; h.length = 0; h.push([t, x, y]);
+    if (t >= p.lock && !p.blk && p.up && dy <= -D && vert) {
+      p.up = false; p.top = y; p.drop = false; p.lock = t + Input.SWIPE_LOCK; p.blk = 1; p.mt = t; p.ret = false; h.length = 0; h.push([t, x, y]);
       if (Input.onAction) Input.onAction('jump');
-    } else if (t >= p.lock && p.dn && dy >= D && vert) {
-      p.dn = false; p.bot = y; p.lock = t + Input.SWIPE_LOCK; h.length = 0; h.push([t, x, y]);
+    } else if (t >= p.lock && !p.blk && p.dn && dy >= D && vert) {
+      p.dn = false; p.bot = y; p.lock = t + Input.SWIPE_LOCK; p.blk = -1; p.mt = t; p.ret = false; h.length = 0; h.push([t, x, y]);
       const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
       p.drop = !!(st && st.alive && !st.grounded); // fast fall in the air only; on the ground a down swipe does nothing
     }
@@ -187,10 +205,7 @@ const Input = {
   },
   _touchUp(id) {
     const T = Input.touch; T.pts.delete(id);
-    if (T.dragId === id) { // the steering finger lifted: steering is released; another finger steers once it moves sideways
-      T.dragId = null;
-      for (const p of T.pts.values()) { p.x0 = p.ax = p.x; }
-    }
+    if (T.dragId === id) T.dragId = null; // the steering finger lifted: steering is released until another finger steers
     Input._touchSteer();
   },
   _touchSteer() {
@@ -232,6 +247,9 @@ const Input = {
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
     layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', cancel);
+    // turning the device remaps every finger's coordinates: release what is held
+    window.addEventListener('orientationchange', cancel);
+    if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', cancel);
     // jump button: one jump per press (holding it does not repeat)
     for (const b of $$('[data-jump]')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });

@@ -2076,13 +2076,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
         const cdp = await m.newCDPSession(p);
         const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id: id || 0 })) });
-        // a vertical swipe as a thumb makes one: four move events 16 ms apart (one move after a pause is no swipe). The
-        // events carry those timestamps: headless dispatch alone spaces them 40-150 ms apart, slower than any phone.
-        const swipe = async (x, y0, y1) => {
-          const T0 = Date.now() / 1000;
-          for (let k = 1; k <= 4; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', timestamp: T0 + 0.016 * k, touchPoints: [{ x, y: y0 + (y1 - y0) * k / 4, id: 0 }] });
-          while (Date.now() / 1000 < T0 + 0.08) await p.waitForTimeout(10);
-        };
+        // a vertical swipe as a thumb makes one: six quick move events of the finger CDP holds down, dispatched in the
+        // page through the playfield's listeners (one move after a pause is no swipe, and headless CDP dispatch spaces
+        // events 40-150 ms apart, slower than any phone; CDP's event timestamps were not honoured on the CI runner)
+        const swipe = (x, y0, y1) => p.evaluate(([x, y0, y1]) => {
+          const stage = document.getElementById('stage'), id = [...Input.touch.pts.keys()][0];
+          for (let k = 1; k <= 6; k++) {
+            const tc = new Touch({ identifier: id, target: stage, clientX: x, clientY: y0 + (y1 - y0) * k / 6 });
+            stage.dispatchEvent(new TouchEvent('touchmove', { touches: [tc], changedTouches: [tc], cancelable: true, bubbles: true }));
+          }
+        }, [x, y0, y1]);
         const st = () => p.evaluate(() => ({ steer: Input.touch.steer, raw: Input.steer(), drop: Input.drop(), hops: Main.run.hops, buf: Main.run.st.jumpBuf, gr: Main.run.st.grounded, x: Main.run.st.x, alive: Main.run.st.alive }));
         const ground = () => p.waitForFunction(() => Main.run.st.grounded && Main.run.st.jumpBuf <= 0, null, { timeout: 8000 });
         const { R, D, cx, cy } = await p.evaluate(() => {
@@ -2226,16 +2229,51 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           const tch = (id, x, y) => new Touch({ identifier: id, target: document.getElementById('stage'), clientX: x, clientY: y });
           const t12 = tch(12, cx, cy); document.getElementById('stage').dispatchEvent(new TouchEvent('touchstart', { touches: [t12], changedTouches: [t12], cancelable: true, bubbles: true }));
           out.prune = [s8, T.steer, T.pts.has(11), T.pts.has(12)]; I.clearTouch();
+          // BE1: a resting finger slipping slowly never takes over, nor when both fingers move in one event
+          I.clearTouch(); dn(20, cx, cy); stroke(20, cx, cy, cx + 4 * R, cy); stroke(20, cx + 4 * R, cy, cx + 2.5 * R, cy, 6); dn(21, 40, 700);
+          const b0 = T.steer; for (let k = 1; k <= 10; k++) mv(21, 40 + k * 1.36, 700, 0.1);
+          const b1 = [T.dragId, T.steer]; mv(20, cx + 2.5 * R - 4, cy); const b2 = [T.dragId, T.steer];
+          t += 0.016; I._touchMove(20, cx + 2.5 * R - 30, cy, t); I._touchMove(21, 40 + 14.6, 700, t); const b3 = [T.dragId, T.steer];
+          out.slip = [+b0.toFixed(2), b1[0], +b1[1].toFixed(2), b2[0], +b2[1].toFixed(2), b3[0], +b3[1].toFixed(2)];
+          // BE2: another finger's flick (with sideways drift and a slow tail) jumps but never takes the steering
+          I.clearTouch(); acts.length = 0; st.grounded = true; dn(22, cx, cy); stroke(22, cx, cy, cx + 2 * R, cy); dn(23, 300, 600);
+          stroke(23, 300, 600, 315, 540, 4); const fl1 = [acts.join(), T.dragId, T.steer];
+          for (let k = 1; k <= 10; k++) mv(23, 315 + k * 2, 540, 0.03); const fl2 = [T.dragId, T.steer]; up(23);
+          /* a quick sideways move straight after the flick does not take over either */
+          dn(29, 300, 600); stroke(29, 300, 600, 305, 540, 4); t += 0.12; mv(29, 305 + R * 0.25, 540); mv(29, 305 + R * 0.5, 540); fl2.push(T.dragId, T.steer); up(29);
+          /* nor does a quick diagonal move (not mostly sideways) */
+          dn(30, 300, 600); mv(30, 300 + R * 0.2, 600 + R * 0.25); mv(30, 300 + R * 0.4, 600 + R * 0.5); fl2.push(T.dragId, T.steer); up(30);
+          out.flick2 = [fl1, fl2, [T.dragId, T.steer]];
+          // BE3: a down swipe and a slower return never jump (ground or air); after a pause an up swipe jumps again
+          const ret = (dist, secs, air) => { I.clearTouch(); acts.length = 0; st.grounded = !air; dn(24, cx, cy); stroke(24, cx, cy, cx, cy + dist, 3); const n = Math.round(secs / 0.016); stroke(24, cx, cy + dist, cx, cy, n); const a = acts.join(); up(24); return a; };
+          out.ret = [ret(90, 0.3), ret(120, 0.3), ret(120, 0.4), ret(120, 0.5), ret(120, 0.4, true)];
+          /* a return made in one big step, and a short move after a brief pause in the return, do not jump either */
+          I.clearTouch(); acts.length = 0; st.grounded = true; dn(31, cx, cy); stroke(31, cx, cy, cx, cy + 60, 3); mv(31, cx, cy + 10); out.ret6 = acts.join(); up(31);
+          acts.length = 0; dn(32, cx, cy); stroke(32, cx, cy, cx, cy + 160, 4); stroke(32, cx, cy + 160, cx, cy, 10); t += 0.105; stroke(32, cx, cy, cx, cy - 25, 2); out.ret6 += '|' + acts.join(); up(32);
+          /* the steering finger's return after a fast-fall swipe keeps the steering, even drifting sideways */
+          I.clearTouch(); st.grounded = false; dn(33, cx, cy); stroke(33, cx, cy, cx + 2 * R, cy); stroke(33, cx + 2 * R, cy, cx + 2 * R, cy + 50, 3); const k0 = T.steer;
+          stroke(33, cx + 2 * R, cy + 50, cx + 2 * R - 15, cy, 6); out.retSteer = [k0, T.steer]; up(33); st.grounded = true;
+          acts.length = 0; st.grounded = true; dn(25, cx, cy); stroke(25, cx, cy, cx, cy + 90, 3); stroke(25, cx, cy + 90, cx, cy, 19); t += 0.2; stroke(25, cx, cy, cx, cy - 50, 3); out.ret.push(acts.join()); up(25);
+          // BE4: repeated samples and one small stray step do not cancel a swipe
+          acts.length = 0; dn(26, cx, cy); for (let k = 1; k <= 16; k++) mv(26, cx, cy - 6 * Math.ceil(k / 2), 0.008); const j1 = acts.length; up(26);
+          acts.length = 0; dn(27, cx, cy); mv(27, cx, cy - 14); mv(27, cx + 5, cy - 14); mv(27, cx + 5, cy - 28); mv(27, cx + 5, cy - 42); const j2 = acts.length; up(27);
+          out.jitter = [j1, j2]; st.grounded = true;
+          // turning the device releases held fingers
+          I.clearTouch(); dn(28, cx, cy); stroke(28, cx, cy, cx + 2 * R, cy); const o0 = T.steer; window.dispatchEvent(new Event('orientationchange')); out.rot = [o0, T.steer, T.pts.size];
           // touchcancel releases everything
           dn(9, cx, cy); stroke(9, cx, cy, cx + 2 * R, cy); const s7 = T.steer; I._th.cancel(); out.cancel = [s7, T.steer, T.pts.size];
         } finally { Input.onAction = oa; st.grounded = true; I.clearTouch(); }
         Main.quitToMenu();
         // the No-Jump Challenge hint leaves out jumping
         Main.startRun('nojump', { instant: true }); out.hint = touchHint(); Main.quitToMenu();
+        // Settings → Controls: the touch line follows the Manual jump toggle at once
+        UI.show('settings', { tab: 'controls' }); const line = () => document.querySelector('#ui .touch-hint-set').textContent;
+        const h0 = line(); const tg = [...document.querySelectorAll('#ui label.f')].find((l) => /^Manual jump/.test(l.textContent)).querySelector('input');
+        tg.click(); const h1 = line(); tg.click(); out.setHint = [h0, h1, line()]; UI.show('menu');
         out.hintNormal = touchHint();
         return out;
       });
-      ok(r.fingers[0] === 1 && r.fingers[1] === -1 && r.fingers[2] === 0 && r.fingers[3] === 0 && r.fingers[4] > 0.7 && r.fingers[4] < 0.9, 'a resting finger never steers; lifting the steering finger releases steering; the other finger then steers: ' + JSON.stringify(r.fingers));
+      ok(r.fingers[0] === 1 && r.fingers[1] === -1 && r.fingers[2] === 0 && r.fingers[3] === 0 && r.fingers[4] > 0.6 && r.fingers[4] < 0.85, 'a resting finger never steers; lifting the steering finger releases steering; the other finger then steers: ' + JSON.stringify(r.fingers));
       ok(r.arc[0] === 1 && r.arc[1] === 1 && r.arc[2] === 1, 'a swipe with a sideways arc jumps once and keeps the steering: ' + JSON.stringify(r.arc));
       ok(r.sens[0] >= 18 && r.sens[1] === 1 && r.sens[2] === 1 && r.sens[3] === 1, 'at sensitivity 2.5 too: ' + JSON.stringify(r.sens));
       ok(r.sparse[0] === 0 && r.sparse[1] === 1, 'a late single move is not a swipe, a quick one is: ' + JSON.stringify(r.sparse));
@@ -2243,6 +2281,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.flickDown[0] === '' && r.flickDown[1] === true, 'flick down and back in the air: fast fall, no jump: ' + JSON.stringify(r.flickDown));
       ok(r.turn[0] === '' && r.turn[1] === true, 'a quick down stroke right after a small upward movement fast-falls: ' + JSON.stringify(r.turn));
       ok(r.prune[0] === 1 && r.prune[1] === 0 && !r.prune[2] && r.prune[3], 'a finger the browser no longer lists is released: ' + JSON.stringify(r.prune));
+      ok(r.slip[0] < -0.4 && r.slip[1] === 20 && r.slip[2] === r.slip[0] && r.slip[3] === 20 && r.slip[4] < r.slip[0] && r.slip[5] === 20 && r.slip[6] <= r.slip[4], 'a slowly slipping resting finger never takes the steering: ' + JSON.stringify(r.slip));
+      ok(r.flick2[0][0] === 'jump' && r.flick2[0][1] === 22 && r.flick2[0][2] === 1 && r.flick2[1].join() === '22,1,22,1,22,1' && r.flick2[2][0] === 22 && r.flick2[2][1] === 1, 'another finger\'s flick jumps without taking the steering: ' + JSON.stringify(r.flick2));
+      ok(r.ret6 === '|' && r.retSteer[0] === 1 && r.retSteer[1] === 1, 'a one-step return or a short move after a brief pause does not jump; the return keeps the steering: ' + JSON.stringify([r.ret6, r.retSteer]));
+      ok(r.ret.slice(0, 5).every((a) => a === '') && r.ret[5] === 'jump', 'a down swipe and a slower return never jump; after a pause an up swipe does: ' + JSON.stringify(r.ret));
+      ok(r.rot[0] === 1 && r.rot[1] === 0 && r.rot[2] === 0, 'turning the device releases held fingers: ' + JSON.stringify(r.rot));
+      ok(/up to jump/.test(r.setHint[0]) && !/jump/.test(r.setHint[1]) && /up to jump/.test(r.setHint[2]), 'the settings touch line follows the Manual jump toggle: ' + JSON.stringify(r.setHint));
+      ok(r.jitter[0] === 1 && r.jitter[1] === 1, 'repeated samples or one stray step do not cancel a swipe: ' + JSON.stringify(r.jitter));
       ok(r.cancel[0] === 1 && r.cancel[1] === 0 && r.cancel[2] === 0, 'touchcancel releases everything: ' + JSON.stringify(r.cancel));
       ok(r.hint === 'Drag to steer • Swipe down to fast-fall.' && r.hintNormal === 'Drag to steer • Swipe up to jump • Swipe down to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));
       // a canvas swap mid-drag (Automatic dropping anti-aliasing): the finger still ends cleanly

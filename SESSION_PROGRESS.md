@@ -485,6 +485,14 @@
   - Decision: reversal changed from a snap to an eased return through neutral (smoother, as the owner asked: "reverse direction smoothly").
 - **v1.12.37, "Touch gesture fixes (pass BD)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 88, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
 
+- **v1.12.37** pushed as `e8d0d0d`; Pages succeeded; CI failed in the three CDP touch-profile tests (swipe timing on the runner; test-only, TD-CI2, fixed in 1.12.38).
+- **Regression pass BE** (v1.12.37):
+  - the fresh-clone suite was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 88, deploy 10);
+  - the independent review found one P1, one P2 and two P3, all in the touch takeover and swipe rules (BE1–BE4), plus two notes;
+  - its generator probes (704 bot runs, 62 configurations) found nothing new;
+  - under the strict rule the count restarts.
+- **v1.12.38, "Touch takeover and return fixes (pass BE)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 88, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.
