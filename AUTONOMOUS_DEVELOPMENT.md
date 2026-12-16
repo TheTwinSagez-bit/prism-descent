@@ -72,7 +72,7 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
   - pass BD-b (a second review of v1.12.36, run in parallel by another session) found the same second-finger P1 (already fixed by v1.12.37) and two P3 not covered by it, fixed in v1.12.38;
   - pass BE (on v1.12.37) found one P1, one P2 and two P3 in the touch gestures, fixed in v1.12.39 (merged on top of the parallel v1.12.38);
   - pass BF (on v1.12.39) found two P2 and two P3 in the touch gestures, fixed in v1.12.40;
-  - two consecutive clean passes are still required before v2.0.0. **Owner decision 2026-12-16:** a pass is *clean* when it finds no P0–P2 defects and none are outstanding. P3 findings are still fixed in a patch but do not reset the count. Passes BD and BD-b found a P1, so the count is 0.
+  - two consecutive clean passes are still required before v2.0.0. **Owner decision 2026-12-16 (confirmed by the owner in both sessions):** a pass is *clean* when it finds no P0–P2 defects and none are outstanding. P3 findings are still fixed in a patch but do not reset the count. Passes BD and BD-b found a P1, so the count is 0.
   - Since pass E, the reviews have found only P2/P3 items; since pass F, only P3. Each pass is a new reviewer with no memory of earlier passes, so every pass will probably find a few cosmetic items.
 - **Jump task (owner request):** done in v1.9.12 (buffer 100 ms, coyote 50 ms, tested).
 - **Active tasks:**
