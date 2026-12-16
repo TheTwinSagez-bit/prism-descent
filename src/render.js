@@ -771,8 +771,10 @@ const Render = {
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
   // the camera as it was when the run paused: screens shown over a paused run (Customise, Settings) may move it,
   // and returning to the pause screen or resuming puts it back exactly, with no jump in the chase lag (pass AJ)
-  saveCam() { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.ok = true; },
-  restoreCam() { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA; return true; },
+  saveCam() { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.fov = Render.camera ? Render.camera.fov : 0; c.gfov = (Render.gfx || GFX_PRESETS.medium).fov; c.ok = true; },
+  restoreCam() { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA;
+    if (Render.camera && c.fov) { Render.camera.fov = c.fov + ((Render.gfx || GFX_PRESETS.medium).fov - c.gfov); Render.camera.updateProjectionMatrix(); } // the paused zoom, plus a Settings FOV change (pass AK)
+    return true; },
   resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
@@ -809,16 +811,19 @@ const Render = {
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
     P.a = P.mk(w >> 2, h >> 2); P.b = P.mk(w >> 2, h >> 2);
-    P.out = P.mk(w, h); P.prev = P.mk(w, h);
+    P.out = P.mk(w, h); P.prev = P.mk(w, h); P.fresh = true;
     P.w = w; P.h = h;
   },
   _pass(mat, target) { const P = Render._post; P.quad.material = mat; Render.renderer.setRenderTarget(target); Render.renderer.render(P.sc, P.cam); },
   _render() {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
-    const mb = g.motionBlur && !(g.reducedMotion) ? 0.42 : 0;
-    if (!g.bloom && !mb) { r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    const blur = g.motionBlur && !(g.reducedMotion);
+    if (!g.bloom && !blur) { r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
+    // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
+    // unblended, so it never shows an earlier view or a black history (pass AK)
+    const mb = blur && !Render.still && !P.fresh ? 0.42 : 0;
     r.setRenderTarget(P.main); r.render(Render.scene, Render.camera);
     if (g.bloom) {
       P.bright.uniforms.t.value = P.main.texture; Render._pass(P.bright, P.a);
@@ -831,7 +836,8 @@ const Render = {
     P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
-    if (mb) { const t = P.prev; P.prev = P.out; P.out = t; }
+    if (blur) { const t = P.prev; P.prev = P.out; P.out = t; }
+    P.fresh = false;
   },
 
   // ------------------------------------------------------------------ per frame

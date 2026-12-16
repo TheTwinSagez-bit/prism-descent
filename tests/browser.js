@@ -1013,6 +1013,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AK: unattended Custom pauses itself; frozen frames do not blend motion-blur history; the paused FOV is restored', async () => {
+    const r = await ev(() => {
+      const out = {}, g = Render.gfx, gs = [g.motionBlur, g.reducedMotion, g.fov];
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      // AK2: Custom pauses after ZEN_IDLE s without input, like Zen
+      Main.startRun('custom', { instant: true }); let run = Main.run;
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE + 0.1; for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      out.customIdle = Main.state; Main.quitToMenu();
+      Main.startRun('classic', { instant: true }); run = Main.run;
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE - 5; for (let i = 0; i < 30 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      out.classicIdle = Main.state; // ranked runs end on their own; never auto-paused
+      // AK1: motion blur blends while playing, never on the frozen pause picture, nor on a fresh history
+      g.motionBlur = true; g.reducedMotion = false;
+      for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      const mbNow = () => Render._post.comp.uniforms.mb.value;
+      out.mbPlay = mbNow();
+      Render.fovKick = 8; Main.update(1 / 60);
+      Main.pause(); Main.update(1 / 60); out.mbPause = mbNow(); const f0 = Render.camera.fov;
+      UI.studioCam = true; UI.show('studio'); for (let i = 0; i < 20; i++) Main.update(1 / 60); out.mbStudio = mbNow();
+      Studio.close(); Main.update(1 / 60); out.mbBack = mbNow();
+      Render._sizePost(); UI.show(null); Main.resume(); Main.update(1 / 60); out.mbFresh = mbNow(); Main.update(1 / 60); out.mbAfter = mbNow();
+      // AK3: the paused FOV comes back after Settings, plus any FOV-setting change made there
+      Main.pause(); Main.update(1 / 60); const f1 = Render.camera.fov;
+      UI.show('settings'); for (let i = 0; i < 60; i++) Main.update(1 / 60); out.fovMoved = Render.camera.fov - f1;
+      UI.show('pause'); Main.update(1 / 60); out.fovBack = Render.camera.fov - f1;
+      UI.show('settings'); g.fov += 10; for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      UI.show('pause'); Main.update(1 / 60); out.fovSetting = Render.camera.fov - f1;
+      out.f0 = f0;
+      [g.motionBlur, g.reducedMotion, g.fov] = gs; UI.studioCam = false; Main.quitToMenu();
+      return out;
+    });
+    ok(r.customIdle === 'paused' && r.classicIdle !== 'paused', 'idle auto-pause covers Custom, not ranked modes: ' + JSON.stringify(r));
+    ok(r.mbPlay > 0 && r.mbStudio > 0 && r.mbAfter > 0, 'motion blur still blends in motion: ' + JSON.stringify(r));
+    ok(r.mbPause === 0 && r.mbBack === 0 && r.mbFresh === 0, 'frozen and fresh-history frames are unblended: ' + JSON.stringify(r));
+    ok(Math.abs(r.fovMoved) > 0.5 && Math.abs(r.fovBack) < 1e-9 && Math.abs(r.fovSetting - 10) < 1e-9, 'paused FOV restored (+ setting change): ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

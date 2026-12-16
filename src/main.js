@@ -211,6 +211,7 @@ const Main = {
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
+  IDLE_MODES: ['zen', 'custom'], // unranked modes that count towards stats (pass AK)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
   // than IN_RANGE within an IN_WINDOW-second window, or fast fall pressed (press edge; jumps count in onAction).
   // A held or stuck key/stick (range 0) and a drifting, noisy stick (range ~0.01) are idle; gentle corrections are not.
@@ -473,10 +474,11 @@ const Main = {
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
         st.drop = !auto && Input.drop();
-        // Zen is untimed: after ZEN_IDLE seconds with no steering, jump or drop it pauses itself, so an unattended
-        // tab does not pile up lifetime distance/time or Zen achievements (pass R). See Main.zenActivity.
+        // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
+        // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
+        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
         if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
-        if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
+        if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
         // whatever the frame rate (pass AE)
         const left = run.timeLimit ? run.timeLimit - run.time : Infinity;
@@ -527,6 +529,7 @@ const Main = {
       UI.updateHud(run, Main.fps);
     }
     if (Main.debug) Main.dbgFrame(st);
+    Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);

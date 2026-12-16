@@ -301,6 +301,15 @@
   - under the strict rule the count restarts.
 - **v1.12.16, "Review fixes (pass AJ)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 63, deploy 10.
 
+- **v1.12.16** pushed as `9d9d8c8`; CI and Pages succeeded.
+- **Regression pass AK** (v1.12.16):
+  - the fresh-clone suite of `9d9d8c8` was green (unit 79, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 63, deploy 10);
+  - the independent review found no P0–P1, one P2 (AK2, unattended Custom runs farming statistics) and two P3 (AK1, AK3);
+  - generator probes (about 1,312 lethal autopilot runs: every Custom slider at both limits, 39 segments × 3 profiles, Weekly twists, all configurations, rooftop routes) found nothing;
+  - AK2 needed a design decision; I extended the Zen idle auto-pause to Custom (documented in CHANGELOG);
+  - under the strict rule the count restarts.
+- **v1.12.17, "Review fixes (pass AK)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 64, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

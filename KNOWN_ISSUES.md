@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AK (independent full review of `src/` on v1.12.16; no P0–P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AK1 | P3 (cosmetic, motion blur only) | Frozen pause frame / screenshot blended the previous view (Customise orbit, or black after a resize) | ✅ fixed in 1.12.17 |
+| AK2 | P2 (integrity) | Unattended Custom runs (no obstacles/gaps) farmed statistics, XP and per-run achievements | ✅ fixed in 1.12.17: Custom auto-pauses after 30 s idle, like Zen (design decision, see CHANGELOG) |
+| AK3 | P3 (cosmetic) | Paused FOV not restored after Settings / Customise | ✅ fixed in 1.12.17 |
+
 ## Found by regression pass AJ (independent full review of `src/` on v1.12.15; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

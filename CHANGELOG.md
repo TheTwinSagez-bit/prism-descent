@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.17] — 2026-12-16 — Review fixes (pass AK)
+
+Patch from regression pass AK, an independent full review of `src/` on v1.12.16. It found no P0–P1, one P2 and two P3 (KNOWN_ISSUES AK1–AK3). Generator probes (about 1,312 lethal autopilot runs, including rooftop routes and every Custom slider at both limits) found nothing. CI and Pages for v1.12.16 were green.
+
+### Fixed
+- **Unattended Custom runs earned statistics and achievements (AK2, P2):** a Custom run with no obstacles or gaps could run for hours with no input, adding distance, time, XP, best-of statistics and per-run achievements. Custom now pauses itself after 30 s without steering, jumping or fast fall, exactly as Zen has since 1.10.0. Ranked modes are unchanged (an unattended run ends on its own). *Design decision, made under the owner's standing direction that lifetime totals grow only by actually playing; Custom keeps counting towards statistics and achievements when played.*
+- **Pause picture blended an earlier view with motion blur on (AK1):** the frozen pause frame (and its screenshot) mixed in 42 % of whatever was drawn before it: the Customise orbit view, or black after a resize. Frozen frames and the first frame of a new blur history are now drawn unblended; motion blur in play is unchanged.
+- **Paused zoom changed after Settings or Customise (AK3):** returning to the pause screen restored the camera position but not its field of view. The paused FOV is now restored too, plus any FOV change you made in Settings.
+
+### Tests
+- New browser test: Custom auto-pauses when idle (a ranked run does not); motion blur blends in play but not on frozen or fresh-history frames; the paused FOV returns after Settings, offset by a FOV-setting change. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.16] — 2026-12-16 — Review fixes (pass AJ)
 
 Patch from regression pass AJ, an independent full review of `src/` on v1.12.15. It found no P0–P2; four P3 (KNOWN_ISSUES AJ1–AJ4), AJ1 a side effect of the AI1 fix. Generator probes (466 lethal autopilot runs, including 144 rooftop-route runs) found nothing. CI and Pages for v1.12.15 were green.
