@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.13] — 2026-12-16 — Review fixes (pass AG)
+
+Patch from regression pass AG, an independent full review of `src/` on v1.12.12. It found no P0–P2 and no regressions from the recent fixes; three P3 and one test gap (KNOWN_ISSUES AG1–AG4). CI and Pages for v1.12.12 were green.
+
+### Fixed
+- **Best distance could go down (AG1):** a new score record replaced the record's distance with that run's, even if shorter, so distance achievements' progress (*Diamond Edge*, *Grounded*, *Steady Hands*, *Still Waters*) and "Zen best distance" could go backwards. The record's distance now only ever rises. Unlocks were never lost.
+- **Custom "Obstacle density ×0" (AG2):** hurdle fields, slalom pillars, split-path blocks and rooftop hazards still placed static obstacles. At density 0 there are now no blocks or pillars at all. Sliders and spinners follow the "Moving" slider as before. Generation at any other density is unchanged, so Daily, Weekly and ghosts are unaffected.
+- **Zen near misses while invulnerable (AG3):** rolling through an obstacle during the brief invulnerability after a bump or catch scored a "Near miss" (and combo) for it. Passing through an obstacle now never scores.
+
+### Tests (AG4 and the fixes)
+- New unit tests: no static obstacles at density 0 (and plenty at 1); passing through while invulnerable scores nothing; a Daily reads the clock once, using a fake clock that changes day on every read (fails on v1.12.11, before the AF3 fix). New browser test: a higher-scoring but shorter record run keeps the best distance. The fix tests fail on the v1.12.12 source.
+- **Golden replays regenerated** (`node tests/replay.js --update`): the Zen recording's near-miss count drops from 6 to 1 because five were passes through obstacles while invulnerable after a catch (AG3). Its trajectory, position and every other event count are unchanged, and no course changed, so `COURSE_GEN` stays 1.9.
+
 ## [1.12.12] — 2026-12-16 — Review fixes (pass AF)
 
 Patch from regression pass AF, an independent full review of `src/` on v1.12.11. It found no P0–P2 and three P3 (KNOWN_ISSUES AF1–AF3). It re-verified the AE1 Time Trial cap (no off-by-one; slow motion cannot apply to ranked runs). CI and Pages for v1.12.11 were green.

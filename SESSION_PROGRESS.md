@@ -269,6 +269,14 @@
   - under the strict rule the count restarts.
 - **v1.12.12, "Review fixes (pass AF)":** local: unit 76, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 59, deploy 10.
 
+- **v1.12.12** pushed as `940407a`; CI and Pages succeeded.
+- **Regression pass AG** (v1.12.12):
+  - the fresh-clone suite of `940407a` was green (unit 76, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 59, deploy 10);
+  - the independent review found no P0–P2, no regressions from recent fixes, three P3 and one test gap (AG1–AG4);
+  - generator probes (86 parameter sets × 3 seeds × 6 km statically, 458 lethal autopilot runs) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.13, "Review fixes (pass AG)":** local: unit 79, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 60, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

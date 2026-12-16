@@ -167,7 +167,7 @@ const Physics = {
         const d = Physics._obsDist(o, os, st);
         if (o.hit && o.bumped && d > 0.5) o.hit = false; // Zen: a bumped obstacle collides again once the sphere is clear of it (pass AF)
         if (d < 0) {
-          if (o.hit || st.invuln > 0 || opts.invincible) continue;
+          if (o.hit || st.invuln > 0 || opts.invincible) { if (!o.hit) o.nm = true; continue; } // passed through it (invulnerable / invincible): no near miss or hurdle for it (pass AG)
           o.hit = true;
           if (opts.lethal === false) { // Zen: bounce, no death
             st.vs = Math.max(P.v0 * 0.5, st.vs * 0.7); st.vx = -st.vx * 0.5 + (st.x > Physics._obsX(o, st.t) ? 5 : -5);

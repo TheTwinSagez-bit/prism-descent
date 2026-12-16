@@ -171,7 +171,7 @@ const Progress = {
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
     const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
-      D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      D.records[key] = { best: score, dist: Math.max((D.records[key] && D.records[key].dist) || 0, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed }; // dist = best distance, never lowered (pass AG)
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {

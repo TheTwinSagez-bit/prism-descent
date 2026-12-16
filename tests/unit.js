@@ -451,6 +451,26 @@ t('Zen: a bumped obstacle collides again once clear (e.g. after a catch) but nev
   go(Math.ceil(20 / 20 / G.SIM_DT));
   ok(all.filter((e) => e[0] === 'bump').length === 1, 'the drawn obstacle still collides on the second approach');
 });
+t('pass AG: Custom obstacle density 0 places no static obstacles; default generation unchanged', () => {
+  const count = (o) => { G.Track.reset('OBS0', Object.assign({ d0: 1 }, o)); G.Track.ensure(40000); let st = 0, mv = 0; for (const r of G.Track.rows) for (const ob of r.obs) { if (ob.type === 'block' || ob.type === 'pillar') st++; else mv++; } return { st, mv }; };
+  const zero = count({ obstacles: 0 }), one = count({ obstacles: 1 });
+  ok(zero.st === 0, 'no blocks or pillars at density 0: ' + JSON.stringify(zero));
+  ok(one.st > 100, 'normal density still has them: ' + JSON.stringify(one));
+});
+t('pass AG: passing through an obstacle while invulnerable (Zen) scores no near miss', () => {
+  const P = flat('INV', 20), r = G.Track.row(40);
+  r.obs.push({ type: 'block', x: 0, so: 1, amp: 0, freq: 0, ph: 0, hb: 0, ht: 1.4, w: 1.2, d: 0.9 });
+  const st = G.Physics.create(P), ev = [], all = [];
+  for (let i = 0; i < Math.ceil((r.s0 + 20) / 20 / G.SIM_DT); i++) { if (st.s > r.s0 - 3 && st.s < r.s0 + 3) st.invuln = 1; G.Physics.step(st, 0, G.SIM_DT, P, { lethal: false }, ev); all.push(...ev); ev.length = 0; }
+  ok(!all.some((e) => e[0] === 'nearmiss' || e[0] === 'hurdle' || e[0] === 'bump'), 'ghosted through: nothing scored ' + JSON.stringify(all.filter((e) => e[0] !== 'land')));
+});
+t('pass AG: a Daily reads the clock once (course day = credited day, even across midnight)', () => {
+  let k = 0;
+  class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(2026, 11, 16 + (k++), 23, 59, 59); } static now() { return new FakeDate().getTime(); } }
+  const H = load(undefined, { Date: FakeDate });
+  const run = H.createRun('daily', JSON.parse(JSON.stringify(H.DEFAULT_SAVE.settings)));
+  ok(run.seed.includes(run.dailyKey), 'seed ' + run.seed + ' is for the credited day ' + run.dailyKey);
+});
 t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
   const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
   jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];

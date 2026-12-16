@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.12';
+const VERSION = '1.12.13';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1801,7 +1801,9 @@ function Builder(G, segId, sStart) {
         let lo = Infinity, hi = -Infinity;
         for (let j = Math.max(0, i - K); j <= Math.min(out.length - 1, i + K); j++) { lo = Math.min(lo, out[j].safe0); hi = Math.max(hi, out[j].safe1); }
         const r = out[i];
+        const noStatic = !(Track.P.obstacles > 0); // Custom 'Obstacle density ×0': no static blocks or pillars at all (sliders / spinners follow 'Moving') (pass AG)
         r.obs = r.obs.filter((o) => {
+          if (noStatic && (o.type === 'block' || o.type === 'pillar')) return false;
           if (o.roof) return true;
           const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
           return o.x + reach < lo - m || o.x - reach > hi + m;
@@ -2682,7 +2684,7 @@ const Physics = {
         const d = Physics._obsDist(o, os, st);
         if (o.hit && o.bumped && d > 0.5) o.hit = false; // Zen: a bumped obstacle collides again once the sphere is clear of it (pass AF)
         if (d < 0) {
-          if (o.hit || st.invuln > 0 || opts.invincible) continue;
+          if (o.hit || st.invuln > 0 || opts.invincible) { if (!o.hit) o.nm = true; continue; } // passed through it (invulnerable / invincible): no near miss or hurdle for it (pass AG)
           o.hit = true;
           if (opts.lethal === false) { // Zen: bounce, no death
             st.vs = Math.max(P.v0 * 0.5, st.vs * 0.7); st.vx = -st.vx * 0.5 + (st.x > Physics._obsX(o, st.t) ? 5 : -5);
@@ -4280,7 +4282,7 @@ const Progress = {
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
     const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
-      D.records[key] = { best: score, dist, time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
+      D.records[key] = { best: score, dist: Math.max((D.records[key] && D.records[key].dist) || 0, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed }; // dist = best distance, never lowered (pass AG)
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
     } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {

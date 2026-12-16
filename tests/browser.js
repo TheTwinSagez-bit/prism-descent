@@ -919,6 +919,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AG: a new score record never lowers the best distance', async () => {
+    const r = await ev(() => {
+      const snap = JSON.stringify(Save.data), sc = Scoring.score, out = {};
+      try {
+        Save.data.settings.tutorialDone = true; UI.show(null);
+        const fin = (dist, score) => { Main.startRun('hardcore', { instant: true }); const run = Main.run; run.dist = dist; Scoring.score = () => score; Progress.finishRun(run); Scoring.score = sc; Main.quitToMenu(); };
+        delete Save.data.records.hardcore;
+        fin(2900, 5800); out.first = Object.assign({}, Save.data.records.hardcore);
+        fin(1500, 6000); out.second = Object.assign({}, Save.data.records.hardcore);
+      } finally { Scoring.score = sc; Save.data = JSON.parse(snap); Save.touch(); }
+      return out;
+    });
+    ok(r.first.dist === 2900 && r.second.best === 6000 && r.second.dist === 2900, 'record best rises, best distance kept: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AG (independent full review of `src/` on v1.12.12; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AG1 | P3 | A new score record could lower the record's best distance (achievement progress and Zen best distance went backwards) | ✅ fixed in 1.12.13 |
+| AG2 | P3 | Custom obstacle density ×0 still placed hurdle blocks, slalom pillars, split blocks and rooftop hazards | ✅ fixed in 1.12.13 |
+| AG3 | P3 | Zen: rolling through an obstacle while invulnerable scored a near miss | ✅ fixed in 1.12.13 |
+| AG4 | P3 (tests) | The AF3 single-clock-read fix had no test | ✅ test added in 1.12.13 |
+
 ## Found by regression pass AF (independent full review of `src/` on v1.12.11; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

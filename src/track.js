@@ -513,7 +513,9 @@ function Builder(G, segId, sStart) {
         let lo = Infinity, hi = -Infinity;
         for (let j = Math.max(0, i - K); j <= Math.min(out.length - 1, i + K); j++) { lo = Math.min(lo, out[j].safe0); hi = Math.max(hi, out[j].safe1); }
         const r = out[i];
+        const noStatic = !(Track.P.obstacles > 0); // Custom 'Obstacle density ×0': no static blocks or pillars at all (sliders / spinners follow 'Moving') (pass AG)
         r.obs = r.obs.filter((o) => {
+          if (noStatic && (o.type === 'block' || o.type === 'pillar')) return false;
           if (o.roof) return true;
           const reach = o.type === 'spinner' ? o.len + o.th / 2 : o.type === 'pillar' ? o.r : o.w / 2 + (o.amp || 0);
           return o.x + reach < lo - m || o.x - reach > hi + m;

@@ -4,8 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const SRC = path.join(__dirname, '..', 'src');
-function load(files = ['util.js', 'themes.js', 'cosmetics.js', 'save.js', 'track.js', 'biomes.js', 'physics.js', 'modes.js']) {
+function load(files = ['util.js', 'themes.js', 'cosmetics.js', 'save.js', 'track.js', 'biomes.js', 'physics.js', 'modes.js'], globals) {
   const ctx = { console, Math, JSON, Date, setTimeout, clearTimeout, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary'), escape, unescape, encodeURIComponent, decodeURIComponent };
+  if (globals) Object.assign(ctx, globals); // e.g. a fake Date
   vm.createContext(ctx);
   let code = files.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n');
   // expose top-level consts
