@@ -207,7 +207,8 @@ const Progress = {
     // 'vs previous run' only against a run of the same competition (record key, Custom course, Daily day, Weekly week),
     // and never with developer tools on either side (passes BB, BC)
     const cmpKey = run.courseKey ? 'c:' + run.courseKey : run.mode === 'daily' ? 'd:' + (run.dailyKey || '') : run.mode === 'weekly' ? 'w:' + (run.weekKey || isoWeekKey()) : 'k:' + run.key;
-    const L0 = D.lastRun, last = L0 && L0.k === cmpKey && !L0.dev && !run.debugUsed ? L0 : null;
+    // Practice setups (speed, gravity, segments) are free-form, so a Practice run is never compared (pass BD-b2)
+    const L0 = D.lastRun, last = L0 && L0.k === cmpKey && !L0.dev && !run.debugUsed && run.mode !== 'practice' ? L0 : null;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
     const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
     run.xpGiven = Math.max(run.xpGiven || 0, xpFull);

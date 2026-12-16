@@ -1,5 +1,13 @@
 # Session progress
 
+## Parallel session 2026-12-16 b (owner's "resume development")
+- **Start:** `main` at `a804604` (v1.12.36). Another session released v1.12.37 from the same base while this one worked, so this session's own v1.12.37 was not pushed. It was rebuilt on `e8d0d0d` as v1.12.38, keeping only the fixes v1.12.37 lacks.
+- **Environment:** the sandbox blocks Playwright's browser download, so its preinstalled newer Chromium build was linked in place of Playwright 1.49.1's build. CI still uses the pinned build.
+- **Pass BD-b (on v1.12.36):** the fresh-clone full suite was green (browser 87/87, deploy 10/10). An independent full review found the second-finger P1 (fixed by v1.12.37) and two P3 (BD-b1, BD-b2).
+- **Owner decisions:**
+  - a pass is clean when it finds no P0–P2;
+  - a real online leaderboard (Daily first) with optional accounts, server-side verification and free-tier hosting, against a mock backend until the owner sets up hosting. v2.0.0 requires it.
+
 ## Resumed 2026-12-15 (owner's RESUME DEVELOPMENT)
 - **Speed check:** the interleaved A/B against v1.3.0 gave a median `Main.update` of 14.5 ms against 18.7 ms (SwiftShader), so there is no regression.
 - **v1.4.0** (`5722347`):

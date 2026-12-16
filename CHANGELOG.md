@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.38] — 2026-12-16 — Review fixes (pass BD-b)
+
+Pass BD-b was a second independent full review of `src/` on v1.12.36, run in parallel by another session. Its P1 (a second finger taking over the steering) was already fixed in v1.12.37. Two P3 findings were not covered by that release and are fixed here (KNOWN_ISSUES BD-b1, BD-b2). The reviewer's generator probes found nothing: 351 single-segment runs (every segment × 3 speed/gravity/jump profiles) and 30 seeds × 5 rule sets (No-Jump, Custom extremes, slow Practice) gave 0 deaths and 0 static corridor problems.
+
+### Fixed
+- **On-screen buttons: Never still showed ▲ / ▼ on touch devices (BD-b1):** Never now hides every touch button. Swipes still jump and fast-fall.
+- **Practice "vs previous run" compared different setups (BD-b2):** Practice speed, gravity and segments are free-form, so Practice runs are never compared. Other modes are unchanged.
+
+### Tests
+- New browser test `review pass BD-b`. Each fix was mutation-checked separately: the test fails with that one file reverted.
+
+### Documentation
+- Owner decisions of 2026-12-16 are recorded in AUTONOMOUS_DEVELOPMENT, CLAUDE.md and ROADMAP:
+  - a regression pass is clean when it finds no P0–P2;
+  - an online Daily Challenge leaderboard (optional accounts, server-side verification, free tier) is required for v2.0.0.
+
 ## [1.12.37] — 2026-12-16 — Touch gesture fixes (pass BD)
 
 Fixes the issues regression pass BD (an independent full review of `src/` on v1.12.36) found in the new touch gestures: one P1, two P2 and four P3 (KNOWN_ISSUES BD1–BD7), plus its notes. Desktop controls, keyboard, physics and jump height are unchanged. All touch results remain emulated (Chromium); no real phone was available.

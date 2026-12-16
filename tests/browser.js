@@ -1745,6 +1745,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
+  await t('review pass BD-b: Never hides every touch button; Practice is never compared', async () => {
+    const r = await ev(() => {
+      const out = {}; Save.data.settings.tutorialDone = true; const ap = Main.autoPause; Main.autoPause = () => {};
+      const rf = Render.frame; Render.frame = () => {};
+      // Never: no on-screen button on a touch device; Automatic and Always still show the jump / fast-fall buttons
+      const C = Save.data.settings.controls, it = Input.isTouch, mode0 = C.touchButtons; Input.isTouch = () => true;
+      const shown = {}; for (const md of ['off', 'auto', 'on']) { C.touchButtons = md; UI.touchButtons(); shown[md] = UI.showTouch; }
+      C.touchButtons = mode0; Input.isTouch = it; UI.touchButtons();
+      out.btn = shown;
+      // Practice: never 'vs previous run'; Classic still is
+      const crash = (mode) => { Main.startRun(mode, { seed: 'BDV', instant: true }); Main.update(1 / 60); Main.run.st.x += 40; for (let i = 0; i < 600 && !Main.run.over; i++) Main.update(1 / 60); const sum = Main.lastSummary; Main.quitToMenu(); return sum; };
+      const p1 = crash('practice'), p2 = crash('practice'); crash('classic'); const c2 = crash('classic');
+      out.cmp = [p1.last === null, p2.last === null, !!c2.last];
+      Render.frame = rf; Main.autoPause = ap;
+      return out;
+    });
+    ok(r.btn.off === false && r.btn.auto === true && r.btn.on === true, 'Never hides every touch button: ' + JSON.stringify(r.btn));
+    ok(r.cmp[0] && r.cmp[1] && r.cmp[2], 'Practice runs are never compared; Classic still is: ' + JSON.stringify(r.cmp));
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BD-b (second independent review of `src/` on v1.12.36, parallel session)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| — | P1 | A second finger took over the steering (same as BD2) | ✅ fixed in 1.12.37 |
+| BD-b1 | P3 (settings) | On-screen buttons: Never still showed ▲ / ▼ on touch devices | ✅ fixed in 1.12.38 |
+| BD-b2 | P3 (records UX) | Practice "vs previous run" compared different Practice setups | ✅ fixed in 1.12.38 (Practice never compared) |
+
 ## Found by regression pass BD (independent full review of `src/` on v1.12.36; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|

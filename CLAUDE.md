@@ -6,7 +6,7 @@ Prism Descent: an original single-page 3D endless downhill game (Three.js r149, 
 - `src/*.js` are classic scripts in one global scope — no ES modules, no bundler, no runtime npm dependencies; must run from `file://`.
 - Top-level `const` globals are **not** properties of `window`: test for them with `typeof Main !== 'undefined'`, never `window.Main`.
 - Never write a literal closing script tag inside `src/*.js` (the build refuses it).
-- No external assets or network calls at runtime. Art and audio are procedural.
+- No external assets or network calls at runtime. Art and audio are procedural. **Owner exception (2026-12-16):** optional online competitive features (the ranked leaderboard) may use a free-tier backend and accounts. Solo play must stay account-free and fully offline, and the game must behave identically when the service is unreachable. See AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*.
 - After changing `src/`, run `node tools/build.js`; `index.html`, `dist/PrismDescent.html` and `sw.js` are committed build outputs and CI checks they are in sync.
 - Cosmetics are visual only — the collision radius is `PHYS.R`.
 - Every course row must keep a reachable safe corridor: run `node tests/unit.js`, `node tests/reach.js` and `node tests/tunnels.js` after touching `track.js` or `physics.js`. Courses must stay completable without jumping; tunnel rooftop routes must stay completable for every speed / gravity / jump-height profile.
@@ -27,6 +27,6 @@ Prism Descent is developed continuously, with no final version. Each session:
 4. A release needs all quality gates: code, gameplay, regression, performance, interface, production. That means the full suite green (`bash tests/run-all.sh`) and CI green. Then:
    - Tag `vX.Y.Z` on main and create a GitHub Release where allowed.
    - Update CHANGELOG, RELEASE_HISTORY, QUALITY_METRICS, ROADMAP, PRODUCT_BACKLOG and AUTONOMOUS_DEVELOPMENT.
-5. Never force-push, rewrite history or delete releases. Never touch other repositories (Domain Breaker, slope). No paid services, accounts, ads or third-party assets. Never fabricate test or hardware results.
+5. Never force-push, rewrite history or delete releases. Never touch other repositories (Domain Breaker, slope). No paid services, ads or third-party assets; no external accounts created without the owner's approval. Never fabricate test or hardware results.
 6. Owner commands: PAUSE / RESUME / STOP DEVELOPMENT, STATUS REPORT, PRIORITIZE: X, STABILITY MODE / FEATURE MODE, FREEZE / RESUME RELEASES.
 7. Run heavy suites one at a time. In-container parallel runs slow the headless game about 20× and break timing-based waits.
