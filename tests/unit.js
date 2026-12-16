@@ -832,5 +832,22 @@ t('review pass AS: chain-tunnel roof gaps stay jumpable at the slowest, heaviest
   ok(res.every(([, m, f]) => m > 0 && f === 0), 'every roof-to-roof jump lands on the next roof: ' + JSON.stringify(res));
 });
 
+t('review pass AY: a crashed ghost reaches its crash spot at the crash time; the time survives save and validation', () => {
+  const Gh = G.Ghost, o = [0, 0, 0];
+  const gh = { pts: [0, 0, 0, 10, 0, 0, 11, 0, 0], n: 3, endT: 0.1 + 1 / 30 };
+  Gh.at(gh, 0.1 + 1 / 60, o); ok(Math.abs(o[0] - 10.5) < 1e-6, 'half way through the last stretch at half its time: ' + o[0]);
+  ok(!Gh.at(gh, 0.2, o) && o[0] === 11, 'holds the crash spot after the crash time');
+  ok(Gh.at(gh, 0.05, o) && Math.abs(o[0] - 5) < 1e-6, 'earlier samples unchanged');
+  const old = { pts: gh.pts, n: 3, endT: null }; Gh.at(old, 0.15, o); ok(Math.abs(o[0] - 10.5) < 1e-6, 'older ghosts (no crash time) play as before');
+  const D = G.Save.validate({}); G.Save.data = D;
+  const run = { mode: 'classic', debugUsed: false, key: 'classic', seed: 'AYEND', P: {}, st: { s: 0, x: 0, h: 0, vs: 10, t: 0 } };
+  Gh.begin(run); for (let i = 1; i <= 25; i++) { run.st.t = i / 120; run.st.s = 10 * run.st.t; Gh.sample(run, run.st); }
+  run.st.t = 26 / 120; run.st.s = 2.2; Gh.end(run, run.st); run.dist = 2;
+  ok(Gh.save(run, 5), 'saved'); const back = G.Save.validate(JSON.parse(JSON.stringify(D)));
+  ok(Math.abs(back.ghosts.classic.endT - 26 / 120) < 1e-3, 'crash time kept through validation: ' + back.ghosts.classic.endT);
+  G.Save.data = back; const again = { mode: 'classic', debugUsed: false, key: 'classic', seed: 'AYEND', P: {}, st: { s: 0, x: 0, h: 0, vs: 10, t: 0 } };
+  Gh.begin(again); ok(again.ghost && Math.abs(again.ghost.endT - 26 / 120) < 1e-3, 'decoded with its crash time');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

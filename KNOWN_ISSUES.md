@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AY (independent full review of `src/` on v1.12.31; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AY1 | P3 (cosmetic) | Ghost froze during the death animation while the track moved on | ✅ fixed in 1.12.32 (hidden after a crash) |
+| AY2 | P3 (cosmetic) | Crash sample stored at the next 0.1 s mark: the ghost braked before its crash spot | ✅ fixed in 1.12.32 (crash time saved, optional field) |
+| AY3 | P3 (display) | Rounded speeds/progress showed targets (320 km/h, 60 / 60) before they were reached | ✅ fixed in 1.12.32 (round down) |
+| AY4 | P3 (fairness, minor) | Combo window counted per frame after all steps: frame-rate dependent | ✅ fixed in 1.12.32 (per step) |
+| AY5 | P3 (cosmetic) | Open-tunnel arches dipped to the track edge; the sphere passed through them | ✅ fixed in 1.12.32 (wider, clear the highest jump) |
+
 ## Found by regression pass AX (independent full review of `src/` on v1.12.30; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

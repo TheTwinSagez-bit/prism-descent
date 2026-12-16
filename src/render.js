@@ -346,8 +346,11 @@ const Render = {
         }
       } else if (r.tunnel === 2 && i % 2 === 0 && nrib < 500) {
         if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = m + 0.3; }
-        const w = r._tw;
-        Render._box(T.ribs, nrib, sm, 0, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
+        // decorative arch: its feet 2 m outside the track and high enough at the track edge to clear the highest jump
+        // (apex + sphere + margin), so the sphere never passes through a rib it cannot touch (pass AY)
+        const w = r._tw, W = w + 2, need = Math.max(0.3, (Track.P && Track.P.jumpH) || 1.6) + 2 * PHYS.R + 0.5;
+        const H = Math.max(W * 0.85, (need + 0.2) / Math.sqrt(1 - (w / W) * (w / W)));
+        Render._box(T.ribs, nrib, sm, 0, -0.2, W, H, W); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
       }
       if (debug && nc < MAXT) {
         const c = (r.safe0 + r.safe1) / 2, hh = r.gap ? 0 : Track._corrH(r, 0.5);

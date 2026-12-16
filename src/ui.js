@@ -250,7 +250,7 @@ const UI = {
     let gap = '';
     if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
     UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
-    const kmh = Math.round(st.vs * KMH);
+    const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
     if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
@@ -373,7 +373,7 @@ UI.statGroups = (S, D) => {
   const n = fmtNum, ds = dailyStreaks(D.daily.history), nb = BIOMES.length, seen = popcount(S.biomesSeen & ((1 << nb) - 1));
   return [
     ['Overall', [['Runs (Zen not included)', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
-      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
+      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.floor(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
     ['Skill', [['Near misses', n(S.nearMisses)], ['Perfect landings', n(S.perfectLandings)], ['Best combo', n(S.bestCombo)], ['Shards', n(S.shards)], ['Boosts', n(S.boosts)],
       ['Time trials survived', n(S.ttFinished)]]],
     ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
@@ -550,7 +550,7 @@ const SCREENS = {
           el('span', { html: Progress.icon(a, 40, !!u) }),
           el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
             !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
-          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(v)} / ${fmtNum(t)}`, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
+          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(Math.floor(v))} / ${fmtNum(t)}` /* rounded down: never shows the target before it is reached (pass AY) */, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
       })));
   },
   stats() {
@@ -756,7 +756,7 @@ const SCREENS = {
         Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
-      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
+      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,

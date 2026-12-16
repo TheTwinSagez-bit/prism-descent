@@ -185,7 +185,7 @@ const Progress = {
     }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
-      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
+      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.floor(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {

@@ -1522,6 +1522,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AY: no ghost after a crash; the combo window counts from its own step; displays round down; open-tunnel ribs clear the highest jump', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, saved = Save.data.ghosts.classic, stats = JSON.stringify(Save.data.stats);
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {};
+      try {
+        Render.frame = () => {};
+        // ghost hidden once crashed
+        Main.autopilot = true; Main.startRun('classic', { seed: 'AYG', instant: true }); for (let i = 0; i < 300; i++) Main.update(1 / 60);
+        Ghost.save(Main.run, 1e9); Main.quitToMenu();
+        Main.startRun('classic', { seed: 'AYG', instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60);
+        out.before = !!Render.ghost; Main.autopilot = false; Main.run.st.x += 40; let shown = 0, dying = 0;
+        for (let i = 0; i < 120; i++) { Main.update(1 / 60); if (!Main.run.st.alive) { dying++; if (Render.ghost) shown++; } }
+        out.ghost = [out.before, dying, shown]; Main.quitToMenu();
+        // combo: a bonus on step 6 of a 12-step frame keeps 4 s minus the 6 steps after it
+        Main.autopilot = true; Main.startRun('zen', { instant: true }); for (let i = 0; i < 5; i++) Main.update(1 / 60);
+        const run = Main.run, st = run.st, step = Physics.step; let k = 0;
+        Physics.step = function (s) { const v = step.apply(this, arguments); if (s === st && ++k === 6) Scoring.bonus(run, 10); return v; };
+        try { Main.update(0.1); } finally { Physics.step = step; }
+        out.combo = [k, +run.comboT.toFixed(6), +(4 - (k - 5) * SIM_DT).toFixed(6)]; // the hook awards it inside step 6, before that step's tick Main.autopilot = false; Main.quitToMenu();
+        // displays: 319.6 km/h top speed shows 319, not 320 (Reach 320 km/h is still locked)
+        Save.data.stats.maxSpeed = 319.6 / KMH; out.stats = UI.statGroups(Save.data.stats, Save.data).flatMap((g) => g[1]).find((row) => row[0] === 'Top speed')[1];
+        UI.show('achievements'); out.ach = /319 \/ 320/.test(document.getElementById('ui').textContent); UI.show('menu');
+        // ribs: at the track edge the arch is above the highest jump of the course
+        Render.frame = rf; const P = Save.data.settings.practice, was = JSON.stringify(P);
+        Object.assign(P, { segments: ['opentunnel'], tunnel: null, jumpH: 3, startSpeed: 30, accel: 0, checkpoints: false });
+        Main.startRun('practice', { instant: true }); Main.run.invincible = true;
+        for (let i = 0; i < 400 && Render.T.ribs.count === 0; i++) Main.update(1 / 30);
+        const m = Render.T.ribs.instanceMatrix.array, n = Render.T.ribs.count; let worst = Infinity;
+        for (let i = 0; i < n; i++) { const W = Math.hypot(m[i * 16], m[i * 16 + 1], m[i * 16 + 2]), H = Math.hypot(m[i * 16 + 4], m[i * 16 + 5], m[i * 16 + 6]), w = W - 2; worst = Math.min(worst, H * Math.sqrt(1 - (w / W) ** 2) - 0.2); }
+        out.ribs = [n, +worst.toFixed(2), Track.P.jumpH + 2 * PHYS.R]; Object.assign(P, JSON.parse(was)); Main.quitToMenu();
+      } finally { Render.frame = rf; Main.autopilot = false; Main.autoPause = ap; Object.assign(Save.data.stats, JSON.parse(stats)); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; Main.quitToMenu(); }
+      return out;
+    });
+    ok(r.ghost[0] && r.ghost[1] > 10 && r.ghost[2] === 0, 'ghost hidden once the run crashed: ' + JSON.stringify(r));
+    ok(r.combo[0] === 12 && r.combo[1] === r.combo[2], 'combo window counted from the step of the bonus: ' + JSON.stringify(r));
+    ok(r.stats === '319 km/h' && r.ach, 'speeds and progress round down: ' + JSON.stringify(r));
+    ok(r.ribs[0] > 0 && r.ribs[1] > r.ribs[2], 'open-tunnel ribs clear the highest jump at the track edge: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

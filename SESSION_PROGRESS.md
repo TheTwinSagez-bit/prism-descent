@@ -430,6 +430,16 @@
   - under the strict rule the count restarts.
 - **v1.12.31, "Review fixes (pass AX)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 78, deploy 10.
 
+- **v1.12.31** pushed as `ee13d89`; CI (78/78) and Pages succeeded on the first attempt.
+- **Regression pass AY** (v1.12.31):
+  - the fresh-clone suite of `ee13d89` was green (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 78, deploy 10);
+  - the independent review found no P0–P2 and five P3 (AY1–AY5; only AY2 in the 1.12.31 changes);
+  - generator probes (3,304 lethal runs) found nothing;
+  - under the strict rule the count restarts.
+- **Trend:** passes AR–AY each found only P3s (no P0–P2 since pass AO). The findings have moved from the newest changes to older, smaller edge cases (display rounding, decorative geometry). The strict rule still requires zero findings.
+- **AY5 visual check:** before/after screenshots of an open tunnel compared; the arches still read as a tunnel and no longer dip into the track.
+- **v1.12.32, "Review fixes (pass AY)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 79, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

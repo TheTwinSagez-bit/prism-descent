@@ -507,6 +507,7 @@ const Main = {
           if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
           Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
           Main.acc -= SIM_DT;
+          Scoring.tick(run, SIM_DT); // the combo window, step by step: the same at any frame rate (pass AY)
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
@@ -519,7 +520,6 @@ const Main = {
         run.time = Math.round(st.t * 1e6) / 1e6;
         run.dist = Math.max(0, st.s - 4);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
-        Scoring.tick(run, used);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
@@ -584,7 +584,8 @@ const Main = {
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {
     const R0 = Main.run;
-    if (!(R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state))) return null;
+    // hidden once the run has crashed: the world moves on during the death animation and the ghost would stand still (pass AY)
+    if (!(R0 && R0.ghost && R0.st.alive && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
     const gp = Main._gp || (Main._gp = [0, 0, 0]);
     // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
     if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;

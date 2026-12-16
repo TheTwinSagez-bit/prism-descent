@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.32] — 2026-12-16 — Review fixes (pass AY)
+
+Patch from regression pass AY, an independent full review of `src/` on v1.12.31. It found no P0–P2 and five P3 (KNOWN_ISSUES AY1–AY5); only AY2 is in the 1.12.31 changes. Generator probes (3,304 lethal runs, every rooftop route ridden) found nothing. CI and Pages for v1.12.31 were green on the first attempt.
+
+### Fixed
+- **The ghost froze during the death animation (AY1):** the track kept moving on the render clock while the ghost stood still for about a second. The ghost is now hidden once the run crashes, like its HUD gap.
+- **A crashed ghost braked just before its crash spot (AY2):** the crash sample was stored at the next 0.1 s mark, so the last stretch replayed up to 0.1 s too slowly. Ghosts now keep their crash time (an optional field; older ghosts play as before).
+- **Displays could show a target as reached before it was (AY3):** a top speed of 319.6 km/h read "320 km/h" while *Light Bender* (320 km/h) stayed locked, and achievement progress read "60 / 60" at 59.7. Speeds and progress now round down.
+- **The combo window depended on the frame rate (AY4):** it was counted down once per frame after all of that frame's steps, so a bonus at the end of a long frame lost the whole frame. It now counts down step by step.
+- **The sphere passed through the open tunnel's arches (AY5):** the decorative ribs dipped to the track edge, so jumps clipped them. They now stand 2 m outside the track and clear the course's highest jump at the edge.
+
+### Tests
+- New unit test: a crashed ghost reaches its crash spot at its crash time, and the time survives save and validation (older ghosts unchanged).
+- New browser test: no ghost after a crash; the combo window counts from its own step; speeds and progress round down; the arches clear the highest jump. Every fix was mutation-checked.
+
 ## [1.12.31] — 2026-12-16 — Review fixes (pass AX)
 
 Patch from regression pass AX, an independent full review of `src/` on v1.12.30. It found no P0–P2 and four P3 (KNOWN_ISSUES AX1–AX4), three about the ghost. Generator probes (2,682 lethal runs plus 60 Daily and 26 Weekly seeds; every rooftop-route row ridden on the roof) found nothing. Pages for v1.12.30 deployed; its CI failed twice for reasons outside the game (see AX-CI).

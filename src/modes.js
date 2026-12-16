@@ -135,7 +135,7 @@ const Ghost = {
     if (!g || !run.ghostRec) return;
     if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
     const pts = Ghost.decode(g.data);
-    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
+    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist, endT: Number.isFinite(g.endT) ? g.endT : null };
   },
   // sampled on the physics clock st.t, the clock the sampled position belongs to (the frame clock runs ahead of it
   // by the unsimulated remainder, which differs between frame rates; pass AT)
@@ -147,11 +147,15 @@ const Ghost = {
   // the run crashed: one last sample at the crash position, so its ghost stops where the run did
   end(run, st) {
     const R = run.ghostRec; if (!R || R.ended || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
-    R.ended = true; R.pts.push(st.s, st.x, st.h);
+    R.ended = true; R.pts.push(st.s, st.x, st.h); R.endT = st.t; // its real time: the last stretch replays at the crash speed (pass AY)
   },
   // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
     const f = t / Ghost.RATE, i = Math.floor(f);
+    if (gh.endT != null && gh.n >= 2) { // a crashed recording: the last sample is the crash, at endT, not at (n - 1) * RATE
+      const tl = (gh.n - 2) * Ghost.RATE;
+      if (t >= tl && gh.endT > tl) { const u = clamp((t - tl) / (gh.endT - tl), 0, 1), a = (gh.n - 2) * 3; for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u; return t < gh.endT; }
+    }
     if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }
     const a = Math.max(0, i) * 3, u = clamp(f - i, 0, 1);
     for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u;
@@ -162,6 +166,7 @@ const Ghost = {
     const R = run.ghostRec; if (!R || R.pts.length < 6) return false;
     const D = Save.data, G = D.ghosts || (D.ghosts = {});
     G[run.key] = { seed: run.seed, gen: Ghost.gen(), ph: R.ph, score, dist: Math.floor(run.dist), date: Date.now(), data: Ghost.encode(R.pts) };
+    if (R.ended && Number.isFinite(R.endT)) G[run.key].endT = Math.round(R.endT * 1e4) / 1e4; // optional: older saves have none
     // bounded storage: at most MAX_GHOSTS ghosts and MAX_CHARS of sample data in total; the oldest go first
     const keys = Object.keys(G).sort((a, b) => G[a].date - G[b].date);
     let total = keys.reduce((n, k) => n + G[k].data.length, 0);
@@ -195,6 +200,7 @@ const Ghost = {
     for (const [k, g] of Object.entries(G)) {
       if (!g || typeof g !== 'object' || typeof g.data !== 'string' || g.data.length > Ghost.MAX_SAMPLES * 8 + 8 || typeof g.seed !== 'string' || typeof g.gen !== 'string' || typeof g.ph !== 'string') continue;
       out[k] = { seed: g.seed.slice(0, 40), gen: g.gen.slice(0, 12), ph: g.ph.slice(0, 16), score: Number.isFinite(g.score) ? Math.max(0, g.score) : 0, dist: Number.isFinite(g.dist) ? Math.max(0, g.dist) : 0, date: Number.isFinite(g.date) ? g.date : 0, data: g.data };
+      if (Number.isFinite(g.endT) && g.endT >= 0) out[k].endT = g.endT;
     }
     return out;
   },

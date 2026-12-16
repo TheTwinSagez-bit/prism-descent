@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.31';
+const VERSION = '1.12.32';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3178,8 +3178,11 @@ const Render = {
         }
       } else if (r.tunnel === 2 && i % 2 === 0 && nrib < 500) {
         if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = m + 0.3; }
-        const w = r._tw;
-        Render._box(T.ribs, nrib, sm, 0, -0.2, w, w * 0.85, w); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
+        // decorative arch: its feet 2 m outside the track and high enough at the track edge to clear the highest jump
+        // (apex + sphere + margin), so the sphere never passes through a rib it cannot touch (pass AY)
+        const w = r._tw, W = w + 2, need = Math.max(0.3, (Track.P && Track.P.jumpH) || 1.6) + 2 * PHYS.R + 0.5;
+        const H = Math.max(W * 0.85, (need + 0.2) / Math.sqrt(1 - (w / W) * (w / W)));
+        Render._box(T.ribs, nrib, sm, 0, -0.2, W, H, W); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
       }
       if (debug && nc < MAXT) {
         const c = (r.safe0 + r.safe1) / 2, hh = r.gap ? 0 : Track._corrH(r, 0.5);
@@ -4035,7 +4038,7 @@ const Ghost = {
     if (!g || !run.ghostRec) return;
     if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
     const pts = Ghost.decode(g.data);
-    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
+    if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist, endT: Number.isFinite(g.endT) ? g.endT : null };
   },
   // sampled on the physics clock st.t, the clock the sampled position belongs to (the frame clock runs ahead of it
   // by the unsimulated remainder, which differs between frame rates; pass AT)
@@ -4047,11 +4050,15 @@ const Ghost = {
   // the run crashed: one last sample at the crash position, so its ghost stops where the run did
   end(run, st) {
     const R = run.ghostRec; if (!R || R.ended || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
-    R.ended = true; R.pts.push(st.s, st.x, st.h);
+    R.ended = true; R.pts.push(st.s, st.x, st.h); R.endT = st.t; // its real time: the last stretch replays at the crash speed (pass AY)
   },
   // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
     const f = t / Ghost.RATE, i = Math.floor(f);
+    if (gh.endT != null && gh.n >= 2) { // a crashed recording: the last sample is the crash, at endT, not at (n - 1) * RATE
+      const tl = (gh.n - 2) * Ghost.RATE;
+      if (t >= tl && gh.endT > tl) { const u = clamp((t - tl) / (gh.endT - tl), 0, 1), a = (gh.n - 2) * 3; for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u; return t < gh.endT; }
+    }
     if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }
     const a = Math.max(0, i) * 3, u = clamp(f - i, 0, 1);
     for (let j = 0; j < 3; j++) out[j] = gh.pts[a + j] + (gh.pts[a + 3 + j] - gh.pts[a + j]) * u;
@@ -4062,6 +4069,7 @@ const Ghost = {
     const R = run.ghostRec; if (!R || R.pts.length < 6) return false;
     const D = Save.data, G = D.ghosts || (D.ghosts = {});
     G[run.key] = { seed: run.seed, gen: Ghost.gen(), ph: R.ph, score, dist: Math.floor(run.dist), date: Date.now(), data: Ghost.encode(R.pts) };
+    if (R.ended && Number.isFinite(R.endT)) G[run.key].endT = Math.round(R.endT * 1e4) / 1e4; // optional: older saves have none
     // bounded storage: at most MAX_GHOSTS ghosts and MAX_CHARS of sample data in total; the oldest go first
     const keys = Object.keys(G).sort((a, b) => G[a].date - G[b].date);
     let total = keys.reduce((n, k) => n + G[k].data.length, 0);
@@ -4095,6 +4103,7 @@ const Ghost = {
     for (const [k, g] of Object.entries(G)) {
       if (!g || typeof g !== 'object' || typeof g.data !== 'string' || g.data.length > Ghost.MAX_SAMPLES * 8 + 8 || typeof g.seed !== 'string' || typeof g.gen !== 'string' || typeof g.ph !== 'string') continue;
       out[k] = { seed: g.seed.slice(0, 40), gen: g.gen.slice(0, 12), ph: g.ph.slice(0, 16), score: Number.isFinite(g.score) ? Math.max(0, g.score) : 0, dist: Number.isFinite(g.dist) ? Math.max(0, g.dist) : 0, date: Number.isFinite(g.date) ? g.date : 0, data: g.data };
+      if (Number.isFinite(g.endT) && g.endT >= 0) out[k].endT = g.endT;
     }
     return out;
   },
@@ -4332,7 +4341,7 @@ const Progress = {
     }
     if (keepRecord && run.competitive) {
       const b = D.boards[key] || (D.boards[key] = []);
-      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.round(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
+      b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.floor(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
     if (run.mode === 'daily') {
@@ -4788,7 +4797,7 @@ const UI = {
     let gap = '';
     if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
     UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
-    const kmh = Math.round(st.vs * KMH);
+    const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
     if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
@@ -4911,7 +4920,7 @@ UI.statGroups = (S, D) => {
   const n = fmtNum, ds = dailyStreaks(D.daily.history), nb = BIOMES.length, seen = popcount(S.biomesSeen & ((1 << nb) - 1));
   return [
     ['Overall', [['Runs (Zen not included)', n(S.runs)], ['Total distance', n(S.distance) + ' m'], ['Time played', fmtTime(S.time)], ['Best distance', n(S.bestDistance) + ' m'],
-      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.round(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
+      ['Longest run', fmtTime(S.longestRun)], ['Top speed', Math.floor(S.maxSpeed * KMH) + ' km/h'], ['Level', String(Progress.level())], ['Experience', n(D.progress.xp)]]],
     ['Skill', [['Near misses', n(S.nearMisses)], ['Perfect landings', n(S.perfectLandings)], ['Best combo', n(S.bestCombo)], ['Shards', n(S.shards)], ['Boosts', n(S.boosts)],
       ['Time trials survived', n(S.ttFinished)]]],
     ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
@@ -5088,7 +5097,7 @@ const SCREENS = {
           el('span', { html: Progress.icon(a, 40, !!u) }),
           el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
             !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
-          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(v)} / ${fmtNum(t)}`, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
+          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(Math.floor(v))} / ${fmtNum(t)}` /* rounded down: never shows the target before it is reached (pass AY) */, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
       })));
   },
   stats() {
@@ -5294,7 +5303,7 @@ const SCREENS = {
         Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
-      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.round(sum.maxSpeed * KMH) + ' km/h'),
+      el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
@@ -6251,6 +6260,7 @@ const Main = {
           if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
           Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
           Main.acc -= SIM_DT;
+          Scoring.tick(run, SIM_DT); // the combo window, step by step: the same at any frame rate (pass AY)
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
@@ -6263,7 +6273,6 @@ const Main = {
         run.time = Math.round(st.t * 1e6) / 1e6;
         run.dist = Math.max(0, st.s - 4);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
-        Scoring.tick(run, used);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
@@ -6328,7 +6337,8 @@ const Main = {
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {
     const R0 = Main.run;
-    if (!(R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state))) return null;
+    // hidden once the run has crashed: the world moves on during the death animation and the ghost would stand still (pass AY)
+    if (!(R0 && R0.ghost && R0.st.alive && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
     const gp = Main._gp || (Main._gp = [0, 0, 0]);
     // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
     if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;

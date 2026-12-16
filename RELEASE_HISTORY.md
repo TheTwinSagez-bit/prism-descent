@@ -67,6 +67,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.29 | Review fixes (pass AV) | 2026-12-16 | Exact run times; air time and combo window on the physics clock | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 76, deploy 10 |
 | 1.12.30 | Review fixes (pass AW) | 2026-12-16 | Countdown tenths, checkpoint restore timing, capped ghost hidden, void falls not air time | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 77, deploy 10 |
 | 1.12.31 | Review fixes (pass AX) | 2026-12-16 | Ghost sampled per physics step and ends at the crash; no ghost gap after a crash; slow-motion steering | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 78, deploy 10 |
+| 1.12.32 | Review fixes (pass AY) | 2026-12-16 | Ghost hidden after a crash and timed to its crash; round-down displays; per-step combo; open-tunnel arches | see SESSION_PROGRESS.md | local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 79, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 
