@@ -21,7 +21,8 @@
 | 1.10.0 | Replay & Performance: replay-based regression tests, measured hot-path pass | ✅ |
 | 1.11.0 | Feel: optional haptics, wind audio, speed-based preview distance on low presets | ✅ (wind audio already rose with speed; verified, unchanged) |
 | 1.12.0 | Weekly Challenge: one course per ISO week with a weekly rule twist | ✅ |
-| 2.0.0 | Consolidation release after two clean regression passes; FINAL_REPORT.md | ⬜ |
+| 1.13.0 | Online Daily leaderboard (owner decision 2026-12-16): optional accounts, server-verified Daily scores synced across devices; mock backend until the owner sets up free-tier hosting | ⬜ |
+| 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ⬜ |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 
 ## Features

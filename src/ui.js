@@ -185,9 +185,10 @@ const UI = {
     // steering buttons only when set to Always (desktop / mouse layout unchanged); on a touch device Automatic steers by
     // dragging on the playfield, and the jump / fast-fall buttons stay as an alternative to swiping
     const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch() && matchMedia('(pointer: fine)').matches); // touchscreen laptops keep them
-    const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
+    const anyBtn = mode !== 'off'; // Never hides every button; swipes still jump and fast-fall (pass BD-b1)
+    const jumpBtn = anyBtn && Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     // fast fall has its own button: it works with Manual jump off too
-    const dropBtn = Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
+    const dropBtn = anyBtn && Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
     UI.showTouch = steerBtns || jumpBtn || dropBtn;
     const tp = $('#touchpad');
     const runNoJump = !!(Main.run && Main.run.P && Main.run.P.jump === false); // the No-Jump Challenge

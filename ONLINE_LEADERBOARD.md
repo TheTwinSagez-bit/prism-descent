@@ -1,0 +1,61 @@
+# Online leaderboard — design (v1.13.0, Daily Challenge first)
+
+Status: **design, not implemented.** Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing here ships until it is built, tested and released.
+
+## Goals and non-negotiables
+- Solo play stays account-free and fully offline. The online code loads lazily, is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
+- An account is needed only to take part in ranked boards. Signing in is opt-in from the Daily card or the results screen.
+- Only server-verified scores appear on the board, and they sync to every device signed in to the same account.
+- Daily Challenge first. The design is per-board, so Weekly and other modes can follow.
+- Free tier only. Nothing is bought, no paid plan is activated, and no external account is created without the owner's approval. Until the owner creates the project, everything runs against a mock backend that has the same API.
+
+## Recommended stack: Supabase free plan
+| Need | Supabase piece | Why |
+|---|---|---|
+| Accounts | Supabase Auth (email magic link; OAuth providers optional) | no passwords to store; works from GitHub Pages |
+| Data | Postgres with row-level security | players can read boards but never write scores directly |
+| Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | 2 s CPU per request on the free plan. A 5-minute run re-simulates in about 0.67 s in Node (measured 2026-12-16, with bot steering included) |
+
+Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is too little to re-simulate a run. Firebase Cloud Functions need the paid Blaze plan.
+
+## How a ranked Daily run works
+1. **Recording:** during a ranked Daily run, the client records one quantised input per physics step (`SIM_DT`): steering in 1/20 steps plus the jump and fast-fall flags. This is the encoding `tests/replay.js` already proves deterministic. The steering the physics receives is the quantised value in every Daily run, ranked or not, so what is recorded is exactly what was simulated.
+2. **Submission:** after the run, if signed in and online, the client sends `{ dailyKey, gen, version, inputs (compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board.
+3. **Verification (server):** the Edge Function:
+   - rebuilds the seed from `dailyKey` and `COURSE_GEN`; the client never chooses the seed;
+   - re-simulates every step with the same physics and the same headless scoring;
+   - takes **its own** result as the score, never the client's.
+4. **Anti-cheat:**
+   - the server computes the score;
+   - the day window is enforced from server time (plus a short grace period);
+   - inputs are bounded: step count at most the time cap, steering at most 1 per step;
+   - a rate limit per account;
+   - the client and server `gen` and `version` must match a supported list;
+   - a run whose server score differs widely from the client's is kept but flagged;
+   - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review.
+
+   Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated honestly on the site.
+5. **Sync:** the board and the player's own verified best are fetched when the Daily card opens and after a submission. Local records stay local as before.
+
+## Engineering work needed first
+- **Headless scoring:** scoring now lives inside `Main.update` (event handling mixed with effects and UI). It has to move into one pure function, shared by the client and the verifier, that applies the run events to the score. A golden test pins identical scores for recorded runs.
+- **Cross-engine determinism:** `Math.sin` and similar functions may differ by one unit in the last place between JavaScript engines (V8 on the server, JavaScriptCore on iPhones). The server's result is authoritative, so a tiny divergence changes the ranked score rather than rejecting the run. The size of that divergence must be measured on real Safari before launch (owner device check).
+- **Size:** about 120 inputs per second, one character each, so roughly 36 KB for a 5-minute run before compression. That is acceptable.
+
+## Data model (Postgres)
+- `profiles(id → auth.users, display_name unique, created_at)`
+- `daily_scores(user_id, day_key, score, dist, time_s, gen, version, inputs_hash, verified_at, flagged)`; one best row per user and day, upserted only by the Edge Function (service role)
+- RLS: everyone can `select` `daily_scores` (public board); only the owner can `update` their own `display_name`; no client `insert` or `update` on scores.
+
+## Owner steps (needed before going live; nothing is done without approval)
+1. Create a free Supabase account and project. Only the owner can do this.
+2. Paste the project URL and the public anon key into the repository's config. These two values are meant to be public. The service-role key stays only in the Edge Function's secrets.
+3. Run the provided SQL migration and deploy the Edge Function with the Supabase CLI (exact commands are provided with the release).
+4. Set the Auth redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/`.
+
+## Phases
+1. Headless scoring refactor + golden score test (no visible change). **Next.**
+2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs).
+3. Client online layer (lazy, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service).
+4. Supabase SQL and Edge Function packaged; owner setup; live verification.
+5. Website and documentation update: the Google Site's "No accounts, no servers" statement changes to "No account needed to play; optional sign-in for online leaderboards".
