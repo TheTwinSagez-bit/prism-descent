@@ -166,6 +166,7 @@ const Main = {
   },
   restart(sameSeed) {
     if (!Main.run && !Main.lastMode) return;
+    if (Main.graphicsLost()) return; // before counting a restart or finishing a dying run: nothing would start (pass AO)
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best

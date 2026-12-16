@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.21';
+const VERSION = '1.12.22';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4376,7 +4376,12 @@ const Input = {
   init(cfg) {
     Input.cfg = cfg;
     window.addEventListener('keydown', Input._kd, true);
-    window.addEventListener('keyup', (e) => { Input.down.delete(e.code); });
+    window.addEventListener('keyup', (e) => {
+      Input.down.delete(e.code);
+      // macOS sends no keyup for a key released while Cmd is held: releasing Cmd releases every held non-modifier key,
+      // so steering or fast fall never sticks (pass AO)
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight') for (const c of [...Input.down]) if (!Input.MOD_CODE.test(c)) Input.down.delete(c);
+    });
     window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });
@@ -4547,7 +4552,8 @@ const UI = {
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
-    window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !Input._typing(e)) Main.toggleDebug(); });
+    // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
+    window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {
@@ -5892,6 +5898,7 @@ const Main = {
   },
   restart(sameSeed) {
     if (!Main.run && !Main.lastMode) return;
+    if (Main.graphicsLost()) return; // before counting a restart or finishing a dying run: nothing would start (pass AO)
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best

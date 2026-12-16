@@ -25,7 +25,8 @@ const UI = {
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
-    window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !Input._typing(e)) Main.toggleDebug(); });
+    // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
+    window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {

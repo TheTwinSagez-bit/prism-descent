@@ -15,7 +15,12 @@ const Input = {
   init(cfg) {
     Input.cfg = cfg;
     window.addEventListener('keydown', Input._kd, true);
-    window.addEventListener('keyup', (e) => { Input.down.delete(e.code); });
+    window.addEventListener('keyup', (e) => {
+      Input.down.delete(e.code);
+      // macOS sends no keyup for a key released while Cmd is held: releasing Cmd releases every held non-modifier key,
+      // so steering or fast fall never sticks (pass AO)
+      if (e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight') for (const c of [...Input.down]) if (!Input.MOD_CODE.test(c)) Input.down.delete(c);
+    });
     window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });

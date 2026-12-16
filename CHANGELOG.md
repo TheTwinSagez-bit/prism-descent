@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.22] — 2026-12-16 — Review fixes (pass AO)
+
+Patch from regression pass AO, an independent full review of `src/` on v1.12.21. It found no P0–P2; four P3 (KNOWN_ISSUES AO1–AO4), AO1–AO3 edge cases of the 1.12.21 fixes. Generator probes (650 ranked-mode runs including No-Jump rooftop routes without jumping, all 512 Custom slider corners on both routes, every segment and tunnel variant, 1,534 Practice checkpoint restores) found nothing. CI and Pages for v1.12.21 were green.
+
+### Fixed
+- **Steering or fast fall could stick on a Mac while Cmd was held (AO1):** macOS sends no key-release for a key let go while Cmd is down, and since 1.12.21 such keys are recorded, so steering with Cmd bound to fast fall could keep steering after you let go. Releasing Cmd now releases every held key. (Found by code review and a simulated key sequence; not checked on a real Mac.)
+- **Restart while the graphics were lost counted a restart (AO2):** each press added to the Restarts statistic although nothing restarted. A restart is now refused before anything is counted.
+- **Restart during the crash animation with the graphics lost froze the game (AO3):** the run was finished but no results screen followed. The same early refusal now leaves the crash to end normally, with its results screen.
+- **Developer toggle (AO4):** holding \` toggled the developer panel on and off repeatedly, it reacted to Ctrl / Alt / Cmd + \`, and it fired when \` was bound to a game action. It now toggles once per plain press and never when \` is bound.
+
+### Tests
+- New browser test: releasing Cmd releases a held steering key; with the graphics lost, three restarts count nothing and keep the run; a refused restart during the crash animation still ends with results; the developer toggle ignores auto-repeat and modified presses. Each fix was mutation-checked: undoing it fails its assertion (the developer-toggle check was strengthened after the first mutation run showed two ignored presses cancelling out).
+
 ## [1.12.21] — 2026-12-16 — Review fixes (pass AN)
 
 Patch from regression pass AN, an independent full review of `src/` on v1.12.20. It found no P0–P1, one P2 (a regression from the 1.12.19 shortcut fix) and three P3 (KNOWN_ISSUES AN1–AN4). Generator probes (1,214 lethal autopilot runs, plus No-Jump rooftop routes without jumping) found nothing; the 1.12.20 No-Jump exclusion works. CI and Pages for v1.12.20 were green.

@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AO (independent full review of `src/` on v1.12.21; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AO1 | P3 (P2 for an affected Mac setup) | From AN1: on macOS a key released while Cmd is held sends no keyup, so steering / fast fall could stick | ✅ fixed in 1.12.22 (releasing Cmd releases held keys; not verified on real macOS) |
+| AO2 | P3 | From AN2: Restart with the graphics lost counted a restart without restarting | ✅ fixed in 1.12.22 |
+| AO3 | P3 | From AN2: Restart during the crash animation with the graphics lost left the game in its crash state without results | ✅ fixed in 1.12.22 |
+| AO4 | P3 | Developer toggle (\`) fired on auto-repeat, with modifiers and when \` was bound to an action | ✅ fixed in 1.12.22 |
+
 ## Found by regression pass AN (independent full review of `src/` on v1.12.20; no P0–P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -344,6 +344,15 @@
   - under the strict rule the count restarts.
 - **v1.12.21, "Review fixes (pass AN)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 68, deploy 10.
 
+- **v1.12.21** pushed as `bbc2cc4`; CI and Pages succeeded.
+- **Regression pass AO** (v1.12.21):
+  - the fresh-clone suite of `bbc2cc4` was green (unit 80, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 68, deploy 10);
+  - the independent review found no P0–P2 and four P3 (AO1–AO4), AO1–AO3 edge cases of my 1.12.21 fixes;
+  - generator probes (650 ranked runs, 1,024 Custom-corner runs, 510 segment / tunnel runs, 1,534 checkpoint restores) found nothing;
+  - no further pushes from the parallel session were seen;
+  - under the strict rule the count restarts.
+- **v1.12.22, "Review fixes (pass AO)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 69, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

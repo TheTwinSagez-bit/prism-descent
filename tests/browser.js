@@ -1198,6 +1198,42 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AO: releasing Cmd releases held keys; no restart while graphics are lost; developer toggle once per plain press', async () => {
+    const r = await ev(() => {
+      const out = {}, kev = (type, code, mods) => window.dispatchEvent(new KeyboardEvent(type, Object.assign({ code, key: code, bubbles: true, cancelable: true }, mods || {})));
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      // AO1: macOS sends no keyup for A released while Cmd is held
+      Main.startRun('classic', { instant: true }); Main.run.invincible = true; for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      kev('keydown', 'MetaLeft', { metaKey: true }); kev('keydown', 'KeyA', { metaKey: true }); out.held = Input.steer();
+      kev('keyup', 'MetaLeft'); out.released = [Input.steer(), [...Input.down].join(',')];
+      // AO2: Restart while the graphics are lost neither counts nor replaces the run
+      Render.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      const run0 = Main.run, n0 = Save.data.stats.restarts;
+      for (let i = 0; i < 3; i++) Main.restart(false);
+      out.lostRestart = [Save.data.stats.restarts - n0, Main.run === run0, Main.state];
+      Render.canvas.dispatchEvent(new Event('webglcontextrestored')); Main.quitToMenu();
+      // AO3: a refused restart during the death animation leaves the run to finish normally
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      Main.state = 'dying'; Main.deadT = 0; Main.run.st.alive = false; Main.run.st.cause = 'wall';
+      Render.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      Main.restart(false); out.dyingOver = Main.run.over;
+      Render.canvas.dispatchEvent(new Event('webglcontextrestored'));
+      for (let i = 0; i < 120 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      out.dyingEnd = [Main.state, UI.current]; Main.quitToMenu();
+      // AO4: the developer toggle ignores auto-repeat and modified presses
+      const d0 = !!Main.debug;
+      const same = () => { const k = !!Main.debug === d0; if (!k) Main.toggleDebug(); return k; };
+      kev('keydown', 'Backquote', { repeat: true }); const r1 = same(); kev('keydown', 'Backquote', { ctrlKey: true }); const r2 = same(); kev('keydown', 'Backquote', { altKey: true }); out.devIgnored = r1 && r2 && same();
+      kev('keydown', 'Backquote'); out.devPlain = !!Main.debug !== d0; if (!!Main.debug !== d0) Main.toggleDebug();
+      return out;
+    });
+    ok(r.held < 0 && r.released[0] === 0 && r.released[1] === '', 'releasing Cmd releases the held steering key: ' + JSON.stringify(r));
+    ok(r.lostRestart[0] === 0 && r.lostRestart[1] && r.lostRestart[2] === 'paused', 'no restart while graphics are lost: ' + JSON.stringify(r));
+    ok(r.dyingOver === false && r.dyingEnd[0] === 'over' && r.dyingEnd[1] === 'results', 'a dying run still ends with results: ' + JSON.stringify(r));
+    ok(r.devIgnored && r.devPlain, 'developer toggle: plain presses only: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
