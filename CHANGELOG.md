@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.18] — 2026-12-16 — Review fixes (pass AL)
+
+Patch from regression pass AL, an independent full review of `src/` on v1.12.17. It found no P0–P2; four P3 (KNOWN_ISSUES AL1–AL4), three of them edge cases of the 1.12.15–1.12.17 pause-camera and motion-blur changes. Generator probes (1,620 lethal autopilot runs: all 512 Custom slider-limit combinations, every segment under 5 rule sets, Weekly twists, ranked modes, rooftop routes) found nothing. CI and Pages for v1.12.17 were green.
+
+Because the paused-camera fixes kept producing follow-up findings (AI1 → AJ1 → AK3 → AL1/AL2), this release makes the mechanism simpler and harder to get wrong. The FOV the camera eases towards is now one function shared by play and the paused restore. The paused camera is saved from the first paused frame actually drawn, not at the moment of pausing.
+
+### Fixed
+- **Paused zoom ignored the portrait limit (AL1):** on a narrow or portrait window, changing the FOV setting (or Reduced motion) over a paused run could draw the pause screen at up to about 133°, past the 108° cap. The restore now follows the same FOV target as play.
+- **Pause in a run's first instant kept a stale camera (AL2):** pausing within one frame of starting a run or restoring a checkpoint, then opening Settings or Customise and going back, showed the previous run's (or the menu's) camera. The paused camera is now saved from the first paused frame drawn.
+- **Snapped views blended the previous picture with motion blur on (AL3):** the first frames of a new run, a restart or a checkpoint restore mixed in the crash or menu picture. A snapped view now starts a fresh blur history.
+- **Idle auto-pause carried one frame into the physics clock (AL4):** the frame that triggered a Zen or Custom idle pause was simulated after resuming but never counted on the run clock. It is no longer simulated.
+
+### Tests
+- New browser test: the paused FOV stays within the 108° limit on a portrait window after a FOV-setting change; a pause before a run's first frame restores that run's camera; a restart's first frame is unblended and motion blur resumes on the next; an idle pause adds no physics time. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.17] — 2026-12-16 — Review fixes (pass AK)
 
 Patch from regression pass AK, an independent full review of `src/` on v1.12.16. It found no P0–P1, one P2 and two P3 (KNOWN_ISSUES AK1–AK3). Generator probes (about 1,312 lethal autopilot runs, including rooftop routes and every Custom slider at both limits) found nothing. CI and Pages for v1.12.16 were green.

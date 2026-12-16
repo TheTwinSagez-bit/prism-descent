@@ -771,10 +771,21 @@ const Render = {
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
   // the camera as it was when the run paused: screens shown over a paused run (Customise, Settings) may move it,
   // and returning to the pause screen or resuming puts it back exactly, with no jump in the chase lag (pass AJ)
-  saveCam() { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.fov = Render.camera ? Render.camera.fov : 0; c.gfov = (Render.gfx || GFX_PRESETS.medium).fov; c.ok = true; },
-  restoreCam() { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA;
-    if (Render.camera && c.fov) { Render.camera.fov = c.fov + ((Render.gfx || GFX_PRESETS.medium).fov - c.gfov); Render.camera.updateProjectionMatrix(); } // the paused zoom, plus a Settings FOV change (pass AK)
+  saveCam(st) { const c = Render._camSave || (Render._camSave = { pos: new Float64Array(3), look: new Float64Array(3) }); c.pos.set(Render.camPos); c.look.set(Render.camLook); c.up = Render.camUp; c.lookH = Render.lookH; c.fadeA = Render.fadeA; c.fov = Render.camera ? Render.camera.fov : 0; c.fovT = Render.fovTarget(st); c.ok = true; },
+  restoreCam(st) { const c = Render._camSave; if (!c || !c.ok) return false; Render.camPos.set(c.pos); Render.camLook.set(c.look); Render.camUp = c.up; Render.lookH = c.lookH; Render.fadeA = c.fadeA;
+    // the paused zoom, moved by however much the FOV target changed meanwhile (FOV setting, reduced motion, window shape) (passes AK, AL)
+    if (Render.camera && c.fov) { Render.camera.fov = clamp(c.fov + (Render.fovTarget(st) - c.fovT), 20, 120); Render.camera.updateProjectionMatrix(); }
     return true; },
+  // the FOV the camera eases towards: setting + speed zoom + boost kick, widened on portrait / narrow screens so at
+  // least ~62° stays visible horizontally (capped at 108°). Shared by play and the paused-camera restore (pass AL)
+  fovTarget(st) {
+    const g = Render.gfx || GFX_PRESETS.medium;
+    let f = g.fov + (g.reducedMotion ? 0 : clamp(((st ? st.vs : 0) - 25) * 0.18, 0, 14) + Render.fovKick);
+    const asp = Render.camera ? Render.camera.aspect : 16 / 9;
+    if (asp < 1.2) f = Math.min(108, Math.max(f, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI));
+    return f;
+  },
+  dropCam() { if (Render._camSave) Render._camSave.ok = false; },
   resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
@@ -958,10 +969,8 @@ const Render = {
       Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
     }
     Render.shake = Math.max(0, Render.shake - dt * 2.5);
-    let fovT = g.fov + (g.reducedMotion ? 0 : clamp((st.vs - 25) * 0.18, 0, 14) + Render.fovKick);
-    // portrait / narrow screens: widen the vertical FOV so at least ~62° stays visible horizontally
-    const asp = Render.camera.aspect;
-    if (asp < 1.2) fovT = Math.min(108, Math.max(fovT, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI));
+    if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
+    const fovT = Render.fovTarget(st);
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
     else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }

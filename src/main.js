@@ -198,7 +198,7 @@ const Main = {
   pause() {
     if (Main.state !== 'playing' && Main.state !== 'countdown') return;
     Main.prevState = Main.state; Main.state = 'paused';
-    Render.saveCam(); Main._camAway = false; // (pass AJ)
+    Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
     UI.show('pause'); Sound.update(0, false, false);
   },
   resume() {
@@ -207,7 +207,8 @@ const Main = {
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
-    if (Main._camAway) { Render.restoreCam(); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
+    Main._camSave = false;
+    if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
@@ -461,7 +462,6 @@ const Main = {
         const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
         // developer tools switched on mid-run (unranked modes only) mark the run so it never counts
         if (!run.competitive && Main.debug && (Main.dbg.slow || Main.dbg.invincible || Main.dbg.autopilot)) run.debugUsed = true;
-        Main.acc += dt * scale;
         // digital steering (keys / touch) ramps in over ~0.1 s so a quick tap at high speed is a nudge, not a lunge;
         // releasing and reversing stay fast. Analogue sticks pass through unchanged.
         if (!Input.cfg.invert) run.mirrored = false; // Mirror World needs inverted steering for the whole run
@@ -479,6 +479,7 @@ const Main = {
         // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
         if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
+        Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
         // whatever the frame rate (pass AE)
         const left = run.timeLimit ? run.timeLimit - run.time : Infinity;
@@ -522,7 +523,7 @@ const Main = {
         if (Main.state === 'paused') {
           view.dt = 0;
           if (UI.current !== 'pause') { view.fxDt = dt; Main._camAway = true; } // Customise / Settings: the camera may move
-          else if (Main._camAway) { Render.restoreCam(); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
+          else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }
       Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
@@ -541,6 +542,7 @@ const Main = {
     if (R0 && R0.ghost && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
     Render.ghost = gp;
     Render.frame(st, view);
+    if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)
     // announce a new biome once it dominates the view
     if (Main.run && Main.state === 'playing' && Render.biome != null) {
       const run = Main.run;

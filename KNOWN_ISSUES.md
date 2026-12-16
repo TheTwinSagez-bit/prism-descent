@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AL (independent full review of `src/` on v1.12.17; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AL1 | P3 (cosmetic) | Paused FOV restore ignored the narrow-screen clamp (up to ~133° on portrait) | ✅ fixed in 1.12.18 (shared FOV target) |
+| AL2 | P3 (cosmetic, rare) | Pausing before a run's first frame saved a stale camera, restored after Settings / Customise | ✅ fixed in 1.12.18 (saved from the first paused frame) |
+| AL3 | P3 (cosmetic, motion blur only) | First frames after a snap blended the previous picture | ✅ fixed in 1.12.18 |
+| AL4 | P3 (trivial) | Idle auto-pause carried one frame's time into the physics clock | ✅ fixed in 1.12.18 |
+
 ## Found by regression pass AK (independent full review of `src/` on v1.12.16; no P0–P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

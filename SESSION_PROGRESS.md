@@ -310,6 +310,15 @@
   - under the strict rule the count restarts.
 - **v1.12.17, "Review fixes (pass AK)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 64, deploy 10.
 
+- **v1.12.17** pushed as `0de7862`; CI and Pages succeeded.
+- **Regression pass AL** (v1.12.17):
+  - the fresh-clone suite of `0de7862` was green (unit 79, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 64, deploy 10);
+  - the independent review found no P0–P2 and four P3 (AL1–AL4), three of them edge cases of my 1.12.15–1.12.17 pause-camera and motion-blur fixes;
+  - generator probes (1,620 lethal autopilot runs, including all 512 Custom slider-limit combinations) found nothing;
+  - the paused-camera fixes kept producing follow-ups, so v1.12.18 simplifies the mechanism (shared FOV target; save from the first paused frame drawn) instead of adding another special case;
+  - under the strict rule the count restarts.
+- **v1.12.18, "Review fixes (pass AL)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 65, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

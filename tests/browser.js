@@ -1053,6 +1053,45 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AL: paused FOV respects the narrow-screen clamp; pause before a first frame; snapped views unblended; idle pause adds no physics time', async () => {
+    const r = await ev(() => {
+      const out = {}, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), g = Render.gfx, gs = [g.motionBlur, g.reducedMotion, g.fov], asp0 = Render.camera.aspect;
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      // AL1: portrait window, FOV setting raised in Settings over a paused run: never past the 108° cap
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 20; i++) Main.update(1 / 60);
+      Render.camera.aspect = 390 / 844; Render.camera.updateProjectionMatrix();
+      for (let i = 0; i < 240; i++) Main.update(1 / 60);
+      Main.pause(); Main.update(1 / 60); const f0 = Render.camera.fov;
+      UI.show('settings'); g.fov = gs[2] + 28; for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      UI.show('pause'); Main.update(1 / 60); out.fovPortrait = [f0, Render.camera.fov];
+      g.fov = gs[2]; Render.camera.aspect = asp0; Render.camera.updateProjectionMatrix(); Main.quitToMenu();
+      // AL2: a pause before the run's first frame keeps the run's camera, not the menu's
+      for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.startRun('classic', { instant: true }); Main.pause(); Main.update(1 / 60);
+      const c0 = Array.from(Render.camPos);
+      UI.show('settings'); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      UI.show('pause'); Main.update(1 / 60); out.firstFrame = d(Render.camPos, c0);
+      Main.quitToMenu();
+      // AL3: with motion blur, the first frame after a restart does not blend the old picture
+      g.motionBlur = true; g.reducedMotion = false;
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 20; i++) Main.update(1 / 60);
+      Main.restart(false); Main.update(1 / 60); const mb1 = Render._post.comp.uniforms.mb.value; Main.update(1 / 60);
+      out.mb = [mb1, Render._post.comp.uniforms.mb.value];
+      [g.motionBlur, g.reducedMotion] = gs; Main.quitToMenu();
+      // AL4: the frame that triggers an idle pause adds nothing to the physics accumulator
+      Main.startRun('custom', { instant: true }); const run = Main.run; for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE - 1; Main.acc = 0; Main.update(1 / 60);
+      out.idle = [Main.state, Main.acc];
+      Main.quitToMenu();
+      return out;
+    });
+    ok(r.fovPortrait[1] <= 108 + 1e-6 && Math.abs(r.fovPortrait[1] - r.fovPortrait[0]) < 4, 'portrait paused FOV stays within the clamp: ' + JSON.stringify(r));
+    ok(r.firstFrame < 1e-9, 'pause before a first frame restores the run camera: ' + JSON.stringify(r));
+    ok(r.mb[0] === 0 && r.mb[1] > 0, 'snapped frame unblended, then blur resumes: ' + JSON.stringify(r));
+    ok(r.idle[0] === 'paused' && r.idle[1] === 0, 'idle pause adds no physics time: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
