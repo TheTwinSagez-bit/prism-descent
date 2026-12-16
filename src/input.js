@@ -206,11 +206,14 @@ const Input = {
     c.addEventListener('touchmove', off(H.move), { passive: false });
     c.addEventListener('touchend', off(H.end)); c.addEventListener('touchcancel', off(H.cancel));
   },
+  touchClock: null, // tests only: a function returning the touch event time in seconds
   bindTouch(layer) {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
     const playing = () => (typeof Main !== 'undefined') && Main.playing();
-    const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // event time in seconds. Tests may set Input.touchClock (seconds) because CDP-dispatched events do not carry their
+    // requested timestamps in every Chromium version (CI's pinned build gave swipes no jump; pass BD-b CI)
+    const ts = (e) => (Input.touchClock ? Input.touchClock() : (e.timeStamp || performance.now()) / 1000);
     // a finger the browser no longer lists is gone, whatever happened to its events
     const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus

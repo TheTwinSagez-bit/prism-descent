@@ -2098,16 +2098,34 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id: id || 0 })) });
         // a vertical swipe as a thumb makes one: four move events 16 ms apart (one move after a pause is no swipe). The
         // events carry those timestamps: headless dispatch alone spaces them 40-150 ms apart, slower than any phone.
-        const swipe = async (x, y0, y1) => {
+        // Touch events read a test clock: real time plus an offset (not every Chromium build passes CDP timestamps on to
+        // the event). A swipe pins it at 16 ms steps; `after` starts the swipe that long after the previous one in touch
+        // time, without waiting in real time (on a slow runner the sphere could land meanwhile). It never runs backwards.
+        const swipe = async (x, y0, y1, after = 0) => {
           const T0 = Date.now() / 1000;
-          for (let k = 1; k <= 4; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', timestamp: T0 + 0.016 * k, touchPoints: [{ x, y: y0 + (y1 - y0) * k / 4, id: 0 }] });
-          while (Date.now() / 1000 < T0 + 0.08) await p.waitForTimeout(10);
+          const base = await p.evaluate((a) => {
+            const b = Math.max(performance.now() / 1000 + window.__tcOff, window.__tcLast + a); return b;
+          }, after);
+          for (let k = 1; k <= 4; k++) {
+            await p.evaluate((tk) => { Input.touchClock = () => tk; window.__tcLast = tk; }, base + 0.016 * k);
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', timestamp: T0 + 0.016 * k, touchPoints: [{ x, y: y0 + (y1 - y0) * k / 4, id: 0 }] });
+          }
+          await p.evaluate(() => {
+            window.__tcOff = Math.max(window.__tcOff, window.__tcLast + 0.001 - performance.now() / 1000);
+            Input.touchClock = () => performance.now() / 1000 + window.__tcOff;
+          });
+          if (!after) while (Date.now() / 1000 < T0 + 0.08) await p.waitForTimeout(10);
         };
         const st = () => p.evaluate(() => ({ steer: Input.touch.steer, raw: Input.steer(), drop: Input.drop(), hops: Main.run.hops, buf: Main.run.st.jumpBuf, gr: Main.run.st.grounded, x: Main.run.st.x, alive: Main.run.st.alive }));
         const ground = () => p.waitForFunction(() => Main.run.st.grounded && Main.run.st.jumpBuf <= 0, null, { timeout: 8000 });
         const { R, D, cx, cy } = await p.evaluate(() => {
           Save.data.settings.tutorialDone = true; const c = Save.data.settings.controls; c.manualJump = true; c.fastFall = true; c.touchButtons = 'auto'; c.touchSens = 1;
-          Main.startRun('classic', { instant: true }); Main.run.invincible = true;
+          // a flat, fixed-speed course (straight segments only) with low gravity: the sphere leaves the ground only when a
+          // gesture jumps, and stays up long enough for the in-air steps on a slow runner
+          Object.assign(Save.data.settings.practice, { startSpeed: 30, accel: 0, gravity: 0.5, jumpH: 1.6, segments: ['straight'], checkpoints: false, tunnel: '' });
+          Main.startRun('practice', { instant: true }); Main.run.invincible = true;
+          // every touch event of this test reads one clock (see swipe below), never a mix with the event's own timeStamp
+          window.__tcOff = 0; window.__tcLast = 0; Input.touchClock = () => performance.now() / 1000 + window.__tcOff;
           window.__prevented = []; document.addEventListener('touchmove', (e) => window.__prevented.push(e.defaultPrevented));
           return { R: Input.dragR(), D: Input.swipeD(), cx: innerWidth / 2, cy: innerHeight * 0.55 };
         });
@@ -2129,10 +2147,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // steering actually moves the sphere left while held
         const xL = a4.x; await p.waitForFunction((x) => Main.run.st.x < x - 0.2, xL, { timeout: 3000 }).catch(() => {});
         ok((await st()).x < xL - 0.2, 'held drag steers the sphere');
-        await touch('touchMove', [[cx - R * 0.5, cy]]); // back towards centre (still the same finger)
+        // back to the finger's anchor (still the same finger): steering 0 while the test waits, so a slow runner cannot
+        // drift the sphere off the edge before the swipe (the CI failure of v1.12.37 / v1.12.38)
+        const fx = await p.evaluate(() => [...Input.touch.pts.values()][0].ax); await touch('touchMove', [[fx, cy]]);
         await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; }); await ground();
         // swipe up mid-drag: one jump, steering continues with the same finger, holding still does not repeat
-        const b0 = await st(); const fx = cx - R * 0.5;
+        const b0 = await st();
         await swipe(fx, cy, cy - D * 1.4);
         await p.waitForFunction((h) => Main.run.hops > h, b0.hops, { timeout: 3000 }).catch(() => {});
         const b1 = await st();
@@ -2159,10 +2179,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         ok(c1.buf <= 0 && !c1.drop && c2.hops === c0.hops && !c2.drop, 'swipe down on the ground never jumps or queues a jump: ' + JSON.stringify([c0, c1, c2]));
         await touch('touchEnd', []);
         // swipe down in the air: fast fall held while the finger stays down, until the sphere lands
-        await ground(); await touch('touchStart', [[cx, cy]]); const dt0 = Date.now(); await swipe(cx, cy, cy - D * 1.4);
+        await ground(); await touch('touchStart', [[cx, cy]]); await swipe(cx, cy, cy - D * 1.4);
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
-        await p.waitForTimeout(Math.max(0, 280 - (Date.now() - dt0))); // the opposite stroke is ignored for 0.25 s after a swipe
-        await swipe(cx, cy - D * 1.4, cy + D * 0.2); const d1 = await st();
+        // the opposite stroke is ignored for 0.25 s after a swipe: start it 0.28 s later in touch time, at once in real time
+        await swipe(cx, cy - D * 1.4, cy + D * 0.2, 0.28); const d1 = await st();
         await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
         await ground(); await p.waitForFunction(() => !Input.drop(), null, { timeout: 3000 }).catch(() => {}); const d3 = await st();
         ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
