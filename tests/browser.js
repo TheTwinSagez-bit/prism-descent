@@ -2181,6 +2181,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // swipe down in the air: fast fall held while the finger stays down, until the sphere lands
         await ground(); await touch('touchStart', [[cx, cy]]); await swipe(cx, cy, cy - D * 1.4);
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
+        // lift the airborne sphere well clear of the track: a slow runner (CI) otherwise lands it before the next swipe
+        await p.evaluate(() => { const s = Main.run.st; if (!s.grounded) { s.h += 12; s.vh = Math.max(0, s.vh); } });
         // the opposite stroke is ignored for 0.25 s after a swipe: start it 0.28 s later in touch time, at once in real time
         await swipe(cx, cy - D * 1.4, cy + D * 0.2, 0.28); const d1 = await st();
         await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
