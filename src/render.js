@@ -54,7 +54,7 @@ const Render = {
     r.outputEncoding = THREE.LinearEncoding;
     r.setClearColor(0x000000, 1);
     // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if (typeof Main !== 'undefined') Main.autoPause(); /* never keep a run going blind (pass AL-b) */ if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
     canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) { Render.lost = false; Render.dirty = true; } });
     if (old) {
       old.replaceWith(canvas);

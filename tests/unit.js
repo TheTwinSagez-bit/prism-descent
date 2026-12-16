@@ -672,7 +672,7 @@ t('ghost race: encode, interpolate, clean, record and race', () => {
   ok(again.ghost && again.ghost.score === 1234, 'same seed and parameters: ghost offered');
   Gh.at(again.ghost, 10, o); ok(Math.abs(o[0] - run.ghostRec.pts[100 * 3]) < 0.5, 'ghost position at 10 s matches the recording');
   const other = G.createRun('classic', D.settings, 'OTHERSEED'); Gh.begin(other); eq(other.ghost, null, 'another seed: no ghost');
-  D.settings.gfx.ghost = false; const off = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(off); eq(off.ghost, null, 'setting off: no ghost');
+  D.settings.gfx.ghost = false; const off = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(off); ok(off.ghost && off.ghost.score === 1234, 'setting off: ghost still decoded so the toggle can show it mid-run (drawing is gated per frame in main.js; pass AL-b)'); D.settings.gfx.ghost = true;
   ok(G.Save.validate(JSON.parse(JSON.stringify(D))).ghosts.classic, 'ghost survives save validation');
   const big = { key: 'k', seed: 'S', P: {}, dist: 1, ghostRec: { ph: 'p', pts: new Array(Gh.MAX_SAMPLES * 3).fill(1) } };
   for (let i = 0; i < 30; i++) { big.key = 'k' + i; Gh.save(big, i); }

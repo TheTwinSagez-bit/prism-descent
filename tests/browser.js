@@ -1092,6 +1092,53 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AL-b: browser shortcuts are not game keys; the ghost toggle applies mid-run; a lost GPU context pauses; gamepad sliders and sections', async () => {
+    const r = await ev(() => {
+      const out = {}, G = Save.data.settings.gfx, ghostWas = G.ghost;
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      const key = (code, mods) => { const e = new KeyboardEvent('keydown', Object.assign({ code, key: code.replace('Key', '').toLowerCase(), bubbles: true, cancelable: true }, mods || {})); window.dispatchEvent(e); return e.defaultPrevented; };
+      // AL1: Ctrl / Cmd / Alt + a bound key stays with the browser
+      Main.startRun('classic', { instant: true, seed: 'ALTEST1' }); Main.run.invincible = true;
+      for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      out.ctrlP = [key('KeyP', { ctrlKey: true }), Main.state];
+      out.metaR = [key('KeyR', { metaKey: true }), Main.state, Main.run.seed];
+      out.altF = key('KeyF', { altKey: true });
+      out.plainP = [key('KeyP'), Main.state];
+      Main.resume(); for (let i = 0; i < 300 && Main.state !== 'playing'; i++) Main.update(1 / 60);
+      // AL3: losing the WebGL context pauses the run instead of letting it go on unseen
+      Render.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      out.lost = [Render.lost, Main.state];
+      Render.canvas.dispatchEvent(new Event('webglcontextrestored'));
+      out.restored = Render.lost;
+      // AL2: store a ghost for this seed, then the toggle shows and hides it during the next run on the seed
+      Main.resume(); for (let i = 0; i < 300 && Main.state !== 'playing'; i++) Main.update(1 / 60);
+      for (let i = 0; i < 120; i++) Main.update(1 / 60);
+      Ghost.save(Main.run, 1); Main.quitToMenu();
+      G.ghost = false; Main.startRun('classic', { instant: true, seed: 'ALTEST1' }); Main.run.invincible = true;
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      out.offAtStart = [!!Main.run.ghost, !!Render.ghost];
+      G.ghost = true; Main.update(1 / 60); out.onMidRun = !!Render.ghost;
+      G.ghost = false; Main.update(1 / 60); out.offMidRun = !!Render.ghost;
+      G.ghost = ghostWas; delete Save.data.ghosts[Main.run.key]; Main.quitToMenu();
+      // AL4: left / right on a focused slider change it; collapsed sections are reachable
+      UI.show('settings');
+      const sl = [...document.querySelectorAll('#ui input[type=range]')].find((x) => x.offsetParent !== null && Number(x.value) < Number(x.max));
+      sl.focus(); const v0 = Number(sl.value); UI.padNav(0, 1); out.slUp = Number(sl.value) - v0; out.slFocus = document.activeElement === sl;
+      UI.padNav(0, -1); out.slBack = Number(sl.value) - v0;
+      UI.show('modes'); document.querySelectorAll('#ui details').forEach((d) => (d.open = false));
+      const tags = new Set(); for (let i = 0; i < 150; i++) { UI.padNav(1, 0); tags.add(document.activeElement.tagName); }
+      out.summary = tags.has('SUMMARY');
+      UI.show('menu');
+      return out;
+    });
+    ok(!r.ctrlP[0] && r.ctrlP[1] === 'playing' && !r.metaR[0] && r.metaR[1] === 'playing' && r.metaR[2] === 'ALTEST1' && !r.altF, 'modified keys are left to the browser: ' + JSON.stringify(r));
+    ok(r.plainP[0] && r.plainP[1] === 'paused', 'a plain P still pauses: ' + JSON.stringify(r));
+    ok(r.lost[0] === true && r.lost[1] === 'paused' && r.restored === false, 'context loss pauses the run: ' + JSON.stringify(r));
+    ok(r.offAtStart[0] && !r.offAtStart[1] && r.onMidRun && !r.offMidRun, 'ghost toggle applies mid-run: ' + JSON.stringify(r));
+    ok(r.slUp > 0 && r.slFocus && r.slBack === 0 && r.summary, 'gamepad slider / summary navigation: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
@@ -1237,6 +1284,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
     await ev(() => Main.startRun('classic', { instant: true, skipTutorial: true }));
     ok((await ev(() => Main.run.seed)) === 'HELLO42', 'seed');
+    ok(!/(seed|mode|tt)=/.test(await ev(() => location.search)), 'seed-link parameters are consumed so a reload does not re-apply them (pass AL-b)');
     await toMenu();
   });
 

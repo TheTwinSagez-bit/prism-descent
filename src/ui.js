@@ -195,12 +195,20 @@ const UI = {
     $('#app').classList.toggle('touchui', !!UI.showTouch);
   },
   // gamepad focus navigation
-  padNav(dir) {
+  padNav(dir, h) {
     const scr = UI.modal || UI.root.lastElementChild; if (!scr) return;
-    const items = $$('button:not([disabled]), input, select, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
+    // left / right on a focused slider change its value (pass AL-b); horizontal is passed as h = -1 / 1
+    const a = document.activeElement;
+    if (h && a && a.type === 'range' && !a.disabled && scr.contains(a)) {
+      const before = a.value; if (h < 0) a.stepDown(); else a.stepUp();
+      if (a.value !== before) { a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); }
+      return;
+    }
+    // <summary> is included so collapsed sections (Practice options, Custom rules, Course code) can be opened with A
+    const items = $$('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
     if (!items.length) return;
-    let i = items.indexOf(document.activeElement);
-    if (document.activeElement && document.activeElement.type === 'range' && Math.abs(dir) === 1 && (dir === -1 || dir === 1) && false) return;
+    let i = items.indexOf(a);
+    if (!dir) dir = h;
     i = i < 0 ? 0 : clamp(i + dir, 0, items.length - 1);
     items[i].focus(); items[i].scrollIntoView({ block: 'nearest' });
   },
@@ -601,7 +609,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
-        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
+        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); if (typeof Render !== 'undefined') Render.dirty = true; }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
         W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),

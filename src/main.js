@@ -54,6 +54,8 @@ const Main = {
       Main.pendingSeed = seed;
       const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
       if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; Main.pendingSeedMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
+      // apply a seed link once: a reload or bookmark must not re-queue it or reset the Time Trial duration (pass AL-b)
+      try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
     Main.last = performance.now();
@@ -539,7 +541,7 @@ const Main = {
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     const R0 = Main.run; let gp = null;
-    if (R0 && R0.ghost && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
     Render.ghost = gp;
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)

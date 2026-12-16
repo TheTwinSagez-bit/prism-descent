@@ -319,6 +319,12 @@
   - under the strict rule the count restarts.
 - **v1.12.18, "Review fixes (pass AL)":** local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 65, deploy 10.
 
+## Parallel session 2026-12-16 (owner's RESUME DEVELOPMENT)
+- A second session resumed from v1.12.17 (`0de7862`) while the session above was releasing v1.12.18. Its push was rejected because `main` had moved on, so it applied its fixes on top of v1.12.18 rather than overwriting it.
+- **Pass AL-b** (v1.12.17): the fresh-clone suite was green (unit 79, reach 156/0, tunnels 192/0 and 1,003 transitions, stress 0, replay 56, browser 64, deploy 10). The independent full review found no P0–P2 and five P3 (ALb1–ALb5), none overlapping AL1–AL4. Under the strict rule the count restarts.
+- **v1.12.19, "Review fixes (pass AL-b)":** local, on top of v1.12.18: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 66, deploy 10. The new checks were run against the v1.12.17 source and failed on all five defects.
+- **Process note:** two sessions resumed development at the same time. Only one session should develop at a time; the push guard (`main` must fast-forward) caught it.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -1,5 +1,5 @@
 // Service worker: offline play after the first visit. Network-first for the page so updates arrive.
-const CACHE = 'prism-descent-1.12.18';
+const CACHE = 'prism-descent-1.12.19';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

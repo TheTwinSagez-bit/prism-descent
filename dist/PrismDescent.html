@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.18';
+const VERSION = '1.12.19';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2878,7 +2878,7 @@ const Render = {
     r.outputEncoding = THREE.LinearEncoding;
     r.setClearColor(0x000000, 1);
     // only the live canvas may report a loss (a replaced canvas losing its context must not freeze the game)
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (canvas !== Render.canvas) return; Render.lost = true; if (typeof Main !== 'undefined') Main.autoPause(); /* never keep a run going blind (pass AL-b) */ if ((typeof UI !== 'undefined')) UI.toast('Graphics were reset by the browser — recovering…'); });
     canvas.addEventListener('webglcontextrestored', () => { if (canvas === Render.canvas) { Render.lost = false; Render.dirty = true; } });
     if (old) {
       old.replaceWith(canvas);
@@ -4021,7 +4021,8 @@ const Ghost = {
     run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
-    if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
+    // decoded whatever the setting: the toggle applies at once, mid-run included (main.js checks it every frame; pass AL-b)
+    if (!g || !run.ghostRec) return;
     if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
     const pts = Ghost.decode(g.data);
     if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
@@ -4394,6 +4395,8 @@ const Input = {
       return;
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
+    // Ctrl/Cmd/Alt shortcuts belong to the browser (reload, find, print, copy): never treat them as game keys (pass AL-b)
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
     if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
@@ -4454,7 +4457,7 @@ const Input = {
       const ay = gp.axes[1] || 0;
       const up = btn(12) || ay < -0.6, down = btn(13) || ay > 0.6;
       const lr = btn(14) || ax < -0.6 ? -1 : btn(15) || ax > 0.6 ? 1 : 0;
-      if ((up || down || lr) && Input.pad.navT <= 0) { UI.padNav(up ? -1 : down ? 1 : lr); Input.pad.navT = 0.2; }
+      if ((up || down || lr) && Input.pad.navT <= 0) { UI.padNav(up ? -1 : down ? 1 : 0, up || down ? 0 : lr); Input.pad.navT = 0.2; }
       if (!up && !down && !lr) Input.pad.navT = 0;
     }
     Input.pad.prev = gp.buttons.map((b) => b.pressed);
@@ -4707,12 +4710,20 @@ const UI = {
     $('#app').classList.toggle('touchui', !!UI.showTouch);
   },
   // gamepad focus navigation
-  padNav(dir) {
+  padNav(dir, h) {
     const scr = UI.modal || UI.root.lastElementChild; if (!scr) return;
-    const items = $$('button:not([disabled]), input, select, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
+    // left / right on a focused slider change its value (pass AL-b); horizontal is passed as h = -1 / 1
+    const a = document.activeElement;
+    if (h && a && a.type === 'range' && !a.disabled && scr.contains(a)) {
+      const before = a.value; if (h < 0) a.stepDown(); else a.stepUp();
+      if (a.value !== before) { a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); }
+      return;
+    }
+    // <summary> is included so collapsed sections (Practice options, Custom rules, Course code) can be opened with A
+    const items = $$('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
     if (!items.length) return;
-    let i = items.indexOf(document.activeElement);
-    if (document.activeElement && document.activeElement.type === 'range' && Math.abs(dir) === 1 && (dir === -1 || dir === 1) && false) return;
+    let i = items.indexOf(a);
+    if (!dir) dir = h;
     i = i < 0 ? 0 : clamp(i + dir, 0, items.length - 1);
     items[i].focus(); items[i].scrollIntoView({ block: 'nearest' });
   },
@@ -5113,7 +5124,7 @@ const SCREENS = {
         W.field('Environmental detail', W.seg([[0, 'Minimal'], [1, 'Low'], [2, 'Medium'], [3, 'High']], G.detail, custom((v) => { G.detail = v; }))),
         W.toggle('Motion blur', G.motionBlur, custom((v) => { G.motionBlur = v; })),
         W.toggle('Camera shake', G.shake, (v) => { G.shake = v; apply(); }),
-        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
+        W.toggle('Ghost of your best run', G.ghost !== false, (v) => { G.ghost = v; Save.touch(); if (typeof Render !== 'undefined') Render.dirty = true; }, 'When you race the same seed again (Race seed, the Daily Challenge on the same day, or the Weekly Challenge in the same week), a translucent sphere replays your best run and the HUD shows the gap.'),
         W.toggle('Biomes', G.biomes !== false, (v) => { G.biomes = v; apply(); }, 'The scenery changes as you travel (Neon City, Crystal Spires, Aurora Heights…). Off keeps one look. Your theme colours are used either way.'),
         W.slider('Field of view', G.fov, 55, 100, 1, (v) => { G.fov = v; apply(); }, (v) => v + '°'),
         W.field('Frame rate limit', W.seg([[0, 'Unlimited'], [30, '30'], [60, '60'], [120, '120']], G.fpsLimit, (v) => { G.fpsLimit = v; apply(); })),
@@ -5762,6 +5773,8 @@ const Main = {
       Main.pendingSeed = seed;
       const lm = Main.params.get('mode'), tt = Number(Main.params.get('tt'));
       if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; Main.pendingSeedMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
+      // apply a seed link once: a reload or bookmark must not re-queue it or reset the Time Trial duration (pass AL-b)
+      try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
     Main.last = performance.now();
@@ -6247,7 +6260,7 @@ const Main = {
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     const R0 = Main.run; let gp = null;
-    if (R0 && R0.ghost && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
     Render.ghost = gp;
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)

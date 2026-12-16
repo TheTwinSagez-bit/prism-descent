@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.19] — 2026-12-16 — Review fixes (pass AL-b)
+
+Patch from pass AL-b, a second independent full review of `src/` on v1.12.17. It ran in parallel with pass AL, in another session, and found different items. It found no P0–P2 and five P3 (KNOWN_ISSUES ALb1–ALb5), none overlapping AL1–AL4.
+
+### Fixed
+- **Browser shortcuts triggered game actions (ALb1):** with a bound key, Ctrl/Cmd/Alt shortcuts were taken by the game and blocked in the browser. Ctrl+R started a new run instead of reloading, Ctrl+F toggled fullscreen instead of Find, Ctrl+P paused instead of printing, and Ctrl+C on the results screen opened Customise instead of copying. Keys pressed with Ctrl, Cmd or Alt are now left to the browser. The studio's undo and redo are unchanged.
+- **The ghost toggle did nothing mid-run (ALb2):** turning "Ghost of your best run" off from Pause → Settings left the ghost and its HUD gap on screen for the rest of the run, and turning it on never showed it. The setting now applies at once.
+- **A lost graphics context left the run going blind (ALb3):** if the browser reset the GPU during a run, the picture froze while the sphere kept moving. The run now pauses until you resume.
+- **Gamepad menus couldn't use sliders or collapsed sections (ALb4):** left and right on a focused slider now change its value (volumes, field of view, Custom rules), and the collapsed sections (Practice options, Custom rules, Course code) can be reached and opened with A.
+- **Shared seed links re-applied on every reload (ALb5):** after opening a `?seed=…&mode=…&tt=…` link, every reload or bookmark visit queued the seed again, reset Play to the link's mode and overwrote your Time Trial duration. The link now applies once and is removed from the address bar, as `?course=` links already were.
+
+### Tests
+- New browser test covering ALb1–ALb4, and the `?seed=` test now checks that the parameters are consumed (ALb5). Against the v1.12.17 source, the new checks fail on all five defects; on the fix they pass. The ghost unit test now expects the ghost to be decoded with the setting off, since drawing is gated per frame.
+
 ## [1.12.18] — 2026-12-16 — Review fixes (pass AL)
 
 Patch from regression pass AL, an independent full review of `src/` on v1.12.17. It found no P0–P2; four P3 (KNOWN_ISSUES AL1–AL4), three of them edge cases of the 1.12.15–1.12.17 pause-camera and motion-blur changes. Generator probes (1,620 lethal autopilot runs: all 512 Custom slider-limit combinations, every segment under 5 rule sets, Weekly twists, ranked modes, rooftop routes) found nothing. CI and Pages for v1.12.17 were green.

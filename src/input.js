@@ -39,6 +39,8 @@ const Input = {
       return;
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
+    // Ctrl/Cmd/Alt shortcuts belong to the browser (reload, find, print, copy): never treat them as game keys (pass AL-b)
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
     if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
@@ -99,7 +101,7 @@ const Input = {
       const ay = gp.axes[1] || 0;
       const up = btn(12) || ay < -0.6, down = btn(13) || ay > 0.6;
       const lr = btn(14) || ax < -0.6 ? -1 : btn(15) || ax > 0.6 ? 1 : 0;
-      if ((up || down || lr) && Input.pad.navT <= 0) { UI.padNav(up ? -1 : down ? 1 : lr); Input.pad.navT = 0.2; }
+      if ((up || down || lr) && Input.pad.navT <= 0) { UI.padNav(up ? -1 : down ? 1 : 0, up || down ? 0 : lr); Input.pad.navT = 0.2; }
       if (!up && !down && !lr) Input.pad.navT = 0;
     }
     Input.pad.prev = gp.buttons.map((b) => b.pressed);

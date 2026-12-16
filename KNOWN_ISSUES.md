@@ -232,6 +232,17 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AL-b (second independent full review of `src/` on v1.12.17, run in parallel with pass AL; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| ALb1 | P3 (input) | Ctrl/Cmd/Alt + a bound key ran the game action and blocked the browser shortcut (reload, find, print, copy) | ✅ fixed in 1.12.19 |
+| ALb2 | P3 (setting) | "Ghost of your best run" toggle had no effect until the next run | ✅ fixed in 1.12.19 |
+| ALb3 | P3 (state) | A lost WebGL context froze the picture while the run kept going | ✅ fixed in 1.12.19 (auto-pause) |
+| ALb4 | P3 (accessibility) | Gamepad menu navigation could not change sliders or open collapsed sections | ✅ fixed in 1.12.19 |
+| ALb5 | P3 | `?seed=` / `mode` / `tt` link parameters re-applied on every reload, overwriting the Time Trial duration | ✅ fixed in 1.12.19 (consumed once) |
+
+Note from the review, not a defect: `run.log` (modes.js) is written but never read.
+
 ## Found by regression pass AL (independent full review of `src/` on v1.12.17; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

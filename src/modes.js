@@ -131,7 +131,8 @@ const Ghost = {
     run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
-    if (D.settings.gfx.ghost === false || !g || !run.ghostRec) return;
+    // decoded whatever the setting: the toggle applies at once, mid-run included (main.js checks it every frame; pass AL-b)
+    if (!g || !run.ghostRec) return;
     if (g.seed !== run.seed || g.gen !== Ghost.gen() || g.ph !== run.ghostRec.ph) return;
     const pts = Ghost.decode(g.data);
     if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
