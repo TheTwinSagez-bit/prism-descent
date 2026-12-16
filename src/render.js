@@ -287,12 +287,27 @@ const Render = {
     }
     return top + 2 * PHYS.R + 0.5;
   },
-  // does the sphere (Render._ball, set by frame) touch the rib arch at s with half-width W and height H?
+  // the spheres a decoration must not cut through: the player's (Render._ball, set by frame) and the ghost's
+  // (Render.ghost, [s, x, h]); each as [s, x, centre height]. Shared buffers: no garbage per frame
+  _bodies() {
+    const out = Render._bod || (Render._bod = []), b = Render._ball, g = Render.ghost; out.length = 0;
+    if (b) { const p = Render._bp || (Render._bp = [0, 0, 0]); p[0] = b.s; p[1] = b.x; p[2] = b.h + PHYS.R; out.push(p); }
+    if (g) { const p = Render._gq || (Render._gq = [0, 0, 0]); p[0] = g[0]; p[1] = g[1]; p[2] = g[2] + PHYS.R; out.push(p); }
+    return out;
+  },
+  // does a sphere touch the rib arch at s with half-width W and height H? (passes AZ, BA: the ghost too)
   _ribTouch(s, W, H) {
-    const b = Render._ball, th = 0.035 * Math.max(W, H);
-    if (!b || Math.abs(b.s - s) > PHYS.R + th + 0.05) return false;
-    const y = b.h + PHYS.R + 0.2, lim = PHYS.R + th + 0.05;
-    for (let k = 0; k <= 64; k++) { const a = Math.PI * k / 64; if (Math.hypot(b.x - W * Math.cos(a), y - H * Math.sin(a)) < lim) return true; }
+    const th = 0.035 * Math.max(W, H), lim = PHYS.R + th + 0.05;
+    for (const b of Render._bodies()) {
+      if (Math.abs(b[0] - s) > lim) continue;
+      const y = b[2] + 0.2;
+      for (let k = 0; k <= 64; k++) { const a = Math.PI * k / 64; if (Math.hypot(b[1] - W * Math.cos(a), y - H * Math.sin(a)) < lim) return true; }
+    }
+    return false;
+  },
+  // does a sphere touch a small decoration of radius rad centred at (s, x, y)? (pass BA)
+  _near(s, x, y, rad) {
+    for (const b of Render._bodies()) if (Math.hypot(b[0] - s, b[1] - x, b[2] - y) < rad + PHYS.R) return true;
     return false;
   },
   _ball: null,
@@ -340,8 +355,11 @@ const Render = {
         if (nw < 600 && !o.hit) {
           const wx = o.type === 'slider' ? Physics._obsX(o, time) : o.x;
           const sc = 0.22 + 0.04 * Math.sin(time * 6 + i);
+          // a warning diamond the sphere (or ghost) passes through while hurdling is not drawn meanwhile (pass BA)
+          if (!Render._near(os, wx, o.hb + o.ht + 0.65, sc + 0.05)) {
           Render._box(T.warns, nw, os, wx, o.hb + o.ht + 0.65, sc, sc * 1.4, sc, 0, time * 2 + i);
           Render._attr(T.warns, 'iData', nw, i, 0, 0, 0); nw++;
+          }
         }
       }
       for (const p of r.pads) {

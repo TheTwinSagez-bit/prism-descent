@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.34] — 2026-12-16 — Review fixes (pass BA)
+
+Patch from regression pass BA, an independent full review of `src/` on v1.12.33. It found no P0–P2 and four P3 (KNOWN_ISSUES BA1–BA4). Generator probes (906 bot runs, 1,560 reach runs, 2,400 tunnel combinations) found nothing. Pages for v1.12.33 deployed; CI failed only the new pass AZ browser test (BA-CI).
+
+### Fixed
+- **The sphere passed through obstacle warning diamonds when hurdling (BA1):** a diamond the sphere (or the ghost) is inside is not drawn while it is there.
+- **The ghost passed through open-tunnel arches (BA2):** the arch check from 1.12.33 now covers the ghost as well as the player.
+- **Duplicate entries in an imported save could unlock "seen" achievements (BA3):** the seen-themes and seen-modes lists are deduplicated on load, and *Well Rounded* counts only real modes.
+- **Restore default settings also erased the Custom course and Practice setup (BA4):** the Custom course, Practice setup, Zen speed and Time Trial length are now kept, and the dialog says so.
+
+### Tests
+- New browser test for BA1–BA4. Every fix was mutation-checked.
+- The pass AZ browser test now draws the tunnel row before reading its cached arch size (BA-CI), and asserts that size is a real number.
+
 ## [1.12.33] — 2026-12-16 — Review fixes (pass AZ) and CI test hardening
 
 Patch from regression pass AZ, an independent full review of `src/` on v1.12.32. It found no P0–P2 and three P3 (KNOWN_ISSUES AZ1–AZ3); AZ1 and AZ2 complete the 1.12.32 fixes AY5 and AY3. Generator probes (1,576 lethal runs and every rooftop route) found nothing. CI for v1.12.32 failed three browser tests that pass locally; those tests are now deterministic (AZ-CI).

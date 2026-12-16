@@ -54,7 +54,7 @@ const ACH = [
   ['see5', 'Window Shopping', 'Try 5 different themes.', 'eye', 1, (D) => [D.progress.seenThemes.length, 5]],
   ['see15', 'Spectrum', 'Try 15 different themes.', 'eye', 2, (D) => [D.progress.seenThemes.length, 15]],
   ['seeall', 'Full Prism', 'Try every built-in theme.', 'eye', 3, (D) => [PRESETS.filter((p) => D.progress.seenThemes.includes(p.id)).length, PRESETS.length]],
-  ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
+  ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [MODE_ORDER.filter((m) => D.progress.seenModes.includes(m)).length, MODE_ORDER.length]],
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
   ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [Progress.maxDist('zen', D), 1000]],
   ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [Progress.maxDist('zen', D), 5000]],

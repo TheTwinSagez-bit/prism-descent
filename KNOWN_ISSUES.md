@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BA (independent full review of `src/` on v1.12.33; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BA1 | P3 (cosmetic) | Hurdling sphere passed through the obstacle warning diamonds | ✅ fixed in 1.12.34 (not drawn while touched) |
+| BA2 | P3 (cosmetic) | The ghost passed through open-tunnel arches (the AZ1 check covered only the player) | ✅ fixed in 1.12.34 (ghost included) |
+| BA3 | P3 (robustness) | Duplicate seen-theme / seen-mode entries in an imported save counted toward achievements | ✅ fixed in 1.12.34 (deduplicated; real modes only) |
+| BA4 | P3 (UX) | Restore default settings also erased the Custom course and Practice setup | ✅ fixed in 1.12.34 (mode setups kept; dialog says so) |
+| BA-CI | P3 (tests) | The new pass AZ browser test failed on CI only (arch size read before the row was drawn) | ✅ fixed in 1.12.34 (row drawn first) |
+| BA-note | — | A Practice checkpoint restore keeps the run's shard and bonus totals, so replaying a stretch adds to Practice results and 0.25× XP; nothing is recorded | ⬜ accepted, documented |
+
 ## Found by regression pass AZ (independent full review of `src/` on v1.12.32; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -1581,9 +1581,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         t5.h1 = t5.h0 + 1.2; const steep = Render._ribNeed(ri); t5.h1 = h1;
         const g = PHYS.GRAV * Track.P.gravity * 0.9, vu = Math.min(40, 0.6 * Track.P.vmax * 1.3) + Physics.jumpSpeed(Track.P);
         out.need = [+flat.toFixed(2), +steep.toFixed(2), +(Math.max(t5.h0, t5.h0 + 1.2) + vu * vu / (2 * g) + 2 * PHYS.R + 0.5).toFixed(2)];
-        const sm = row.s0 + ROW / 2, w = row._tw, W = w + 2, H = Math.min(W * 3, Math.max(W * 0.85, (row._rn + 0.2) / Math.sqrt(1 - (w / W) ** 2)));
+        const sm = row.s0 + ROW / 2;
+        Render._ball = null; Render.updateTrack(sm - 0.5, sm + 0.5, Main.run.st.t); /* draw the row once so its arch size is cached, even past the draw distance */
+        const w = row._tw, W = w + 2, H = Math.min(W * 3, Math.max(W * 0.85, (row._rn + 0.2) / Math.sqrt(1 - (w / W) ** 2)));
         const count = (ball) => { Render._ball = ball; Render.updateTrack(sm - 0.5, sm + 0.5, Main.run.st.t); return Render.T.ribs.count; };
-        out.ribs = [count({ s: sm, x: 0, h: 0 }), count({ s: sm, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R }), count({ s: sm + 3, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R })];
+        out.ribs = [count({ s: sm, x: 0, h: 0 }), /* W, H */ +W.toFixed(2), +H.toFixed(2), count({ s: sm, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R }), count({ s: sm + 3, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R })];
         Main.quitToMenu();
         // checkpoint restore: no combo or rooftop chain survives the crash
         Object.assign(P, JSON.parse(was), { checkpoints: true });
@@ -1604,9 +1606,51 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return out;
     });
     ok(r.need[1] > r.need[0] + 1 && Math.abs(r.need[1] - r.need[2]) < 0.05, 'rib height allows for a jump off a rising ramp before the tunnel: ' + JSON.stringify(r));
-    ok(r.ribs[0] === 1 && r.ribs[1] === 0 && r.ribs[2] === 1, 'a rib touching the sphere is not drawn, others are: ' + JSON.stringify(r));
+    ok(r.ribs[0] === 1 && r.ribs[1] > 0 && r.ribs[2] > 0 && r.ribs[3] === 0 && r.ribs[4] === 1, 'a rib touching the sphere is not drawn, others are: ' + JSON.stringify(r));
     ok(r.cp[0] > 0 && r.cp[1] === 0 && r.cp[2] === 0 && r.cp[3] === 1 && r.cp[4] === 0 && r.cp[5] === false, 'checkpoint restore clears combo and chain: ' + JSON.stringify(r));
     ok(r.share && /(^|[^0-9])319 km\/h\s*Top speed/.test(r.prev) && r.zen, 'share text, Previous run and the Zen slider round speeds down: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass BA: warning diamonds and ribs are not drawn through the sphere or the ghost; seen lists count each entry once; Restore defaults keeps mode setups', async () => {
+    const r = await ev(async () => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, P = Save.data.settings.practice, was = JSON.stringify(P), cf = UI.confirm, prog = JSON.stringify(Save.data.progress), set = JSON.stringify(Save.data.settings);
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {};
+      try {
+        Render.frame = () => {};
+        // diamonds: hidden while the sphere or the ghost is inside one, drawn otherwise
+        Main.startRun('classic', { seed: 'BAD', instant: true }); Main.update(1 / 60);
+        let row = null, o = null; for (let i = Track.base; i < Track.base + Track.rows.length && !o; i++) { const q = Track.row(i); if (q) for (const b of q.obs) if (b.type === 'block' && !b.amp) { row = q; o = b; break; } }
+        const os = row.s0 + o.so, y = o.hb + o.ht + 0.65, t0 = Main.run.st.t;
+        const warns = (ball, ghost) => { Render._ball = ball; Render.ghost = ghost; Render.updateTrack(row.s0, row.s0 + ROW - 0.01, t0); return Render.T.warns.count; };
+        const nObs = row.obs.filter((b) => !b.broken && !b.hit).length;
+        out.dia = [nObs, warns(null, null), warns({ s: os, x: o.x, h: y - PHYS.R }, null), warns(null, [os, o.x, y - PHYS.R]), warns({ s: os + 5, x: o.x, h: y - PHYS.R }, null)];
+        Main.quitToMenu();
+        // ribs: the ghost on a leg hides that rib
+        Object.assign(P, { segments: ['opentunnel'], tunnel: null, startSpeed: 30, accel: 0, checkpoints: false });
+        Main.startRun('practice', { instant: true }); Main.run.invincible = true;
+        for (let i = 0; i < 400 && !Track.rows.some((q) => q.tunnel === 2 && q._tw != null); i++) { Main.update(1 / 30); Render._ball = Main.run.st; Render.ghost = null; Render.updateTrack(Main.run.st.s - 10, Main.run.st.s + 200, Main.run.st.t); }
+        const rr = Track.rows.find((q) => q.tunnel === 2 && q.i % 2 === 0 && q._tw != null), sm = rr.s0 + ROW / 2, w = rr._tw, W = w + 2;
+        const H = Math.min(W * 3, Math.max(W * 0.85, (rr._rn + 0.2) / Math.sqrt(1 - (w / W) ** 2)));
+        const ribs = (ghost) => { Render._ball = null; Render.ghost = ghost; Render.updateTrack(sm - 0.5, sm + 0.5, Main.run.st.t); return Render.T.ribs.count; };
+        out.rib = [+W.toFixed(2), +H.toFixed(2), ribs(null), ribs([sm, W * Math.cos(0.3), H * Math.sin(0.3) - 0.2 - PHYS.R])];
+        Main.quitToMenu();
+        // seen lists: duplicates and unknown modes do not count
+        const v = Save.validate(Object.assign(JSON.parse(JSON.stringify(Save.data)), { progress: { xp: 0, achievements: {}, seenThemes: ['a', 'a', 'a', 'a', 'a'], seenModes: Array(11).fill('classic').concat(['nope']) } }));
+        const fn = (id) => ACH.find((a) => a[0] === id)[5](v);
+        out.seen = [v.progress.seenThemes.length, v.progress.seenModes.length, fn('modes')[0], fn('see5')[0]];
+        // Restore defaults keeps the Custom course, Practice setup, Zen speed and Time Trial length
+        const S = Save.data.settings; S.custom.seed = 'BA-COURSE'; S.practice.startSpeed = 33; S.zenSpeed = 27; S.timeTrial = 90; S.gfx.ghost = false;
+        UI.confirm = () => Promise.resolve(true); UI.show('settings', { tab: 'data' });
+        const btn = [...document.querySelectorAll('#ui button')].find((b) => /^Restore de/.test(b.textContent)); btn.click(); await new Promise((res) => setTimeout(res, 50));
+        const N = Save.data.settings; out.restore = [!!btn, N.custom.seed, N.practice.startSpeed, N.zenSpeed, N.timeTrial, N.gfx.ghost];
+      } finally { Render.frame = rf; Render._ball = null; Render.ghost = null; UI.confirm = cf; Main.autoPause = ap; Save.data.progress = JSON.parse(prog); Save.data.settings = JSON.parse(set); Object.assign(Save.data.settings.practice, JSON.parse(was)); Main.applySettings(); Main.quitToMenu(); }
+      return out;
+    });
+    ok(r.dia[1] === r.dia[0] && r.dia[2] === r.dia[0] - 1 && r.dia[3] === r.dia[0] - 1 && r.dia[4] === r.dia[0], 'a diamond the sphere or ghost is inside is not drawn: ' + JSON.stringify(r));
+    ok(r.rib[0] > 0 && r.rib[1] > 0 && r.rib[2] === 1 && r.rib[3] === 0, 'a rib the ghost touches is not drawn: ' + JSON.stringify(r));
+    ok(r.seen[0] === 1 && r.seen[1] === 2 && r.seen[2] === 1 && r.seen[3] === 1, 'seen lists count each entry once: ' + JSON.stringify(r));
+    ok(r.restore[0] && r.restore[1] === 'BA-COURSE' && r.restore[2] === 33 && r.restore[3] === 27 && r.restore[4] === 90 && r.restore[5] !== false, 'Restore defaults keeps mode setups and resets the rest: ' + JSON.stringify(r));
     await toMenu();
   });
 

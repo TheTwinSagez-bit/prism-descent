@@ -136,8 +136,8 @@ const Save = {
     d.ghosts = typeof Ghost !== 'undefined' ? Ghost.clean(d.ghosts) : (d.ghosts && typeof d.ghosts === 'object' ? d.ghosts : {});
     d.progress.xp = clamp(d.progress.xp, 0, 1e9);
     for (const k of Object.keys(d.progress.achievements)) if (typeof d.progress.achievements[k] !== 'number') delete d.progress.achievements[k];
-    d.progress.seenThemes = d.progress.seenThemes.filter((x) => typeof x === 'string').slice(0, 200);
-    d.progress.seenModes = d.progress.seenModes.filter((x) => typeof x === 'string');
+    d.progress.seenThemes = [...new Set(d.progress.seenThemes.filter((x) => typeof x === 'string'))].slice(0, 200); // no duplicates: each counts once (pass BA)
+    d.progress.seenModes = [...new Set(d.progress.seenModes.filter((x) => typeof x === 'string'))].slice(0, 64);
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
     d.stats.biomesSeen = (d.stats.biomesSeen | 0) & 0xff; d.stats.bestBiomes = Math.min(Math.floor(d.stats.bestBiomes), 8);
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN

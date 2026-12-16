@@ -448,6 +448,14 @@
   - under the strict rule the count restarts.
 - **v1.12.33, "Review fixes (pass AZ)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 80, deploy 10.
 
+- **v1.12.33** pushed as `0be8497`; Pages succeeded. CI failed only the new pass AZ browser test (the arch size was read before its row was drawn on the runner; the reason is likely but not reproduced locally). Fixed in v1.12.34 (BA-CI).
+- **Regression pass BA** (v1.12.33):
+  - the fresh-clone suite of `0be8497` was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 80, deploy 10);
+  - the independent review found no P0–P2 and four P3 (BA1–BA4);
+  - generator probes (906 bot runs, 1,560 reach runs, 2,400 tunnel combinations) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.34, "Review fixes (pass BA)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 81, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.
