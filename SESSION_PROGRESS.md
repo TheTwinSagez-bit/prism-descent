@@ -501,6 +501,7 @@
   - under the strict rule the count restarts.
 - **v1.12.39, "Touch takeover and return fixes (pass BE)"** (merged on top of the parallel session's v1.12.38): local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 89, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
 - **Parallel push:** the other session's v1.12.38 (`4744b72`, BD-b1/BD-b2 and the recorded owner decisions) reached `main` first; this session merged it and released its pass BE fixes as v1.12.39. The owner decisions recorded there (clean pass = no P0–P2; an online Daily leaderboard with optional accounts and a hosted verifier for v2.0.0) did not reach this session directly, so this session asks the owner to confirm them. Until then it keeps the stricter clean-pass count and has started no leaderboard work.
+- **v1.12.39 CI** failed twice (run and re-run) in the pause-screen resize test and, as a knock-on effect, the fullscreen test (TD-CI3); the touch tests passed. Pages succeeded. A test-only fix followed (no game change, version unchanged).
 
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.

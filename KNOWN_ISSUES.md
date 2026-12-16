@@ -241,6 +241,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BE4 | P3 (touch) | A repeated sample or one stray step mid-swipe cancelled it | ✅ fixed in 1.12.39 |
 | BE-n | notes | Rotation mid-drag not released; settings touch line not live | ✅ addressed in 1.12.39 |
 | TD-CI2 | P3 (tests) | v1.12.37 CI: CDP touch-profile swipes did not jump on the runner (timestamps not honoured, slow dispatch) | ✅ fixed in 1.12.39 (swipes dispatched in the page) |
+| TD-CI3 | P3 (tests) | v1.12.39 CI (and its re-run): the pause-screen resize test waited only 10 s for the window to resize (passing runs already took 12–18 s); its failure left the page at phone size, failing the fullscreen test after it | ✅ fixed after 1.12.39 (test-only: 30 s waits, viewport always restored, fullscreen test starts at desktop size) |
 
 ## Found by regression pass BD-b (second independent review of `src/` on v1.12.36, parallel session)
 | # | Sev | Issue | Status |

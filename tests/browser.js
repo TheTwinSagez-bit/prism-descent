@@ -1154,12 +1154,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     await page.setViewportSize({ width: 390, height: 844 });
     // the window has its new size; then the game's own resize handler runs (a headless runner may deliver the event late)
-    await page.waitForFunction(() => innerWidth === 390, null, { timeout: 10000 });
+    await page.waitForFunction(() => innerWidth === 390, null, { timeout: 30000 }).catch(async (e) => { await page.setViewportSize({ width: 1280, height: 720 }); throw e; });
     await ev(() => { window.dispatchEvent(new Event('resize')); Main.update(1 / 60); });
     const b = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f1: Render.camera.fov, t1: Render.fovTarget(Main.run.st), asp: Render.camera.aspect, screen: UI.current }; return o; });
     await page.setViewportSize({ width: 1280, height: 720 });
     // the window has its new size; then the game's own resize handler runs (a headless runner may deliver the event late)
-    await page.waitForFunction(() => innerWidth === 1280, null, { timeout: 10000 });
+    await page.waitForFunction(() => innerWidth === 1280, null, { timeout: 30000 });
     await ev(() => { window.dispatchEvent(new Event('resize')); Main.update(1 / 60); });
     const c = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f2: Render.camera.fov }; Main.quitToMenu(); return o; });
     const r = Object.assign(a, b, c);
@@ -1991,13 +1991,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('fullscreen: menu button enters and leaves fullscreen', async () => {
+    // start from the desktop window size whatever an earlier test left (a slow runner can be mid-resize)
+    await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForFunction(() => innerWidth === 1280, null, { timeout: 30000 });
     await toMenu();
     const b = await (await page.$('#menu-fullscreen')).boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-    ok(await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false), 'entered fullscreen');
+    ok(await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 15000 }).then(() => true, () => false), 'entered fullscreen');
     const b2 = await (await page.$('#menu-fullscreen')).boundingBox();
     await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
-    ok(await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false), 'left fullscreen');
+    ok(await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 15000 }).then(() => true, () => false), 'left fullscreen');
   });
 
   await t('save: persists across reload, corrupt save recovers with backup', async () => {
