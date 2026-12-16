@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.29';
+const VERSION = '1.12.30';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4779,7 +4779,7 @@ const UI = {
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
-    if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
+    if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
     if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
     UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
@@ -5923,6 +5923,7 @@ const Main = {
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
+    Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
@@ -6037,6 +6038,7 @@ const Main = {
       case 'land': {
         const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
         if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
+        else run.airTime += air; // air time counts flights that land: a fall into the void never does (pass AW)
         if (dropped) run.fastFalls++;
         // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
         // Hopping in place on the same roof earns nothing extra (it still scores double distance).
@@ -6247,7 +6249,6 @@ const Main = {
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
-          if (!st.grounded) run.airTime += SIM_DT; // air time and the combo window run on the physics clock too (pass AV)
           if (!st.alive) break;
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
@@ -6322,7 +6323,10 @@ const Main = {
   ghostPos() {
     const R0 = Main.run;
     if (!(R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state))) return null;
-    const gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); return gp;
+    const gp = Main._gp || (Main._gp = [0, 0, 0]);
+    // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
+    if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;
+    return gp;
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {

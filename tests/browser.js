@@ -1451,6 +1451,39 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AW: countdown shows exact tenths; checkpoint restore replays no crash time; a capped ghost hides; a void fall is not air time', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, tt = Save.data.settings.timeTrial;
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null); Main.autoPause = () => {}; Render.frame = () => {};
+      try {
+        // AW1: 30 s Time Trial at 17.6 s elapsed: 12.4 s left
+        Save.data.settings.timeTrial = 30; Main.startRun('timetrial', { instant: true }); Main.update(1 / 60);
+        Main.run.time = 17.6; UI.updateHud(Main.run, 60); out.timer = UI._hud.timer.textContent; Main.quitToMenu();
+        // AW2: a crash leaves unsimulated time; the checkpoint restore drops it
+        const P = Save.data.settings.practice, cpWas = P.checkpoints; P.checkpoints = true;
+        Main.startRun('practice', { instant: true }); const pr = Main.run; for (let i = 0; i < 10; i++) Main.update(1 / 60);
+        pr.cps.push({ s: pr.st.s, x: pr.st.x, h: 0, vs: pr.st.vs }); pr.over = true; Main.acc = 0.058;
+        Main.restartCheckpoint(); out.acc = Main.acc; P.checkpoints = cpWas; Main.quitToMenu();
+        // AW3: a ghost recorded to the cap is hidden past its end; a shorter finished ghost stays where it ended
+        Main.startRun('classic', { instant: true }); const run = Main.run;
+        run.ghost = { pts: new Array(Ghost.MAX_SAMPLES * 3).fill(1), n: Ghost.MAX_SAMPLES }; run.st.t = Ghost.MAX_SAMPLES * Ghost.RATE + 5;
+        out.capped = Main.ghostPos();
+        run.ghost = { pts: [0, 0, 0, 5, 0, 0], n: 2 }; out.short = !!Main.ghostPos();
+        run.ghost = null; Main.quitToMenu();
+        // AW4: falling into the void adds no air time
+        Main.startRun('classic', { seed: 'AWFALL', instant: true }); for (let i = 0; i < 20; i++) Main.update(1 / 60);
+        Main.run.airTime = 0; Main.run.st.x += 40; for (let i = 0; i < 300 && Main.run.st.alive; i++) Main.update(1 / 60);
+        out.fall = [Main.run.st.alive, Main.run.airTime];
+      } finally { Render.frame = rf; Main.autoPause = ap; Save.data.settings.timeTrial = tt; Main.quitToMenu(); }
+      return out;
+    });
+    ok(/12\.4/.test(r.timer), 'countdown shows 12.4 s left at 17.6 s: ' + JSON.stringify(r));
+    ok(r.acc === 0, 'checkpoint restore drops the crash frame time: ' + JSON.stringify(r));
+    ok(r.capped === null && r.short === true, 'capped ghost hidden past its end, a short one kept: ' + JSON.stringify(r));
+    ok(r.fall[0] === false && r.fall[1] === 0, 'a void fall is not air time: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

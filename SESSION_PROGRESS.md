@@ -413,6 +413,15 @@
   - under the strict rule the count restarts.
 - **v1.12.29, "Review fixes (pass AV)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 76, deploy 10.
 
+- **v1.12.29** pushed as `f15718b`; CI (76/76) and Pages succeeded on the first attempt.
+- **Regression pass AW** (v1.12.29):
+  - the fresh-clone suite of `f15718b` was green (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 76, deploy 10);
+  - the independent review found no P0–P2 and four P3 (AW1–AW4) plus one note (Practice bonus across restores, accepted);
+  - generator probes (6,182 lethal runs, every rooftop-route row ridden) found nothing;
+  - under the strict rule the count restarts.
+- **Process note:** a `//` comment inserted mid-line in `ui.js` commented out the rest of the line and broke the page (caught at once by the browser suite, never committed). Every edit is now followed by `node --check` on `src/`.
+- **v1.12.30, "Review fixes (pass AW)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 77, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.30] — 2026-12-16 — Review fixes (pass AW)
+
+Patch from regression pass AW, an independent full review of `src/` on v1.12.29. It found no P0–P2 and four P3 (KNOWN_ISSUES AW1–AW4). Generator probes (6,182 lethal runs on fresh seeds; 349,062 of 349,062 rooftop-route rows ridden on the roof) found no unavoidable death. CI and Pages for v1.12.29 were green on the first attempt.
+
+### Fixed
+- **The Time Trial countdown could show one tenth low (AW1):** subtracting the elapsed time from the limit brought back float error (30 − 17.6 = 12.399…), so the timer read 12.3 while the elapsed time read 17.6. The remaining time is now rounded like the elapsed time.
+- **A checkpoint restore replayed the crash frame's leftover time (AW2):** after a crash in Practice, "Restart from checkpoint" could run a few extra physics steps on its first frame and jump the sphere ahead (up to about 2 m at low frame rates). The leftover is now dropped.
+- **A ghost longer than 10 minutes parked at 10:00 (AW3):** recordings stop at 10 minutes; past that the ghost stood still on the track. It is now hidden once a capped recording runs out (a shorter ghost still stays where its run ended).
+- **A fall into the void counted as air time (AW4):** about 0.9 s per deliberate fall, toward *Frequent Flyer*. Air time now counts only flights that land; a Zen or Practice catch never counts.
+
+### Tests
+- New browser test covering AW1–AW4. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.29] — 2026-12-16 — Review fixes (pass AV)
 
 Patch from regression pass AV, an independent full review of `src/` on v1.12.28. It found no P0–P2 and two P3 (KNOWN_ISSUES AV1–AV2); AV2 was a side effect of the 1.12.28 physics run clock. Generator probes (4,112 lethal runs on fresh seeds; 171,167 of 171,167 rooftop-route rows ridden on the roof) found nothing. CI and Pages for v1.12.28 were green on the first attempt, confirming the CI test fixes.

@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AW (independent full review of `src/` on v1.12.29; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AW1 | P3 (cosmetic) | Time Trial countdown one tenth low at some exact tenths (float error in limit − elapsed) | ✅ fixed in 1.12.30 |
+| AW2 | P3 (Practice) | Checkpoint restore replayed the crash frame's unsimulated time | ✅ fixed in 1.12.30 |
+| AW3 | P3 (cosmetic) | A ghost past its 10-minute recording cap parked on the track | ✅ fixed in 1.12.30 (hidden) |
+| AW4 | P3 (achievements) | A fall into the void counted as air time | ✅ fixed in 1.12.30 (landed flights only) |
+| AW-note | — | Practice keeps its bonus across checkpoint restores while shards reset, so a repeated stretch adds bonus XP at bonus/160 (tiny, needs active play) | accepted: Practice XP is already ×0.25 and per-run |
+
 ## Found by regression pass AV (independent full review of `src/` on v1.12.28; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

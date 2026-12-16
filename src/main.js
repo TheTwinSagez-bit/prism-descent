@@ -184,6 +184,7 @@ const Main = {
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
+    Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
@@ -298,6 +299,7 @@ const Main = {
       case 'land': {
         const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
         if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
+        else run.airTime += air; // air time counts flights that land: a fall into the void never does (pass AW)
         if (dropped) run.fastFalls++;
         // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
         // Hopping in place on the same roof earns nothing extra (it still scores double distance).
@@ -508,7 +510,6 @@ const Main = {
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
-          if (!st.grounded) run.airTime += SIM_DT; // air time and the combo window run on the physics clock too (pass AV)
           if (!st.alive) break;
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
@@ -583,7 +584,10 @@ const Main = {
   ghostPos() {
     const R0 = Main.run;
     if (!(R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state))) return null;
-    const gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); return gp;
+    const gp = Main._gp || (Main._gp = [0, 0, 0]);
+    // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
+    if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;
+    return gp;
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
