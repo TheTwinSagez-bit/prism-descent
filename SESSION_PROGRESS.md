@@ -277,6 +277,14 @@
   - under the strict rule the count restarts.
 - **v1.12.13, "Review fixes (pass AG)":** local: unit 79, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 60, deploy 10.
 
+- **v1.12.13** pushed as `b90f4d9`; CI and Pages succeeded.
+- **Regression pass AH** (v1.12.13):
+  - the fresh-clone suite of `b90f4d9` was green (unit 79, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 60, deploy 10);
+  - the independent review found no P0–P2, no regressions, and three P3 (AH1–AH3), AH2 a side effect of my AG1 fix;
+  - generator probes (96 slider-limit combinations + 6 Weekly twists × 2 seeds × 6 km; 39 segments alone × 6 profiles × 2 d0) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.14, "Review fixes (pass AH)":** local: unit 79, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 61, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

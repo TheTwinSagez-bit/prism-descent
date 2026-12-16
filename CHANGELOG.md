@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.14] — 2026-12-16 — Review fixes (pass AH)
+
+Patch from regression pass AH, an independent full review of `src/` on v1.12.13. It found no P0–P2 and no regressions from recent fixes; three P3 (KNOWN_ISSUES AH1–AH3), one a side effect of the AG1 fix. CI and Pages for v1.12.13 were green.
+
+### Fixed
+- **Customise over a paused run: camera frozen (AH1):** opened from the pause menu, the studio's orbit view never moved (the "Orbit view / Chase view" button only changed its label), and FOV changes from Settings over a paused run did not show until you resumed. The camera and FOV now ease as normal there; the pause screen itself stays frozen.
+- **Record rows mixed two runs (AH2):** since 1.12.13 a record's distance was the furthest any run went, while its score, time, date and race seed came from the best-scoring run. A record now describes its own run again, and a separate "furthest distance" is kept for distance achievements (*Diamond Edge*, *Grounded*, *Steady Hands*, *Inner Peace*, *Still Waters*) and "Zen best distance", which still never go down. Existing saves migrate automatically. Records saved by 1.12.13 may still show a distance from another run until they are beaten.
+- **HUD distance one metre high (AH3):** the HUD and pause screen rounded the distance while results and records round it down, so they could differ by 1 m. All now show whole metres rounded down.
+
+### Tests
+- Updated browser test: a higher-scoring, shorter record run keeps its own distance, the furthest distance is kept, *Diamond Edge* progress uses it, and an old save migrates. New browser test: the orbit camera moves in Customise over a paused run; the HUD shows whole metres. Both fail on the v1.12.13 source.
+
 ## [1.12.13] — 2026-12-16 — Review fixes (pass AG)
 
 Patch from regression pass AG, an independent full review of `src/` on v1.12.12. It found no P0–P2 and no regressions from the recent fixes; three P3 and one test gap (KNOWN_ISSUES AG1–AG4). CI and Pages for v1.12.12 were green.

@@ -56,13 +56,13 @@ const ACH = [
   ['seeall', 'Full Prism', 'Try every built-in theme.', 'eye', 3, (D) => [PRESETS.filter((p) => D.progress.seenThemes.includes(p.id)).length, PRESETS.length]],
   ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
-  ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
-  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [(D.records.zen || {}).dist || 0, 5000]],
+  ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [Progress.maxDist('zen', D), 1000]],
+  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [Progress.maxDist('zen', D), 5000]],
   ['zen30', 'Meditation', 'Spend 30 minutes in Zen in total.', 'eye', 2, (D) => [D.stats.zenTime || 0, 1800]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
   ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
-  ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
-  ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).dist || 0, 3000]],
+  ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [Progress.maxDist('hardcore', D), 1000]],
+  ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [Progress.maxDist('hardcore', D), 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
   ['shards25', 'Shard Hoarder', 'Collect 25 shards in one run.', 'shard', 2, (D, r) => [r ? r.shards : 0, 25], true],
   ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
@@ -83,8 +83,8 @@ const ACH = [
   ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
   ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
   ['roofch', 'Head for the Roofs', 'Score 3,000 in the Rooftop Challenge.', 'roof', 2, (D) => [(D.records.rooftop || {}).best || 0, 3000]],
-  ['nojump1k', 'Grounded', 'Travel 1,000 m in the No-Jump Challenge.', 'hard', 2, (D) => [(D.records.nojump || {}).dist || 0, 1000]],
-  ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [(D.records.precision || {}).dist || 0, 1000]],
+  ['nojump1k', 'Grounded', 'Travel 1,000 m in the No-Jump Challenge.', 'hard', 2, (D) => [Progress.maxDist('nojump', D), 1000]],
+  ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [Progress.maxDist('precision', D), 1000]],
   ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
   ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
   ['weekly1', 'Week One', 'Play a Weekly Challenge.', 'daily', 1, (D) => [D.stats.weeklyPlayed || 0, 1]],
@@ -136,6 +136,8 @@ const Progress = {
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
   // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.
+  // furthest any run of a mode went (records keep the record run's own distance in dist)
+  maxDist(m, D = Save.data) { const r = D.records[m]; return r ? Math.max(r.maxDist || 0, r.dist || 0) : 0; },
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
@@ -171,9 +173,11 @@ const Progress = {
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
     const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
-      D.records[key] = { best: score, dist: Math.max((D.records[key] && D.records[key].dist) || 0, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed }; // dist = best distance, never lowered (pass AG)
+      // dist / time / date / seed describe the record run; maxDist is the furthest any run of this mode went (achievements, Zen best distance) (passes AG, AH)
+      const prevMax = D.records[key] ? Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0) : 0;
+      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
-    } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
+    } else if (keepRecord && D.records[key]) D.records[key].maxDist = Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
       const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];
       if (!c || score > c.best) cb[run.courseKey] = { best: score, dist, name: D.settings.custom.name || '', date: Date.now() };

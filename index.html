@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.13';
+const VERSION = '1.12.14';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -957,7 +957,7 @@ const DEFAULT_SAVE = {
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
-  records: {}, // mode key -> {best, dist, time, date, seed}
+  records: {}, // mode key -> {best, dist, time, date, seed} of the record run, + maxDist: furthest any run went
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
   weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
@@ -1068,7 +1068,7 @@ const Save = {
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
     const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });
-    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else d.records[k] = row(r, 'best'); }
+    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else { const md = num(r.maxDist); d.records[k] = row(r, 'best'); d.records[k].maxDist = Math.max(md, d.records[k].dist); } }
     for (const k of Object.keys(d.boards)) {
       d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
@@ -3778,7 +3778,7 @@ const Render = {
     if (asp < 1.2) fovT = Math.min(108, Math.max(fovT, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI));
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
-    else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
+    else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
   },
@@ -3793,7 +3793,7 @@ const Render = {
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
-    const C = Render.camPos, L = Render.camLook, dt = view.dt;
+    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
@@ -4167,13 +4167,13 @@ const ACH = [
   ['seeall', 'Full Prism', 'Try every built-in theme.', 'eye', 3, (D) => [PRESETS.filter((p) => D.progress.seenThemes.includes(p.id)).length, PRESETS.length]],
   ['modes', 'Well Rounded', 'Play every game mode.', 'modes', 2, (D) => [D.progress.seenModes.length, MODE_ORDER.length]],
   ['tt', 'Against the Clock', 'Survive until the clock runs out in a Time Trial.', 'time', 1, (D) => [D.stats.ttFinished || 0, 1]],
-  ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [(D.records.zen || {}).dist || 0, 1000]],
-  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [(D.records.zen || {}).dist || 0, 5000]],
+  ['zen1k', 'Inner Peace', 'Travel 1,000 m in one Zen run.', 'eye', 1, (D) => [Progress.maxDist('zen', D), 1000]],
+  ['zen5k', 'Still Waters', 'Travel 5,000 m in one Zen run.', 'eye', 2, (D) => [Progress.maxDist('zen', D), 5000]],
   ['zen30', 'Meditation', 'Spend 30 minutes in Zen in total.', 'eye', 2, (D) => [D.stats.zenTime || 0, 1800]],
   ['daily1', 'Daily Ritual', 'Play a Daily Challenge.', 'daily', 1, (D) => [D.stats.dailyPlayed, 1]],
   ['daily7', 'Habit Forming', 'Play the Daily Challenge on 7 different days.', 'daily', 2, (D) => [Object.keys(D.daily.history || {}).length, 7]],
-  ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [(D.records.hardcore || {}).dist || 0, 1000]],
-  ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).dist || 0, 3000]],
+  ['hc1k', 'Hardened', 'Travel 1,000 m in Hardcore.', 'hard', 2, (D) => [Progress.maxDist('hardcore', D), 1000]],
+  ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [Progress.maxDist('hardcore', D), 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
   ['shards25', 'Shard Hoarder', 'Collect 25 shards in one run.', 'shard', 2, (D, r) => [r ? r.shards : 0, 25], true],
   ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
@@ -4194,8 +4194,8 @@ const ACH = [
   ['roof100', 'Skyline Sprinter', 'Land on tunnel roofs 100 times.', 'roof', 3, (D) => [D.stats.roofLandings, 100]],
   ['roofkm', 'Up on the Roof', 'Roll 1,000 m on tunnel roofs in total.', 'roof', 2, (D) => [D.stats.roofDistance, 1000]],
   ['roofch', 'Head for the Roofs', 'Score 3,000 in the Rooftop Challenge.', 'roof', 2, (D) => [(D.records.rooftop || {}).best || 0, 3000]],
-  ['nojump1k', 'Grounded', 'Travel 1,000 m in the No-Jump Challenge.', 'hard', 2, (D) => [(D.records.nojump || {}).dist || 0, 1000]],
-  ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [(D.records.precision || {}).dist || 0, 1000]],
+  ['nojump1k', 'Grounded', 'Travel 1,000 m in the No-Jump Challenge.', 'hard', 2, (D) => [Progress.maxDist('nojump', D), 1000]],
+  ['prec1k', 'Steady Hands', 'Travel 1,000 m in Precision.', 'hard', 2, (D) => [Progress.maxDist('precision', D), 1000]],
   ['biome3', 'Sightseer', 'Discover 3 different biomes.', 'eye', 1, (D) => [popcount(D.stats.biomesSeen), 3]],
   ['biomeall', 'World Tour', 'Discover every biome.', 'eye', 3, (D) => [popcount(D.stats.biomesSeen & ((1 << BIOMES.length) - 1)), BIOMES.length]],
   ['weekly1', 'Week One', 'Play a Weekly Challenge.', 'daily', 1, (D) => [D.stats.weeklyPlayed || 0, 1]],
@@ -4247,6 +4247,8 @@ const Progress = {
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
   // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.
+  // furthest any run of a mode went (records keep the record run's own distance in dist)
+  maxDist(m, D = Save.data) { const r = D.records[m]; return r ? Math.max(r.maxDist || 0, r.dist || 0) : 0; },
   finishRun(run) {
     const D = Save.data, S = D.stats;
     const score = Scoring.score(run), dist = Math.floor(run.dist);
@@ -4282,9 +4284,11 @@ const Progress = {
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
     const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
     if (keepRecord && score > recPrev) {
-      D.records[key] = { best: score, dist: Math.max((D.records[key] && D.records[key].dist) || 0, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed }; // dist = best distance, never lowered (pass AG)
+      // dist / time / date / seed describe the record run; maxDist is the furthest any run of this mode went (achievements, Zen best distance) (passes AG, AH)
+      const prevMax = D.records[key] ? Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0) : 0;
+      D.records[key] = { best: score, dist, maxDist: Math.max(prevMax, dist), time: Math.round(run.time * 10) / 10, date: Date.now(), seed: run.seed };
       if (typeof Ghost !== 'undefined') Ghost.save(run, score);
-    } else if (keepRecord && D.records[key]) D.records[key].dist = Math.max(D.records[key].dist || 0, dist);
+    } else if (keepRecord && D.records[key]) D.records[key].maxDist = Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0, dist);
     if (run.courseKey && !run.debugUsed) {
       const cb = D.courseBests || (D.courseBests = {}), c = cb[run.courseKey];
       if (!c || score > c.best) cb[run.courseKey] = { best: score, dist, name: D.settings.custom.name || '', date: Date.now() };
@@ -4722,7 +4726,7 @@ const UI = {
     const H = UI._hud, st = run.st;
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
-    UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
+    UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
@@ -4857,7 +4861,7 @@ UI.statGroups = (S, D) => {
       ['Time trials survived', n(S.ttFinished)]]],
     ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
       ['Air time', fmtTime(S.airTime)], ['Rooftop landings', n(S.roofLandings)], ['Best rooftop chain', n(S.bestRoofChain)], ['Rooftop distance', n(S.roofDistance) + ' m']]],
-    ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n((D.records.zen || {}).dist || 0) + ' m']]],
+    ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n(Progress.maxDist('zen')) + ' m']]],
     ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
     ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
     ['Weekly challenge', [['Weeks played', n(Object.keys(D.weekly.history || {}).length)], ['Weekly runs', n(S.weeklyPlayed || 0)], ['This week\'s best', D.weekly.week === isoWeekKey() ? n(D.weekly.best) : '—']]],
@@ -5206,7 +5210,7 @@ const SCREENS = {
     const run = Main.run;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow' },
       el('h2', { text: 'Paused' }),
-      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(run.dist)} m` }) : null,
+      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }) : null,
       el('div', { class: 'nav' },
         el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,

@@ -233,7 +233,7 @@ const UI = {
     const H = UI._hud, st = run.st;
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
-    UI._set('sub', H.sub, `${fmtNum(run.dist)} m · ${fmtTime(run.time)}`);
+    UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
@@ -368,7 +368,7 @@ UI.statGroups = (S, D) => {
       ['Time trials survived', n(S.ttFinished)]]],
     ['Air & rooftops', [['Ramp launches', n(S.jumps)], ['Manual jumps', n(S.hops)], ['Fast-fall landings', n(S.fastFalls)], ['Hurdles', n(S.hurdles)], ['Gap jumps', n(S.gapJumps)],
       ['Air time', fmtTime(S.airTime)], ['Rooftop landings', n(S.roofLandings)], ['Best rooftop chain', n(S.bestRoofChain)], ['Rooftop distance', n(S.roofDistance) + ' m']]],
-    ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n((D.records.zen || {}).dist || 0) + ' m']]],
+    ['Zen', [['Time in Zen', fmtTime(S.zenTime || 0)], ['Distance in Zen', n(S.zenDistance || 0) + ' m'], ['Zen best distance', n(Progress.maxDist('zen')) + ' m']]],
     ['Wipeouts', [['Deaths', n(S.falls + S.crashes)], ['Falls', n(S.falls)], ['Crashes', n(S.crashes)], ['Restarts', n(S.restarts)]]],
     ['Daily challenge', [['Current streak', ds.current + (ds.current === 1 ? ' day' : ' days')], ['Best streak', ds.best + (ds.best === 1 ? ' day' : ' days')], ['Days played', n(ds.days)], ['Daily runs', n(S.dailyPlayed)]]],
     ['Weekly challenge', [['Weeks played', n(Object.keys(D.weekly.history || {}).length)], ['Weekly runs', n(S.weeklyPlayed || 0)], ['This week\'s best', D.weekly.week === isoWeekKey() ? n(D.weekly.best) : '—']]],
@@ -717,7 +717,7 @@ const SCREENS = {
     const run = Main.run;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow' },
       el('h2', { text: 'Paused' }),
-      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(run.dist)} m` }) : null,
+      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }) : null,
       el('div', { class: 'nav' },
         el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,

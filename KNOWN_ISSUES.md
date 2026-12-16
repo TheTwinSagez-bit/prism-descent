@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AH (independent full review of `src/` on v1.12.13; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AH1 | P3 (cosmetic) | Customise opened from the pause menu: orbit camera and FOV never moved | ✅ fixed in 1.12.14 |
+| AH2 | P3 | Side effect of AG1: a record row's distance could come from a different run than its score/time/date/seed | ✅ fixed in 1.12.14 (separate furthest distance; records saved by 1.12.13 may show a mixed row until beaten) |
+| AH3 | P3 (cosmetic) | HUD / pause distance rounded, results rounded down (could differ by 1 m) | ✅ fixed in 1.12.14 |
+
 ## Found by regression pass AG (independent full review of `src/` on v1.12.12; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

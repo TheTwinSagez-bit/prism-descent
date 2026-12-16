@@ -919,7 +919,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
-  await t('review pass AG: a new score record never lowers the best distance', async () => {
+  await t('review passes AG/AH: a record row describes its own run; the furthest distance (achievements) never goes down', async () => {
     const r = await ev(() => {
       const snap = JSON.stringify(Save.data), sc = Scoring.score, out = {};
       try {
@@ -928,10 +928,32 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         delete Save.data.records.hardcore;
         fin(2900, 5800); out.first = Object.assign({}, Save.data.records.hardcore);
         fin(1500, 6000); out.second = Object.assign({}, Save.data.records.hardcore);
+        const ach = ACH.find((a) => a[0] === 'hc3k'); out.hc3k = ach[5](Save.data)[0];
+        out.legacy = Save.validate({ records: { zen: { best: 10, dist: 700, time: 1, date: 1, seed: 'x' } } }).records.zen.maxDist;
       } finally { Scoring.score = sc; Save.data = JSON.parse(snap); Save.touch(); }
       return out;
     });
-    ok(r.first.dist === 2900 && r.second.best === 6000 && r.second.dist === 2900, 'record best rises, best distance kept: ' + JSON.stringify(r));
+    ok(r.first.dist === 2900 && r.second.best === 6000 && r.second.dist === 1500 && r.second.maxDist === 2900, 'record run keeps its own distance; furthest kept: ' + JSON.stringify(r));
+    ok(r.hc3k === 2900 && r.legacy === 700, 'achievement progress uses the furthest distance; old saves migrate: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AH: Customise over a paused run moves the camera; HUD distance in whole metres', async () => {
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.pause(); Main.update(1 / 60);
+      const c0 = Array.from(Render.camPos); UI.show('studio'); UI.studioCam = true;
+      for (let i = 0; i < 20; i++) Main.update(1 / 60);
+      out.camMoved = Math.hypot(...Render.camPos.map((v, i) => v - c0[i]));
+      UI.studioCam = false; UI.show('pause'); Main.resume();
+      Main.run.dist = 1234.6; UI.updateHud(Main.run, 60); out.hud = document.querySelector('.hud-score .sub, #hud .sub') ? document.querySelector('.hud-score .sub, #hud .sub').textContent : [...document.querySelectorAll('.hud-score > *')].map((n) => n.textContent).join('|');
+      Main.quitToMenu();
+      return out;
+    });
+    ok(r.camMoved > 0.5, 'orbit camera moves in Customise over a paused run: ' + JSON.stringify(r));
+    ok(/1,234 m/.test(r.hud) && !/1,235/.test(r.hud), 'HUD shows whole metres like the results: ' + JSON.stringify(r));
     await toMenu();
   });
 

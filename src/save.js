@@ -32,7 +32,7 @@ const DEFAULT_SAVE = {
     hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, roofLandings: 0, bestRoofChain: 0, roofDistance: 0,
     ttFinished: 0, biomesSeen: 0, bestBiomes: 0, // biomesSeen is a bitmask of BIOMES indices
   },
-  records: {}, // mode key -> {best, dist, time, date, seed}
+  records: {}, // mode key -> {best, dist, time, date, seed} of the record run, + maxDist: furthest any run went
   boards: {}, // mode key -> [{score, dist, time, speed, date, seed}]
   daily: { date: '', best: 0, attempts: 0, history: {} },
   weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
@@ -143,7 +143,7 @@ const Save = {
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
     const row = (e, scoreKey) => ({ [scoreKey]: num(e[scoreKey]), dist: num(e.dist), time: num(e.time), speed: num(e.speed), date: Number.isFinite(e.date) && e.date > 0 ? e.date : 0, seed: typeof e.seed === 'string' ? e.seed.slice(0, 40) : '' });
-    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else d.records[k] = row(r, 'best'); }
+    for (const k of Object.keys(d.records)) { const r = d.records[k]; if (!r || typeof r !== 'object' || !Number.isFinite(r.best)) delete d.records[k]; else { const md = num(r.maxDist); d.records[k] = row(r, 'best'); d.records[k].maxDist = Math.max(md, d.records[k].dist); } }
     for (const k of Object.keys(d.boards)) {
       d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
