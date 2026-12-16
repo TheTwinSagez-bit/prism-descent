@@ -767,7 +767,7 @@ const TUNNEL_PLANS = {
   roofobs: { name: 'Rooftop obstacles', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.5, lanes: [rng.sign()], routeOff: -1.6, roofObs: true, len: rng.int(22, 30) }) },
   holes: { name: 'Roof openings', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.3, lanes: [rng.sign()], holes: true, len: rng.int(18, 24) }) },
   bridge: { name: 'Elevated bridge', tier: 0.3, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.6 }], lanes: [rng.sign()], floorH: 1.2, len: rng.int(16, 22) }) },
-  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
+  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, needsJump: true, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
 };
 
 // ---------- the segment generators ----------
@@ -848,7 +848,8 @@ const GEN = {
     let v = Track._forceVariant || (P.tunnelVariant && TUNNEL_PLANS[P.tunnelVariant] ? P.tunnelVariant : null);
     Track._forceVariant = null;
     if (!TUNNEL_PLANS[v]) {
-      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant);
+      // No-Jump: never a rooftop route that only a jump can finish (pass AM)
+      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant && !(P.forceNoJump && TUNNEL_PLANS[x].needsJump));
       v = rng.pick(pool.length ? pool : ['standard']);
     }
     G.variant = G.lastVariant = v;

@@ -1139,6 +1139,27 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AM: unattended Practice pauses itself; resizing on the pause screen keeps the zoom in step with the window', async () => {
+    const a = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      Main.startRun('practice', { instant: true }); const run = Main.run; for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.lastInput = run.time - Main.ZEN_IDLE - 1; Main.update(1 / 60); out.practiceIdle = Main.state; Main.quitToMenu();
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 120; i++) Main.update(1 / 60);
+      Main.pause(); Main.update(1 / 60); out.f0 = Render.camera.fov; out.t0 = Render.fovTarget(Main.run.st);
+      return out;
+    });
+    await page.setViewportSize({ width: 390, height: 844 }); await wait(250);
+    const b = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f1: Render.camera.fov, t1: Render.fovTarget(Main.run.st), asp: Render.camera.aspect, screen: UI.current }; return o; });
+    await page.setViewportSize({ width: 1280, height: 720 }); await wait(250);
+    const c = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f2: Render.camera.fov }; Main.quitToMenu(); return o; });
+    const r = Object.assign(a, b, c);
+    ok(r.practiceIdle === 'paused', 'idle Practice pauses itself: ' + JSON.stringify(r));
+    ok(r.asp < 0.6 && r.screen === 'pause' && Math.abs(r.f1 - (r.f0 + r.t1 - r.t0)) < 1e-6 && r.f1 > r.f0 + 15, 'portrait resize on the pause screen widens the zoom: ' + JSON.stringify(r));
+    ok(Math.abs(r.f2 - r.f0) < 1e-6, 'and back to landscape restores it: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

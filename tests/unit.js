@@ -796,5 +796,19 @@ t('review pass I: pick order never changes a Custom course, even when every pick
   eq(sig(['rampchain', 'launchpad']), sig(['launchpad', 'rampchain']), 'same course for both pick orders');
 });
 
+t('review pass AM: No-Jump never generates a rooftop route that only a jump can finish', () => {
+  const { Track, createRun, Save, TUNNEL_PLANS } = G;
+  const count = (mode) => {
+    const plan = TUNNEL_PLANS.narrow.plan; let n = 0;
+    TUNNEL_PLANS.narrow.plan = (...a) => { n++; return plan(...a); };
+    try {
+      for (let i = 0; i < 30; i++) { const S = Save.validate({}).settings; S.tutorialDone = true; createRun(mode, S, 'AMNJ' + i); Track.ensure(Track.base + 8000); }
+    } finally { TUNNEL_PLANS.narrow.plan = plan; }
+    return n;
+  };
+  ok(count('rooftop') > 0, 'control: the jump-up rooftop variant is generated in Rooftop');
+  eq(count('nojump'), 0, 'No-Jump never picks the jump-up rooftop variant');
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

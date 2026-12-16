@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.20] — 2026-12-16 — Review fixes (pass AM)
+
+Patch from regression pass AM, an independent full review of `src/` on v1.12.18. It ships after 1.12.19, which a parallel session released with five other P3 fixes from pass AL-b; the two sets of changes do not overlap and are both included. It found no P0–P1, one P2 and two P3 (KNOWN_ISSUES AM1–AM3). Generator probes (1,752 lethal autopilot runs) found no unavoidable death; the only probe deaths were AM2's avoidable No-Jump route. CI and Pages for v1.12.18 were green.
+
+### Fixed
+- **Unattended invincible Practice runs earned XP (AM1, P2):** with Invincibility on a Practice run never ends, and *Finish run* paid its distance out as XP (about 9,000 XP an hour with no input). Practice now pauses itself after 30 s without input, like Zen and Custom.
+- **No-Jump could build a rooftop route that needs a jump (AM2):** the "Narrow precision (jump up)" tunnel variant leads its side lane up to a ledge that only a jump can leave; in No-Jump, riding it ended against the roof. The ground route past it was always safe, so no death was unavoidable. No-Jump no longer picks that variant. **This changes some No-Jump courses**, so No-Jump ghosts recorded before 1.12.20 are retired (a new `nojumpGen` course parameter changes their parameter hash). Daily and Weekly seeds and every other mode are unchanged, and the golden replays (including No-Jump) are identical.
+- **Resizing on the pause screen kept the old zoom (AM3):** rotating a phone or resizing the window while paused kept the landscape field of view until you visited Settings or resumed. The frozen picture now follows the window shape straight away.
+
+### Tests
+- New unit test: 30 No-Jump courses × 8 km never use the jump-up rooftop variant (control: Rooftop mode does). New browser test: an idle Practice run pauses itself; a portrait resize on the pause screen widens the zoom by the FOV-target change, and resizing back restores it. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.19] — 2026-12-16 — Review fixes (pass AL-b)
 
 Patch from pass AL-b, a second independent full review of `src/` on v1.12.17. It ran in parallel with pass AL, in another session, and found different items. It found no P0–P2 and five P3 (KNOWN_ISSUES ALb1–ALb5), none overlapping AL1–AL4.

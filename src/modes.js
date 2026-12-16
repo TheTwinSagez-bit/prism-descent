@@ -19,7 +19,7 @@ const MODES = {
   rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 13×.', competitive: true, mul: 0.25, roofMul: 12,
     params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
   nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
-    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true }) },
+    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true, nojumpGen: 2 }) }, // nojumpGen 2: no jump-only rooftop routes (pass AM); also retires older No-Jump ghosts via Ghost.paramHash
   precision: { name: 'Precision', desc: 'Narrow bridges, zigzags and ribbons on a slimmer track. Score ×1.5.', competitive: true, mul: 1.5,
     params: () => ({ v0: 24, vmax: 66, accel: 0.9, width: 0.85, bias: { narrow: 6, turn: 1.5 } }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,

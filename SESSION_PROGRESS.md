@@ -325,6 +325,15 @@
 - **v1.12.19, "Review fixes (pass AL-b)":** local, on top of v1.12.18: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 66, deploy 10. The new checks were run against the v1.12.17 source and failed on all five defects.
 - **Process note:** two sessions resumed development at the same time. Only one session should develop at a time; the push guard (`main` must fast-forward) caught it.
 
+- **v1.12.18** pushed as `a2b1803`; CI and Pages succeeded.
+- **Regression pass AM** (v1.12.18):
+  - the fresh-clone suite of `a2b1803` was green (unit 79, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 65, deploy 10);
+  - the independent review found no P0–P1, one P2 (AM1, idle invincible Practice earning XP) and two P3 (AM2, AM3);
+  - generator probes (1,752 lethal autopilot runs) found no unavoidable death; AM2 is an avoidable No-Jump route;
+  - under the strict rule the count restarts.
+- **v1.12.19** (pass AL-b fixes) was pushed by a parallel session while pass AM ran; my push was rejected, so I kept that release, applied my changes on top (no force-push) and renumbered mine to 1.12.20.
+- **v1.12.20, "Review fixes (pass AM)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 67, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

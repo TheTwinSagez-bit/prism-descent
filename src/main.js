@@ -214,7 +214,7 @@ const Main = {
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
-  IDLE_MODES: ['zen', 'custom'], // unranked modes that count towards stats (pass AK)
+  IDLE_MODES: ['zen', 'custom', 'practice'], // unranked modes that can run unattended and still earn something: stats, XP (passes AK, AM)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
   // than IN_RANGE within an IN_WINDOW-second window, or fast fall pressed (press edge; jumps count in onAction).
   // A held or stuck key/stick (range 0) and a drifting, noisy stick (range ~0.01) are idle; gentle corrections are not.

@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.19';
+const VERSION = '1.12.20';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2055,7 +2055,7 @@ const TUNNEL_PLANS = {
   roofobs: { name: 'Rooftop obstacles', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.5, lanes: [rng.sign()], routeOff: -1.6, roofObs: true, len: rng.int(22, 30) }) },
   holes: { name: 'Roof openings', tier: 0.25, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 2.4 }], eave: 0.3, lanes: [rng.sign()], holes: true, len: rng.int(18, 24) }) },
   bridge: { name: 'Elevated bridge', tier: 0.3, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.6 }], lanes: [rng.sign()], floorH: 1.2, len: rng.int(16, 22) }) },
-  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
+  narrow: { name: 'Narrow precision (jump up)', tier: 0.35, needsJump: true, plan: (G, rng) => ({ tubes: [{ c: 0, hw: 1.3 }], lanes: [rng.sign()], access: 'ledge', laneW: 2, len: rng.int(14, 20) }) },
 };
 
 // ---------- the segment generators ----------
@@ -2136,7 +2136,8 @@ const GEN = {
     let v = Track._forceVariant || (P.tunnelVariant && TUNNEL_PLANS[P.tunnelVariant] ? P.tunnelVariant : null);
     Track._forceVariant = null;
     if (!TUNNEL_PLANS[v]) {
-      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant);
+      // No-Jump: never a rooftop route that only a jump can finish (pass AM)
+      const pool = TUNNEL_VARIANTS.filter((x) => TUNNEL_PLANS[x].tier <= G.d + 1e-3 && x !== G.lastVariant && !(P.forceNoJump && TUNNEL_PLANS[x].needsJump));
       v = rng.pick(pool.length ? pool : ['standard']);
     }
     G.variant = G.lastVariant = v;
@@ -3794,9 +3795,11 @@ const Render = {
     }
     Render.shake = Math.max(0, Render.shake - dt * 2.5);
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
-    const fovT = Render.fovTarget(st);
+    const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
+    // time frozen on the pause screen: no easing, but the zoom still follows a changed target (window resized or rotated) (pass AM)
+    else if (dt === 0 && view.fxDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
     else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
@@ -3909,7 +3912,7 @@ const MODES = {
   rooftop: { name: 'Rooftop Challenge', desc: 'About three times as many tunnels, and the points are on top of them: ground distance barely scores, roof distance scores 13×.', competitive: true, mul: 0.25, roofMul: 12,
     params: () => ({ v0: 26, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 } }) },
   nojump: { name: 'No-Jump Challenge', desc: 'Manual jumping is switched off. Ramps still launch you. Score ×1.25.', competitive: true, mul: 1.25,
-    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true }) },
+    params: () => ({ v0: 24, vmax: 72, accel: 1, jump: false, forceNoJump: true, nojumpGen: 2 }) }, // nojumpGen 2: no jump-only rooftop routes (pass AM); also retires older No-Jump ghosts via Ghost.paramHash
   precision: { name: 'Precision', desc: 'Narrow bridges, zigzags and ribbons on a slimmer track. Score ×1.5.', competitive: true, mul: 1.5,
     params: () => ({ v0: 24, vmax: 66, accel: 0.9, width: 0.85, bias: { narrow: 6, turn: 1.5 } }) },
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
@@ -5933,7 +5936,7 @@ const Main = {
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
-  IDLE_MODES: ['zen', 'custom'], // unranked modes that count towards stats (pass AK)
+  IDLE_MODES: ['zen', 'custom', 'practice'], // unranked modes that can run unattended and still earn something: stats, XP (passes AK, AM)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
   // than IN_RANGE within an IN_WINDOW-second window, or fast fall pressed (press edge; jumps count in onAction).
   // A held or stuck key/stick (range 0) and a drifting, noisy stick (range ~0.01) are idle; gentle corrections are not.

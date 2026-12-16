@@ -970,9 +970,11 @@ const Render = {
     }
     Render.shake = Math.max(0, Render.shake - dt * 2.5);
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
-    const fovT = Render.fovTarget(st);
+    const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
+    // time frozen on the pause screen: no easing, but the zoom still follows a changed target (window resized or rotated) (pass AM)
+    else if (dt === 0 && view.fxDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
     else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;

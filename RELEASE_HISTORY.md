@@ -55,6 +55,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.17 | Review fixes (pass AK) | 2026-12-16 | Custom idle auto-pause, unblended frozen frames with motion blur, paused FOV restored | see SESSION_PROGRESS.md | local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 64, deploy 10 |
 | 1.12.18 | Review fixes (pass AL) | 2026-12-16 | Shared FOV target for the paused restore, paused camera saved from the first paused frame, snapped views unblended, idle pause adds no physics time | see SESSION_PROGRESS.md | local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 65, deploy 10 |
 | 1.12.19 | Review fixes (pass AL-b) | 2026-12-16 | Browser shortcuts left to the browser, ghost toggle applies mid-run, context loss pauses, gamepad sliders and sections, seed links applied once | see SESSION_PROGRESS.md | local: unit 79, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 66, deploy 10 |
+| 1.12.20 | Review fixes (pass AM) | 2026-12-16 | Practice idle auto-pause, No-Jump excludes the jump-only rooftop route (older No-Jump ghosts retired), pause-screen zoom follows resizes | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 67, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

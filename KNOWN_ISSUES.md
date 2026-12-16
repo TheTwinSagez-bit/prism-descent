@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AM (independent full review of `src/` on v1.12.18; no P0–P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AM1 | P2 (integrity) | Unattended invincible Practice runs earned XP and levels (Practice not in the idle rule) | ✅ fixed in 1.12.20: Practice auto-pauses after 30 s idle |
+| AM2 | P3 | No-Jump could generate the "jump up" rooftop route, which cannot be finished without jumping (ground route always safe) | ✅ fixed in 1.12.20 (variant excluded in No-Jump; older No-Jump ghosts retired) |
+| AM3 | P3 (cosmetic) | Resizing / rotating on the pause screen kept the old FOV until Settings or resume | ✅ fixed in 1.12.20 |
+
 ## Found by regression pass AL-b (second independent full review of `src/` on v1.12.17, run in parallel with pass AL; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|
