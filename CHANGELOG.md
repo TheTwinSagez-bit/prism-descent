@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.3] — 2026-12-15 — Review fixes (pass W)
+
+Patch from regression pass W, an independent full review of `src/` on v1.12.2. It found no P0–P2 and one P3 (KNOWN_ISSUES W1). It also confirmed the 1.12.2 GPU-rebuild change with 62 headless checks across presets, the Automatic ladder, anti-aliasing swaps and WebGL context loss.
+
+### Fixed
+- **Menu focus at midnight (W1):** the main menu's *Play daily* button is no longer rebuilt when the Daily card refreshes, so keyboard and gamepad focus stay on it.
+- **CI flake, second round:** CI for v1.12.2 failed again on the two jump-input browser tests (Pages deployed; the build was locally green). The 1.12.2 change made the landing wait deterministic, but on the runner a headless blur / visibility event auto-paused the run just as the jump key was sent, so the press was ignored. The blur listener now calls `Main.autoPause()` through the object, and the two input tests switch auto-pause off while they send keys (the *blur auto-pauses a run* test still covers the real behaviour). Both tests also wait for the ground by stepping the game in fixed frames.
+- **Screen pixel density:** moving the window to a display with a different pixel density now resizes the renderer. No resize event fires in that case, so the game watches the ratio itself. Before 1.12.2 any settings change happened to fix this; it is now handled on purpose.
+
 ## [1.12.2] — 2026-12-15 — Review fixes (pass V) and a CI flake
 
 Patch from regression pass V, an independent full review of all of `src/` on v1.12.1 (including all of `render.js` and the track generator). It found no P0–P2 and four P3 (KNOWN_ISSUES V1–V4).

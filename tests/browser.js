@@ -49,6 +49,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   };
   // wait for n more game frames (a slow CI runner may render only a few frames in a fixed wall-clock wait)
   const frames = async (n) => { const f0 = await ev(() => Main.frameNo || 0); await page.waitForFunction(([f, k]) => (Main.frameNo || 0) >= f + k, [f0, n], { timeout: 20000 }); };
+  // step the game in fixed 1/60 s frames inside the page until cond (a JS expression) holds: no real-time waits,
+  // which a slow CI runner can stall; a headless focus pause is resumed
+  const stepUntil = (cond, max) => ev(([c, m]) => { const f = new Function('return ' + c); for (let i = 0; i < m && !f(); i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); } return f(); }, [cond, max]);
+  // input tests: a stray headless blur / visibility event must not pause the run between a key press and its effect
+  const holdFocus = (on) => ev((v) => { if (v) { window.__autoPause = window.__autoPause || Main.autoPause; Main.autoPause = () => {}; if (Main.state === 'paused') Main.resume(); } else if (window.__autoPause) { Main.autoPause = window.__autoPause; window.__autoPause = null; } }, on);
   const until = (fn, arg, ms = 5000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
   const toMenu = async () => { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); }); await wait(100); };
 
@@ -179,10 +184,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       window.__kd = []; window.addEventListener('keydown', (e) => window.__kd.push([e.code, e.defaultPrevented]));
     });
     const hops = () => ev(() => Main.run.hops);
-    // step the game in fixed 1/60 s frames inside the page (no real-time waits: slow CI runners can stall or
-    // auto-pause the real loop), resuming a headless focus pause
-    const step = (cond, max) => ev(([c, m]) => { const f = new Function('return ' + c); for (let i = 0; i < m && !f(); i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); } return f(); }, [cond, max]);
-    const landed = async () => { if (!(await step('Main.run.st.grounded', 600))) throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); };
+    await holdFocus(true);
+    const landed = async () => { if (!(await stepUntil('Main.run.st.grounded', 600))) throw new Error('not grounded: ' + await ev(() => JSON.stringify([Main.state, UI.current, Main.run.st.alive, Main.run.st.h]))); };
     for (const key of ['ArrowUp', 'KeyW', 'Space']) {
       await landed(); const h0 = await hops();
       await page.keyboard.press(key); await until((h) => Main.run.hops > h, h0); await frames(3);
@@ -211,7 +214,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // most of a short hop on a slow runner
       await page.keyboard.press('ArrowUp');
       if (hold) await page.keyboard.down('KeyS');
-      const done = await step('window.__lands.length > 0', 900); // up to 15 s of game time
+      const done = await stepUntil('window.__lands.length > 0', 900); // up to 15 s of game time
       if (hold) await page.keyboard.up('KeyS');
       ok(done, 'landed after the jump: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.grounded, Main.run.st.h, Main.run.hops])));
       return ev(() => window.__lands[0]);
@@ -220,6 +223,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(!n[1] && d[1], 'fast-fall flag ' + JSON.stringify([n, d]));
     ok(d[0] < n[0] * 0.85, 'fast fall shortens the flight ' + JSON.stringify([n, d]));
     ok((await ev(() => window.scrollY)) === 0 && (await state()) === 'playing', 'no scroll, still playing');
+    await holdFocus(false);
   });
 
   await t('jump: gamepad A and D-pad up jump; Space still starts from the menu', async () => {
@@ -228,16 +232,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       window.__pad = pad; navigator.getGamepads = () => [pad]; Input.cfg.gamepad = true;
     });
     await ev(() => { Main.startRun('classic', { instant: true, skipTutorial: true }); Main.run.invincible = true; });
+    await holdFocus(true);
     const hops = () => ev(() => Main.run.hops);
     for (const b of [0, 12]) {
-      await page.waitForFunction(() => Main.run.st.grounded, null, { timeout: 3000 });
+      ok(await stepUntil('Main.run.st.grounded', 600), 'grounded before pad button ' + b);
       const h0 = await hops();
       // the gamepad is polled once per frame: hold until the jump registers, then release for a few frames
       await ev((i) => { window.__pad.buttons[i].pressed = true; }, b); await until((h) => Main.run.hops > h, h0);
       await ev((i) => { window.__pad.buttons[i].pressed = false; }, b); await frames(3);
       ok((await hops()) === h0 + 1, 'pad button ' + b);
     }
-    await ev(() => { navigator.getGamepads = () => []; });
+    await ev(() => { navigator.getGamepads = () => []; }); await holdFocus(false);
     await toMenu(); await page.keyboard.press('Space'); await wait(200);
     ok(['countdown', 'playing', 'tutorial'].includes(await state()) || (await screen()) === 'tutorial', 'Space starts a run: ' + await state());
     await toMenu();
@@ -295,6 +300,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('blur auto-pauses a run', async () => {
+    await holdFocus(false); // in case an earlier input test failed before restoring it
     await ev(() => Main.startRun('classic', { instant: true })); await wait(200);
     await ev(() => window.dispatchEvent(new Event('blur'))); await wait(100);
     ok((await state()) === 'paused', 'state ' + await state());
@@ -677,9 +683,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // main menu: the Daily card and chip follow the new day too
       UI.show('menu'); await wait(100);
       const menu0 = document.querySelector('#ui .screen');
+      const playDaily = [...menu0.querySelectorAll('button')].find((x) => x.textContent === 'Play daily'); if (playDaily) playDaily.focus();
       localDateKey = () => '2099-01-02'; await wait(1300);
       const mtxt = document.getElementById('ui').textContent;
-      const menu = { same: document.querySelector('#ui .screen') === menu0, card: mtxt.includes('Same course for everyone today') };
+      const menu = { same: document.querySelector('#ui .screen') === menu0, card: mtxt.includes('Same course for everyone today'), focus: !!playDaily && document.activeElement === playDaily && playDaily.isConnected };
       localDateKey = realDay;
       // graphics: re-applying unchanged settings does not resize or rebuild the sphere; a scale change does
       Main.applySettings(); // settle
@@ -694,7 +701,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(r.modes.same && r.modes.focusKept && r.modes.focusWasInput, 'Modes screen kept, focus kept: ' + JSON.stringify(r));
     ok(r.modes.day && r.modes.week && r.modes.notPlayed, 'Daily and Weekly cards show the new day / week: ' + JSON.stringify(r));
-    ok(r.menu.same && r.menu.card, 'menu Daily card refreshed in place: ' + JSON.stringify(r));
+    ok(r.menu.same && r.menu.card && r.menu.focus, 'menu Daily card refreshed in place, Play daily keeps focus: ' + JSON.stringify(r));
     ok(r.same.resizes === 0 && r.same.geoKept && r.changed === 1, 'GPU rebuilds only on real changes: ' + JSON.stringify(r));
     await toMenu();
   });

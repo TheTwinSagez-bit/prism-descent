@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.2';
+const VERSION = '1.12.3';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4481,6 +4481,9 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
+    // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
+    const watchDpr = () => { if (!window.matchMedia) return; const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`); const on = () => { if (mq.removeEventListener) mq.removeEventListener('change', on); Render.resize(); watchDpr(); }; if (mq.addEventListener) mq.addEventListener('change', on); };
+    watchDpr();
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
@@ -4794,12 +4797,14 @@ const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="t
   // side cards on wide screens: today's daily challenge, the last run, a rotating tip
 // the menu's Daily card; refreshes its own content in place at midnight (pass V)
 function dailyCard() {
-  const D = Save.data, card = el('div', { class: 'card panel' });
+  const D = Save.data, card = el('div', { class: 'card panel' }), info = el('div');
+  // the button is built once: refreshing must never remove a focused control (pass W)
+  const btn = el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily');
+  card.append(info, btn);
   const fill = () => {
     const today = D.daily.date === localDateKey();
-    card.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
-      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
-      el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily'));
+    info.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
+      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }));
   };
   fill(); UI.onDayChange(card, fill, () => localDateKey());
   return card;
@@ -5683,7 +5688,7 @@ const Main = {
       if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
-    window.addEventListener('blur', Main.autoPause);
+    window.addEventListener('blur', () => Main.autoPause());
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
     if (Main.params.get('debug') === '1') Main.debug = true;

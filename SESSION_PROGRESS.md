@@ -189,6 +189,13 @@
   - the count restarts.
 - **v1.12.2, "Review fixes (pass V)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10.
 
+- **v1.12.2** pushed as `4e23ad2`. CI and Pages: Pages deployed; CI failed on the two jump-input browser tests (headless blur auto-pause; fixed in the tests in 1.12.3).
+- **Regression pass W** (v1.12.2):
+  - the fresh-clone suite of `4e23ad2` was green (unit 70, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 52, deploy 10);
+  - the independent review found no P0–P2 and one P3 (W1). It verified the GPU-rebuild change with 62 checks and found no interval leaks (0 intervals left after 50 screen rebuilds);
+  - the count restarts.
+- **v1.12.3, "Review fixes (pass W)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

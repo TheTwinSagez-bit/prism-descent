@@ -13,6 +13,9 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
+    // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
+    const watchDpr = () => { if (!window.matchMedia) return; const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`); const on = () => { if (mq.removeEventListener) mq.removeEventListener('change', on); Render.resize(); watchDpr(); }; if (mq.addEventListener) mq.addEventListener('change', on); };
+    watchDpr();
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
@@ -326,12 +329,14 @@ const LOGO_SVG = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="t
   // side cards on wide screens: today's daily challenge, the last run, a rotating tip
 // the menu's Daily card; refreshes its own content in place at midnight (pass V)
 function dailyCard() {
-  const D = Save.data, card = el('div', { class: 'card panel' });
+  const D = Save.data, card = el('div', { class: 'card panel' }), info = el('div');
+  // the button is built once: refreshing must never remove a focused control (pass W)
+  const btn = el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily');
+  card.append(info, btn);
   const fill = () => {
     const today = D.daily.date === localDateKey();
-    card.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
-      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }),
-      el('button', { class: 'btn sm primary', onclick: () => Main.startRun('daily') }, 'Play daily'));
+    info.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
+      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }));
   };
   fill(); UI.onDayChange(card, fill, () => localDateKey());
   return card;

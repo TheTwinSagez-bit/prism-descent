@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass W (independent full review of `src/` on v1.12.2; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| W1 | P3 | The menu Daily card's in-place refresh rebuilt its *Play daily* button, so a focused button lost focus at midnight | ✅ fixed in 1.12.3 |
+| W2 | P3 | A devicePixelRatio change without a resize event (moving to another monitor) was never picked up (previously fixed by accident by any settings change) | ✅ fixed in 1.12.3: `matchMedia` resolution watcher |
+| — | CI | v1.12.2 CI failed on the jump-input tests: a headless blur auto-paused the run as the key was sent | ✅ tests hold focus in 1.12.3 |
+| W3 | P3 | The Statistics screen and the Daily mode card's all-time *Best* line are computed when the screen opens, so they can be a day old if left open across midnight | Accepted: cosmetic, correct on the next open |
+
 ## Found by regression pass V (independent full review of `src/` on v1.12.1; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

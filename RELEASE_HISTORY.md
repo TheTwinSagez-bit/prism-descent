@@ -38,6 +38,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.0 | Weekly Challenge | 2026-12-15 | Weekly Challenge mode (ISO-week course + weekly twist, best/history/ghost), two achievements, four P3 from pass T | see SESSION_PROGRESS.md | local: unit 69, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 50, deploy 10 |
 | 1.12.1 | Review fixes (pass U) | 2026-12-15 | Frame-rate-independent Zen idle detection, DST-safe weekly countdown, card rollover, text | see SESSION_PROGRESS.md | local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 51, deploy 10 |
 | 1.12.2 | Review fixes (pass V) | 2026-12-15 | In-place day/week rollover, menu Daily card, frame-rate-independent pad repeat, fewer GPU rebuilds; deterministic jump test after a CI flake | see SESSION_PROGRESS.md | local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10 |
+| 1.12.3 | Review fixes (pass W) | 2026-12-15 | Menu focus kept at midnight; pixel-density changes resize the renderer | see SESSION_PROGRESS.md | local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 
