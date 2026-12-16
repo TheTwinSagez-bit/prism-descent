@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.40] — 2026-12-16 — Timing-independent touch gestures (pass BF)
+
+Fixes what regression pass BF (an independent full review of `src/` on v1.12.39) found in the touch gestures: two P2 (both showing that earlier fixes were incomplete) and two P3 (KNOWN_ISSUES BF1–BF4). Rather than tuning more time limits, the swipe and takeover rules now depend on finger positions, not on event timing. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.
+
+### Fixed (pass BF)
+- **A swipe's return stroke could still swipe after a short dwell, one slow frame, a jitter step or at low event rates (BF1, P2):** e.g. a down swipe on the ground and its return jumped; a jump swipe's return in the air fast-fell. A return now never swipes until the finger is back past where the swipe began, turns back deliberately (0.15 of a swipe length after returning), or is seen holding still (within 3 px) for 0.25 s. To fast-fall with the same thumb right after a jump swipe, swipe on down past where the jump began (or lift and swipe).
+- **At high Touch sensitivity a second finger's landing slip took over and flipped the steering (BF2, P2):** a takeover move must be at least 3 % of the screen's short side whatever the sensitivity, and a finger's first 80 ms after touchdown never counts.
+- **Swipes with sideways jitter were missed at 120–240 Hz (BF3):** a swipe is judged by straight lines from the points of the last 0.16 s to the finger, not step by step.
+- **Full lock was out of reach at the lowest sensitivity (BF4):** a full deflection is at most a quarter of the screen's short side.
+
+### Tests
+- Regressions for BF1–BF4: returns after a 0.09 s dwell, one 0.12 s frame, a jitter step, 10 Hz events, a 0.3 s gap, and in the air; the same finger swiping again after a hold, a turn back or past the start; landing slips at sensitivity 1.5–2.5 and a deliberate takeover; jittery swipes at 60, 120 and 240 Hz. The BF1 test fails on v1.12.39 as reported.
+- New logic mutation-checked: 14 of 16 mutants fail a test; the other two (the landing-grace check and the no-takeover-during-a-return check) are equivalent backups, because the takeover window and the cleared return history already enforce them.
+
 ## [1.12.39] — 2026-12-16 — Touch takeover and return fixes (pass BE)
 
 Fixes what regression pass BE (an independent full review of `src/` on v1.12.37) found in the reworked touch gestures: one P1, one P2 and two P3 (KNOWN_ISSUES BE1–BE4), plus two minor notes. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.

@@ -2167,7 +2167,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await ground(); await touch('touchStart', [[cx, cy]]); const dt0 = Date.now(); await swipe(cx, cy, cy - D * 1.4);
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
         await p.waitForTimeout(Math.max(0, 280 - (Date.now() - dt0))); // the opposite stroke is ignored for 0.25 s after a swipe
-        await swipe(cx, cy - D * 1.4, cy + D * 0.2); const d1 = await st();
+        // (the same thumb's return after a jump swipe never swipes: a fast fall swipe goes on past where the jump began)
+        await swipe(cx, cy - D * 1.4, cy + D * 2); const d1 = await st();
         await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
         await ground(); await p.waitForFunction(() => !Input.drop(), null, { timeout: 3000 }).catch(() => {}); const d3 = await st();
         ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
@@ -2264,7 +2265,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           /* a quick sideways move straight after the flick does not take over either */
           dn(29, 300, 600); stroke(29, 300, 600, 305, 540, 4); t += 0.12; mv(29, 305 + R * 0.25, 540); mv(29, 305 + R * 0.5, 540); fl2.push(T.dragId, T.steer); up(29);
           /* nor does a quick diagonal move (not mostly sideways) */
-          dn(30, 300, 600); mv(30, 300 + R * 0.2, 600 + R * 0.25); mv(30, 300 + R * 0.4, 600 + R * 0.5); fl2.push(T.dragId, T.steer); up(30);
+          dn(30, 300, 600); t += 0.1; mv(30, 300 + R * 0.4, 600 + R * 0.5); mv(30, 300 + R * 0.8, 600 + R * 1.0); fl2.push(T.dragId, T.steer); up(30);
           out.flick2 = [fl1, fl2, [T.dragId, T.steer]];
           // BE3: a down swipe and a slower return never jump (ground or air); after a pause an up swipe jumps again
           const ret = (dist, secs, air) => { I.clearTouch(); acts.length = 0; st.grounded = !air; dn(24, cx, cy); stroke(24, cx, cy, cx, cy + dist, 3); const n = Math.round(secs / 0.016); stroke(24, cx, cy + dist, cx, cy, n); const a = acts.join(); up(24); return a; };
@@ -2280,6 +2281,31 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           acts.length = 0; dn(26, cx, cy); for (let k = 1; k <= 16; k++) mv(26, cx, cy - 6 * Math.ceil(k / 2), 0.008); const j1 = acts.length; up(26);
           acts.length = 0; dn(27, cx, cy); mv(27, cx, cy - 14); mv(27, cx + 5, cy - 14); mv(27, cx + 5, cy - 28); mv(27, cx + 5, cy - 42); const j2 = acts.length; up(27);
           out.jitter = [j1, j2]; st.grounded = true;
+          // BF1: a down swipe's return never jumps, whatever the event timing: a dwell at the turn, one slow frame, a
+          // jitter step, 10 Hz events; an up swipe's return in the air never fast-falls
+          const rt = (f) => { I.clearTouch(); acts.length = 0; st.grounded = true; dn(40, cx, cy); stroke(40, cx, cy, cx, cy + 100, 5); f(); const a = acts.join(); up(40); return a; };
+          const back = (n, dt) => { for (let k = 1; k <= n; k++) mv(40, cx, cy + 100 - 100 * k / n, dt); };
+          out.bf1 = [rt(() => { t += 0.09; back(18, 0.016); }), rt(() => { back(6, 0.016); t += 0.12; back(12, 0.016); }),
+            rt(() => { mv(40, cx, cy + 90); mv(40, cx, cy + 93); back(16, 0.016); }), rt(() => back(3, 0.1)), rt(() => { t += 0.3; back(18, 0.016); })];
+          I.clearTouch(); acts.length = 0; st.grounded = false; dn(41, cx, cy); stroke(41, cx, cy, cx, cy - 100, 5); t += 0.12;
+          for (let k = 1; k <= 18; k++) mv(41, cx, cy - 100 + 100 * k / 18); out.bf1.push(acts.join() + ':' + I.touchSwipeDrop()); up(41);
+          // ...but a deliberate hold, a turn back, or going on past the start lets the same finger swipe again
+          const again = (f) => { I.clearTouch(); acts.length = 0; st.grounded = false; dn(42, cx, cy); stroke(42, cx, cy, cx, cy - 60, 3); f(); const r2 = I.touchSwipeDrop(); up(42); return r2; };
+          out.bf1b = [again(() => { for (let k = 1; k <= 20; k++) mv(42, cx, cy - 60 + (k % 2), 0.016); stroke(42, cx, cy - 60, cx, cy - 10, 3); }),
+            again(() => { stroke(42, cx, cy - 60, cx, cy - 40, 3, 0.05); stroke(42, cx, cy - 40, cx, cy - 50, 2, 0.05); stroke(42, cx, cy - 50, cx, cy, 3); }),
+            again(() => stroke(42, cx, cy - 60, cx, cy + 60, 6, 0.04))];
+          // BF2: at high sensitivity a landing slip never takes over; a deliberate move still does
+          const slip = (sens, px) => { C.touchSens = sens; I.clearTouch(); dn(43, cx, cy); stroke(43, cx, cy, cx + 3 * I.dragR(), cy); dn(44, 300, 650); stroke(44, 300, 650, 300 - px, 650, 5); mv(44, 299 - px, 650, 0.02); mv(44, 298 - px, 650, 0.02); const o = [T.dragId, T.steer]; /* the slip, then a slow drift */ up(44); up(43); return o; };
+          out.bf2 = [slip(2.5, 8), slip(2, 8), slip(1.5, 12)];
+          /* a small slip after landing is no deliberate move either, at any sensitivity */
+          C.touchSens = 2.5; I.clearTouch(); dn(48, cx, cy); stroke(48, cx, cy, cx + 3 * I.dragR(), cy); dn(49, 300, 650); t += 0.1; stroke(49, 300, 650, 292, 650, 3);
+          out.bf2.push([T.dragId, T.steer]); up(49); up(48);
+          C.touchSens = 2.5; I.clearTouch(); dn(45, cx, cy); stroke(45, cx, cy, cx + 3 * I.dragR(), cy); dn(46, 300, 650); t += 0.2; stroke(46, 300, 650, 270, 650, 3); out.bf2.push([T.dragId, T.steer < 0]); up(46); up(45);
+          // BF4: full lock stays within reach at the lowest sensitivity
+          C.touchSens = 0.3; out.bf4 = +(I.dragR() / Math.min(innerWidth, innerHeight)).toFixed(3); C.touchSens = 1;
+          // BF3: 120 / 240 Hz swipes with +-2 px sideways jitter
+          const fast = (hz, px, secs) => { I.clearTouch(); acts.length = 0; dn(47, cx, cy); const n = Math.round(secs * hz); for (let k = 1; k <= n; k++) mv(47, cx + (k % 2 ? 2 : -2), cy - px * k / n, 1 / hz); up(47); return acts.length; };
+          out.bf3 = [fast(120, 45, 0.14), fast(120, 60, 0.14), fast(240, 60, 0.1), fast(60, 45, 0.14)];
           // turning the device releases held fingers
           I.clearTouch(); dn(28, cx, cy); stroke(28, cx, cy, cx + 2 * R, cy); const o0 = T.steer; window.dispatchEvent(new Event('orientationchange')); out.rot = [o0, T.steer, T.pts.size];
           // touchcancel releases everything
@@ -2309,6 +2335,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.ret.slice(0, 5).every((a) => a === '') && r.ret[5] === 'jump', 'a down swipe and a slower return never jump; after a pause an up swipe does: ' + JSON.stringify(r.ret));
       ok(r.rot[0] === 1 && r.rot[1] === 0 && r.rot[2] === 0, 'turning the device releases held fingers: ' + JSON.stringify(r.rot));
       ok(/up to jump/.test(r.setHint[0]) && !/jump/.test(r.setHint[1]) && /up to jump/.test(r.setHint[2]), 'the settings touch line follows the Manual jump toggle: ' + JSON.stringify(r.setHint));
+      ok(r.bf1.slice(0, 5).every((a) => a === '') && r.bf1[5] === 'jump:false', 'a swipe\'s return never swipes, whatever the timing (dwell, slow frame, jitter, 10 Hz, air): ' + JSON.stringify(r.bf1));
+      ok(r.bf1b.every((v) => v === true), 'after a hold, a turn back, or past the start, the same finger fast-falls: ' + JSON.stringify(r.bf1b));
+      ok(r.bf2.slice(0, 3).every((o) => o[0] === 43 && o[1] === 1) && r.bf2[3][0] === 48 && r.bf2[3][1] === 1 && r.bf2[4][0] === 46 && r.bf2[4][1], 'a landing slip never takes over at high sensitivity; a deliberate move does: ' + JSON.stringify(r.bf2));
+      ok(r.bf4 <= 0.25, 'full lock within reach at the lowest sensitivity: ' + r.bf4);
+      ok(r.bf3.every((n) => n === 1), 'jittery swipes at 60, 120 and 240 Hz jump: ' + JSON.stringify(r.bf3));
       ok(r.jitter[0] === 1 && r.jitter[1] === 1, 'repeated samples or one stray step do not cancel a swipe: ' + JSON.stringify(r.jitter));
       ok(r.cancel[0] === 1 && r.cancel[1] === 0 && r.cancel[2] === 0, 'touchcancel releases everything: ' + JSON.stringify(r.cancel));
       ok(r.hint === 'Drag to steer • Swipe down to fast-fall.' && r.hintNormal === 'Drag to steer • Swipe up to jump • Swipe down to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));

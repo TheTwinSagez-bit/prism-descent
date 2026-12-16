@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BF (independent full review of `src/` on v1.12.39; touch gestures)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BF1 | P2 (touch) | A swipe's return could still swipe after a short dwell, a slow frame, a jitter step or at low event rates (BE3 fix incomplete) | ✅ fixed in 1.12.40 (position-based return block) |
+| BF2 | P2 (touch) | At high sensitivity a second finger's landing slip took over and flipped steering (BE1 fix incomplete) | ✅ fixed in 1.12.40 (absolute takeover floor, 80 ms landing grace) |
+| BF3 | P3 (touch) | Jittery swipes missed at 120–240 Hz | ✅ fixed in 1.12.40 (straight-line stroke test) |
+| BF4 | P3 (touch feel) | Full lock out of reach at the lowest sensitivity | ✅ fixed in 1.12.40 (deflection capped at ¼ of the short side) |
+| BF-n | note | A thumb kept down through pause / resume does not steer until lifted (pause clears touch state) | Accepted: intended |
+
 ## Found by regression pass BE (independent full review of `src/` on v1.12.37; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|

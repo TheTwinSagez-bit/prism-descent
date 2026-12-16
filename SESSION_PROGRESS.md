@@ -503,6 +503,14 @@
 - **Parallel push:** the other session's v1.12.38 (`4744b72`, BD-b1/BD-b2 and the recorded owner decisions) reached `main` first; this session merged it and released its pass BE fixes as v1.12.39. The owner decisions recorded there (clean pass = no P0–P2; an online Daily leaderboard with optional accounts and a hosted verifier for v2.0.0) did not reach this session directly, so this session asks the owner to confirm them. Until then it keeps the stricter clean-pass count and has started no leaderboard work.
 - **v1.12.39 CI** failed twice (run and re-run) in the pause-screen resize test and, as a knock-on effect, the fullscreen test (TD-CI3); the touch tests passed. Pages succeeded. A test-only fix followed (no game change, version unchanged).
 
+- **v1.12.39 CI** green after the test-only fix (`7f04ee2`); Pages succeeded.
+- **Regression pass BF** (v1.12.39):
+  - the fresh-clone suite was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 89, deploy 10);
+  - the independent review found two P2 and two P3 in the touch gestures (BF1–BF4); its generator probes (192 bot runs, all modes and Custom / Practice extremes) found nothing;
+  - the count restarts under either clean-pass rule (P2 found).
+  - Decision: the touch rules were redesigned to depend on finger positions instead of event timing, since each timing-based fix had left a gap.
+- **v1.12.40, "Timing-independent touch gestures (pass BF)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 89, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

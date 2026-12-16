@@ -75,6 +75,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.37 | Touch gesture fixes (pass BD) | 2026-12-16 | Canvas swap mid-drag, resting second finger, swipe arcs, eased reversal, sparse events, flick returns, No-Jump hint (emulated tests only) | see SESSION_PROGRESS.md | local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 88, deploy 10 |
 | 1.12.38 | Review fixes (pass BD-b) | 2026-12-16 | Never hides every touch button; Practice never compared; owner decisions (clean-pass rule, online leaderboard) | see SESSION_PROGRESS.md | local full suite; CI and Pages in SESSION_PROGRESS.md |
 | 1.12.39 | Touch takeover and return fixes (pass BE) | 2026-12-16 | Deliberate-move finger takeover, no takeover by a flick, return strokes never swipe, jitter-tolerant swipes, rotation release (emulated tests only) | see SESSION_PROGRESS.md | local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 89, deploy 10 |
+| 1.12.40 | Timing-independent touch gestures (pass BF) | 2026-12-16 | Position-based swipe returns, landing-slip-proof takeover, jitter-proof swipes, reachable full lock (emulated tests only) | see SESSION_PROGRESS.md | local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 89, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

@@ -32,7 +32,7 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Customisation studio | C |
 | Developer tools (non-competitive modes only) | \` |
 
-Touch: drag left or right anywhere on the playfield to steer, swipe up to jump, swipe down in the air to fast-fall (the ▲ / ▼ buttons also work; *On-screen buttons: Always* adds ◀ ▶ arrows). Gamepad: left stick / d-pad steers, A starts and jumps, d-pad ↑ jumps, d-pad ↓ or stick down fast-falls, Start pauses, menus are navigable with the d-pad. Optional vibration (Settings → Controls → Vibration; touch devices by default) gives short pulses on crashes, falls and hard landings where the browser supports it.
+Touch: drag left or right anywhere on the playfield to steer, swipe up to jump, swipe down in the air to fast-fall (right after a jump swipe, swipe on down past where it began, or lift first; the ▲ / ▼ buttons also work; *On-screen buttons: Always* adds ◀ ▶ arrows). Gamepad: left stick / d-pad steers, A starts and jumps, d-pad ↑ jumps, d-pad ↓ or stick down fast-falls, Start pauses, menus are navigable with the d-pad. Optional vibration (Settings → Controls → Vibration; touch devices by default) gives short pulses on crashes, falls and hard landings where the browser supports it.
 
 ## Features
 
