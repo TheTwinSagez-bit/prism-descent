@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.11] — 2026-12-16 — Review fixes (pass AE)
+
+Patch from regression pass AE, an independent full review of `src/` on v1.12.10. It found no P0–P2 and two P3 (KNOWN_ISSUES AE1, AE2). Every recent drawn-vs-collision fix was re-verified (worst spinner-tip gap 2e-13 m over 148 spinners × 4 times). CI and Pages for v1.12.10 were green.
+
+### Fixed
+- **Time Trial last frame (AE1):** the final frame was simulated in full before the time limit was checked, so distance travelled after the clock ran out still counted: about 0.6 m at 60 fps, more at low frame rates or after a stall (5.4 m in the test). A crash in that overshoot also counted as a crash instead of "Time!". The simulation now stops exactly at the limit, so Time Trial results no longer depend on frame rate.
+- **Crash shake and boost zoom after a restart (AE2):** restarting within about 0.4 s of a crash or boost started the new run with leftover camera shake or zoom. Both now reset when a run starts.
+
+### Tests
+- New browser test: a Time Trial with 4 ms left and a 0.2 s frame moves no further than the remaining time allows and ends on "Time!"; a restart clears shake and zoom. Fails on the v1.12.10 source.
+
 ## [1.12.10] — 2026-12-16 — Review fixes (pass AD)
 
 Patch from regression pass AD, an independent full review of `src/` on v1.12.9. It found no P0–P2 and one P3 (KNOWN_ISSUES AD1), plus one test gap. It re-verified every recent drawn-versus-collision, scoring and window fix. CI and Pages for v1.12.9 were green.

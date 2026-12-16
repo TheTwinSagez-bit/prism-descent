@@ -880,6 +880,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AE: Time Trial stops at the limit whatever the frame length; no crash shake / zoom carried into a new run', async () => {
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      Main.startRun('timetrial', { instant: true }); Main.run.invincible = true;
+      for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      const run = Main.run, st = run.st;
+      run.time = run.timeLimit - 0.004; st.t = run.time; // 4 ms left, then one long 0.2 s frame (a stall)
+      const s0 = st.s, v = st.vs; Main.update(0.2);
+      out.moved = st.s - s0; out.allowed = v * (0.004 + 1 / 120) + 0.05; out.result = run.result; out.time = run.time; out.limit = run.timeLimit;
+      // crash shake and boost zoom do not carry into the next run
+      Render.shake = 1; Render.fovKick = 8; Main.restart(false); out.shake = Render.shake; out.fov = Render.fovKick;
+      Main.quitToMenu();
+      return out;
+    });
+    ok(r.result === 'time' && r.time === r.limit && r.moved <= r.allowed, 'no distance after the limit in a long last frame: ' + JSON.stringify(r));
+    ok(r.shake === 0 && r.fov === 0, 'a new run starts without crash shake or boost zoom: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

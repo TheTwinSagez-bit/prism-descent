@@ -46,6 +46,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.8 | Review fixes (pass AB) | 2026-12-16 | Obstacle check window sized to the longest obstacle (spinner scoring, long-bar tips), spinner debris, collapsing tiles keep falling | see SESSION_PROGRESS.md | local: unit 74, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10 |
 | 1.12.9 | Review fixes (pass AC) | 2026-12-16 | One hurdle per hop per row of blocks | see SESSION_PROGRESS.md | local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10 |
 | 1.12.10 | Review fixes (pass AD) | 2026-12-16 | Spinner bar drawn to its full collision length; checkpoint hurdle-reset test | see SESSION_PROGRESS.md | local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 57, deploy 10 |
+| 1.12.11 | Review fixes (pass AE) | 2026-12-16 | Time Trial stops exactly at the limit; no shake / zoom carried into a new run | see SESSION_PROGRESS.md | local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 58, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

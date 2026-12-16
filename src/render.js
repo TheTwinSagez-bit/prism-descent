@@ -769,7 +769,7 @@ const Render = {
   // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
   PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
-  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); },
+  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; }, // no crash shake / boost zoom carried into a new run (pass AE)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));

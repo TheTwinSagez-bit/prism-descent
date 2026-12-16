@@ -474,8 +474,12 @@ const Main = {
         // tab does not pile up lifetime distance/time or Zen achievements (pass R). See Main.zenActivity.
         if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
         if (run.mode === 'zen' && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast('Zen paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
-        let n = 0;
-        while (Main.acc >= SIM_DT && n++ < 40) {
+        // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
+        // whatever the frame rate (pass AE)
+        const left = run.timeLimit ? run.timeLimit - run.time : Infinity;
+        let n = 0, used = 0;
+        while (Main.acc >= SIM_DT && n++ < 40 && used + SIM_DT <= left + 1e-9) {
+          used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
           Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
@@ -490,7 +494,7 @@ const Main = {
         if (st.alive) Ghost.sample(run, st, dt * scale);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
-        if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.endRun('time'); } // a crash in the last frame stays a crash
+        if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }

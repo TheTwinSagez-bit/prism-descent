@@ -232,6 +232,12 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AE (independent full review of `src/` on v1.12.10; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AE1 | P3 | Time Trial simulated the whole final frame past the limit (frame-rate-dependent extra distance; a crash after the limit counted as a crash) | ✅ fixed in 1.12.11 |
+| AE2 | P3 (cosmetic) | Crash camera shake and boost zoom carried into a quickly restarted run | ✅ fixed in 1.12.11 |
+
 ## Found by regression pass AD (independent full review of `src/` on v1.12.9; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

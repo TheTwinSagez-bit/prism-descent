@@ -253,6 +253,14 @@
   - under the strict rule the count restarts.
 - **v1.12.10, "Review fixes (pass AD)":** local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 57, deploy 10.
 
+- **v1.12.10** pushed as `6dbabec`; CI and Pages succeeded.
+- **Regression pass AE** (v1.12.10):
+  - the fresh-clone suite of `6dbabec` was green (unit 75, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 57, deploy 10);
+  - the independent review found no P0–P2 and two P3 (AE1 Time Trial last frame, AE2 shake/zoom after restart);
+  - generator probes (slider extremes, every segment alone × 4 profiles × 2 routes, 12 tunnel variants × 5 profiles × 2 routes) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.11, "Review fixes (pass AE)":** local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 58, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.
