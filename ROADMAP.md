@@ -38,7 +38,7 @@
 | Achievements, XP, statistics | ✅ (browser, partial — not every achievement is triggered by a test) |
 | Save versioning, corruption recovery, export/import | ✅ (unit + browser) |
 | Keyboard remap, conflicts, keyboard-only menus | ✅ (browser) |
-| Touch controls (drag steering, swipe up = jump, swipe down = fast fall; branch `touch-drag`, ships with the next release) | ✅ emulated touch in Chromium (Pixel 5 and iPhone 13 viewports, landscape) · 🟡 real iOS Safari / Android Chrome devices not tested |
+| Touch controls (drag steering, swipe up = jump, swipe down = fast fall; since 1.12.36) | ✅ emulated touch in Chromium (Pixel 5 and iPhone 13 viewports, landscape) · 🟡 real iOS Safari / Android Chrome devices not tested |
 | Gamepad | 🟡 needs a real controller |
 | Audio / music | ✅ runs without errors · 🟡 listening test |
 | Performance on Chromebooks / phones | 🟡 needs real hardware (Automatic preset scales resolution from measured frame time) |

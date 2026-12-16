@@ -94,6 +94,8 @@ const ACH = [
 const ACH_XP = [0, 100, 250, 500];
 
 const Session = { runs: 0, best: 0, distance: 0, time: 0, bestDist: 0 };
+// a new profile (Reset progress, Import) starts a new session too (pass BC)
+function resetSession() { Object.assign(Session, { runs: 0, best: 0, distance: 0, time: 0, bestDist: 0 }); }
 
 const Progress = {
   onUnlock: null, onLevel: null,
@@ -202,7 +204,10 @@ const Progress = {
       if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
       W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
-    const last = D.lastRun && D.lastRun.mode === run.mode ? D.lastRun : null; // 'vs previous run' only against the same mode (pass BB)
+    // 'vs previous run' only against a run of the same competition (record key, Custom course, Daily day, Weekly week),
+    // and never with developer tools on either side (passes BB, BC)
+    const cmpKey = run.courseKey ? 'c:' + run.courseKey : run.mode === 'daily' ? 'd:' + (run.dailyKey || '') : run.mode === 'weekly' ? 'w:' + (run.weekKey || isoWeekKey()) : 'k:' + run.key;
+    const L0 = D.lastRun, last = L0 && L0.k === cmpKey && !L0.dev && !run.debugUsed ? L0 : null;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
     const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
     run.xpGiven = Math.max(run.xpGiven || 0, xpFull);
@@ -210,7 +215,7 @@ const Progress = {
     if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
     const ach = Progress.check(run.mode === 'practice' || run.mode === 'zen' || run.invincible || run.debugUsed ? null : run);
-    D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
+    D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now(), k: cmpKey, dev: !!run.debugUsed };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
   },

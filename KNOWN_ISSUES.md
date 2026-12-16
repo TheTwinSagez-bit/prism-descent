@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BC (independent full review of `src/` on v1.12.35; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BC1 | P3 (records UX) | "vs previous run" compared different competitions (Time Trial lengths, Custom courses, days, weeks, developer-tool runs) | ✅ fixed in 1.12.36 (competition key stored; dev runs never compared) |
+| BC2 | P3 (settings) | Error screen's "Reset settings and reload" erased mode setups and replayed the tutorial | ✅ fixed in 1.12.36 (shared with Restore defaults) |
+| BC3 | P3 (state) | "This session" statistics survived Reset progress and Import | ✅ fixed in 1.12.36 (new session) |
+| BC4 | P3 (cosmetic) | Decorations hidden around the invisible sphere after a crash | ✅ fixed in 1.12.36 |
+| TD-CI | P3 (tests) | Touch-branch CI: a swipe's fast fall ended one frame after landing (a slow runner checked within 100 ms) | ✅ fixed in 1.12.36 (ends when grounded; test waits) |
+| TD-real | — | Touch gestures (drag, swipe up / down) tested only with emulated touch in Chromium; no real iPhone (Safari) or Android device | 🟡 needs a real-device check |
+
 ## Found by regression pass BB (independent full review of `src/` on v1.12.34; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|
@@ -278,7 +288,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | AX3 | P3 (developer tools) | Steering ramp on the frame clock: 3× faster in slow motion | ✅ fixed in 1.12.31 |
 | AX4 | P3 (cosmetic) | A crashed record's ghost stopped up to ~7 m short of the crash | ✅ fixed in 1.12.31 (final sample at the crash) |
 | AX-CI | P3 (CI infrastructure / test) | v1.12.30 CI: browser install hit an apt 403 on the runner (transient; the re-run installed it), then the AM resize test compared the camera aspect with the window, not the game container | ✅ test fixed in 1.12.31; the apt error was GitHub-side |
-| AX-note | — | Touch: blur clears left/right but not the touch id map; a touch that never gets touchend might re-apply steering. Not reproducible without a real device | 🟡 touch-drag branch: blur, pause, run start and touchcancel now clear every touch (emulated test); real-device check still open |
+| AX-note | — | Touch: blur clears left/right but not the touch id map; a touch that never gets touchend might re-apply steering. Not reproducible without a real device | 🟡 1.12.36: blur, pause, run start and touchcancel now clear every touch (emulated test); real-device check still open |
 
 ## Found by regression pass AW (independent full review of `src/` on v1.12.29; no P0–P2)
 | # | Sev | Issue | Status |

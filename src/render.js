@@ -985,7 +985,7 @@ const Render = {
     const next = want > cur ? Math.min(want, cur + 120 * dt) : Math.max(want, cur - 20 * dt);
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
-    Render._ball = st;
+    Render._ball = st.alive && !view.hideBall ? st : null; // a shattered, hidden sphere hides no decorations (pass BC)
     Render.updateTrack(st.s - 10, st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);

@@ -2,8 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [Unreleased] — touch controls (branch `touch-drag`)
+## [1.12.36] — 2026-12-16 — Touch gestures and review fixes (pass BC)
 
+Adds the owner-requested touch gestures (drag to steer, swipe up to jump, swipe down to fast-fall), developed and tested on the `touch-drag` branch, and fixes the four P3 issues from regression pass BC, an independent full review of `src/` on v1.12.35 (KNOWN_ISSUES BC1–BC4; BC1 completes the 1.12.35 same-mode comparison). Generator probes (2,536 bot runs) found nothing. CI and Pages for v1.12.35 were green on the first attempt.
+
+### Fixed (pass BC)
+- **"vs previous run" still compared different competitions (BC1):** Time Trial lengths, Custom courses, Daily days and Weekly weeks are separate. The last run now stores its competition key (an optional save field; older saves just show no comparison until the next run), and a run with developer tools is never compared.
+- **The error screen's "Reset settings and reload" erased the Custom course and Practice setup and replayed the tutorial (BC2):** it now shares Restore defaults' behaviour.
+- **"This session" statistics survived Reset progress and Import (BC3):** a new profile starts a new session.
+- **Decorations were hidden around the shattered, invisible sphere after a crash (BC4):** only a visible, live sphere hides them.
+
+### Touch controls
 Touch layout only; keyboard, gamepad, mouse-clickable arrows, physics and jump height are unchanged.
 
 ### Changed
@@ -28,6 +37,8 @@ Touch layout only; keyboard, gamepad, mouse-clickable arrows, physics and jump h
 - The existing mobile browser test and the portrait-phone deployment test steer by dragging instead of holding a screen half.
 - Every behaviour was mutation-checked.
 - **Not phone-tested:** no real iPhone or Android device was available.
+- CI found the landing check racing the frame on a slow runner: a swipe's fast fall now ends the moment the sphere is grounded, and the test waits for it.
+- New browser test for BC1–BC4 (the error-screen reset is clicked and the page really reloads). Every fix was mutation-checked.
 
 ## [1.12.35] — 2026-12-16 — Review fixes (pass BB)
 

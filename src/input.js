@@ -79,7 +79,13 @@ const Input = {
     for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
     return Input.touch.drop || Input.touchSwipeDrop() || Input.pad.drop;
   },
-  touchSwipeDrop() { for (const p of Input.touch.pts.values()) if (p.drop) return true; return false; },
+  // a swipe's fast fall lasts while the sphere is airborne: on landing it ends at once, whatever the frame timing
+  touchSwipeDrop() {
+    const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
+    if (st && st.grounded) { Input.touchLanded(); return false; }
+    for (const p of Input.touch.pts.values()) if (p.drop) return true;
+    return false;
+  },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }

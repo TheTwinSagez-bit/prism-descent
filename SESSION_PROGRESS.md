@@ -464,6 +464,19 @@
   - under the strict rule the count restarts.
 - **v1.12.35, "Review fixes (pass BB)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 82, deploy 10.
 
+- **v1.12.35** pushed as `e8498e7`; CI and Pages succeeded on the first attempt.
+- **Owner request (touch controls):** drag to steer, swipe up to jump, swipe down to fast-fall, touch layout only. Built on branch `touch-drag` (`3e241df`) after the v1.12.35 checkpoint; not merged or published on its own.
+  - Emulated touch tests in Chromium (Pixel 5 and iPhone 13 viewports, phone landscape), all mutation-checked.
+  - No real phone and no Safari / WebKit engine available, so iPhone results are Chromium emulation; recorded as TD-real.
+  - Branch CI failed one landing-timing check on a slow runner (TD-CI); fixed in 1.12.36.
+  - Decision: the ▲ / ▼ buttons stay on touch devices as an alternative; the ◀ ▶ arrows only with *On-screen buttons: Always* (desktop layout unchanged).
+- **Regression pass BC** (v1.12.35):
+  - the fresh-clone suite of `e8498e7` was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 82, deploy 10);
+  - the independent review found no P0–P2 and four P3 (BC1–BC4; BC1 completes the 1.12.35 comparison fix);
+  - generator probes (2,536 bot runs) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.36, "Touch gestures and review fixes (pass BC)":** the touch branch merged with the BC fixes; local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 87, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

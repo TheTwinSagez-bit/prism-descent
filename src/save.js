@@ -129,7 +129,7 @@ const Save = {
     d.theme.favorites = d.theme.favorites.filter(Color.valid).slice(0, 24);
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
-    { const L = d.lastRun; d.lastRun = L && typeof L === 'object' && !Array.isArray(L) && Number.isFinite(L.score) ? { score: Math.max(0, L.score), dist: Number.isFinite(L.dist) ? Math.max(0, L.dist) : 0, time: Number.isFinite(L.time) ? Math.max(0, L.time) : 0, mode: typeof L.mode === 'string' ? L.mode.slice(0, 32) : 'classic', speed: Number.isFinite(L.speed) ? Math.max(0, L.speed) : 0, date: Number.isFinite(L.date) ? L.date : 0 } : null; }
+    { const L = d.lastRun; d.lastRun = L && typeof L === 'object' && !Array.isArray(L) && Number.isFinite(L.score) ? { score: Math.max(0, L.score), dist: Number.isFinite(L.dist) ? Math.max(0, L.dist) : 0, time: Number.isFinite(L.time) ? Math.max(0, L.time) : 0, mode: typeof L.mode === 'string' ? L.mode.slice(0, 32) : 'classic', speed: Number.isFinite(L.speed) ? Math.max(0, L.speed) : 0, date: Number.isFinite(L.date) ? L.date : 0, k: typeof L.k === 'string' ? L.k.slice(0, 200) : '', dev: L.dev === true } : null; }
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
     { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? cpSlice(v.name, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
     if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = cpSlice(d.settings.custom.name, 32);
@@ -195,5 +195,12 @@ const Save = {
     return Save.data;
   },
   // progress reset: everything but the player's settings (controls, graphics, audio, accessibility, rules) starts over
+  // default settings, keeping the player's mode setups (Custom course, Practice, Zen speed, Time Trial length) and the
+  // finished tutorial: Settings -> Restore defaults and the error screen's reset share it (passes BA, BC)
+  defaultSettings(old) {
+    const n = Save.validate({}).settings; n.tutorialDone = true;
+    if (old) for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) if (old[k] != null) n[k] = JSON.parse(JSON.stringify(old[k]));
+    return n;
+  },
   reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };

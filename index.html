@@ -340,7 +340,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.35';
+const VERSION = '1.12.36';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1058,7 +1058,7 @@ const Save = {
     d.theme.favorites = d.theme.favorites.filter(Color.valid).slice(0, 24);
     d.theme.recent = d.theme.recent.filter(Color.valid).slice(0, 16);
     d.theme.locks = d.theme.locks.filter((k) => COLOR_KEYS.includes(k));
-    { const L = d.lastRun; d.lastRun = L && typeof L === 'object' && !Array.isArray(L) && Number.isFinite(L.score) ? { score: Math.max(0, L.score), dist: Number.isFinite(L.dist) ? Math.max(0, L.dist) : 0, time: Number.isFinite(L.time) ? Math.max(0, L.time) : 0, mode: typeof L.mode === 'string' ? L.mode.slice(0, 32) : 'classic', speed: Number.isFinite(L.speed) ? Math.max(0, L.speed) : 0, date: Number.isFinite(L.date) ? L.date : 0 } : null; }
+    { const L = d.lastRun; d.lastRun = L && typeof L === 'object' && !Array.isArray(L) && Number.isFinite(L.score) ? { score: Math.max(0, L.score), dist: Number.isFinite(L.dist) ? Math.max(0, L.dist) : 0, time: Number.isFinite(L.time) ? Math.max(0, L.time) : 0, mode: typeof L.mode === 'string' ? L.mode.slice(0, 32) : 'classic', speed: Number.isFinite(L.speed) ? Math.max(0, L.speed) : 0, date: Number.isFinite(L.date) ? L.date : 0, k: typeof L.k === 'string' ? L.k.slice(0, 200) : '', dev: L.dev === true } : null; }
     d.cosmetics = Cosmetics.sanitize(d.cosmetics);
     { const cb = {}; for (const [k, v] of Object.entries(d.courseBests || {}).slice(0, 200)) if (/^c[0-9a-z]{1,13}$/.test(k) && v && typeof v === 'object' && Number.isFinite(v.best)) cb[k] = { best: Math.max(0, v.best), dist: Number.isFinite(v.dist) ? Math.max(0, v.dist) : 0, name: typeof v.name === 'string' ? cpSlice(v.name, 32) : '', date: Number.isFinite(v.date) ? v.date : 0 }; d.courseBests = cb; }
     if (typeof d.settings.custom.name !== 'string') d.settings.custom.name = ''; d.settings.custom.name = cpSlice(d.settings.custom.name, 32);
@@ -1124,6 +1124,13 @@ const Save = {
     return Save.data;
   },
   // progress reset: everything but the player's settings (controls, graphics, audio, accessibility, rules) starts over
+  // default settings, keeping the player's mode setups (Custom course, Practice, Zen speed, Time Trial length) and the
+  // finished tutorial: Settings -> Restore defaults and the error screen's reset share it (passes BA, BC)
+  defaultSettings(old) {
+    const n = Save.validate({}).settings; n.tutorialDone = true;
+    if (old) for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) if (old[k] != null) n[k] = JSON.parse(JSON.stringify(old[k]));
+    return n;
+  },
   reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };
 
@@ -3821,7 +3828,7 @@ const Render = {
     const next = want > cur ? Math.min(want, cur + 120 * dt) : Math.max(want, cur - 20 * dt);
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
-    Render._ball = st;
+    Render._ball = st.alive && !view.hideBall ? st : null; // a shattered, hidden sphere hides no decorations (pass BC)
     Render.updateTrack(st.s - 10, st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
@@ -4296,6 +4303,8 @@ const ACH = [
 const ACH_XP = [0, 100, 250, 500];
 
 const Session = { runs: 0, best: 0, distance: 0, time: 0, bestDist: 0 };
+// a new profile (Reset progress, Import) starts a new session too (pass BC)
+function resetSession() { Object.assign(Session, { runs: 0, best: 0, distance: 0, time: 0, bestDist: 0 }); }
 
 const Progress = {
   onUnlock: null, onLevel: null,
@@ -4404,7 +4413,10 @@ const Progress = {
       if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
       W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
-    const last = D.lastRun && D.lastRun.mode === run.mode ? D.lastRun : null; // 'vs previous run' only against the same mode (pass BB)
+    // 'vs previous run' only against a run of the same competition (record key, Custom course, Daily day, Weekly week),
+    // and never with developer tools on either side (passes BB, BC)
+    const cmpKey = run.courseKey ? 'c:' + run.courseKey : run.mode === 'daily' ? 'd:' + (run.dailyKey || '') : run.mode === 'weekly' ? 'w:' + (run.weekKey || isoWeekKey()) : 'k:' + run.key;
+    const L0 = D.lastRun, last = L0 && L0.k === cmpKey && !L0.dev && !run.debugUsed ? L0 : null;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
     const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
     run.xpGiven = Math.max(run.xpGiven || 0, xpFull);
@@ -4412,7 +4424,7 @@ const Progress = {
     if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
     const ach = Progress.check(run.mode === 'practice' || run.mode === 'zen' || run.invincible || run.debugUsed ? null : run);
-    D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now() };
+    D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now(), k: cmpKey, dev: !!run.debugUsed };
     Save.write();
     return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
   },
@@ -4506,7 +4518,13 @@ const Input = {
     for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
     return Input.touch.drop || Input.touchSwipeDrop() || Input.pad.drop;
   },
-  touchSwipeDrop() { for (const p of Input.touch.pts.values()) if (p.drop) return true; return false; },
+  // a swipe's fast fall lasts while the sphere is airborne: on landing it ends at once, whatever the frame timing
+  touchSwipeDrop() {
+    const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
+    if (st && st.grounded) { Input.touchLanded(); return false; }
+    for (const p of Input.touch.pts.values()) if (p.drop) return true;
+    return false;
+  },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
@@ -5335,7 +5353,7 @@ const SCREENS = {
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
       const doImport = async (t) => {
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
@@ -5348,8 +5366,8 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
-          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { const old = Save.data.settings; Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) Save.data.settings[k] = old[k]; /* a loaded course is not lost (pass BA) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
@@ -5463,7 +5481,7 @@ const SCREENS = {
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', onclick: () => location.reload() }, 'Reload'),
         el('button', { class: 'btn', onclick: () => { Save.data.settings.gfx = Object.assign(Save.data.settings.gfx, GFX_PRESETS.low, { preset: 'low' }); Save.write(); location.reload(); } }, 'Lower graphics and reload'),
-        el('button', { class: 'btn danger', onclick: () => { const keep = Save.data; keep.settings = Save.validate({}).settings; Save.write(); location.reload(); } }, 'Reset settings and reload'))));
+        el('button', { class: 'btn danger', onclick: () => { const keep = Save.data; keep.settings = Save.defaultSettings(keep.settings); Save.write(); location.reload(); } }, 'Reset settings and reload'))));
   },
 };
 

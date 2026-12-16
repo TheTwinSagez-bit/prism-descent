@@ -1694,6 +1694,51 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass BC: vs previous run needs the same competition; error-screen reset keeps mode setups; a new profile starts a new session; a hidden sphere hides no decorations', async () => {
+    const m = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const p = await m.newPage(); watch(p);
+    try {
+      await p.goto(url);
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      const r = await p.evaluate(async () => {
+        const out = {}; Save.data.settings.tutorialDone = true; Main.autoPause = () => {};
+        const rf = Render.frame; Render.frame = () => {};
+        const crash = (mode, f) => { Main.startRun(mode, { seed: 'BCV', instant: true }); if (f) f(Main.run); Main.update(1 / 60); Main.run.st.x += 40; for (let i = 0; i < 600 && !Main.run.over; i++) Main.update(1 / 60); const sum = Main.lastSummary; Main.quitToMenu(); return sum; };
+        // Time Trial lengths are separate competitions
+        Save.data.settings.timeTrial = 180; crash('timetrial'); Save.data.settings.timeTrial = 30;
+        const t1 = crash('timetrial'), t2 = crash('timetrial');
+        // developer tools on either side: no comparison
+        crash('classic'); const d1 = crash('classic', (run) => { run.debugUsed = true; }); const d2 = crash('classic');
+        out.cmp = [t1.last === null, !!t2.last, d1.last === null, d2.last === null, Save.data.lastRun.k];
+        // a new profile starts a new session (Reset progress)
+        const runs0 = Session.runs; UI.confirm = () => Promise.resolve(true); UI.show('settings', { tab: 'data' });
+        [...document.querySelectorAll('#ui button')].find((b) => /^Reset progress/.test(b.textContent)).click(); await new Promise((res) => setTimeout(res, 50));
+        out.session = [runs0, Session.runs];
+        crash('classic'); const runs1 = Session.runs; UI.show('settings', { tab: 'data' });
+        document.querySelector('#ui textarea').value = Save.exportText();
+        [...document.querySelectorAll('#ui button')].find((b) => /^Import pasted/.test(b.textContent)).click(); await new Promise((res) => setTimeout(res, 50));
+        out.session.push(runs1, Session.runs);
+        // the shattered sphere after a crash hides no decorations
+        Render.frame = rf; Main.startRun('classic', { seed: 'BCB', instant: true }); for (let i = 0; i < 3; i++) Main.update(1 / 60);
+        const alive = Render._ball === Main.run.st; Main.run.st.x += 40; let hid = 0, n = 0;
+        for (let i = 0; i < 300; i++) { Main.update(1 / 60); if (!Main.run.st.alive) { n++; if (Render._ball) hid++; } }
+        out.ball = [alive, n, hid]; Main.quitToMenu();
+        // error screen: Reset settings and reload keeps the mode setups (the page reloads)
+        const S = Save.data.settings; S.custom.seed = 'BC-COURSE'; S.practice.startSpeed = 33; S.zenSpeed = 27; S.timeTrial = 90; S.gfx.ghost = false; Save.write();
+        UI.show('error', { msg: 'test' });
+        setTimeout(() => [...document.querySelectorAll('#ui button')].find((b) => /^Reset settings and reload/.test(b.textContent)).click(), 10);
+        return out;
+      });
+      await p.waitForEvent('load', { timeout: 30000 });
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      const after = await p.evaluate(() => { const S = Save.data.settings; return [S.custom.seed, S.practice.startSpeed, S.zenSpeed, S.timeTrial, S.gfx.ghost, S.tutorialDone, UI.current]; });
+      ok(r.cmp[0] && r.cmp[1] && r.cmp[2] && r.cmp[3] && r.cmp[4] === 'k:classic', 'vs previous run compares the same competition, no developer-tool runs: ' + JSON.stringify(r));
+      ok(r.session[0] > 0 && r.session[1] === 0 && r.session[2] > 0 && r.session[3] === 0, 'Reset progress and Import start a new session: ' + JSON.stringify(r));
+      ok(r.ball[0] && r.ball[1] > 30 && r.ball[2] === 0, 'no decoration hidden around a shattered sphere: ' + JSON.stringify(r));
+      ok(after[0] === 'BC-COURSE' && after[1] === 33 && after[2] === 27 && after[3] === 90 && after[4] !== false && after[5] === true, 'error-screen reset keeps mode setups and the tutorial: ' + JSON.stringify(after));
+    } finally { await m.close(); }
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
@@ -2085,7 +2130,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
         await touch('touchMove', [[cx, cy + D * 0.2]]); const d1 = await st();
         await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
-        await ground(); await p.waitForTimeout(100); const d3 = await st();
+        await ground(); await p.waitForFunction(() => !Input.drop(), null, { timeout: 3000 }).catch(() => {}); const d3 = await st();
         ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
         ok(!d3.drop, 'fast fall ends when the sphere lands (finger still down): ' + JSON.stringify(d3));
         await touch('touchEnd', []);
