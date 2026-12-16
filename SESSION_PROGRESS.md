@@ -396,6 +396,15 @@
   - under the strict rule the count restarts.
 - **v1.12.27, "Review fixes (pass AT)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 74, deploy 10.
 
+- **v1.12.27** pushed as `ab742ff`; Pages succeeded; **CI failed** four browser tests (AU-CI: the new ghost test drew every frame and took 138 s; a resize test slept a fixed 250 ms). Not a game defect; fixed in the tests in 1.12.28.
+- **Regression pass AU** (v1.12.27):
+  - the fresh-clone suite of `ab742ff` was green locally (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 74, deploy 10);
+  - the independent review found no P0–P2 and three P3 (AU1–AU3, frame clock vs physics clock);
+  - generator probes (7,228 lethal runs) found nothing;
+  - under the strict rule the count restarts.
+- **Decision (AU2/AU3):** the run clock is now the physics clock (`run.time = st.t`), so time, distance, Time Trial end and ghost all read one clock. It lags the frame clock by under one 1/120 s step, which is not visible.
+- **v1.12.28, "Review fixes (pass AU)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 75, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

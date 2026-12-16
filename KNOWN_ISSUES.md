@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AU (independent full review of `src/` on v1.12.27; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AU1 | P3 (cosmetic) | HUD ghost gap read the previous frame's ghost: "1 m ahead" on the same line at 60 Hz; stale gap on the first frame of a restart | ✅ fixed in 1.12.28 |
+| AU2 | P3 (fairness, minor) | Time Trial ended on the frame clock: the last step (~0.7 m) depended on the refresh rate | ✅ fixed in 1.12.28 (run clock = physics clock) |
+| AU3 | P3 (records, minor) | A crash could add up to one frame of post-crash time to the run | ✅ fixed in 1.12.28 |
+| AU-CI | P3 (test infrastructure) | CI for v1.12.27 failed: the new ghost test rendered every frame (138 s) and the AM resize test slept a fixed 250 ms | ✅ fixed in 1.12.28 (no drawing in long physics tests; wait for the resize) |
+
 ## Found by regression pass AT (independent full review of `src/` on v1.12.26; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.28] — 2026-12-16 — Review fixes (pass AU)
+
+Patch from regression pass AU, an independent full review of `src/` on v1.12.27. It found no P0–P2 and three P3 (KNOWN_ISSUES AU1–AU3), all places where the frame clock and the physics clock still disagreed. Generator probes (7,228 lethal runs on fresh seeds, every rooftop route completed) found nothing. Pages for v1.12.27 deployed; its CI failed (see AU-CI below), fixed in the tests here.
+
+### Fixed
+- **The HUD ghost gap was one frame behind the drawn ghost (AU1):** racing your own ghost on the same line, the HUD said "Ghost: 1 m ahead" at 60 Hz (and up to 2 m at 30 Hz) instead of "level", and the first frame after an instant restart showed the previous run's gap. The ghost position is now computed before the HUD reads it. (1.12.27 fixed the drawn ghost; this fixes the text.)
+- **A Time Trial ended on the frame clock (AU2):** at 75 Hz and above the last physics step (about 0.7 m) was cut, so the final distance depended on the refresh rate. The run clock is now the physics clock, and the trial ends when less than one step remains.
+- **A crash could add up to one frame of time after the crash to the run (AU3):** the run time now stops on the step the crash happened.
+
+### Tests
+- New browser test: at 30 Hz the HUD reads "Ghost: level" on your own ghost's line; a 30 s Time Trial ends on the same step at 60 and 144 Hz; a crashed run's time equals its physics time. Mutation-checked.
+- **AU-CI:** CI for v1.12.27 failed four browser tests. The 1.12.27 ghost test drew every simulated frame (138 s locally, past the limit on the slower runner), and the pass AM resize test slept a fixed 250 ms for a resize. The ghost and new AU tests now step physics without drawing (0.4 s), and the resize test waits until the camera has the new aspect.
+
 ## [1.12.27] — 2026-12-16 — Review fixes (pass AT)
 
 Patch from regression pass AT, an independent full review of `src/` on v1.12.26. It found no P0–P2 and one P3 (KNOWN_ISSUES AT1). Generator probes (3,544 lethal runs on fresh seeds plus 1,836 chain-tunnel configurations with 7,408 roof-to-roof jumps, all landing) found nothing. CI and Pages for v1.12.26 were green on the first attempt.

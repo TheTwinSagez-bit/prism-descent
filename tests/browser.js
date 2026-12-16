@@ -1149,9 +1149,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.pause(); Main.update(1 / 60); out.f0 = Render.camera.fov; out.t0 = Render.fovTarget(Main.run.st);
       return out;
     });
-    await page.setViewportSize({ width: 390, height: 844 }); await wait(250);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => { Main.update(1 / 60); return Math.abs(Render.camera.aspect - innerWidth / innerHeight) < 0.01 && innerWidth === 390; }, null, { timeout: 10000 });
     const b = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f1: Render.camera.fov, t1: Render.fovTarget(Main.run.st), asp: Render.camera.aspect, screen: UI.current }; return o; });
-    await page.setViewportSize({ width: 1280, height: 720 }); await wait(250);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForFunction(() => { Main.update(1 / 60); return Math.abs(Render.camera.aspect - innerWidth / innerHeight) < 0.01 && innerWidth === 1280; }, null, { timeout: 10000 });
     const c = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f2: Render.camera.fov }; Main.quitToMenu(); return o; });
     const r = Object.assign(a, b, c);
     ok(r.practiceIdle === 'paused', 'idle Practice pauses itself: ' + JSON.stringify(r));
@@ -1372,9 +1374,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('review pass AT: a ghost recorded at 60 Hz is raced at 144 Hz on the same line', async () => {
     const r = await ev(() => {
-      const out = {}, ap = Main.autoPause, saved = Save.data.ghosts.classic;
+      const out = {}, ap = Main.autoPause, saved = Save.data.ghosts.classic, rf = Render.frame;
       Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null);
-      Main.autoPause = () => {}; Main.autopilot = true;
+      Main.autoPause = () => {}; Main.autopilot = true; Render.frame = () => {}; // physics and ghost only: drawing thousands of frames is slow on CI
       try {
         Main.startRun('classic', { seed: 'ATGHOST1', instant: true });
         for (let i = 0; i < 60 * 25 && Main.run.st.alive; i++) { Main.paused = false; Main.update(1 / 60); }
@@ -1383,11 +1385,44 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         let mx = 0, n = 0;
         for (let i = 0; i < 144 * 22 && Main.run.st.alive; i++) { Main.update(1 / 144); if (Render.ghost) { n++; mx = Math.max(mx, Math.abs(Main.run.st.s - Render.ghost[0])); } }
         out.mx = mx; out.n = n; out.v = Main.run.st.vs;
-      } finally { Main.autopilot = false; Main.autoPause = ap; Main.quitToMenu(); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; }
+      } finally { Render.frame = rf; Main.autopilot = false; Main.autoPause = ap; Main.quitToMenu(); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; }
       return out;
     });
     ok(r.saved && r.ghost && r.n > 1000 && r.v > 40, 'ghost raced: ' + JSON.stringify(r));
     ok(r.mx < 0.15, 'ghost stays on the recorded line at another frame rate: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AU: the HUD ghost gap uses the ghost of this frame; Time Trial and crash times are on the physics clock at any frame rate', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, saved = Save.data.ghosts.classic, tt = Save.data.settings.timeTrial, rf = Render.frame;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {}; Main.autopilot = true; Render.frame = () => {};
+      try {
+        // AU1: race your own ghost at 30 Hz on the same line: the HUD says level, never a frame ahead
+        Main.startRun('classic', { seed: 'AUGHOST1', instant: true });
+        for (let i = 0; i < 60 * 15 && Main.run.st.alive; i++) Main.update(1 / 60);
+        out.saved = Ghost.save(Main.run, 1e9); Main.quitToMenu();
+        Main.startRun('classic', { seed: 'AUGHOST1', instant: true }); let notLevel = 0, n = 0;
+        for (let i = 0; i < 30 * 12 && Main.run.st.alive; i++) { Main.update(1 / 30); if (i > 30) { n++; if (!/Ghost: level/.test(UI._hud.left.textContent)) notLevel++; } }
+        out.hud = [n, notLevel]; Main.quitToMenu();
+        // AU2: a 30 s Time Trial ends on the same physics step at 60 and 144 Hz
+        Save.data.settings.timeTrial = 30; out.tt = [];
+        for (const hz of [60, 144]) {
+          Main.startRun('timetrial', { seed: 'AUTT1', instant: true });
+          for (let i = 0; i < 12000; i++) { if (Main.run.st.t >= 24 - 1e-9) break; Main.update(1 / 120); } // the same 24 s at 120 Hz, then the last 6 s at hz
+          for (let i = 0; i < hz * 7 && Main.state === 'playing'; i++) Main.update(1 / hz);
+          out.tt.push([Main.state, Main.run.time, +Main.run.st.t.toFixed(4), +Main.run.dist.toFixed(3)]); Main.quitToMenu();
+        }
+        // AU3: a crash stops the run clock on the step it happened
+        Main.autopilot = false; Main.startRun('classic', { seed: 'AUCRASH', instant: true });
+        for (let i = 0; i < 20; i++) Main.update(1 / 60); Main.run.st.x += 40; for (let i = 0; i < 300 && Main.run.st.alive; i++) Main.update(1 / 20);
+        out.crash = [Main.run.st.alive, Main.run.time, Main.run.st.t];
+      } finally { Render.frame = rf; Main.autopilot = false; Main.autoPause = ap; Save.data.settings.timeTrial = tt; Main.quitToMenu(); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; }
+      return out;
+    });
+    ok(r.saved && r.hud[0] > 200 && r.hud[1] === 0, 'HUD ghost gap reads level on the same line at 30 Hz: ' + JSON.stringify(r));
+    ok(r.tt.every((x) => x[0] === 'over' && x[1] === 30) && r.tt[0][2] === r.tt[1][2] && r.tt[0][3] === r.tt[1][3], 'Time Trial ends on the same step at 60 and 144 Hz: ' + JSON.stringify(r));
+    ok(r.crash[1] === r.crash[2], 'run time is the physics time: ' + JSON.stringify(r));
     await toMenu();
   });
 
@@ -1516,7 +1551,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('time trial ends with "Time!"', async () => {
-    await ev(() => { Main.autopilot = true; Save.data.settings.timeTrial = 30; Main.startRun('timetrial', { instant: true }); Main.run.time = 28.5; });
+    await ev(() => { Main.autopilot = true; Save.data.settings.timeTrial = 30; Main.startRun('timetrial', { instant: true }); Main.run.time = Main.run.st.t = 28.5; }); // the run clock is the physics clock (pass AU)
     await page.waitForFunction(() => Main.state === 'over', null, { timeout: 8000 });
     ok(await ev(() => Main.run.result === 'time'), 'result');
     await ev(() => { Main.autopilot = false; }); await toMenu();

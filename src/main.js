@@ -497,7 +497,7 @@ const Main = {
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
         // whatever the frame rate (pass AE)
-        const left = run.timeLimit ? run.timeLimit - run.time : Infinity;
+        const left = run.timeLimit ? run.timeLimit - st.t : Infinity;
         let n = 0, used = 0;
         while (Main.acc >= SIM_DT && n++ < 40 && used + SIM_DT <= left + 1e-9) {
           used += SIM_DT;
@@ -510,12 +510,14 @@ const Main = {
           Main.roofTick(run, st, st.s - s0);
           if (!st.alive) break;
         }
-        run.time += dt * scale;
+        // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
+        // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
+        run.time = st.t;
         run.dist = Math.max(0, st.s - 4);
         if (st.alive) Ghost.sample(run, st);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
-        if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
+        if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
@@ -543,6 +545,7 @@ const Main = {
         }
       }
       Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
+      Render.ghost = Main.ghostPos(); // this frame's ghost, before the HUD measures the gap to it (pass AU)
       UI.updateHud(run, Main.fps);
     }
     if (Main.debug) Main.dbgFrame(st);
@@ -555,9 +558,7 @@ const Main = {
     if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
-    const R0 = Main.run; let gp = null;
-    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); }
-    Render.ghost = gp;
+    Render.ghost = Main.ghostPos();
     if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)
@@ -576,6 +577,12 @@ const Main = {
     const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
     Progress.stat('screenshots');
     UI.toast(ok ? 'Screenshot saved to your downloads' : 'Your browser blocked the download');
+  },
+  // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
+  ghostPos() {
+    const R0 = Main.run;
+    if (!(R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state))) return null;
+    const gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); return gp;
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
