@@ -232,6 +232,12 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AD (independent full review of `src/` on v1.12.9; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AD1 | P3 | Spinner bar tips collided up to 0.18 m before the drawn bar (capsule collision vs shorter drawn box) | ✅ fixed in 1.12.10 |
+| AD2 | P3 (tests) | The AC1 checkpoint reset (hop marker, flight count) had no test | ✅ test added in 1.12.10 |
+
 ## Found by regression pass AC (independent full review of `src/` on v1.12.8; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

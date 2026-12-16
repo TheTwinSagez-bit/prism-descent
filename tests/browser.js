@@ -839,6 +839,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           const p0 = W(os, sp.x, h), p1 = W(os + e * Math.sin(a), sp.x + e * Math.cos(a), h);
           const phys = norm([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]), drawn = norm(col(Render.T.boxes, 0, 0));
           out.bars.push(+Math.abs(phys[0] * drawn[0] + phys[1] * drawn[1] + phys[2] * drawn[2]).toFixed(4));
+          out.barLen = +Math.hypot(...col(Render.T.boxes, 0, 0)).toFixed(4); out.reach = sp.len * 2 + sp.th; // capsule tip to tip
         }
         out.hub = { r: +Math.hypot(...col(Render.T.pillars, 0, 0)).toFixed(4), h: +Math.hypot(...col(Render.T.pillars, 0, 1)).toFixed(4), barHalf: sp.th / 2, top: sp.hb + sp.ht };
         const sl = { type: 'slider', x: 0, amp: 1.6, freq: 1.4, ph: 0.3, w: 1.2, d: 0.8, hb: 0, ht: 1.2, so: 2 };
@@ -854,8 +855,28 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return out;
     });
     ok(r.bars.every((d) => d > 0.999), 'spinner bar drawn along its collision direction at every angle: ' + JSON.stringify(r));
+    ok(Math.abs(r.barLen - r.reach) < 1e-3, 'spinner bar drawn as long as it collides (tip to tip): ' + JSON.stringify(r));
     ok(r.hub.r <= r.hub.barHalf + 1e-6 && r.hub.h <= r.hub.top + 1e-6, 'spinner hub no bigger than the colliding bar: ' + JSON.stringify(r));
     ok(r.slider < 1e-6 && r.tile < 1e-6, 'slider and moving tile drawn where they collide: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AD: a Practice checkpoint re-arms hurdles (row hop marker and flight count cleared)', async () => {
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      const P = Save.data.settings.practice, cp = P.checkpoints; P.checkpoints = true;
+      Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      const st = Main.run.st, row = Track.row(Math.floor(st.s / ROW) + 3);
+      const o = { type: 'block', x: 0, so: 1, amp: 0, freq: 0, ph: 0, hb: 0, ht: 0.45, w: 1, d: 0.5 };
+      row.obs.push(o);
+      st.flight = 3; o.over = 3; o.nm = true; row.hurdled = 3; // as after hopping it on flight 3
+      out.can = Main.canCheckpoint(); Main.restartCheckpoint();
+      out.flight = Main.run.st.flight; out.over = o.over; out.nm = o.nm; out.hurdled = row.hurdled;
+      row.obs.splice(row.obs.indexOf(o), 1); P.checkpoints = cp; Main.quitToMenu();
+      return out;
+    });
+    ok(r.can && r.flight === 0 && !r.over && !r.nm && !r.hurdled, 'checkpoint clears hop state so the same hurdle can score again: ' + JSON.stringify(r));
     await toMenu();
   });
 

@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.10] — 2026-12-16 — Review fixes (pass AD)
+
+Patch from regression pass AD, an independent full review of `src/` on v1.12.9. It found no P0–P2 and one P3 (KNOWN_ISSUES AD1), plus one test gap. It re-verified every recent drawn-versus-collision, scoring and window fix. CI and Pages for v1.12.9 were green.
+
+### Fixed
+- **Spinner bar tips (AD1):** the bar collides as a capsule reaching half its thickness past each end, but was drawn stopping at its nominal length, so the tips collided up to 0.18 m before the drawn bar. The bar is now drawn that much longer, so its ends are where they collide. Collision is unchanged, so records and ghosts are unaffected.
+
+### Tests
+- The drawn-vs-collision browser test now also checks the spinner bar's drawn length against its collision reach (fails on the v1.12.9 renderer).
+- New browser test: a Practice checkpoint clears the per-row hop marker, the obstacle hurdle flags and the flight count, so the same hurdle can score again after a restore (the AC1 checkpoint clause).
+
 ## [1.12.9] — 2026-12-16 — Review fixes (pass AC)
 
 Patch from regression pass AC, an independent full review of `src/` on v1.12.8. It found no P0–P2 and one P3 (KNOWN_ISSUES AC1). It also re-checked the pass-AB fixes (obstacle window, collapse window, spinner debris) and found them sound. CI and Pages for v1.12.8 were green.
