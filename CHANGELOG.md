@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.33] — 2026-12-16 — Review fixes (pass AZ) and CI test hardening
+
+Patch from regression pass AZ, an independent full review of `src/` on v1.12.32. It found no P0–P2 and three P3 (KNOWN_ISSUES AZ1–AZ3); AZ1 and AZ2 complete the 1.12.32 fixes AY5 and AY3. Generator probes (1,576 lethal runs and every rooftop route) found nothing. CI for v1.12.32 failed three browser tests that pass locally; those tests are now deterministic (AZ-CI).
+
+### Fixed
+- **The sphere could still pass through an open tunnel's arches (AZ1):** jumping off a rising ramp just before the tunnel climbs well above the normal jump height, and a sphere leaving the track sideways crossed the arch legs. Each arch is now sized for the highest apex reachable from the 30 rows before it, and an arch the sphere would still touch is not drawn while it is there.
+- **Some screens still rounded speeds up (AZ2):** the share card and text, Statistics → Previous run, and the km/h labels on the Zen, Practice and Custom speed sliders now round down like the HUD, results and records (a 319.68 km/h run reads 319 everywhere; Zen at 26 u/s reads 93 km/h on both the Modes card and the HUD).
+- **A Practice checkpoint restore kept the combo and rooftop chain (AZ3):** both now reset with the restored sphere.
+
+### Tests
+- New browser test: arch height allows for a ramp launch; an arch touching the sphere is not drawn; the share text, Previous run and Zen slider round down; a checkpoint restore clears the combo and chain. Every fix was mutation-checked.
+- CI hardening (AZ-CI): the fullscreen test waits for the fullscreen change instead of sleeping 400 ms; the resize test waits for the new window size and then runs the game's resize handler; the real-keyboard fast-fall test keeps its input check but no longer compares two hops over different terrain (the shortening is asserted deterministically in the unit suite).
+- Fixed a `//` comment in the pass AY browser test that swallowed its own cleanup line.
+
 ## [1.12.32] — 2026-12-16 — Review fixes (pass AY)
 
 Patch from regression pass AY, an independent full review of `src/` on v1.12.31. It found no P0–P2 and five P3 (KNOWN_ISSUES AY1–AY5); only AY2 is in the 1.12.31 changes. Generator probes (3,304 lethal runs, every rooftop route ridden) found nothing. CI and Pages for v1.12.31 were green on the first attempt.

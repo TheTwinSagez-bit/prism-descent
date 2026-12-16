@@ -227,7 +227,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     };
     const [n, d] = [await flight(false), await flight(true)];
     ok(!n[1] && d[1], 'fast-fall flag ' + JSON.stringify([n, d]));
-    ok(d[0] < n[0] * 0.85, 'fast fall shortens the flight ' + JSON.stringify([n, d]));
+    // how much shorter the flight is depends on the terrain under each hop and on real-time key timing on a slow runner;
+    // the exact shortening is asserted deterministically in tests/unit.js ('fast fall: shorter air time ...')
     ok((await ev(() => window.scrollY)) === 0 && (await state()) === 'playing', 'no scroll, still playing');
    } finally {
     await holdFocus(false);
@@ -1150,10 +1151,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return out;
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => { Main.update(1 / 60); const h = Render.host; return innerWidth === 390 && Render.W === h.clientWidth && Render.H === h.clientHeight && Math.abs(Render.camera.aspect - h.clientWidth / Math.max(1, h.clientHeight)) < 1e-6; }, null, { timeout: 10000 });
+    // the window has its new size; then the game's own resize handler runs (a headless runner may deliver the event late)
+    await page.waitForFunction(() => innerWidth === 390, null, { timeout: 10000 });
+    await ev(() => { window.dispatchEvent(new Event('resize')); Main.update(1 / 60); });
     const b = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f1: Render.camera.fov, t1: Render.fovTarget(Main.run.st), asp: Render.camera.aspect, screen: UI.current }; return o; });
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForFunction(() => { Main.update(1 / 60); const h = Render.host; return innerWidth === 1280 && Render.W === h.clientWidth && Render.H === h.clientHeight && Math.abs(Render.camera.aspect - h.clientWidth / Math.max(1, h.clientHeight)) < 1e-6; }, null, { timeout: 10000 });
+    // the window has its new size; then the game's own resize handler runs (a headless runner may deliver the event late)
+    await page.waitForFunction(() => innerWidth === 1280, null, { timeout: 10000 });
+    await ev(() => { window.dispatchEvent(new Event('resize')); Main.update(1 / 60); });
     const c = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f2: Render.camera.fov }; Main.quitToMenu(); return o; });
     const r = Object.assign(a, b, c);
     ok(r.practiceIdle === 'paused', 'idle Practice pauses itself: ' + JSON.stringify(r));
@@ -1540,7 +1545,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const run = Main.run, st = run.st, step = Physics.step; let k = 0;
         Physics.step = function (s) { const v = step.apply(this, arguments); if (s === st && ++k === 6) Scoring.bonus(run, 10); return v; };
         try { Main.update(0.1); } finally { Physics.step = step; }
-        out.combo = [k, +run.comboT.toFixed(6), +(4 - (k - 5) * SIM_DT).toFixed(6)]; // the hook awards it inside step 6, before that step's tick Main.autopilot = false; Main.quitToMenu();
+        out.combo = [k, +run.comboT.toFixed(6), +(4 - (k - 5) * SIM_DT).toFixed(6)]; /* the hook awards it inside step 6, before that step's tick */ Main.autopilot = false; Main.quitToMenu();
         // displays: 319.6 km/h top speed shows 319, not 320 (Reach 320 km/h is still locked)
         Save.data.stats.maxSpeed = 319.6 / KMH; out.stats = UI.statGroups(Save.data.stats, Save.data).flatMap((g) => g[1]).find((row) => row[0] === 'Top speed')[1];
         UI.show('achievements'); out.ach = /319 \/ 320/.test(document.getElementById('ui').textContent); UI.show('menu');
@@ -1559,6 +1564,49 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.combo[0] === 12 && r.combo[1] === r.combo[2], 'combo window counted from the step of the bonus: ' + JSON.stringify(r));
     ok(r.stats === '319 km/h' && r.ach, 'speeds and progress round down: ' + JSON.stringify(r));
     ok(r.ribs[0] > 0 && r.ribs[1] > r.ribs[2], 'open-tunnel ribs clear the highest jump at the track edge: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AZ: open-tunnel ribs allow for ramp launches and are never drawn through the sphere; every speed rounds down; a checkpoint restore clears the combo', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, last = Save.data.lastRun, cp = window.copyText, dl = window.downloadDataURL, P = Save.data.settings.practice, was = JSON.stringify(P), zs = Save.data.settings.zenSpeed;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {};
+      try {
+        // ribs: a steep rise before the tunnel raises the arch; a sphere on a leg hides just that rib
+        Object.assign(P, { segments: ['opentunnel'], tunnel: null, startSpeed: 30, accel: 0, checkpoints: false });
+        Main.startRun('practice', { instant: true }); Main.run.invincible = true;
+        for (let i = 0; i < 400 && Render.T.ribs.count === 0; i++) Main.update(1 / 30);
+        let ri = -1; for (let i = Track.base; i < Track.base + Track.rows.length; i++) { const q = Track.row(i); if (q && q.tunnel === 2 && i % 2 === 0 && Track.row(i - 5)) { ri = i; break; } }
+        const row = Track.row(ri), flat = Render._ribNeed(ri), t5 = Track.row(ri - 5).tiles[0], h1 = t5.h1;
+        t5.h1 = t5.h0 + 1.2; const steep = Render._ribNeed(ri); t5.h1 = h1;
+        const g = PHYS.GRAV * Track.P.gravity * 0.9, vu = Math.min(40, 0.6 * Track.P.vmax * 1.3) + Physics.jumpSpeed(Track.P);
+        out.need = [+flat.toFixed(2), +steep.toFixed(2), +(Math.max(t5.h0, t5.h0 + 1.2) + vu * vu / (2 * g) + 2 * PHYS.R + 0.5).toFixed(2)];
+        const sm = row.s0 + ROW / 2, w = row._tw, W = w + 2, H = Math.min(W * 3, Math.max(W * 0.85, (row._rn + 0.2) / Math.sqrt(1 - (w / W) ** 2)));
+        const count = (ball) => { Render._ball = ball; Render.updateTrack(sm - 0.5, sm + 0.5, Main.run.st.t); return Render.T.ribs.count; };
+        out.ribs = [count({ s: sm, x: 0, h: 0 }), count({ s: sm, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R }), count({ s: sm + 3, x: W * Math.cos(0.3), h: H * Math.sin(0.3) - 0.2 - PHYS.R })];
+        Main.quitToMenu();
+        // checkpoint restore: no combo or rooftop chain survives the crash
+        Object.assign(P, JSON.parse(was), { checkpoints: true });
+        Main.autopilot = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 400 && !Main.run.cps.length; i++) Main.update(1 / 30);
+        Object.assign(Main.run, { combo: 5, comboT: 3, mult: 2, roofChain: 3, onRoof: true }); Main.restartCheckpoint();
+        out.cp = [Main.run.cps.length, Main.run.combo, Main.run.comboT, Main.run.mult, Main.run.roofChain, Main.run.onRoof];
+        Main.autopilot = false; Main.quitToMenu();
+        // speeds: 319.68 km/h shows 319 on the share card text and the Previous run; the Zen slider label matches the HUD
+        let text = ''; window.copyText = (t) => { text = t; return Promise.resolve(true); }; window.downloadDataURL = () => true;
+        Render.frame = () => {}; Main.autopilot = true; Main.startRun('classic', { seed: 'AZS', instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+        UI.shareCard(Main.run, { score: 1, dist: 1, time: 1, maxSpeed: 88.8 }); out.share = /top speed 319 km\/h/.test(text);
+        Main.autopilot = false; Main.quitToMenu();
+        Save.data.lastRun = { score: 1, dist: 1, time: 1, mode: 'classic', speed: 88.8, date: 0 }; UI.show('stats');
+        out.prev = (document.getElementById('ui').textContent.split('Previous run')[1] || '').slice(0, 300);
+        Save.data.settings.zenSpeed = 26; UI.show('modes'); out.zen = document.getElementById('ui').textContent.includes(Math.floor(26 * KMH) + ' km/h') && !document.getElementById('ui').textContent.includes(Math.round(26 * KMH) + ' km/h');
+        UI.show('menu');
+      } finally { Render.frame = rf; Render._ball = null; Main.autopilot = false; Main.autoPause = ap; window.copyText = cp; window.downloadDataURL = dl; Save.data.lastRun = last; Save.data.settings.zenSpeed = zs; Object.assign(P, JSON.parse(was)); Main.quitToMenu(); }
+      return out;
+    });
+    ok(r.need[1] > r.need[0] + 1 && Math.abs(r.need[1] - r.need[2]) < 0.05, 'rib height allows for a jump off a rising ramp before the tunnel: ' + JSON.stringify(r));
+    ok(r.ribs[0] === 1 && r.ribs[1] === 0 && r.ribs[2] === 1, 'a rib touching the sphere is not drawn, others are: ' + JSON.stringify(r));
+    ok(r.cp[0] > 0 && r.cp[1] === 0 && r.cp[2] === 0 && r.cp[3] === 1 && r.cp[4] === 0 && r.cp[5] === false, 'checkpoint restore clears combo and chain: ' + JSON.stringify(r));
+    ok(r.share && /(^|[^0-9])319 km\/h\s*Top speed/.test(r.prev) && r.zen, 'share text, Previous run and the Zen slider round speeds down: ' + JSON.stringify(r));
     await toMenu();
   });
 
@@ -1790,11 +1838,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('fullscreen: menu button enters and leaves fullscreen', async () => {
     await toMenu();
     const b = await (await page.$('#menu-fullscreen')).boundingBox();
-    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await wait(400);
-    ok(await ev(() => !!document.fullscreenElement), 'entered fullscreen');
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    ok(await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false), 'entered fullscreen');
     const b2 = await (await page.$('#menu-fullscreen')).boundingBox();
-    await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2); await wait(400);
-    ok(await ev(() => !document.fullscreenElement), 'left fullscreen');
+    await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
+    ok(await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false), 'left fullscreen');
   });
 
   await t('save: persists across reload, corrupt save recovers with backup', async () => {

@@ -276,6 +276,26 @@ const Render = {
     a[o + 12] = p[0] - O[0]; a[o + 13] = p[1] - O[1]; a[o + 14] = p[2] - O[2]; a[o + 15] = 1;
   },
   _attr(mesh, name, i, a, b, c, d) { const arr = mesh.geometry.attributes[name].array, o = i * 4; arr[o] = a; arr[o + 1] = b; arr[o + 2] = c; arr[o + 3] = d; },
+  // the highest the sphere's top can be over open-tunnel row i: the apex of a jump from any surface in the
+  // 30 rows before it, launched with that surface's climb rate at 1.3 x top speed (gravity eased for pitch), plus a margin
+  _ribNeed(i) {
+    const P = Track.P || {}, g = PHYS.GRAV * (P.gravity || 1) * 0.9, vj = Physics.jumpSpeed(P), vs = (P.vmax || 60) * 1.3;
+    let top = Math.max(0.3, P.jumpH || 1.6);
+    for (let j = i - 30; j <= i; j++) {
+      const q = Track.row(j); if (!q) continue;
+      for (const t of q.tiles) { const vu = Math.min(40, Math.max(0, (t.h1 - t.h0) / ROW) * vs) + vj; top = Math.max(top, Math.max(t.h0, t.h1) + vu * vu / (2 * g)); }
+    }
+    return top + 2 * PHYS.R + 0.5;
+  },
+  // does the sphere (Render._ball, set by frame) touch the rib arch at s with half-width W and height H?
+  _ribTouch(s, W, H) {
+    const b = Render._ball, th = 0.035 * Math.max(W, H);
+    if (!b || Math.abs(b.s - s) > PHYS.R + th + 0.05) return false;
+    const y = b.h + PHYS.R + 0.2, lim = PHYS.R + th + 0.05;
+    for (let k = 0; k <= 64; k++) { const a = Math.PI * k / 64; if (Math.hypot(b.x - W * Math.cos(a), y - H * Math.sin(a)) < lim) return true; }
+    return false;
+  },
+  _ball: null,
   updateTrack(sFrom, sTo, time) {
     const T = Render.T;
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
@@ -346,11 +366,14 @@ const Render = {
         }
       } else if (r.tunnel === 2 && i % 2 === 0 && nrib < 500) {
         if (r._tw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); r._tw = m + 0.3; }
-        // decorative arch: its feet 2 m outside the track and high enough at the track edge to clear the highest jump
-        // (apex + sphere + margin), so the sphere never passes through a rib it cannot touch (pass AY)
-        const w = r._tw, W = w + 2, need = Math.max(0.3, (Track.P && Track.P.jumpH) || 1.6) + 2 * PHYS.R + 0.5;
-        const H = Math.max(W * 0.85, (need + 0.2) / Math.sqrt(1 - (w / W) * (w / W)));
-        Render._box(T.ribs, nrib, sm, 0, -0.2, W, H, W); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++;
+        // decorative arch: its feet 2 m outside the track and high enough at the track edge to clear the highest apex
+        // the sphere can reach there, a jump from a rising ramp before the tunnel included (passes AY, AZ)
+        if (r._rn == null) r._rn = Render._ribNeed(i);
+        const w = r._tw, W = w + 2, need = r._rn;
+        const H = Math.min(W * 3, Math.max(W * 0.85, (need + 0.2) / Math.sqrt(1 - (w / W) * (w / W))));
+        // and a rib the sphere would still touch (leaving the track sideways, or an unusually high flight) is not drawn
+        // while it is there, so the sphere never passes through a rib it cannot collide with (pass AZ)
+        if (!Render._ribTouch(sm, W, H)) { Render._box(T.ribs, nrib, sm, 0, -0.2, W, H, W); Render._attr(T.ribs, 'iData', nrib, 0, 0, 0, 0); nrib++; }
       }
       if (debug && nc < MAXT) {
         const c = (r.safe0 + r.safe1) / 2, hh = r.gap ? 0 : Track._corrH(r, 0.5);
@@ -944,6 +967,7 @@ const Render = {
     const next = want > cur ? Math.min(want, cur + 120 * dt) : Math.max(want, cur - 20 * dt);
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
+    Render._ball = st;
     Render.updateTrack(st.s - 10, st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);

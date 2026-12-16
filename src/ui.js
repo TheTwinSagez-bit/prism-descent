@@ -421,7 +421,7 @@ const SCREENS = {
       const M = MODES[m], key = Modes.key(m, S), rec = D.records[key];
       const opts = el('div');
       if (m === 'timetrial') opts.append(W.field('Duration', W.seg([[30, '30 s'], [60, '60 s'], [90, '90 s'], [180, '180 s']], S.timeTrial, (v) => { S.timeTrial = v; Save.touch(); UI.show('modes'); })));
-      if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'));
+      if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.floor(v * KMH) + ' km/h'));
       // Daily / Weekly cards update their own text in place at rollover: no screen rebuild, so focus, scroll and
       // open sections stay as they are (pass V)
       if (m === 'daily') {
@@ -449,7 +449,7 @@ const SCREENS = {
       if (m === 'practice') {
         const P = S.practice;
         opts.append(el('details', null, el('summary', { text: 'Practice options' }),
-          W.slider('Starting speed', P.startSpeed, 10, 70, 1, (v) => { P.startSpeed = v; Save.touch(); }, (v) => Math.round(v * KMH) + ' km/h'),
+          W.slider('Starting speed', P.startSpeed, 10, 70, 1, (v) => { P.startSpeed = v; Save.touch(); }, (v) => Math.floor(v * KMH) + ' km/h'),
           W.slider('Acceleration', P.accel, 0, 3, 0.1, (v) => { P.accel = v; Save.touch(); }, (v) => '×' + v.toFixed(1)),
           W.slider('Gravity', P.gravity, 0.4, 2, 0.05, (v) => { P.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
           W.slider('Jump height', P.jumpH, 0.8, 3, 0.05, (v) => { P.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
@@ -468,7 +468,7 @@ const SCREENS = {
         const C = S.custom;
         const seed = el('input', { type: 'text', value: C.seed, placeholder: 'Random', maxlength: 24, 'aria-label': 'Course seed' });
         seed.addEventListener('change', () => { C.seed = cleanSeed(seed.value); seed.value = C.seed; Save.touch(); });
-        const kmh = (v) => Math.round(v * KMH) + ' km/h';
+        const kmh = (v) => Math.floor(v * KMH) + ' km/h';
         const spd0 = W.slider('Starting speed', C.startSpeed, 10, 70, 1, (v) => { C.startSpeed = v; if (C.maxSpeed < v) { C.maxSpeed = v; W.setSlider(spd1, v, kmh); } Save.touch(); }, kmh);
         const spd1 = W.slider('Maximum speed', C.maxSpeed, 10, 90, 1, (v) => { C.maxSpeed = Math.max(v, C.startSpeed); if (C.maxSpeed !== v) W.setSlider(spd1, C.maxSpeed, kmh); Save.touch(); }, kmh);
         const refresh = () => { if (UI.updateCourseBest) UI.updateCourseBest(); };
@@ -568,7 +568,7 @@ const SCREENS = {
           el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
           el('td', null, r.seed && !k.startsWith('daily') && k !== 'weekly' && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
-      last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.round(last.speed * KMH) + ' km/h']])) : null);
+      last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.floor(last.speed * KMH) + ' km/h']])) : null);
   },
   boards(data) {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
@@ -819,9 +819,9 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.text; g.font = '600 26px system-ui, sans-serif'; g.fillText(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''), 80, 155);
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
-  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.round(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
+  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
   g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
-  const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.round(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
+  const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
   copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));

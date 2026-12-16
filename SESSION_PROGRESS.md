@@ -440,6 +440,14 @@
 - **AY5 visual check:** before/after screenshots of an open tunnel compared; the arches still read as a tunnel and no longer dip into the track.
 - **v1.12.32, "Review fixes (pass AY)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 79, deploy 10.
 
+- **v1.12.32** pushed as `c870d71`; Pages succeeded. CI failed three browser tests (fast-fall ratio, resize wait, fullscreen sleep) that pass locally and on the fresh clone; none touches the 1.12.32 changes. Fixed in v1.12.33 (AZ-CI).
+- **Regression pass AZ** (v1.12.32):
+  - the fresh-clone suite of `c870d71` was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 79, deploy 10);
+  - the independent review found no P0–P2 and three P3 (AZ1–AZ3; AZ1 and AZ2 complete AY5 and AY3);
+  - generator probes (1,576 lethal runs; 1,139 tunnels ridden for rooftops) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.33, "Review fixes (pass AZ)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 80, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

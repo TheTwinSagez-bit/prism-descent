@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AZ (independent full review of `src/` on v1.12.32; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AZ1 | P3 (cosmetic) | Open-tunnel arches sized for a normal jump only: a hop off a rising ramp, or a sideways exit, passed through them | ✅ fixed in 1.12.33 (reachable-apex sizing; an arch touching the sphere is not drawn) |
+| AZ2 | P3 (display) | Share card/text, Previous run and speed-slider labels still rounded speeds up | ✅ fixed in 1.12.33 (round down everywhere) |
+| AZ3 | P3 (state, Practice only) | A checkpoint restore kept the combo and rooftop chain | ✅ fixed in 1.12.33 (reset) |
+| AZ-CI | P3 (tests) | Three browser tests failed on the CI runner only (fullscreen sleep, resize timing, fast-fall terrain ratio) | ✅ fixed in 1.12.33 (event waits; deterministic check in unit suite) |
+| AZ-note | — | Custom with gravity 0.4, jump height 3 near top speed: with Fast fall off, a "jump up" ledge can carry the sphere over the whole roof (non-lethal, optional route) | ⬜ accepted, documented |
+
 ## Found by regression pass AY (independent full review of `src/` on v1.12.31; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

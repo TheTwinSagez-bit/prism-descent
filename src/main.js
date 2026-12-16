@@ -200,6 +200,7 @@ const Main = {
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.deadClock = 0; Main.state = 'playing';
     run.lastInput = run.time; // restoring is a deliberate action: a fresh idle window (pass AN)
+    run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; // no combo or rooftop chain carried over the crash (pass AZ)
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
   },
   pause() {
