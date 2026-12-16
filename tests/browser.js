@@ -741,6 +741,41 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass Y: studio from pause keeps rainbow cycling; R only restarts from the pause screen; Practice checkpoint count', async () => {
+    const r = await ev(async () => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true });
+      const T = Main.theme, saved = T.rainbow; T.rainbow = { keys: ['accent'], speed: 1 };
+      let calls = 0; const rc = Main.refreshColors; Main.refreshColors = function () { calls++; return rc.apply(this, arguments); };
+      Main.pause(); UI.show('studio'); out.studioFrom = Studio.from;
+      for (let i = 0; i < 30; i++) Main.update(1 / 60); out.studio = calls;
+      Main.refreshColors = rc; T.rainbow = saved;
+      // R in the studio / Settings over a paused run: nothing happens
+      const run0 = Main.run;
+      out.rStudio = Main.onAction('restart'); out.keptStudio = Main.run === run0 && UI.current === 'studio' && Main.state === 'paused';
+      UI.show('settings'); out.rSettings = Main.onAction('restart'); out.keptSettings = Main.run === run0 && UI.current === 'settings';
+      // R with the quit dialog open on the pause screen: nothing happens
+      UI.show('pause'); const dlg = el('div', { role: 'dialog' }); const p = new Promise((res) => UI._openModal(dlg, () => { dlg.remove(); if (UI.modal === dlg) UI.modal = null; res(false); })); // UI.confirm is stubbed by an earlier test
+      out.rModal = Main.onAction('restart'); out.keptModal = Main.run === run0 && !!UI.modal;
+      UI.closeModal(); await p;
+      // R on the pause screen itself still restarts
+      Main.onAction('restart'); out.restarted = Main.run !== run0;
+      // Practice HUD: no checkpoint label with checkpoints off; starts at 0 with them on
+      const P = Save.data.settings.practice, cp = P.checkpoints;
+      P.checkpoints = false; Main.startRun('practice', { instant: true }); UI.updateHud(Main.run, 60);
+      out.offTxt = [...document.querySelectorAll('.hud-left')].map((n) => n.textContent).join('|');
+      P.checkpoints = true; Main.startRun('practice', { instant: true }); UI.updateHud(Main.run, 60);
+      out.onTxt = [...document.querySelectorAll('.hud-left')].map((n) => n.textContent).join('|');
+      P.checkpoints = cp; Main.quitToMenu();
+      return out;
+    });
+    ok(r.studioFrom === 'pause' && r.studio > 0, 'studio opened from pause keeps cycling rainbow colours: ' + JSON.stringify(r));
+    ok(r.rStudio === false && r.keptStudio && r.rSettings === false && r.keptSettings, 'R does not restart from Customise / Settings over a paused run: ' + JSON.stringify(r));
+    ok(r.rModal === false && r.keptModal && r.restarted, 'R ignored under the quit dialog, still restarts from the pause screen: ' + JSON.stringify(r));
+    ok(!/Checkpoints/.test(r.offTxt) && /Checkpoints 0/.test(r.onTxt), 'Practice shows saved checkpoints only, when enabled: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

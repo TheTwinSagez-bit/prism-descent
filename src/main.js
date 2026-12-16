@@ -247,6 +247,7 @@ const Main = {
       return UI.back();
     }
     if (a === 'restart') {
+      if (st === 'paused' && (scr !== 'pause' || UI.modal)) return false; // not from Settings / Customise / a dialog over a paused run (pass Y)
       if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
@@ -432,7 +433,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && Main.state !== 'paused') Main.refreshColors(); // paused: let the frame freeze (pass X)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && !(Main.state === 'paused' && UI.current === 'pause')) Main.refreshColors(); // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

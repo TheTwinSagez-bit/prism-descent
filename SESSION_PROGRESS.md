@@ -204,6 +204,14 @@
 - **v1.12.4, "Review fixes (pass X)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 53, deploy 10.
 - **Trend:** the last P1 was found by pass P (on v1.9.17) and the last P2 by pass O (on v1.9.16). Since then, passes Q–X (eight independent reviews) have found nothing above P3. Every new reviewer finds a few P3s, so the strict rule "two consecutive passes with no findings at all" may never be met. Whether "clean" should mean "no P0–P2" for the v2.0.0 gate is a question for the owner; until they answer, the strict rule stays.
 
+- **v1.12.4** pushed as `be1aa65`; CI and Pages succeeded.
+- **Regression pass Y** (v1.12.4):
+  - the fresh-clone suite of `be1aa65` was green (unit 71, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 53, deploy 10);
+  - the independent review found no P0–P2 and three P3 (KNOWN_ISSUES Y1–Y3), one of them a 1.12.4 regression;
+  - the count restarts.
+- **v1.12.5, "Review fixes (pass Y)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 54, deploy 10.
+- **Trend:** passes Q–Y (nine independent reviews) have found nothing above P3. The owner question on what counts as a clean pass is still open; the strict rule stays.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

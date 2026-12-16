@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.4';
+const VERSION = '1.12.5';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4709,7 +4709,7 @@ const UI = {
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
     if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
-    UI._set('left', H.left, [run.mode === 'practice' ? `Checkpoints ${run.cps.length}` : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
+    UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
@@ -5911,6 +5911,7 @@ const Main = {
       return UI.back();
     }
     if (a === 'restart') {
+      if (st === 'paused' && (scr !== 'pause' || UI.modal)) return false; // not from Settings / Customise / a dialog over a paused run (pass Y)
       if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
@@ -6096,7 +6097,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && Main.state !== 'paused') Main.refreshColors(); // paused: let the frame freeze (pass X)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && !(Main.state === 'paused' && UI.current === 'pause')) Main.refreshColors(); // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

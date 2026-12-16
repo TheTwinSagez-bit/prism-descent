@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.5] — 2026-12-16 — Review fixes (pass Y)
+
+Patch from regression pass Y, an independent full review of `src/` on v1.12.4. It found no P0–P2 and three P3 (KNOWN_ISSUES Y1–Y3). CI and Pages for v1.12.4 were green.
+
+### Fixed
+- **Rainbow colours in the studio opened from the pause menu (Y1):** v1.12.4 froze the colour cycle whenever the game was paused, which also froze the studio's live preview when it was opened from the pause menu, so the Rainbow and cycling-speed controls looked broken. The cycle now stops only while the pause screen itself is showing. This was a 1.12.4 regression.
+- **Restart key over a paused run (Y2):** R (or gamepad Y) restarted a paused run from Settings, Customise or another screen opened from the pause menu, and with the pause menu's "Quit this run?" dialog open. This threw the run away with no prompt. Over a paused run, R now works only on the pause screen itself, with no dialog open.
+- **Practice checkpoint count (Y3):** the Practice HUD showed "Checkpoints 1" even with checkpoints off, and counted the start point when they were on. It now shows only when checkpoints are on, and counts the checkpoints actually saved.
+
+### Tests
+- New browser test for all three fixes; it was checked to fail on the v1.12.4 source.
+
 ## [1.12.4] — 2026-12-16 — Review fixes (pass X)
 
 Patch from regression pass X, an independent full review of `src/` on v1.12.3. It found no P0–P2 and five P3 (KNOWN_ISSUES X1–X5). v1.12.3's CI was green, which confirms the jump-test flake fix.

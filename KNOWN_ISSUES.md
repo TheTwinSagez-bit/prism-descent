@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass Y (independent full review of `src/` on v1.12.4; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| Y1 | P3 | 1.12.4 regression: rainbow colours froze in the studio opened from the pause menu | ✅ fixed in 1.12.5 |
+| Y2 | P3 | R / gamepad Y restarted a paused run from Settings, Customise or the quit dialog, with no prompt | ✅ fixed in 1.12.5 |
+| Y3 | P3 | Practice HUD showed "Checkpoints 1" with checkpoints off; counted the start point when on | ✅ fixed in 1.12.5 |
+
 ## Found by regression pass X (independent full review of `src/` on v1.12.3; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|
