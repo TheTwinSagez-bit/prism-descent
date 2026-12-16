@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.30';
+const VERSION = '1.12.31';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4042,7 +4042,12 @@ const Ghost = {
   sample(run, st) {
     const R = run.ghostRec; if (!R) return;
     // samples fall between physics steps: step back along the track by the overshoot so sample k lands at k * RATE
-    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-9 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
+    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-6 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
+  },
+  // the run crashed: one last sample at the crash position, so its ghost stops where the run did
+  end(run, st) {
+    const R = run.ghostRec; if (!R || R.ended || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
+    R.ended = true; R.pts.push(st.s, st.x, st.h);
   },
   // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
@@ -4781,7 +4786,7 @@ const UI = {
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
-    if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
+    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
     UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));
@@ -6223,7 +6228,7 @@ const Main = {
         if (!Input.cfg.invert) run.mirrored = false; // Mirror World needs inverted steering for the whole run
         const raw = Input.steer(), cur = run.steerS || 0;
         const fast = Math.abs(raw) < Math.abs(cur) || raw * cur < 0 || Input.pad.steer !== 0;
-        const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt;
+        const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt * scale; // game time, so slow motion ramps the same (pass AX)
         run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
         const steer = run.steerS;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
@@ -6249,6 +6254,7 @@ const Main = {
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
+          if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
@@ -6256,7 +6262,7 @@ const Main = {
         // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
         run.time = Math.round(st.t * 1e6) / 1e6;
         run.dist = Math.max(0, st.s - 4);
-        if (st.alive) Ghost.sample(run, st);
+        if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
         Scoring.tick(run, used);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {

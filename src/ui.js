@@ -248,7 +248,7 @@ const UI = {
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
-    if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
+    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
     UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
     const kmh = Math.round(st.vs * KMH);
     UI._set('v', H.v, String(kmh));

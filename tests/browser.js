@@ -1150,10 +1150,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return out;
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => { Main.update(1 / 60); return Math.abs(Render.camera.aspect - innerWidth / innerHeight) < 0.01 && innerWidth === 390; }, null, { timeout: 10000 });
+    await page.waitForFunction(() => { Main.update(1 / 60); const h = Render.host; return innerWidth === 390 && Render.W === h.clientWidth && Render.H === h.clientHeight && Math.abs(Render.camera.aspect - h.clientWidth / Math.max(1, h.clientHeight)) < 1e-6; }, null, { timeout: 10000 });
     const b = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f1: Render.camera.fov, t1: Render.fovTarget(Main.run.st), asp: Render.camera.aspect, screen: UI.current }; return o; });
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForFunction(() => { Main.update(1 / 60); return Math.abs(Render.camera.aspect - innerWidth / innerHeight) < 0.01 && innerWidth === 1280; }, null, { timeout: 10000 });
+    await page.waitForFunction(() => { Main.update(1 / 60); const h = Render.host; return innerWidth === 1280 && Render.W === h.clientWidth && Render.H === h.clientHeight && Math.abs(Render.camera.aspect - h.clientWidth / Math.max(1, h.clientHeight)) < 1e-6; }, null, { timeout: 10000 });
     const c = await ev(() => { Main.update(1 / 60); Main.update(1 / 60); const o = { f2: Render.camera.fov }; Main.quitToMenu(); return o; });
     const r = Object.assign(a, b, c);
     ok(r.practiceIdle === 'paused', 'idle Practice pauses itself: ' + JSON.stringify(r));
@@ -1481,6 +1481,44 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.acc === 0, 'checkpoint restore drops the crash frame time: ' + JSON.stringify(r));
     ok(r.capped === null && r.short === true, 'capped ghost hidden past its end, a short one kept: ' + JSON.stringify(r));
     ok(r.fall[0] === false && r.fall[1] === 0, 'a void fall is not air time: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AX: ghost samples are exact under frame jitter and end at the crash; no ghost gap after a crash; slow-motion steering ramp; landed flights add air time', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, saved = Save.data.ghosts.classic;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {}; Render.frame = () => {};
+      try {
+        // AX2: record with jittery frames; every sample is the physics state at exactly k * RATE
+        Main.autopilot = true; Main.startRun('classic', { seed: 'AXJIT', instant: true });
+        const truth = []; let k = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        const st = Main.run.st, step = Physics.step;
+        Physics.step = function (s) { const v = step.apply(this, arguments); if (s === st) while (k * Ghost.RATE <= s.t + 1e-6) { truth.push([s.s, s.x, s.h]); k++; } return v; };
+        try { for (let i = 0; i < 600 && st.alive; i++) Main.update((1 / 30) * (0.85 + 0.3 * rnd())); } finally { Physics.step = step; }
+        const P = Main.run.ghostRec.pts; let ex = 0, eh = 0;
+        for (let i = 1; i < Math.min(truth.length, P.length / 3); i++) { ex = Math.max(ex, Math.abs(P[i * 3 + 1] - truth[i][1])); eh = Math.max(eh, Math.abs(P[i * 3 + 2] - truth[i][2])); }
+        out.jitter = [truth.length, +ex.toFixed(4), +eh.toFixed(4)];
+        // AX4 + AX1: crash; the recording ends at the crash position; the HUD shows no ghost gap while dying
+        out.air = Main.run.airTime; // AW gap: landed flights over 20 s of autopilot add air time
+        Main.run.st.x += 40; let n = 0; while (Main.run.st.alive && n++ < 300) Main.update(1 / 60);
+        const R = Main.run.ghostRec, L = R.pts.length; out.end = [Math.abs(R.pts[L - 3] - Main.run.st.deathS) < 3, R.ended];
+        Ghost.save(Main.run, 1e9); Main.autopilot = false; Main.quitToMenu();
+        Main.startRun('classic', { seed: 'AXJIT', instant: true }); out.ghost = !!Main.run.ghost; for (let i = 0; i < 30; i++) Main.update(1 / 60);
+        Main.run.st.x += 40; const gaps = []; for (let i = 0; i < 120; i++) { Main.update(1 / 60); if (!Main.run.st.alive) gaps.push(UI._hud.left.textContent); }
+        out.gaps = gaps.filter((t) => /Ghost/.test(t)).length; out.dying = gaps.length; Main.quitToMenu();
+        // AX3: in developer slow motion a held key ramps over 0.1 s of game time
+        Main.debug = true; Main.dbg.slow = true; Main.startRun('zen', { instant: true }); Main.update(1 / 60);
+        const run = Main.run, t0 = run.st.t; Input.down.add('ArrowRight'); let j = 0;
+        while (Math.abs(run.steerS) < 0.999 && j++ < 200) Main.update(1 / 60);
+        Input.down.delete('ArrowRight'); out.ramp = run.st.t - t0;
+      } finally { Input.down.clear(); Main.dbg.slow = false; Main.debug = false; UI.debugPanel(false); Render.frame = rf; Main.autopilot = false; Main.autoPause = ap; Main.quitToMenu(); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; }
+      return out;
+    });
+    ok(r.jitter[0] > 100 && r.jitter[1] < 0.01 && r.jitter[2] < 0.01, 'ghost x/h samples exact under frame jitter: ' + JSON.stringify(r));
+    ok(r.end[0] && r.end[1], 'a crashed run\'s ghost ends at the crash: ' + JSON.stringify(r));
+    ok(r.ghost && r.dying > 10 && r.gaps === 0, 'no ghost gap after a crash: ' + JSON.stringify(r));
+    ok(Math.abs(r.ramp - 0.1) < 0.03, 'slow-motion steering ramps over 0.1 s of game time: ' + JSON.stringify(r));
+    ok(r.air > 0, 'landed flights add air time: ' + JSON.stringify(r));
     await toMenu();
   });
 

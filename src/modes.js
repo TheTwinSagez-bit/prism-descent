@@ -142,7 +142,12 @@ const Ghost = {
   sample(run, st) {
     const R = run.ghostRec; if (!R) return;
     // samples fall between physics steps: step back along the track by the overshoot so sample k lands at k * RATE
-    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-9 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
+    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-6 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
+  },
+  // the run crashed: one last sample at the crash position, so its ghost stops where the run did
+  end(run, st) {
+    const R = run.ghostRec; if (!R || R.ended || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
+    R.ended = true; R.pts.push(st.s, st.x, st.h);
   },
   // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {

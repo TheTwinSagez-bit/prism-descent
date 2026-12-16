@@ -422,6 +422,14 @@
 - **Process note:** a `//` comment inserted mid-line in `ui.js` commented out the rest of the line and broke the page (caught at once by the browser suite, never committed). Every edit is now followed by `node --check` on `src/`.
 - **v1.12.30, "Review fixes (pass AW)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 77, deploy 10.
 
+- **v1.12.30** pushed as `e5376b1`; Pages succeeded. CI failed: first the browser install (apt 403 on the runner, GitHub-side), then on one re-run the AM resize test timed out (its wait compared against the window, not the game container). Unit tests passed both times; locally and on the fresh clone everything passed.
+- **Regression pass AX** (v1.12.30):
+  - the fresh-clone suite of `e5376b1` was green (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 77, deploy 10);
+  - the independent review found no P0–P2 and four P3 (AX1–AX4), plus test gaps and an unverifiable touch note;
+  - generator probes (2,682 lethal runs + real Daily/Weekly seeds) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.31, "Review fixes (pass AX)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 78, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.31] — 2026-12-16 — Review fixes (pass AX)
+
+Patch from regression pass AX, an independent full review of `src/` on v1.12.30. It found no P0–P2 and four P3 (KNOWN_ISSUES AX1–AX4), three about the ghost. Generator probes (2,682 lethal runs plus 60 Daily and 26 Weekly seeds; every rooftop-route row ridden on the roof) found nothing. Pages for v1.12.30 deployed; its CI failed twice for reasons outside the game (see AX-CI).
+
+### Fixed
+- **The ghost could sit off its line when frame times vary (AX2):** samples took the right distance but the sideways position and height of the end of the frame, up to 0.4 m off at 30 Hz with normal frame jitter. The ghost is now sampled every physics step, so each sample is the exact state at its time.
+- **A crashed record's ghost stopped short of the crash (AX4):** up to about 7 m in front of the obstacle it hit. The recording now ends with the crash position.
+- **The HUD ghost gap kept changing during the fall-death animation (AX1):** the run is over, so the gap is no longer shown after a crash.
+- **Steering ramped three times faster in developer slow motion (AX3):** the ramp now runs on game time.
+
+### Tests
+- New browser test: ghost samples are exact under ±15 % frame jitter; a crashed run's ghost ends at the crash; no ghost gap while dying; the slow-motion steering ramp; landed flights add air time (a gap noted by the reviewer). Mutation-checked.
+- **AX-CI:** the first CI run for v1.12.30 could not install the test browser (an apt repository on the runner answered 403); the re-run installed it, but the pass AM resize test timed out because it compared the camera aspect with the window instead of the game's container. The test now waits for the renderer to take the container's size.
+
 ## [1.12.30] — 2026-12-16 — Review fixes (pass AW)
 
 Patch from regression pass AW, an independent full review of `src/` on v1.12.29. It found no P0–P2 and four P3 (KNOWN_ISSUES AW1–AW4). Generator probes (6,182 lethal runs on fresh seeds; 349,062 of 349,062 rooftop-route rows ridden on the roof) found no unavoidable death. CI and Pages for v1.12.29 were green on the first attempt.
