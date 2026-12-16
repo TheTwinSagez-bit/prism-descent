@@ -477,6 +477,14 @@
   - under the strict rule the count restarts.
 - **v1.12.36, "Touch gestures and review fixes (pass BC)":** the touch branch merged with the BC fixes; local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 87, deploy 10.
 
+- **v1.12.36** pushed as `a804604`; CI and Pages succeeded.
+- **Regression pass BD** (v1.12.36):
+  - the fresh-clone suite was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 87, deploy 10);
+  - the independent review found one P1, two P2 and four P3, all in the new touch gestures (BD1–BD7), plus notes;
+  - under the strict rule the count restarts.
+  - Decision: reversal changed from a snap to an eased return through neutral (smoother, as the owner asked: "reverse direction smoothly").
+- **v1.12.37, "Touch gesture fixes (pass BD)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 88, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

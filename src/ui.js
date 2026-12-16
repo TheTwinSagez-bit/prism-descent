@@ -184,7 +184,7 @@ const UI = {
     const mode = Save.data.settings.controls.touchButtons;
     // steering buttons only when set to Always (desktop / mouse layout unchanged); on a touch device Automatic steers by
     // dragging on the playfield, and the jump / fast-fall buttons stay as an alternative to swiping
-    const steerBtns = mode === 'on';
+    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch() && matchMedia('(pointer: fine)').matches); // touchscreen laptops keep them
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     // fast fall has its own button: it works with Manual jump off too
     const dropBtn = Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
@@ -830,6 +830,6 @@ UI.shareCard = function (run, sum) {
 
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
-  const C = Save.data.settings.controls;
-  return ['Drag to steer', C.manualJump !== false ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
+  return ['Drag to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }

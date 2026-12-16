@@ -232,6 +232,18 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BD (independent full review of `src/` on v1.12.36; touch gestures)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BD1 | P1 (touch) | A canvas swap (Automatic quality) mid-drag latched steering | ✅ fixed in 1.12.37 (the old canvas forwards its fingers' events) |
+| BD2 | P2 (touch) | A resting second finger took over steering and kept it after the steering finger lifted | ✅ fixed in 1.12.37 |
+| BD3 | P2 (touch) | A swipe with a sideways arc flipped steering (worse at high sensitivity) | ✅ fixed in 1.12.37 (steering holds during a vertical stroke) |
+| BD4 | P3 (touch feel) | Reversal snapped through neutral | ✅ fixed in 1.12.37 (eased reversal) |
+| BD5 | P3 (touch) | One late move event after a pause counted as a swipe | ✅ fixed in 1.12.37 (stroke measured within the window, interpolated) |
+| BD6 | P3 (touch) | A flick's return stroke triggered the opposite action | ✅ fixed in 1.12.37 (0.25 s lock) |
+| BD7 | P3 (text) | No-Jump Challenge hint mentioned jumping | ✅ fixed in 1.12.37 |
+| BD-n | notes | Touchscreen laptops lost the arrows; touchcancel did not clear everything; dead touch state; BC4 also applied to falls | ✅ addressed in 1.12.37 |
+
 ## Found by regression pass BC (independent full review of `src/` on v1.12.35; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

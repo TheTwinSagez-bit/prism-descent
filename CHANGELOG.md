@@ -2,6 +2,27 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.37] — 2026-12-16 — Touch gesture fixes (pass BD)
+
+Fixes the issues regression pass BD (an independent full review of `src/` on v1.12.36) found in the new touch gestures: one P1, two P2 and four P3 (KNOWN_ISSUES BD1–BD7), plus its notes. Desktop controls, keyboard, physics and jump height are unchanged. All touch results remain emulated (Chromium); no real phone was available.
+
+### Fixed (pass BD)
+- **A canvas swap mid-drag latched steering (BD1, P1):** when *Automatic* graphics replaced the canvas, a finger already down stopped reporting moves and lifts, so the sphere kept steering. The replaced canvas now forwards its fingers' events until they lift.
+- **A resting second finger took over steering and kept it after the steering finger lifted (BD2, P2):** the first finger steers; another finger takes over only once it moves sideways, and lifting the steering finger releases steering.
+- **A swipe with a sideways arc flipped steering (BD3, P2; worse at high sensitivity):** steering holds still while a clear vertical stroke is under way.
+- **Reversal snapped through neutral (BD4):** moving back now eases off through neutral into the other direction, still without lifting.
+- **One late move event after a pause counted as a fast swipe (BD5):** a swipe is measured over the current stroke within the last 0.16 s, interpolated at the window's edge, and only while it stays vertical and in one direction (a sideways drag before an arc is not part of it).
+- **A flick's return stroke fast-fell or jumped (BD6):** the opposite stroke is ignored for 0.25 s after a swipe.
+- **The No-Jump Challenge hint mentioned jumping (BD7).**
+- Review notes: touchscreen laptops (fine pointer) keep the ◀ ▶ arrows in *Automatic*; `touchcancel` and fingers the browser no longer lists release everything; dead touch state removed; after a fall (where the sphere stays visible) decorations stay hidden around it.
+
+### Tests
+- Gesture edge cases with explicit timestamps: a resting finger, lifting the steering finger, arcs, sensitivity 2.5, sparse events, flick returns, cancel, the No-Jump hint and a canvas swap mid-drag (CDP).
+- CDP swipes are sent as four timestamped move events 16 ms apart (headless dispatch alone spaces them 40–150 ms apart, slower than a phone).
+- The crash-decoration test now covers both a shatter and a fall.
+- `ONLY=<regex> node tests/browser.js` runs a subset locally (debugging only; CI runs everything).
+- All BD fixes mutation-checked: 14 of 16 mutants fail a test; the other two are equivalent (a redundant landing check and a stale steering id that behaves identically).
+
 ## [1.12.36] — 2026-12-16 — Touch gestures and review fixes (pass BC)
 
 Adds the owner-requested touch gestures (drag to steer, swipe up to jump, swipe down to fast-fall), developed and tested on the `touch-drag` branch, and fixes the four P3 issues from regression pass BC, an independent full review of `src/` on v1.12.35 (KNOWN_ISSUES BC1–BC4; BC1 completes the 1.12.35 same-mode comparison). Generator probes (2,536 bot runs) found nothing. CI and Pages for v1.12.35 were green on the first attempt.

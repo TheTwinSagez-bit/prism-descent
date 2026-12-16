@@ -20,7 +20,7 @@ const Main = {
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
-    Input.bindTouch($('#stage'));
+    Input.bindTouch($('#stage')); Main.rebindCanvas();
     // unlock audio on the first gesture (autoplay rules)
     const unlock = () => { Sound.init(); Sound.apply(Save.data.settings.audio); };
     window.addEventListener('pointerdown', unlock, { once: false, passive: true });
@@ -69,7 +69,8 @@ const Main = {
       navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache unavailable; the game still runs */ });
     } catch (e) { /* service workers unavailable here (e.g. sandboxed iframe): play online only */ }
   },
-  rebindCanvas() { /* touch listeners live on #stage, so a new canvas needs nothing */ },
+  // touch listeners live on #stage; each canvas also keeps its own for fingers that outlive it (pass BD)
+  rebindCanvas() { Input.bindCanvas(Render.canvas); },
   playing() { return Main.state === 'playing' || Main.state === 'countdown'; },
 
   // ------------------------------------------------------------ settings / theme

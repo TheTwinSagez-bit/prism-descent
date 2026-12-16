@@ -11,7 +11,7 @@ function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KE
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
   // touch: ids = held on-screen steer buttons; pts = fingers on the playfield (drag steering + swipes); steer = drag value
-  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false, pts: new Map(), dragId: null },
+  touch: { left: false, right: false, steer: 0, ids: new Map(), drop: false, pts: new Map(), dragId: null },
   pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
@@ -123,57 +123,73 @@ const Input = {
     Input.pad.prev = gp.buttons.map((b) => b.pressed);
   },
   // ---- touch ----
-  // Playfield gestures (touch layout). Drag: a finger's sideways movement steers through a rubber-band anchor
-  // (touching down steers nothing; the anchor trails the finger once it is a full deflection away; moving back by a
-  // quarter deflection restarts steering from the turning point, so a reversal reverses at once). Swipes: a quick,
-  // clearly vertical stroke (at least SWIPE px within SWIPE_T s, |dy| >= 2 |dx|) by any finger, also mid-drag:
-  // up = one jump through the normal jump action (its buffer included); down = fast fall while airborne, held until
-  // that finger lifts, moves back up, or the sphere lands. A down swipe never jumps. Each stroke acts once.
-  SWIPE_T: 0.16, SWIPE_DOM: 2,
-  dragR() { return Math.max(24, 0.1 * Math.min(window.innerWidth, window.innerHeight)) / (Input.cfg.touchSens || 1); },
+  // Playfield gestures (touch layout).
+  // Drag: the steering finger's sideways movement steers through a rubber-band anchor: steer = (x - anchor) / R, the
+  // anchor trailing the finger once it is a full deflection away. Moving back eases off through neutral into the
+  // other direction without lifting; touching down steers nothing. The first finger steers; a later finger takes over
+  // only once it moves sideways (a resting thumb never does); lifting the steering finger releases the steering.
+  // Swipes: a quick, clearly vertical stroke (at least SWIPE px over the last SWIPE_T s, |dy| >= 2 |dx|) by any finger,
+  // also mid-drag. Up = one jump through the normal jump action (its buffer included); down = fast fall while airborne,
+  // held until that finger lifts, moves back up, or the sphere lands; a down swipe never jumps. Each stroke acts once,
+  // the opposite stroke is ignored for SWIPE_LOCK s (a flick's return), and steering holds still during a vertical stroke.
+  SWIPE_T: 0.16, SWIPE_DOM: 2, SWIPE_LOCK: 0.25, TAKEOVER: 0.3,
+  dragR() { return Math.max(18, 0.1 * Math.min(window.innerWidth, window.innerHeight) / (Input.cfg.touchSens || 1)); },
   swipeD() { return Math.max(30, 0.045 * window.innerHeight); },
   clearTouch() {
     const T = Input.touch; T.ids.clear(); T.pts.clear(); T.dragId = null; T.steer = 0; T.left = T.right = T.drop = false;
   },
-  // the sphere landed: a swipe's fast fall ends (Main calls this while grounded)
+  // the sphere landed: a swipe's fast fall ends (also checked in touchSwipeDrop, whatever the frame timing)
   touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
   _touchDown(id, x, y, t) {
-    const T = Input.touch, R = Input.dragR();
-    // a new steering finger takes over from the current steer value: nothing jumps (and touching down alone steers 0)
-    const ax = x - clamp(T.steer, -1, 1) * R;
-    T.pts.set(id, { x, y, ax, hi: x, lo: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false });
-    T.dragId = id; Input._touchSteer();
+    const T = Input.touch;
+    T.pts.set(id, { x, y, x0: x, ax: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0 });
+    if (T.dragId == null) T.dragId = id;
+    Input._touchSteer();
   },
   _touchMove(id, x, y, t) {
     const T = Input.touch, p = T.pts.get(id); if (!p) return;
-    p.x = x; p.y = y;
-    if (id === T.dragId) {
-      const R = Input.dragR(), rev = R * 0.25;
-      if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band: the anchor trails a far finger
-      p.hi = Math.max(p.hi, x); p.lo = Math.min(p.lo, x);
-      if (x > p.ax && p.hi - x > rev) { p.ax = p.hi; p.lo = p.hi = x; } // was steering right, moved back left: reverse
-      else if (x < p.ax && x - p.lo > rev) { p.ax = p.lo; p.lo = p.hi = x; } // was steering left, moved back right
+    const mx = x - p.x; p.x = x; p.y = y;
+    // the current stroke: walked back through the samples of the last SWIPE_T seconds while each step stays vertical-ish
+    // and keeps its direction (so a sideways drag just before an arc or a flick's return is not part of it), cut at the
+    // window's edge (interpolated between the samples around it: one late move event after a pause is no fast stroke)
+    const W = Input.SWIPE_T, h = p.hist; h.push([t, x, y]);
+    while (h.length > 2 && t - h[1][0] >= W) h.shift();
+    let bx = x, by = y, sdir = 0;
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1], b = h[i], sdx = b[1] - a[1], sdy = b[2] - a[2];
+      if (sdy === 0 || Math.abs(sdy) < Math.abs(sdx)) break;
+      const d = Math.sign(sdy); if (sdir && d !== sdir) break; sdir = d;
+      if (t - a[0] > W) { const k = (t - W - a[0]) / Math.max(1e-6, b[0] - a[0]); bx = a[1] + sdx * k; by = a[2] + sdy * k; break; }
+      bx = a[1]; by = a[2];
+    }
+    const dx = x - bx, dy = y - by, D = Input.swipeD(), vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
+    const stroke = vert && Math.abs(dy) >= D * 0.4; // a vertical stroke under way: steering holds still meanwhile
+    // steering
+    const R = Input.dragR();
+    if (T.dragId !== id && !stroke && Math.abs(x - p.x0) > R * Input.TAKEOVER) { T.dragId = id; p.ax = p.x0; } // this finger now steers
+    if (T.dragId === id) {
+      if (stroke) p.ax += mx; // keep the steer value through a jump / fast-fall flick
+      else if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band
       Input._touchSteer();
     }
-    // swipes: the stroke over the last SWIPE_T seconds
-    const h = p.hist; h.push([t, x, y]); while (h.length > 2 && t - h[0][0] > Input.SWIPE_T) h.shift();
-    const dx = x - h[0][1], dy = y - h[0][2], D = Input.swipeD(), vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
+    // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
-    if (p.up && dy <= -D && vert) {
-      p.up = false; p.top = y; p.drop = false; p.dn = true; h.length = 0; h.push([t, x, y]);
+    if (t >= p.lock && p.up && dy <= -D && vert) {
+      p.up = false; p.top = y; p.drop = false; p.lock = t + Input.SWIPE_LOCK; h.length = 0; h.push([t, x, y]);
       if (Input.onAction) Input.onAction('jump');
-    } else if (!p.up && y - p.top >= D * 0.5) { p.up = true; p.top = y; } // moved back down: the next up stroke jumps again
-    if (p.dn && dy >= D && vert) {
-      p.dn = false; p.bot = y; p.up = true; h.length = 0; h.push([t, x, y]);
+    } else if (t >= p.lock && p.dn && dy >= D && vert) {
+      p.dn = false; p.bot = y; p.lock = t + Input.SWIPE_LOCK; h.length = 0; h.push([t, x, y]);
       const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
       p.drop = !!(st && st.alive && !st.grounded); // fast fall in the air only; on the ground a down swipe does nothing
-    } else if (!p.dn && p.bot - y >= D * 0.5) { p.dn = true; p.bot = y; p.drop = false; } // moved back up: fast fall ends
+    }
+    if (!p.up && y - p.top >= D * 0.5) { p.up = true; p.top = y; } // moved back down: the next up stroke jumps again
+    if (!p.dn && p.bot - y >= D * 0.5) { p.dn = true; p.bot = y; p.drop = false; } // moved back up: fast fall ends
   },
   _touchUp(id) {
     const T = Input.touch; T.pts.delete(id);
-    if (T.dragId === id) {
-      T.dragId = null; for (const k of T.pts.keys()) T.dragId = k; // another finger still down keeps steering from here
-      const p = T.dragId != null && T.pts.get(T.dragId); if (p) { const R = Input.dragR(); p.ax = p.x - clamp(T.steer, -1, 1) * R; p.hi = p.lo = p.x; }
+    if (T.dragId === id) { // the steering finger lifted: steering is released; another finger steers once it moves sideways
+      T.dragId = null;
+      for (const p of T.pts.values()) { p.x0 = p.ax = p.x; }
     }
     Input._touchSteer();
   },
@@ -181,27 +197,41 @@ const Input = {
     const T = Input.touch, p = T.dragId != null && T.pts.get(T.dragId);
     T.steer = p ? clamp((p.x - p.ax) / Input.dragR(), -1, 1) : 0;
   },
+  _th: null,
+  // a canvas replaced during a run (Automatic quality dropping anti-aliasing) still receives the events of fingers that
+  // touched down on it, but they no longer bubble to #stage: its own listeners take over once it is detached
+  bindCanvas(c) {
+    const H = Input._th; if (!H || !c || c._touchBound) return; c._touchBound = true;
+    const off = (f) => (e) => { if (!c.isConnected) f(e); };
+    c.addEventListener('touchmove', off(H.move), { passive: false });
+    c.addEventListener('touchend', off(H.end)); c.addEventListener('touchcancel', off(H.cancel));
+  },
   bindTouch(layer) {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
     const playing = () => (typeof Main !== 'undefined') && Main.playing();
     const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // a finger the browser no longer lists is gone, whatever happened to its events
+    const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus
     const start = (e) => {
       if (!playing()) return;
-      T.active = true;
+      prune(e);
       for (const t of e.changedTouches) Input._touchDown(t.identifier, t.clientX, t.clientY, ts(e));
       e.preventDefault();
     };
     const move = (e) => {
       if (!T.pts.size) return;
+      prune(e);
       for (const t of e.changedTouches) Input._touchMove(t.identifier, t.clientX, t.clientY, ts(e));
       e.preventDefault();
     };
     const end = (e) => { for (const t of e.changedTouches) Input._touchUp(t.identifier); };
+    const cancel = () => Input.clearTouch(); // an interrupted touch releases everything held
+    Input._th = { move, end, cancel };
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
-    layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', end);
+    layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', cancel);
     // jump button: one jump per press (holding it does not repeat)
     for (const b of $$('[data-jump]')) {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (Input.onAction) Input.onAction('jump'); });
