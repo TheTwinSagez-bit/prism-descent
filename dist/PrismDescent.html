@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.20';
+const VERSION = '1.12.21';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1992,7 +1992,9 @@ function Builder(G, segId, sStart) {
               else B.tile(s, sx0, sx1, floorH + shH, floorH + shH, 6, { deck: 1, th: 0.4 });
             }
           }
-          // rooftop hazards: off the route, plus low hurdles on it that need a jump
+          // rooftop hazards: off the route; plus low hurdles on it that need a jump, but only where the roof is long enough for
+          // a jump at this course's top speed, which in practice means slow fixed-speed runs (Zen / Practice at low speed). At
+          // ranked speeds no route hurdle fits; kept as is so existing courses, Daily / Weekly seeds and ghosts do not change (pass AN)
           if (o.roofObs && k > 4 && k < n - 2) {
             if (k === nextHurdle && (n - k) * ROW > P.vmax * 1.32 * Tair / 2 + 6) {
               nextHurdle += hurdleGap;
@@ -4398,11 +4400,12 @@ const Input = {
       return;
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
-    // Ctrl/Cmd/Alt shortcuts belong to the browser (reload, find, print, copy): never treat them as game keys (pass AL-b)
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
+    // held steering / fast fall: recorded whatever modifiers are down (a modifier key may itself be bound) (pass AN)
     if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
+    // Ctrl/Cmd/Alt + another key belongs to the browser (reload, find, print, copy); a bound modifier key itself still acts (passes AL-b, AN)
+    if ((e.ctrlKey || e.metaKey || e.altKey) && !Input.MOD_CODE.test(e.code)) return;
     // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
     if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
@@ -4412,6 +4415,7 @@ const Input = {
       if (Input.onAction && Input.onAction(a, e) !== false) e.preventDefault();
     }
   },
+  MOD_CODE: /^(Control|Alt|Meta|OS)(Left|Right)$/,
   capture(cb) { Input.capturing = cb; },
   // steering in [-1, 1]
   steer() {
@@ -5857,6 +5861,7 @@ const Main = {
 
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
+    if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView();
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
@@ -5902,7 +5907,7 @@ const Main = {
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
-    const run = Main.run; if (!Main.canCheckpoint()) return;
+    const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
@@ -5917,6 +5922,7 @@ const Main = {
       for (const sh of r.shards) sh.taken = false;
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
+    run.lastInput = run.time; // restoring is a deliberate action: a fresh idle window (pass AN)
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
   },
   pause() {
@@ -5925,8 +5931,10 @@ const Main = {
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
     UI.show('pause'); Sound.update(0, false, false);
   },
+  // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
+  graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
   resume() {
-    if (Main.state !== 'paused') return;
+    if (Main.state !== 'paused' || Main.graphicsLost()) return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);

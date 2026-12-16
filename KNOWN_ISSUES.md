@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AN (independent full review of `src/` on v1.12.20; no P0–P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AN1 | P2 | Regression from 1.12.19 (ALb1): keys bound to Ctrl / Alt / Cmd did nothing, and steering was ignored while a modifier was held | ✅ fixed in 1.12.21 |
+| AN2 | P3 | ALb3 incomplete: resuming or starting a run while the graphics context was lost played blind | ✅ fixed in 1.12.21 (refused until restored) |
+| AN3 | P3 | Practice checkpoint restore kept the old idle window, so Practice could auto-pause a second later | ✅ fixed in 1.12.21 |
+| AN4 | P3 (generator / docs) | On-route rooftop hurdles only fit at slow fixed speeds; the code comment implied they appear in ranked runs | ✅ documented in 1.12.21; generation deliberately unchanged (no course, seed or ghost changes) |
+
 ## Found by regression pass AM (independent full review of `src/` on v1.12.18; no P0–P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

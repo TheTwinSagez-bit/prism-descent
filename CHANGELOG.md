@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.21] — 2026-12-16 — Review fixes (pass AN)
+
+Patch from regression pass AN, an independent full review of `src/` on v1.12.20. It found no P0–P1, one P2 (a regression from the 1.12.19 shortcut fix) and three P3 (KNOWN_ISSUES AN1–AN4). Generator probes (1,214 lethal autopilot runs, plus No-Jump rooftop routes without jumping) found nothing; the 1.12.20 No-Jump exclusion works. CI and Pages for v1.12.20 were green.
+
+### Fixed
+- **Keys bound to Ctrl, Alt or Cmd stopped working (AN1, P2):** since 1.12.19, any key press with a modifier down was left to the browser, including the modifier key itself, so fast fall on Ctrl or jump on Alt did nothing, and steering while holding a Ctrl fast fall was ignored. Held steering and fast-fall keys are now always recorded, and a bound modifier key acts as normal; only Ctrl / Cmd / Alt combined with another key (Ctrl+R, Ctrl+F…) is left to the browser.
+- **A run could go on with no picture (AN2):** 1.12.19 paused the run when the browser took the graphics context away, but resuming, restarting or starting a new run before it came back played blind. No run now starts, resumes or restores a checkpoint until the graphics are back; a notice says to wait (or reload if it persists).
+- **Practice paused itself right after a checkpoint restore (AN3):** the idle window was not reset by restoring a checkpoint, so after a hands-off stretch Practice could auto-pause about a second later. Restoring now starts a fresh 30 s window, like resuming.
+- **Rooftop hurdles documented as they are (AN4):** the "Rooftop obstacles" tunnel only places on-route hurdles where the roof is long enough for a jump at the course's top speed, which in practice means slow fixed-speed Zen / Practice runs. The code comment claimed otherwise. Generation is unchanged on purpose, so courses, Daily / Weekly seeds and ghosts stay the same; the off-route rooftop hazards are unaffected.
+
+### Tests
+- New browser test: fast fall on Left Ctrl and jump on Left Alt work, steering works while the Ctrl fast fall is held, Ctrl+R still stays with the browser; with the graphics context lost, resume / start are refused until it is restored; a checkpoint restore after a hands-off stretch does not auto-pause. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.20] — 2026-12-16 — Review fixes (pass AM)
 
 Patch from regression pass AM, an independent full review of `src/` on v1.12.18. It ships after 1.12.19, which a parallel session released with five other P3 fixes from pass AL-b; the two sets of changes do not overlap and are both included. It found no P0–P1, one P2 and two P3 (KNOWN_ISSUES AM1–AM3). Generator probes (1,752 lethal autopilot runs) found no unavoidable death; the only probe deaths were AM2's avoidable No-Jump route. CI and Pages for v1.12.18 were green.

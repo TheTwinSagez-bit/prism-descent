@@ -135,6 +135,7 @@ const Main = {
 
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
+    if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView();
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
@@ -180,7 +181,7 @@ const Main = {
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
-    const run = Main.run; if (!Main.canCheckpoint()) return;
+    const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
@@ -195,6 +196,7 @@ const Main = {
       for (const sh of r.shards) sh.taken = false;
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.state = 'playing';
+    run.lastInput = run.time; // restoring is a deliberate action: a fresh idle window (pass AN)
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
   },
   pause() {
@@ -203,8 +205,10 @@ const Main = {
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
     UI.show('pause'); Sound.update(0, false, false);
   },
+  // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
+  graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
   resume() {
-    if (Main.state !== 'paused') return;
+    if (Main.state !== 'paused' || Main.graphicsLost()) return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);

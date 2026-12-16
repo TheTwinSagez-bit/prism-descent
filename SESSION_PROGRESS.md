@@ -334,6 +334,16 @@
 - **v1.12.19** (pass AL-b fixes) was pushed by a parallel session while pass AM ran; my push was rejected, so I kept that release, applied my changes on top (no force-push) and renumbered mine to 1.12.20.
 - **v1.12.20, "Review fixes (pass AM)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 67, deploy 10.
 
+- **v1.12.20** pushed as `3e6bac0` on top of the parallel v1.12.19; CI and Pages succeeded.
+- **Regression pass AN** (v1.12.20):
+  - the fresh-clone suite of `3e6bac0` was green (unit 80, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 67, deploy 10);
+  - the independent review found no P0–P1, one P2 (AN1, a regression from the parallel 1.12.19) and three P3 (AN2–AN4);
+  - generator probes (1,214 lethal autopilot runs, No-Jump rooftop routes without jumping) found nothing;
+  - AN4 needed a judgement call: generation is left unchanged so courses, seeds and ghosts stay stable, and the comment is corrected;
+  - no further pushes from the parallel session were seen; the owner has been asked whether it should stop;
+  - under the strict rule the count restarts.
+- **v1.12.21, "Review fixes (pass AN)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 68, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -39,11 +39,12 @@ const Input = {
       return;
     }
     if (Input._typing(e)) { if (e.code === 'Escape') e.target.blur(); return; }
-    // Ctrl/Cmd/Alt shortcuts belong to the browser (reload, find, print, copy): never treat them as game keys (pass AL-b)
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const a = Input.actionFor(e.code);
     const playing = (typeof Main !== 'undefined') && Main.playing();
+    // held steering / fast fall: recorded whatever modifiers are down (a modifier key may itself be bound) (pass AN)
     if (a === 'left' || a === 'right' || a === 'drop') { Input.down.add(e.code); if (playing) e.preventDefault(); if (a === 'drop') return; }
+    // Ctrl/Cmd/Alt + another key belongs to the browser (reload, find, print, copy); a bound modifier key itself still acts (passes AL-b, AN)
+    if ((e.ctrlKey || e.metaKey || e.altKey) && !Input.MOD_CODE.test(e.code)) return;
     // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
     if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
@@ -53,6 +54,7 @@ const Input = {
       if (Input.onAction && Input.onAction(a, e) !== false) e.preventDefault();
     }
   },
+  MOD_CODE: /^(Control|Alt|Meta|OS)(Left|Right)$/,
   capture(cb) { Input.capturing = cb; },
   // steering in [-1, 1]
   steer() {

@@ -704,7 +704,9 @@ function Builder(G, segId, sStart) {
               else B.tile(s, sx0, sx1, floorH + shH, floorH + shH, 6, { deck: 1, th: 0.4 });
             }
           }
-          // rooftop hazards: off the route, plus low hurdles on it that need a jump
+          // rooftop hazards: off the route; plus low hurdles on it that need a jump, but only where the roof is long enough for
+          // a jump at this course's top speed, which in practice means slow fixed-speed runs (Zen / Practice at low speed). At
+          // ranked speeds no route hurdle fits; kept as is so existing courses, Daily / Weekly seeds and ghosts do not change (pass AN)
           if (o.roofObs && k > 4 && k < n - 2) {
             if (k === nextHurdle && (n - k) * ROW > P.vmax * 1.32 * Tair / 2 + 6) {
               nextHurdle += hurdleGap;

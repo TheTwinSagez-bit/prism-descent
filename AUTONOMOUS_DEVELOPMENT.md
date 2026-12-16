@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.12.20, "Review fixes (pass AM)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.12.21, "Review fixes (pass AN)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.12.20 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.12.21 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -52,10 +52,11 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
   - pass AL (on v1.12.17) found no P0–P2 and four P3, fixed in v1.12.18;
   - pass AL-b (a second review of v1.12.17, run in parallel by another session) found no P0–P2 and five other P3, fixed in v1.12.19;
   - pass AM (on v1.12.18) found one P2 and two P3, fixed in v1.12.20 (on top of the parallel v1.12.19);
+  - pass AN (on v1.12.20) found one P2 and three P3, fixed in v1.12.21;
   - two consecutive clean passes are still required (open question for the owner: count a pass as clean when it finds no P0–P2? see SESSION_PROGRESS "Trend") before declaring a release candidate.
   - Since pass E, the reviews have found only P2/P3 items; since pass F, only P3. Each pass is a new reviewer with no memory of earlier passes, so every pass will probably find a few cosmetic items.
 - **Jump task (owner request):** done in v1.9.12 (buffer 100 ms, coyote 50 ms, tested).
-- **Active task:** regression pass AN on v1.12.20 (fresh-clone suite + new independent full review). The planned feature releases (1.10–1.12) have shipped; v2.0.0 follows two consecutive clean passes.
+- **Active task:** regression pass AO on v1.12.21 (fresh-clone suite + new independent full review). The planned feature releases (1.10–1.12) have shipped; v2.0.0 follows two consecutive clean passes.
 - **Exact next action:** a full suite on a fresh clone plus a new independent code review (whole `src/`, not only the diff). If both are clean, run pass B the same way. If either finds a defect, fix it, release a patch, and restart the count.
 
 ## Plan toward v2.0.0 (owner direction, 2026-12-15)
@@ -76,6 +77,7 @@ Every release keeps the same protocol: full suite, then a fresh-clone suite plus
 Out of scope unless stability allows: engine-level changes (loops, gravity flips) and large new systems.
 
 ## Previous releases
+- v1.12.21, "Review fixes (pass AN)" ✅: one P2 and three P3 from pass AN.
 - v1.12.20, "Review fixes (pass AM)" ✅: one P2 and two P3 from pass AM.
 - v1.12.19, "Review fixes (pass AL-b)" ✅: five P3 from pass AL-b.
 - v1.12.18, "Review fixes (pass AL)" ✅: four P3 from pass AL.

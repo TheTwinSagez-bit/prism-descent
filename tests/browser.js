@@ -1160,6 +1160,44 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AN: modifier keys can be bound; no run starts or resumes without graphics; a checkpoint restore resets the idle window', async () => {
+    const r = await ev(() => {
+      const out = {}, K = Input.cfg.keys, saved = JSON.stringify(K), rj = Physics.requestJump;
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      const ev2 = (type, code, mods) => window.dispatchEvent(new KeyboardEvent(type, Object.assign({ code, key: code, bubbles: true, cancelable: true }, mods || {})));
+      // AN1: fast fall on Left Ctrl, jump on Left Alt (the browser marks the modifier's own keydown as modified)
+      K.drop = ['ControlLeft']; K.jump = ['AltLeft'];
+      let jumps = 0; Physics.requestJump = (...a) => { jumps++; return rj(...a); };
+      try {
+        Main.startRun('classic', { instant: true }); Main.run.invincible = true; for (let i = 0; i < 5; i++) Main.update(1 / 60);
+        ev2('keydown', 'ControlLeft', { ctrlKey: true }); out.drop = Input.drop();
+        ev2('keydown', 'ArrowLeft', { ctrlKey: true }); out.steer = Input.steer(); // steering while the Ctrl fast fall is held
+        ev2('keyup', 'ArrowLeft'); ev2('keyup', 'ControlLeft');
+        ev2('keydown', 'AltLeft', { altKey: true }); ev2('keyup', 'AltLeft'); out.jumps = jumps;
+        out.ctrlR = (ev2('keydown', 'KeyR', { ctrlKey: true }), Main.state); // Ctrl+R still left to the browser
+      } finally { Physics.requestJump = rj; Object.assign(K, JSON.parse(saved)); Input.down.clear(); }
+      // AN2: graphics lost: resuming, restarting and starting are refused until the context is back
+      Render.canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+      out.lostPause = Main.state; Main.resume(); out.lostResume = Main.state;
+      Main.quitToMenu(); Main.startRun('classic', { instant: true }); out.lostStart = Main.state;
+      Render.canvas.dispatchEvent(new Event('webglcontextrestored'));
+      Main.startRun('classic', { instant: true }); out.restoredStart = Main.state; Main.quitToMenu();
+      // AN3: a Practice checkpoint restore after a hands-off stretch does not auto-pause straight away
+      const P = Save.data.settings.practice, cpWas = P.checkpoints; P.checkpoints = true;
+      Main.startRun('practice', { instant: true }); const run = Main.run; for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      run.cps.push({ s: run.st.s, x: run.st.x, h: 0, vs: run.st.vs });
+      run.lastInput = run.time - Main.ZEN_IDLE + 0.3; Main.restartCheckpoint();
+      for (let i = 0; i < 60 && Main.state === 'playing'; i++) Main.update(1 / 60);
+      out.afterCp = Main.state;
+      P.checkpoints = cpWas; Main.quitToMenu();
+      return out;
+    });
+    ok(r.drop === true && r.steer < 0 && r.jumps === 1 && r.ctrlR === 'playing', 'bound modifier keys act; Ctrl+R stays with the browser: ' + JSON.stringify(r));
+    ok(r.lostPause === 'paused' && r.lostResume === 'paused' && r.lostStart === 'menu' && r.restoredStart === 'playing', 'no run without graphics: ' + JSON.stringify(r));
+    ok(r.afterCp === 'playing', 'checkpoint restore resets the idle window: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
