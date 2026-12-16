@@ -819,6 +819,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AA: drawn obstacles match collision geometry (spinner bar angle, hub, slider, moving tile)', async () => {
+    const r = await ev(() => {
+      const out = { bars: [], hub: null, slider: null, tile: null };
+      Save.data.settings.tutorialDone = true; UI.show(null); Main.startRun('practice', { instant: true });
+      for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      const st = Main.run.st, row = Track.row(Math.floor(st.s / ROW) + 6), O = Render.origin;
+      const keepObs = row.obs, keepTiles = row.tiles;
+      const W = (s, x, h) => Array.from(Track.world(s, x, h, [0, 0, 0], new Float64Array(9)));
+      const col = (m, i, c) => { const a = m.instanceMatrix.array, o = i * 16 + c * 4; return [a[o], a[o + 1], a[o + 2]]; };
+      const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+      const draw = (obs, tiles, t) => { row.obs = obs; row.tiles = tiles; Render.updateTrack(row.s0, row.s0 + ROW - 0.01, t); };
+      try {
+        const sp = { type: 'spinner', x: 0.4, len: 3, th: 0.36, w: 6, d: 6, ht: 1, hb: 0.15, so: ROW / 2, amp: 0, freq: 1.3, ph: 0 };
+        const os = row.s0 + sp.so, h = sp.hb + sp.ht / 2;
+        for (const t of [0.2, 0.6, 1.1, 1.9, 2.7]) {
+          draw([sp], [], t);
+          const a = t * sp.freq + sp.ph, e = 1e-3;
+          const p0 = W(os, sp.x, h), p1 = W(os + e * Math.sin(a), sp.x + e * Math.cos(a), h);
+          const phys = norm([p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]), drawn = norm(col(Render.T.boxes, 0, 0));
+          out.bars.push(+Math.abs(phys[0] * drawn[0] + phys[1] * drawn[1] + phys[2] * drawn[2]).toFixed(4));
+        }
+        out.hub = { r: +Math.hypot(...col(Render.T.pillars, 0, 0)).toFixed(4), h: +Math.hypot(...col(Render.T.pillars, 0, 1)).toFixed(4), barHalf: sp.th / 2, top: sp.hb + sp.ht };
+        const sl = { type: 'slider', x: 0, amp: 1.6, freq: 1.4, ph: 0.3, w: 1.2, d: 0.8, hb: 0, ht: 1.2, so: 2 };
+        draw([sl], [], 2.3);
+        const c = col(Render.T.boxes, 0, 3), want = W(row.s0 + sl.so, Physics._obsX(sl, 2.3), sl.hb + sl.ht / 2);
+        out.slider = +Math.hypot(c[0] + O[0] - want[0], c[1] + O[1] - want[1], c[2] + O[2] - want[2]).toFixed(4);
+        const tl = Object.assign({}, keepTiles[0], { mv: 1.5, mf: 1.1, mp: 0.4 });
+        draw([], [tl], 1.7);
+        const tc = col(Render.T.tiles, 0, 3), hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0), TH = tl.th || PHYS.THICK;
+        const twant = W(row.s0 + ROW / 2, (tl.x0 + tl.x1) / 2 + Track.tileX(tl, 1.7), hm - TH / 2);
+        out.tile = +Math.hypot(tc[0] + O[0] - twant[0], tc[1] + O[1] - twant[1], tc[2] + O[2] - twant[2]).toFixed(4);
+      } finally { row.obs = keepObs; row.tiles = keepTiles; Main.quitToMenu(); }
+      return out;
+    });
+    ok(r.bars.every((d) => d > 0.999), 'spinner bar drawn along its collision direction at every angle: ' + JSON.stringify(r));
+    ok(r.hub.r <= r.hub.barHalf + 1e-6 && r.hub.h <= r.hub.top + 1e-6, 'spinner hub no bigger than the colliding bar: ' + JSON.stringify(r));
+    ok(r.slider < 1e-6 && r.tile < 1e-6, 'slider and moving tile drawn where they collide: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

@@ -180,7 +180,7 @@ const Physics = {
         if (Math.abs(st.s - os) < o.d / 2 + 1) {
           if (o.md == null || d < o.md) o.md = d;
           // passing over the top of it (horizontally overlapping, vertically clear) = a hurdle
-          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = true;
+          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && st.takeH < o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = true; // took off below its top: not a hop on a tunnel roof above it (pass AA)
         } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
           o.nm = true;
           if (o.over) ev.push(['hurdle', o.type]);

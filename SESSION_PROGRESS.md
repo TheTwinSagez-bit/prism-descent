@@ -220,6 +220,15 @@
 - **v1.12.6, "Review fixes (pass Z)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 55, deploy 10.
 - **Trend correction:** pass Z found a P1 that eight earlier reviews missed, because they skimmed the generator and physics. "Nothing above P3 since pass P" was a coverage gap, not evidence of quality, so the case for relaxing the clean-pass rule is weaker. Future review briefs require reading track.js and physics.js in full, and a renderer-versus-physics consistency check.
 
+- **v1.12.6** pushed as `6be6189`; CI and Pages succeeded.
+- **Regression pass AA** (v1.12.6):
+  - the fresh-clone suite of `6be6189` was green (unit 71, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 55, deploy 10);
+  - the independent review, now required to check drawn-vs-collision geometry, generator fairness, clocks and run-state leakage, found **one P1** (AA1: spinner bars drawn mirrored) and two P3 (AA2, AA3);
+  - it found no generator fairness problems (7 extreme Custom profiles × 15 seeds, 8 bot profiles × 12 seeds × 90 s), no other mixed clocks and no run-state leakage;
+  - the count restarts.
+- **v1.12.7, "Review fixes (pass AA)":** local: unit 72, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10.
+- **Note:** Z1 and AA1 were both drawn-versus-collision mismatches that no bot or corridor test could see. The new browser test compares the renderer's instance geometry directly with the collision maths, closing that test gap.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

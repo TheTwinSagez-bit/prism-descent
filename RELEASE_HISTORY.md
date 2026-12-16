@@ -42,6 +42,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.4 | Review fixes (pass X) | 2026-12-16 | Card spacing, Safari DPR fallback, XP ramp for instant runs, rainbow paused, test hygiene | see SESSION_PROGRESS.md | local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 53, deploy 10 |
 | 1.12.5 | Review fixes (pass Y) | 2026-12-16 | Studio rainbow from pause, restart key gated to the pause screen, Practice checkpoint count | see SESSION_PROGRESS.md | local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 54, deploy 10 |
 | 1.12.6 | Review fixes (pass Z) | 2026-12-16 | Moving obstacles drawn on the physics clock (P1), held steering on restart, paused effect previews, save backup | see SESSION_PROGRESS.md | local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 55, deploy 10 |
+| 1.12.7 | Review fixes (pass AA) | 2026-12-16 | Spinner bars drawn where they collide (P1), spinner hub, no roof hurdles; render-vs-collision test | see SESSION_PROGRESS.md | local: unit 72, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

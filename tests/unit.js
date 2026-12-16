@@ -383,6 +383,17 @@ t('jump: clears blocks and sliders (hurdle), never tall pillars; disabled = no j
   const P = flat('JOFF', 30, { jump: false }), st = G.Physics.create(P);
   ok(!jumpRun(P, st, 100, (i) => i === 5).some((e) => e[1] === 'jump'), 'jump disabled');
 });
+t('jump: a hop above an obstacle that sits wholly below the take-off point is not a hurdle (pass AA)', () => {
+  // the tunnel-roof case: an obstacle inside a tube under the ball (here: its top is below the floor)
+  for (const v of [20, 40]) {
+    const P = flat('JAA' + v, v), r = G.Track.row(40);
+    r.obs.push({ type: 'block', x: 0, so: 1, amp: 0, freq: 0, ph: 0, hb: -3, ht: 1, w: 2, d: 0.9 });
+    const st = G.Physics.create(P), reach = v * G.Physics.jumpSpeed(P) / (38 * Math.cos(r.pitch));
+    const evs = jumpRun(P, st, Math.ceil((r.s0 + 30) / v / G.SIM_DT), (i, s) => s.grounded && r.s0 + 1 - s.s <= reach && s.s < r.s0);
+    ok(st.alive && evs.some((e) => e[0] === 'jump' || e[1] === 'jump'), 'jumped @' + v);
+    ok(!evs.some((e) => e[0] === 'hurdle' || e[1] === 'hurdle'), 'no hurdle for an obstacle below the take-off point @' + v);
+  }
+});
 t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
   const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
   jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];

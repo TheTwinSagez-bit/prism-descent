@@ -232,6 +232,13 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AA (independent full review of `src/` on v1.12.6; one P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AA1 | **P1** | Spinner bars were drawn mirrored (and counter-rotating) relative to the bar that collides | ✅ fixed in 1.12.7 |
+| AA2 | P3 | Spinner hub drawn wider and taller than its collision | ✅ fixed in 1.12.7 |
+| AA3 | P3 | A hop on a tunnel roof scored "Hurdle" for an obstacle inside the tunnel below | ✅ fixed in 1.12.7 |
+
 ## Found by regression pass Z (independent full review of `src/` on v1.12.5; one P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

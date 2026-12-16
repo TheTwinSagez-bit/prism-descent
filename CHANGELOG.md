@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.7] — 2026-12-16 — Review fixes (pass AA)
+
+Patch from regression pass AA, an independent full review of `src/` on v1.12.6, with a mandatory check that everything drawn matches what collides. It found **one P1** and two P3 (KNOWN_ISSUES AA1–AA3). CI and Pages for v1.12.6 were green.
+
+### Fixed
+- **Spinner bars drawn mirrored (AA1, P1):** a rotating spinner's bar was drawn reflected across the lane from the bar that collides, and turning the other way. The two only agreed when the bar lay straight across or straight along the lane, so threading past or hurdling a spinner could crash into a bar that wasn't drawn. The bar is now drawn exactly where it collides. Collision itself is unchanged, so records and ghosts are unaffected.
+- **Spinner hub (AA2):** the centre post was drawn wider and taller than anything that collides. It now matches the bar's thickness and height.
+- **Hurdles scored from a tunnel roof (AA3):** a hop on a tunnel roof scored "Hurdle" for an obstacle inside the tunnel below. A hurdle now requires taking off below the obstacle's top.
+
+### Tests
+- New browser test comparing drawn geometry with collision geometry: spinner bar direction at five angles, hub size, slider position and moving-tile position. It fails on the v1.12.6 renderer; the slider and tile checks guard the Z1 fix.
+- New unit test: no hurdle for an obstacle below the take-off point; fails on the v1.12.6 physics.
+
 ## [1.12.6] — 2026-12-16 — Review fixes (pass Z)
 
 Patch from regression pass Z, an independent full review of `src/` on v1.12.5. Unlike passes Q–Y, this reviewer also read the generator and physics internals in full. It found **one P1** and three P3 (KNOWN_ISSUES Z1–Z4). CI and Pages for v1.12.5 were green.

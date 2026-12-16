@@ -306,8 +306,11 @@ const Render = {
           if (np < 400) { Render._box(T.pillars, np, os, o.x, o.hb + o.ht / 2, o.r, o.ht, o.r); Render._attr(T.pillars, 'iData', np, o.r * 2, o.ht, o.r * 2, 0); np++; }
         } else if (o.type === 'spinner') {
           const a = time * o.freq + o.ph;
-          if (nb < 600) { Render._box(T.boxes, nb, os, o.x, o.hb + o.ht / 2, o.len * 2, o.ht, o.th, 0, -a); Render._attr(T.boxes, 'iData', nb, o.len * 2, o.ht, o.th, 1); nb++; }
-          if (np < 400) { Render._box(T.pillars, np, os, o.x, 0.6, 0.32, 1.2, 0.32); Render._attr(T.pillars, 'iData', np, 0.6, 1.2, 0.6, 1); np++; }
+          // yaw +a: the bar lies along (x, s) = (cos a, sin a), exactly the bar Physics._obsDist collides with (pass AA)
+          if (nb < 600) { Render._box(T.boxes, nb, os, o.x, o.hb + o.ht / 2, o.len * 2, o.ht, o.th, 0, a); Render._attr(T.boxes, 'iData', nb, o.len * 2, o.ht, o.th, 1); nb++; }
+          // the hub is no wider or taller than the bar, so nothing is drawn that does not collide (pass AA)
+          const hr = o.th / 2, hh = o.hb + o.ht;
+          if (np < 400) { Render._box(T.pillars, np, os, o.x, hh / 2, hr, hh, hr); Render._attr(T.pillars, 'iData', np, hr * 2, hh, hr * 2, 1); np++; }
         } else if (nb < 600) {
           const x = Physics._obsX(o, time);
           Render._box(T.boxes, nb, os, x, o.hb + o.ht / 2, o.w, o.ht, o.d); Render._attr(T.boxes, 'iData', nb, o.w, o.ht, o.d, o.amp ? 1 : 0); nb++;
