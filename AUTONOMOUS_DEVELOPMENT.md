@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.12.8, "Review fixes (pass AB)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.12.9, "Review fixes (pass AC)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.12.8 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.12.9 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -40,10 +40,11 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
   - pass Z (on v1.12.5) found one P1 (Z1) and three P3, fixed in v1.12.6;
   - pass AA (on v1.12.6) found one P1 (AA1) and two P3, fixed in v1.12.7;
   - pass AB (on v1.12.7) found one P2 and three P3, fixed in v1.12.8 (AB4 accepted);
+  - pass AC (on v1.12.8) found no P0–P2 and one P3, fixed in v1.12.9;
   - two consecutive clean passes are still required (open question for the owner: count a pass as clean when it finds no P0–P2? see SESSION_PROGRESS "Trend") before declaring a release candidate.
   - Since pass E, the reviews have found only P2/P3 items; since pass F, only P3. Each pass is a new reviewer with no memory of earlier passes, so every pass will probably find a few cosmetic items.
 - **Jump task (owner request):** done in v1.9.12 (buffer 100 ms, coyote 50 ms, tested).
-- **Active task:** regression pass AC on v1.12.8 (fresh-clone suite + new independent full review). The planned feature releases (1.10–1.12) have shipped; v2.0.0 follows two consecutive clean passes.
+- **Active task:** regression pass AD on v1.12.9 (fresh-clone suite + new independent full review). The planned feature releases (1.10–1.12) have shipped; v2.0.0 follows two consecutive clean passes.
 - **Exact next action:** a full suite on a fresh clone plus a new independent code review (whole `src/`, not only the diff). If both are clean, run pass B the same way. If either finds a defect, fix it, release a patch, and restart the count.
 
 ## Plan toward v2.0.0 (owner direction, 2026-12-15)
@@ -64,6 +65,7 @@ Every release keeps the same protocol: full suite, then a fresh-clone suite plus
 Out of scope unless stability allows: engine-level changes (loops, gravity flips) and large new systems.
 
 ## Previous releases
+- v1.12.9, "Review fixes (pass AC)" ✅: one P3 from pass AC.
 - v1.12.8, "Review fixes (pass AB)" ✅: one P2 (spinner scoring / long-bar tips) and two P3 from pass AB.
 - v1.12.7, "Review fixes (pass AA)" ✅: one P1 (spinner bars drawn mirrored) and two P3 from pass AA.
 - v1.12.6, "Review fixes (pass Z)" ✅: one P1 (moving obstacles drawn on the wrong clock) and three P3 from pass Z.

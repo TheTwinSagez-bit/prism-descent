@@ -232,6 +232,11 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AC (independent full review of `src/` on v1.12.8; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AC1 | P3 | One hop over the seam between two adjacent hurdle blocks scored two hurdles | ✅ fixed in 1.12.9 |
+
 ## Found by regression pass AB (independent full review of `src/` on v1.12.7; no P0/P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.9] — 2026-12-16 — Review fixes (pass AC)
+
+Patch from regression pass AC, an independent full review of `src/` on v1.12.8. It found no P0–P2 and one P3 (KNOWN_ISSUES AC1). It also re-checked the pass-AB fixes (obstacle window, collapse window, spinner debris) and found them sound. CI and Pages for v1.12.8 were green.
+
+### Fixed
+- **Double hurdles over a seam (AC1):** in the Hurdle field, blocks sit 0.25 m apart, so a single hop over the seam between two blocks scored two hurdles (+60 × combo each, two combo steps, and two towards *Steeplechase* / *Hurdler*). A hop now scores at most one hurdle per row of blocks. Hops over separate rows still each score.
+
+### Tests
+- New unit test: one hop over the seam between two blocks scores exactly one hurdle, though both blocks were under it. Fails on the v1.12.8 physics.
+
 ## [1.12.8] — 2026-12-16 — Review fixes (pass AB)
 
 Patch from regression pass AB, an independent full review of `src/` on v1.12.7. It found no P0/P1, one P2 and three P3 (KNOWN_ISSUES AB1–AB4). CI and Pages for v1.12.7 were green.

@@ -8,7 +8,7 @@ const Physics = {
       s: s0, x: 0, h: 0, vs: P.v0, vx: 0, vh: 0, grounded: true, airT: 0, coyote: 0, t: 0,
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
-      deathS: 0, deathX: 0, deathH: 0, hitObs: null, hitOs: null, ghost: false,
+      deathS: 0, deathX: 0, deathH: 0, hitObs: null, hitOs: null, flight: 0, ghost: false,
       jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0, gx: 0, gh: 0, recovered: false,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
@@ -40,7 +40,7 @@ const Physics = {
         // remember the take-off surface before clearing it (roof-to-roof jumps vs. jumping up onto a roof)
         // a coyote jump takes off from the last supported spot, not from the air past the edge
         st.fromRoof = st.grounded ? !!(st.tile && st.tile.roof) : st.fromRoof; st.takeH = st.grounded ? st.h : st.gh; st.takeX = st.grounded ? st.x : st.gx;
-        st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0;
+        st.grounded = false; st.tile = null; st.airT = 0; st.coyote = 0; st.jumpBuf = 0; st.flight++;
         st.manualAir = true; st.overGap = false; st.launched = false;
         ev.push(['jump', vj]);
       } else st.jumpBuf -= dt;
@@ -97,7 +97,7 @@ const Physics = {
         // left the surface: edge, step down, or ramp lip
         const fromRamp = !!(st.tile && st.tile.kind === 3); // leaving a ramp surface is a launch at any speed
         st.fromRoof = !!(st.tile && st.tile.roof); st.takeH = st.gh; st.takeX = st.gx; // last supported spot
-        st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false;
+        st.grounded = false; st.airT = 0; st.tile = null; st.manualAir = false; st.overGap = false; st.launched = false; st.flight++;
         if (st.vh < 0) st.vh = 0;
         // ramp launches keep their natural arc: no coyote jump on top of a launch
         if (st.vh > 3 || (fromRamp && st.vh > 0)) { st.coyote = 0; st.launched = true; ev.push(['launch', st.vh]); }
@@ -180,10 +180,10 @@ const Physics = {
         if (Math.abs(st.s - os) < o.d / 2 + 1) {
           if (o.md == null || d < o.md) o.md = d;
           // passing over the top of it (horizontally overlapping, vertically clear) = a hurdle
-          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && st.takeH < o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = true; // took off below its top: not a hop on a tunnel roof above it (pass AA)
+          if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && st.takeH < o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = st.flight; // took off below its top: not a hop on a tunnel roof above it (pass AA)
         } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
           o.nm = true;
-          if (o.over) ev.push(['hurdle', o.type]);
+          if (o.over) { if (rr.hurdled !== o.over) { rr.hurdled = o.over; ev.push(['hurdle', o.type]); } } // one hurdle per hop per row: a hop over a seam between blocks counts once (pass AC)
           else if (o.md < 0.55) ev.push(['nearmiss', o.md]);
         }
       }

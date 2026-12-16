@@ -187,6 +187,7 @@ const Main = {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
       for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
+      r.hurdled = 0; // flight numbers restart with the restored sphere
       for (const p of r.pads) p.used = false;
       for (const sh of r.shards) sh.taken = false;
     }

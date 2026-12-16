@@ -237,6 +237,14 @@
   - the count restarts.
 - **v1.12.8, "Review fixes (pass AB)":** local: unit 74, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10.
 
+- **v1.12.8** pushed as `b37c99a`; CI and Pages succeeded.
+- **Regression pass AC** (v1.12.8):
+  - the fresh-clone suite of `b37c99a` was green (unit 74, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 56, deploy 10);
+  - the independent review found no P0–P2 and one P3 (AC1: double hurdles over a seam);
+  - it re-verified the AB fixes and ran 64 extreme Custom/Practice bot profiles with 0 problems;
+  - under the strict rule the count restarts.
+- **v1.12.9, "Review fixes (pass AC)":** local: unit 75, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

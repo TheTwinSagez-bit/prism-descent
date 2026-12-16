@@ -426,6 +426,17 @@ t('collapsing tiles keep falling while they are still in view behind the sphere 
   jumpRun(P, st, Math.ceil(1 / G.SIM_DT));
   ok(tl.fall > 3, 'a tile 8 m behind fell ' + tl.fall.toFixed(2) + ' m in 1 s');
 });
+t('one hop over the seam between two hurdle blocks scores one hurdle (pass AC)', () => {
+  for (const v of [20, 40]) {
+    const P = flat('SEAM' + v, v), r = G.Track.row(40);
+    for (const x of [-0.625, 0.625]) r.obs.push({ type: 'block', x, so: 1, amp: 0, freq: 0, ph: 0, hb: 0, ht: 0.45, w: 1.0, d: 0.5 });
+    const st = G.Physics.create(P), reach = v * G.Physics.jumpSpeed(P) / (38 * Math.cos(r.pitch));
+    const evs = jumpRun(P, st, Math.ceil((r.s0 + 30) / v / G.SIM_DT), (i, s) => s.grounded && r.s0 + 1 - s.s <= reach && s.s < r.s0);
+    ok(st.alive, 'cleared @' + v);
+    ok(r.obs.every((o) => o.over), 'both blocks were under the hop @' + v);
+    ok(evs.filter((e) => e[1] === 'hurdle').length === 1, 'exactly one hurdle @' + v + ': ' + evs.filter((e) => e[1] === 'hurdle').length);
+  }
+});
 t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
   const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
   jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];
