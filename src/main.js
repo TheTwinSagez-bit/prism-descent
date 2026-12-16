@@ -151,7 +151,7 @@ const Main = {
     Main.lastMode = mode;
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
     Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.timeScale = 1;
-    Input.down.clear();
+    // held steering keys stay held across an instant restart (keyup / blur already clear stale keys) (pass Z)
     // a focused menu button would otherwise also react to Space during the run
     if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
     UI.hud(true);
@@ -510,7 +510,7 @@ const Main = {
         if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
       } else if (Main.state === 'over' || Main.state === 'paused') {
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
-        if (Main.state === 'paused') view.dt = 0;
+        if (Main.state === 'paused') { view.dt = 0; if (UI.current !== 'pause') view.fxDt = dt; }
       }
       Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
       UI.updateHud(run, Main.fps);

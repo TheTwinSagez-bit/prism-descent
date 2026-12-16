@@ -167,7 +167,7 @@ const Save = {
       Save.write();
       return Save.data;
     }
-    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.status = 'recovered'; Save.data = Save.validate({}); }
+    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once

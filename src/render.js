@@ -914,10 +914,12 @@ const Render = {
     const want = Render.viewDist(st.vs), cur = Render.drawDist || g.dist;
     const next = want > cur ? Math.min(want, cur + 120 * dt) : Math.max(want, cur - 20 * dt);
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
-    Render.updateTrack(st.s - 10, st.s + Render.drawDist, time);
+    // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
+    Render.updateTrack(st.s - 10, st.s + Render.drawDist, st.t);
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
-    Render._updParticles(dt); Render._updFragments(dt);
+    const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
+    Render._updParticles(fxDt); Render._updFragments(fxDt);
     // sky / stars / skyline / motes follow the camera
     const cx = Render.camPos[0] - O[0], cy = Render.camPos[1] - O[1], cz = Render.camPos[2] - O[2];
     Render.sky.position.set(cx, cy, cz); Render.stars.position.set(cx, cy, cz); Render.city.position.set(cx, cy, cz);
@@ -992,11 +994,13 @@ const Render = {
     const style = Render.trailStyle || 'ribbon';
     R.mesh.visible = show && style !== 'none';
     if (!R.mesh.visible) { R.n = 0; return; }
-    // push a new point every frame (shift older)
+    // push a new point every frame (shift older); not while time is frozen, or the trail collapses onto the sphere (pass Z)
     const N = R.N;
-    R.pts.copyWithin(3, 0, (N - 1) * 3); R.rights.copyWithin(3, 0, (N - 1) * 3);
-    R.pts[0] = bx; R.pts[1] = by - PHYS.R * 0.6; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
-    R.n = Math.min(N, R.n + 1);
+    if (dt > 0 || R.n === 0) {
+      R.pts.copyWithin(3, 0, (N - 1) * 3); R.rights.copyWithin(3, 0, (N - 1) * 3);
+      R.pts[0] = bx; R.pts[1] = by - PHYS.R * 0.6; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
+      R.n = Math.min(N, R.n + 1);
+    }
     const pos = R.mesh.geometry.attributes.position.array;
     const TS = Render.trailShape || TRAIL_SHAPE_DEFAULT;
     const width = ({ smoke: 0.9, ribbon: 0.42, fire: 0.6, electric: 0.5, comet: 0.22, stardust: 0.25, rainbow: 0.45, pixel: 0.45, waves: 0.55, aurora: 0.75, standard: 0.4 }[style] || 0.4) * TS.width;

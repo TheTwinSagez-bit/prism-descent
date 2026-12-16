@@ -776,6 +776,49 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass Z: moving obstacles drawn on the physics clock; held steering survives a restart; paused effects; save backup', async () => {
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      // Z1: a run with a countdown, then a pause: the track is drawn at the run's simulation time, not page time
+      Main.startRun('classic'); for (let i = 0; i < 120; i++) Main.update(1 / 60);
+      Main.pause(); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.resume();
+      const seen = []; const ut = Render.updateTrack; Render.updateTrack = function (a, b, time) { seen.push(time); return ut.apply(this, arguments); };
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Render.updateTrack = ut;
+      out.st = Main.run.st.t; out.drawn = seen[seen.length - 1]; out.page = Main.time;
+      // Z3: Customise over a paused run keeps effect time running and the trail intact
+      Main.pause(); Main.update(1 / 60);
+      const R = Render.R, pts0 = Array.from(R.pts.slice(0, 30)); const n0 = R.n;
+      UI.show('studio'); const dts = []; const up = Render._updParticles; Render._updParticles = function (dt) { dts.push(dt); return up.apply(this, arguments); };
+      for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Render._updParticles = up;
+      out.fxDt = dts.length ? Math.max(...dts) : -1; out.trailKept = R.n === n0 && Array.from(R.pts.slice(0, 30)).every((v, i) => v === pts0[i]);
+      UI.show('pause'); Main.resume();
+      // Z2: a held steering key survives an instant restart
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft', key: 'ArrowLeft' }));
+      Main.restart(false); out.steer = Input.steer();
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft', key: 'ArrowLeft' })); out.released = Input.steer();
+      Main.quitToMenu();
+      // Z4: a save that makes validation throw still keeps a backup copy
+      const keep = Store.raw(SAVE_KEY), keepC = Store.raw(SAVE_KEY + '-corrupt'), keepData = Save.data;
+      Save.flush && Save.flush();
+      const saved = Store.raw(SAVE_KEY);
+      const v = Save.validate, le = Log.err; Log.err = () => {}; let first = true; Save.validate = function (o) { if (first) { first = false; throw new Error('boom'); } return v.apply(this, arguments); };
+      try { localStorage.removeItem(SAVE_KEY + '-corrupt'); Save.load(); out.status = Save.status; out.backup = Store.get(SAVE_KEY + '-corrupt'); }
+      finally { Save.validate = v; Log.err = le; }
+      out.backupMatches = !!out.backup && out.backup === saved; out.backup = !!out.backup;
+      Save.status = 'ok'; Save.data = keepData; Save.touch();
+      if (keepC == null) localStorage.removeItem(SAVE_KEY + '-corrupt'); else localStorage.setItem(SAVE_KEY + '-corrupt', keepC);
+      return out;
+    });
+    ok(Math.abs(r.drawn - r.st) < 1e-9 && r.page - r.st > 1, 'track drawn at the physics time (page time differs by > 1 s): ' + JSON.stringify(r));
+    ok(r.fxDt > 0 && r.trailKept, 'Customise over a paused run: effects advance, trail kept: ' + JSON.stringify(r));
+    ok(r.steer < 0 && r.released === 0, 'held steering key still steers after an instant restart: ' + JSON.stringify(r));
+    ok(r.status === 'recovered' && r.backupMatches, 'validation failure keeps a backup copy: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

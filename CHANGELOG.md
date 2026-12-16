@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.6] — 2026-12-16 — Review fixes (pass Z)
+
+Patch from regression pass Z, an independent full review of `src/` on v1.12.5. Unlike passes Q–Y, this reviewer also read the generator and physics internals in full. It found **one P1** and three P3 (KNOWN_ISSUES Z1–Z4). CI and Pages for v1.12.5 were green.
+
+### Fixed
+- **Moving obstacles drawn where they collide (Z1, P1):** moving platforms, spinners and sliders were drawn on the page clock (time since the page loaded, including menus, the countdown and pauses), while collisions use the run's own simulation clock. The two never agreed, so a slider could look clear while its collision box sat in the lane, a spinner's bar pointed the wrong way, and a moving platform could be drawn metres from where it really was. The track is now drawn on the simulation clock, so what you see is exactly what you hit. Present since v0.9.0; the bots and corridor tests never noticed because the safe corridor avoids every obstacle's full sweep.
+- **Held steering on an instant restart (Z2):** a steering key held while pressing R (or Space on the results screen) was dropped until key auto-repeat re-added it, or never on systems with key repeat off. Held keys now carry into the new run.
+- **Effect previews in Customise over a paused run (Z3):** jump and landing effect previews hung motionless, and the trail collapsed onto the sphere on any paused screen other than the pause screen. Effects now play, and the trail holds still while time is frozen.
+- **Save backup when validation fails (Z4, robustness):** if checking a save ever threw, the game said a backup was kept but never wrote one. It now keeps the backup, as the unreadable-save path already did.
+
+### Tests
+- New browser test for all four fixes; it was checked to fail on the v1.12.5 source.
+
 ## [1.12.5] — 2026-12-16 — Review fixes (pass Y)
 
 Patch from regression pass Y, an independent full review of `src/` on v1.12.4. It found no P0–P2 and three P3 (KNOWN_ISSUES Y1–Y3). CI and Pages for v1.12.4 were green.

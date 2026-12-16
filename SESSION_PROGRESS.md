@@ -212,6 +212,14 @@
 - **v1.12.5, "Review fixes (pass Y)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 54, deploy 10.
 - **Trend:** passes Q–Y (nine independent reviews) have found nothing above P3. The owner question on what counts as a clean pass is still open; the strict rule stays.
 
+- **v1.12.5** pushed as `3bdb6fd`; CI and Pages succeeded.
+- **Regression pass Z** (v1.12.5):
+  - a container restart stopped the first fresh-clone run; it was re-run on a new clone and was green (unit 71, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 54, deploy 10);
+  - the independent review read the generator and physics in full and found **one P1** (Z1: moving obstacles drawn away from where they collide, since v0.9.0) and three P3 (Z2–Z4);
+  - the count restarts.
+- **v1.12.6, "Review fixes (pass Z)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 55, deploy 10.
+- **Trend correction:** pass Z found a P1 that eight earlier reviews missed, because they skimmed the generator and physics. "Nothing above P3 since pass P" was a coverage gap, not evidence of quality, so the case for relaxing the clean-pass rule is weaker. Future review briefs require reading track.js and physics.js in full, and a renderer-versus-physics consistency check.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

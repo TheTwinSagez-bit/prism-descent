@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass Z (independent full review of `src/` on v1.12.5; one P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| Z1 | **P1** | Moving platforms, spinners and sliders were drawn on the page clock but collide on the simulation clock, so they were drawn away from where they collide (since v0.9.0) | ✅ fixed in 1.12.6 |
+| Z2 | P3 | A held steering key was dropped on an instant restart | ✅ fixed in 1.12.6 |
+| Z3 | P3 | Customise / Settings over a paused run froze effect previews and collapsed the trail | ✅ fixed in 1.12.6 |
+| Z4 | P3 (robustness) | A save that made validation throw reported a backup that was never written | ✅ fixed in 1.12.6 |
+
 ## Found by regression pass Y (independent full review of `src/` on v1.12.4; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|
