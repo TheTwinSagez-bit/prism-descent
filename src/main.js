@@ -221,7 +221,9 @@ const Main = {
   },
   // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
   // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
-  afterRun(st, dt) { Main.deadClock = (Main.deadClock || 0) + dt; Physics.collapse(st, st.t + Main.deadClock); },
+  // Only after a crash: a run that ends with the sphere alive (Time Trial time-out, Finish run) keeps a still picture,
+  // or its platform would move or fall away from under the drawn sphere (pass AQ)
+  afterRun(st, dt) { if (st.alive) return; Main.deadClock = (Main.deadClock || 0) + dt; Physics.collapse(st, st.t + Main.deadClock); },
   ZEN_IDLE: 30, // seconds
   IDLE_MODES: ['zen', 'custom', 'practice'], // unranked modes that can run unattended and still earn something: stats, XP (passes AK, AM)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
@@ -238,7 +240,7 @@ const Main = {
   },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
-    Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(false);
+    Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
     Main.startDemo(); UI.show('menu');
   },
   endRun(result) {

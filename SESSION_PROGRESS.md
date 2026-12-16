@@ -362,6 +362,15 @@
   - under the strict rule the count restarts.
 - **v1.12.23, "Review fixes (pass AP)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 70, deploy 10.
 
+- **v1.12.23** pushed as `7328d7d`; CI and Pages succeeded.
+- **Regression pass AQ** (v1.12.23):
+  - the fresh-clone suite of `7328d7d` was green (unit 80, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 70, deploy 10);
+  - the independent review found no P0–P2 and two P3 (AQ1, a side effect of my AP1 fix; AQ2, developer tools);
+  - generator probes (2,996 lethal runs) found nothing;
+  - no further pushes from the parallel session were seen;
+  - under the strict rule the count restarts.
+- **v1.12.24, "Review fixes (pass AQ)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 71, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

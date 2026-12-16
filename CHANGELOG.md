@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.24] — 2026-12-16 — Review fixes (pass AQ)
+
+Patch from regression pass AQ, an independent full review of `src/` on v1.12.23. It found no P0–P2; two P3 (KNOWN_ISSUES AQ1–AQ2), AQ1 a side effect of the 1.12.23 AP1 fix. It verified every state that draws a run under the new render clock, and that physics never reads it. Generator probes (2,996 lethal runs on fresh seeds, including No-Jump rooftop routes without jumping) found nothing. CI and Pages for v1.12.23 were green.
+
+### Fixed
+- **The platform could drop away from under a sphere that was still alive (AQ1):** since 1.12.23 the world keeps moving after a run ends. When the run ended with the sphere alive (Time Trial time-out, *Finish run* in Zen or invincible Practice), a collapsing tile under it could fall away and leave the sphere hanging in the air behind the results. The world now keeps moving only after a crash; a run that ends alive keeps a still picture, as before 1.12.23.
+- **Developer panel hidden but still on after returning to the menu (AQ2):** the first \` press on the menu then did nothing visible, and Settings offered "Hide developer panel" with no panel shown. The panel now stays shown on the menu while it is on (it works on the menu demo).
+
+### Tests
+- New browser test: after *Finish run* with the sphere alive the track clock stays still behind the results; the developer panel opened in a run is still shown on the menu and one press closes it. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.23] — 2026-12-16 — Review fixes (pass AP)
 
 Patch from regression pass AP, an independent full review of `src/` on v1.12.22. It found no P0–P2; three P3 (KNOWN_ISSUES AP1–AP3). It confirmed the 1.12.20–1.12.22 changes, including every caller of the graphics-lost guard. Generator probes (1,040 ranked / Daily / Weekly runs on both routes, 1,024 Custom-corner runs, 780 single-segment runs, 360 Practice tunnel runs, all 89 No-Jump roof routes completed without jumping) found no unavoidable death. CI and Pages for v1.12.22 were green.

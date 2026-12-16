@@ -1265,6 +1265,29 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AQ: a run that ends alive keeps a still world; the developer panel stays shown on the menu while it is on', async () => {
+    const r = await ev(() => {
+      const out = {}, ut = Render.updateTrack, times = [];
+      Save.data.settings.tutorialDone = true; Main.debug = false; Main.autopilot = false; UI.show(null);
+      // AQ1: Finish run with the sphere alive: the track clock stays put behind the results
+      Main.startRun('zen', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.endRun('finish'); out.alive = Main.run.st.alive;
+      Render.updateTrack = (a, b, t) => { times.push(t); return ut(a, b, t); };
+      try { for (let i = 0; i < 60; i++) Main.update(1 / 60); } finally { Render.updateTrack = ut; }
+      out.state = Main.state; out.n = times.length; out.still = times.length > 30 && times.every((t) => t === times[0]);
+      Main.quitToMenu();
+      // AQ2: open the panel in a Zen run, then go back to the menu: still shown; one press closes it
+      Main.startRun('zen', { instant: true }); for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      Main.toggleDebug(); out.inRun = [Main.debug, !!UI.dbgEl];
+      Main.quitToMenu(); out.onMenu = [Main.debug, !!UI.dbgEl];
+      Main.toggleDebug(); out.closed = [Main.debug, !!UI.dbgEl];
+      return out;
+    });
+    ok(r.alive === true && r.state === 'over' && r.still, 'alive end of run: still world: ' + JSON.stringify(r));
+    ok(r.inRun.join() === 'true,true' && r.onMenu.join() === 'true,true' && r.closed.join() === 'false,false', 'developer panel state and display stay in step: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
