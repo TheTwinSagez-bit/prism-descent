@@ -356,7 +356,7 @@ const Render = {
           const wx = o.type === 'slider' ? Physics._obsX(o, time) : o.x;
           const sc = 0.22 + 0.04 * Math.sin(time * 6 + i);
           // a warning diamond the sphere (or ghost) passes through while hurdling is not drawn meanwhile (pass BA)
-          if (!Render._near(os, wx, o.hb + o.ht + 0.65, sc + 0.05)) {
+          if (!Render._near(os, wx, o.hb + o.ht + 0.65, sc * 1.4 + 0.02)) { /* its tips reach 1.4 sc from the centre (pass BB) */
           Render._box(T.warns, nw, os, wx, o.hb + o.ht + 0.65, sc, sc * 1.4, sc, 0, time * 2 + i);
           Render._attr(T.warns, 'iData', nw, i, 0, 0, 0); nw++;
           }

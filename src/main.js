@@ -73,6 +73,8 @@ const Main = {
   playing() { return Main.state === 'playing' || Main.state === 'countdown'; },
 
   // ------------------------------------------------------------ settings / theme
+  // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)

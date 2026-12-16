@@ -1654,6 +1654,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass BB: a diamond tip never pokes into the sphere; Restore defaults restarts Automatic quality; Gravity Wins needs a fall; vs previous run compares the same mode', async () => {
+    const r = await ev(async () => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame, cf = UI.confirm, prog = JSON.stringify(Save.data.progress), set = JSON.stringify(Save.data.settings), stats = JSON.stringify(Save.data.stats), lr = Save.data.lastRun, recs = JSON.stringify(Save.data.records), boards = JSON.stringify(Save.data.boards);
+      const tier = Main.autoTier, scale = Render.autoScale;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {};
+      try {
+        Render.frame = () => {};
+        // diamond: the sphere just above it, its tip 1 cm inside the sphere: hidden; 3 cm clear: drawn
+        Main.startRun('classic', { seed: 'BBD', instant: true }); Main.update(1 / 60);
+        let row = null, o = null; for (let i = Track.base; i < Track.base + Track.rows.length && !o; i++) { const q = Track.row(i); if (q) for (const b of q.obs) if (b.type === 'block' && !b.amp) { row = q; o = b; break; } }
+        const os = row.s0 + o.so, y = o.hb + o.ht + 0.65, t0 = Main.run.st.t, sc = 0.22 + 0.04 * Math.sin(t0 * 6 + row.i);
+        const warns = (dy) => { Render._ball = { s: os, x: o.x, h: y + dy - PHYS.R }; Render.ghost = null; Render.updateTrack(row.s0, row.s0 + ROW - 0.01, t0); return Render.T.warns.count; };
+        out.dia = [warns(1.4 * sc + PHYS.R - 0.01), warns(1.4 * sc + PHYS.R + 0.03)];
+        Main.quitToMenu();
+        // vs previous run: a Practice run is not compared with a Classic one; the next Classic run is
+        Save.data.lastRun = { score: 5, dist: 5, time: 5, mode: 'practice', speed: 20, date: 0 };
+        const crash = () => { Main.startRun('classic', { seed: 'BBV', instant: true }); Main.update(1 / 60); Main.run.st.x += 40; for (let i = 0; i < 600 && !Main.run.over; i++) Main.update(1 / 60); return Main.lastSummary; };
+        const s1 = crash(); Main.quitToMenu(); const s2 = crash(); Main.quitToMenu();
+        out.last = [!!s1 && s1.last === null, !!s2 && !!s2.last && s2.last.mode === 'classic'];
+        // Gravity Wins: a crash within 3 s does not count, a fall does
+        const gw = ACH.find((a) => a[0] === 'quick')[5];
+        out.gw = [gw(Save.data, { st: { alive: false, cause: 'wall' }, time: 1, mode: 'classic' })[0], gw(Save.data, { st: { alive: false, cause: 'fall' }, time: 1, mode: 'classic' })[0]];
+        // Restore defaults: Automatic starts again from its first tier
+        Save.data.settings.gfx.preset = 'auto'; Main.autoTier = 3; Render.autoScale = 0.6; Main.applySettings();
+        UI.confirm = () => Promise.resolve(true); UI.show('settings', { tab: 'data' });
+        const btn = [...document.querySelectorAll('#ui button')].find((b) => /^Restore de/.test(b.textContent)); btn.click(); await new Promise((res) => setTimeout(res, 50));
+        out.auto = [Save.data.settings.gfx.preset, Main.autoTier, Render.autoScale, (navigator.hardwareConcurrency || 8) <= 4 ? 1 : 0];
+      } finally {
+        Render.frame = rf; Render._ball = null; UI.confirm = cf; Main.autoPause = ap; Save.data.progress = JSON.parse(prog); Save.data.settings = JSON.parse(set); Save.data.stats = JSON.parse(stats); Save.data.lastRun = lr;
+        Save.data.records = JSON.parse(recs); Save.data.boards = JSON.parse(boards); Main.autoTier = tier; Render.autoScale = scale; Main.applySettings(); Main.quitToMenu();
+      }
+      return out;
+    });
+    ok(r.dia[1] > 0 && r.dia[0] === r.dia[1] - 1, 'a diamond whose tip would touch the sphere is not drawn: ' + JSON.stringify(r));
+    ok(r.last[0] && r.last[1], 'vs previous run compares the same mode only: ' + JSON.stringify(r));
+    ok(r.gw[0] === 0 && r.gw[1] === 1, 'Gravity Wins needs a fall: ' + JSON.stringify(r));
+    ok(r.auto[0] === 'auto' && r.auto[1] === r.auto[3] && r.auto[2] === 1, 'Restore defaults restarts Automatic quality: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

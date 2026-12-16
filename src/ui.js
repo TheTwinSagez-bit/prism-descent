@@ -673,7 +673,7 @@ const SCREENS = {
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
       const doImport = async (t) => {
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
@@ -687,7 +687,7 @@ const SCREENS = {
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
           el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
-          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { const old = Save.data.settings; Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) Save.data.settings[k] = old[k]; /* a loaded course is not lost (pass BA) */ Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
+          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { const old = Save.data.settings; Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) Save.data.settings[k] = old[k]; /* a loaded course is not lost (pass BA) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),

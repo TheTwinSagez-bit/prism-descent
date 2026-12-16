@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.35] — 2026-12-16 — Review fixes (pass BB)
+
+Patch from regression pass BB, an independent full review of `src/` on v1.12.34. It found no P0–P2 and three P3 (KNOWN_ISSUES BB1–BB3); BB1 completes the 1.12.34 fix BA1. Generator probes (1,296 bot runs, 288 tunnel combinations, 1,844 checkpoint restores) found nothing new. CI and Pages for v1.12.34 were green on the first attempt.
+
+### Fixed
+- **A warning diamond's top tip could still poke into the sphere (BB1):** the diamond is now hidden while the sphere is within its full height (its tips reach 1.4 × its width from the centre), not just its width.
+- **Restore default settings and Import kept a lowered Automatic quality (BB2):** both now start Automatic again from its first tier, as choosing Automatic does.
+- ***Gravity Wins* ("Fall off within 3 seconds") also unlocked on a crash (BB3):** it now needs a fall.
+- **"vs previous run" compared different modes (reviewer note):** a Classic result was compared with a Practice run. It now compares only with a previous run of the same mode.
+
+### Tests
+- New browser test for BB1–BB3 and the same-mode comparison. Every fix was mutation-checked.
+
 ## [1.12.34] — 2026-12-16 — Review fixes (pass BA)
 
 Patch from regression pass BA, an independent full review of `src/` on v1.12.33. It found no P0–P2 and four P3 (KNOWN_ISSUES BA1–BA4). Generator probes (906 bot runs, 1,560 reach runs, 2,400 tunnel combinations) found nothing. Pages for v1.12.33 deployed; CI failed only the new pass AZ browser test (BA-CI).

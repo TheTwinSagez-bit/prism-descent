@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.34';
+const VERSION = '1.12.35';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3188,7 +3188,7 @@ const Render = {
           const wx = o.type === 'slider' ? Physics._obsX(o, time) : o.x;
           const sc = 0.22 + 0.04 * Math.sin(time * 6 + i);
           // a warning diamond the sphere (or ghost) passes through while hurdling is not drawn meanwhile (pass BA)
-          if (!Render._near(os, wx, o.hb + o.ht + 0.65, sc + 0.05)) {
+          if (!Render._near(os, wx, o.hb + o.ht + 0.65, sc * 1.4 + 0.02)) { /* its tips reach 1.4 sc from the centre (pass BB) */
           Render._box(T.warns, nw, os, wx, o.hb + o.ht + 0.65, sc, sc * 1.4, sc, 0, time * 2 + i);
           Render._attr(T.warns, 'iData', nw, i, 0, 0, 0); nw++;
           }
@@ -4263,7 +4263,7 @@ const ACH = [
   ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [Progress.maxDist('hardcore', D), 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
   ['shards25', 'Shard Hoarder', 'Collect 25 shards in one run.', 'shard', 2, (D, r) => [r ? r.shards : 0, 25], true],
-  ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
+  ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.st.cause === 'fall' && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1] /* a fall, as it says, not a crash (pass BB) */, true],
   ['owl', 'Night Owl', 'Play a run between midnight and 4 a.m.', 'hidden', 1, (D, r) => [r && new Date().getHours() < 4 ? 1 : 0, 1], true],
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
   ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && r.mirrored ? r.dist : 0, 500], true],
@@ -4400,7 +4400,7 @@ const Progress = {
       if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
       W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
-    const last = D.lastRun;
+    const last = D.lastRun && D.lastRun.mode === run.mode ? D.lastRun : null; // 'vs previous run' only against the same mode (pass BB)
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
     const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
     run.xpGiven = Math.max(run.xpGiven || 0, xpFull);
@@ -5262,7 +5262,7 @@ const SCREENS = {
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
       const doImport = async (t) => {
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Save.importText(t); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
@@ -5276,7 +5276,7 @@ const SCREENS = {
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
           el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
-          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { const old = Save.data.settings; Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) Save.data.settings[k] = old[k]; /* a loaded course is not lost (pass BA) */ Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
+          el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { const old = Save.data.settings; Save.data.settings = Save.validate({}).settings; Save.data.settings.tutorialDone = true; for (const k of ['custom', 'practice', 'zenSpeed', 'timeTrial']) Save.data.settings[k] = old[k]; /* a loaded course is not lost (pass BA) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
@@ -5868,6 +5868,8 @@ const Main = {
   playing() { return Main.state === 'playing' || Main.state === 'countdown'; },
 
   // ------------------------------------------------------------ settings / theme
+  // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)

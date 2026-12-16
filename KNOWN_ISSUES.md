@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BB (independent full review of `src/` on v1.12.34; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BB1 | P3 (cosmetic) | A warning diamond's top tip could poke up to 5 cm into a sphere passing just above it (BA1 used the width, not the height) | ✅ fixed in 1.12.35 (full height) |
+| BB2 | P3 (state) | Restore default settings / Import kept a lowered Automatic quality tier | ✅ fixed in 1.12.35 (restart from first tier) |
+| BB3 | P3 (achievement) | *Gravity Wins* ("fall off") also unlocked on an early crash | ✅ fixed in 1.12.35 (needs a fall) |
+| BB-note1 | P3 (UX) | "vs previous run" compared runs of different modes | ✅ fixed in 1.12.35 (same mode only) |
+| BB-note2 | — | Statistics "This session → Best score" includes Custom runs while the menu's Personal best does not (AK2 design) | ⬜ accepted, documented |
+| BB-note3 | — | With manual jump off, a rooftop ramp in Classic/Custom can lead to a roof face that needs a jump; the ground route stays safe and No-Jump rules avoid these routes | ⬜ accepted (design), documented |
+
 ## Found by regression pass BA (independent full review of `src/` on v1.12.33; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

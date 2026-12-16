@@ -65,7 +65,7 @@ const ACH = [
   ['hc3k', 'Diamond Edge', 'Travel 3,000 m in Hardcore.', 'hard', 3, (D) => [Progress.maxDist('hardcore', D), 3000]],
   ['hc10k', 'Prismatic', 'Score 10,000 points in Hardcore.', 'hard', 3, (D) => [(D.records.hardcore || {}).best || 0, 10000]],
   ['shards25', 'Shard Hoarder', 'Collect 25 shards in one run.', 'shard', 2, (D, r) => [r ? r.shards : 0, 25], true],
-  ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1], true],
+  ['quick', 'Gravity Wins', 'Fall off within 3 seconds of the start.', 'hidden', 1, (D, r) => [r && !r.st.alive && r.st.cause === 'fall' && r.time < 3 && r.mode !== 'practice' ? 1 : 0, 1] /* a fall, as it says, not a crash (pass BB) */, true],
   ['owl', 'Night Owl', 'Play a run between midnight and 4 a.m.', 'hidden', 1, (D, r) => [r && new Date().getHours() < 4 ? 1 : 0, 1], true],
   ['snap', 'Snapshot', 'Take a screenshot.', 'hidden', 1, (D) => [D.stats.screenshots, 1], true],
   ['mirror', 'Mirror World', 'Travel 500 m in one run with inverted steering.', 'hidden', 2, (D, r) => [r && r.mirrored ? r.dist : 0, 500], true],
@@ -202,7 +202,7 @@ const Progress = {
       if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
       W.history[wk] = Math.max(W.history[wk] || 0, score);
     }
-    const last = D.lastRun;
+    const last = D.lastRun && D.lastRun.mode === run.mode ? D.lastRun : null; // 'vs previous run' only against the same mode (pass BB)
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
     const xpFull = Scoring.xp(run), xp = run.debugUsed ? 0 : Math.max(0, xpFull - (run.xpGiven || 0));
     run.xpGiven = Math.max(run.xpGiven || 0, xpFull);

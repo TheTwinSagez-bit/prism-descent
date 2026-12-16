@@ -456,6 +456,14 @@
   - under the strict rule the count restarts.
 - **v1.12.34, "Review fixes (pass BA)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 81, deploy 10.
 
+- **v1.12.34** pushed as `1507472`; CI (81/81) and Pages succeeded on the first attempt, so the CI-only test failures of 1.12.32–1.12.33 are resolved.
+- **Regression pass BB** (v1.12.34):
+  - the fresh-clone suite of `1507472` was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 81, deploy 10);
+  - the independent review found no P0–P2 and three P3 (BB1–BB3; BB1 completes BA1);
+  - generator probes (1,296 bot runs, 288 tunnel combinations, 1,844 checkpoint restores) found nothing new;
+  - under the strict rule the count restarts.
+- **v1.12.35, "Review fixes (pass BB)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 82, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.
