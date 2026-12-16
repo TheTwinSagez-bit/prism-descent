@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.14';
+const VERSION = '1.12.15';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4729,7 +4729,7 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, run.timeLimit - run.time); UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     let gap = '';
     if (run.ghost && Render.ghost) { const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
@@ -5335,7 +5335,8 @@ const Studio = {
   close() {
     Studio.flushPending();
     if (Studio.dirty) Studio.persist();
-    if (Studio.from === 'pause' && Main.state === 'paused') UI.show('pause'); else UI.show('menu');
+    // back to a paused run: snap the camera to the chase view and redraw, so the pause screen (and its screenshot) shows the run, not the studio's orbit view (pass AI)
+    if (Studio.from === 'pause' && Main.state === 'paused') { UI.show('pause'); Main._snap = true; Render.dirty = true; } else UI.show('menu');
   },
   // keep edits: drafts are stored as the working theme; custom themes are already in the list
   persist() {
@@ -5894,6 +5895,7 @@ const Main = {
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
+    Main._snap = true; // the camera starts from the chase view, whatever was shown while paused (pass AI)
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds

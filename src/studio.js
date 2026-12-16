@@ -21,7 +21,8 @@ const Studio = {
   close() {
     Studio.flushPending();
     if (Studio.dirty) Studio.persist();
-    if (Studio.from === 'pause' && Main.state === 'paused') UI.show('pause'); else UI.show('menu');
+    // back to a paused run: snap the camera to the chase view and redraw, so the pause screen (and its screenshot) shows the run, not the studio's orbit view (pass AI)
+    if (Studio.from === 'pause' && Main.state === 'paused') { UI.show('pause'); Main._snap = true; Render.dirty = true; } else UI.show('menu');
   },
   // keep edits: drafts are stored as the working theme; custom themes are already in the list
   persist() {

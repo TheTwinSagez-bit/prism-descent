@@ -957,6 +957,36 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AI: leaving Customise or resuming snaps the camera back to the chase view; developer runs are labelled not recorded', async () => {
+    const r = await ev(() => {
+      const out = {}, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      Main.pause(); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; Main.update(1 / 60); // the exact chase position
+      const c0 = Array.from(Render.camPos);
+      UI.studioCam = true; UI.show('studio'); for (let i = 0; i < 40; i++) Main.update(1 / 60);
+      out.orbit = d(Render.camPos, c0);
+      Studio.close(); Main.update(1 / 60);
+      out.afterClose = d(Render.camPos, c0); out.screen = UI.current;
+      UI.show('studio'); for (let i = 0; i < 40; i++) Main.update(1 / 60);
+      UI.show('pause'); Main.resume(); Main.update(1 / 60);
+      out.afterResume = d(Render.camPos, c0);
+      // a run with developer tools never claims a record
+      const run = Main.run, rec = Save.data.records[run.key];
+      Save.data.records[run.key] = Object.assign({}, rec || {}, { best: 1 });
+      run.dist = 800; UI._hud.cache = {}; UI.updateHud(run, 60); out.pbPlain = UI._hud.pb.textContent;
+      run.debugUsed = true; UI.updateHud(run, 60); out.pbDev = UI._hud.pb.textContent;
+      if (rec) Save.data.records[run.key] = rec; else delete Save.data.records[run.key];
+      UI.studioCam = false; Main.quitToMenu();
+      return out;
+    });
+    ok(r.orbit > 1 && r.screen === 'pause', 'orbit view moved the camera: ' + JSON.stringify(r));
+    ok(r.afterClose < 0.3, 'closing Customise over a paused run shows the chase view: ' + JSON.stringify(r));
+    ok(r.afterResume < 1, 'resuming starts from the chase view: ' + JSON.stringify(r));
+    ok(r.pbPlain === 'New best!' && r.pbDev === 'Developer tools — not recorded', 'HUD record label: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

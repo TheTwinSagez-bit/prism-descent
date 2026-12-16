@@ -232,6 +232,12 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AI (independent full review of `src/` on v1.12.14; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AI1 | P3 (cosmetic) | Side effect of AH1: closing Customise over a paused run left the orbit view on the pause screen; resume started from it | ✅ fixed in 1.12.15 |
+| AI2 | P3 (cosmetic) | HUD said "New best!" on runs using developer tools, which are never recorded | ✅ fixed in 1.12.15 |
+
 ## Found by regression pass AH (independent full review of `src/` on v1.12.13; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.15] — 2026-12-16 — Review fixes (pass AI)
+
+Patch from regression pass AI, an independent full review of `src/` on v1.12.14. It found no P0–P2; two P3 (KNOWN_ISSUES AI1–AI2), AI1 a side effect of the AH1 fix. Generator probes (362 lethal autopilot runs across slider limits, single segments and Weekly twists) found nothing. CI and Pages for v1.12.14 were green.
+
+### Fixed
+- **Pause screen showed the studio's orbit view (AI1):** after closing Customise opened from the pause menu, the pause screen (and its screenshot) kept the orbit picture, and resuming started from the orbit camera and swung back. Closing Customise now redraws the run from the chase view, and resuming always starts from the chase view.
+- **"New best!" on developer runs (AI2):** with developer tools used (slow motion, invincibility, autopilot) the HUD could say "New best!" although such runs are never recorded. It now says "Developer tools — not recorded", as Practice does.
+
+### Tests
+- New browser test: closing Customise over a paused run shows the chase view, resuming starts from it, and the HUD labels developer runs as not recorded. It fails on the v1.12.14 source.
+
 ## [1.12.14] — 2026-12-16 — Review fixes (pass AH)
 
 Patch from regression pass AH, an independent full review of `src/` on v1.12.13. It found no P0–P2 and no regressions from recent fixes; three P3 (KNOWN_ISSUES AH1–AH3), one a side effect of the AG1 fix. CI and Pages for v1.12.13 were green.

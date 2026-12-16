@@ -206,6 +206,7 @@ const Main = {
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
+    Main._snap = true; // the camera starts from the chase view, whatever was shown while paused (pass AI)
     Main.last = performance.now();
   },
   ZEN_IDLE: 30, // seconds
