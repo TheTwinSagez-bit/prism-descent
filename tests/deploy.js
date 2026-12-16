@@ -158,7 +158,9 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     await p.waitForTimeout(300);
     const x0 = await p.evaluate(() => Main.run.st.x);
     const cdp = await c.newCDPSession(p);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 360, y: 600 }] });
+    // drag steering: touch down, slide right and hold
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 290, y: 600 }] });
     await p.waitForTimeout(300);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     ok((await p.evaluate(() => Main.run.st.x)) > x0 + 0.15, 'touch steer');

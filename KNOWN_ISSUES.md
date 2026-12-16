@@ -278,7 +278,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | AX3 | P3 (developer tools) | Steering ramp on the frame clock: 3× faster in slow motion | ✅ fixed in 1.12.31 |
 | AX4 | P3 (cosmetic) | A crashed record's ghost stopped up to ~7 m short of the crash | ✅ fixed in 1.12.31 (final sample at the crash) |
 | AX-CI | P3 (CI infrastructure / test) | v1.12.30 CI: browser install hit an apt 403 on the runner (transient; the re-run installed it), then the AM resize test compared the camera aspect with the window, not the game container | ✅ test fixed in 1.12.31; the apt error was GitHub-side |
-| AX-note | — | Touch: blur clears left/right but not the touch id map; a touch that never gets touchend might re-apply steering. Not reproducible without a real device | ⬜ needs a real-device check |
+| AX-note | — | Touch: blur clears left/right but not the touch id map; a touch that never gets touchend might re-apply steering. Not reproducible without a real device | 🟡 touch-drag branch: blur, pause, run start and touchcancel now clear every touch (emulated test); real-device check still open |
 
 ## Found by regression pass AW (independent full review of `src/` on v1.12.29; no P0–P2)
 | # | Sev | Issue | Status |

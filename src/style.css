@@ -7,7 +7,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
-#app { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+/* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
+#stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -165,6 +167,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
 #app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+/* the one-line touch hint above the countdown (one line on a phone in portrait) */
+.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; white-space: nowrap; }
 #app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */

@@ -182,8 +182,9 @@ const UI = {
   },
   touchButtons() {
     const mode = Save.data.settings.controls.touchButtons;
-    // steering buttons follow the setting; the jump button appears on any touch device (or with buttons forced on)
-    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch());
+    // steering buttons only when set to Always (desktop / mouse layout unchanged); on a touch device Automatic steers by
+    // dragging on the playfield, and the jump / fast-fall buttons stay as an alternative to swiping
+    const steerBtns = mode === 'on';
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     // fast fall has its own button: it works with Manual jump off too
     const dropBtn = Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
@@ -648,14 +649,14 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
-        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' })].filter(Boolean));
+        el('p', { class: 'small muted', text: 'Touch: ' + touchHint() })].filter(Boolean));
     } else if (tab === 'access') {
       const A = S.access;
       body.append(W.toggle('High-contrast mode', A.highContrast, (v) => { A.highContrast = v; apply(); }, 'Solid panels, stronger outlines, guaranteed hazard contrast.'),
@@ -705,7 +706,7 @@ const SCREENS = {
       el('h3', { text: 'Controls' }),
       el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer; tap ▲ to jump. Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
+      el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
@@ -740,7 +741,7 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen'),
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
-  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   results(d) {
     const { run, sum } = d;
     const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
@@ -778,10 +779,10 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Hold the left or right half of the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Drag left or right anywhere on the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Tap the ▲ button' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
@@ -826,3 +827,9 @@ UI.shareCard = function (run, sum) {
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
   copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
 };
+
+// the one-line touch hint (parts follow the Manual jump / Fast fall settings)
+function touchHint() {
+  const C = Save.data.settings.controls;
+  return ['Drag to steer', C.manualJump !== false ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+}

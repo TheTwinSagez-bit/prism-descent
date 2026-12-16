@@ -18,7 +18,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
-#app { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+/* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
+#stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -176,6 +178,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
 #app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+/* the one-line touch hint above the countdown (one line on a phone in portrait) */
+.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; white-space: nowrap; }
 #app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */
@@ -4433,7 +4437,8 @@ function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KE
 
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
-  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false },
+  // touch: ids = held on-screen steer buttons; pts = fingers on the playfield (drag steering + swipes); steer = drag value
+  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false, pts: new Map(), dragId: null },
   pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
@@ -4444,7 +4449,7 @@ const Input = {
       // so steering or fast fall never sticks (pass AO)
       if (e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight') for (const c of [...Input.down]) if (!Input.MOD_CODE.test(c)) Input.down.delete(c);
     });
-    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
+    window.addEventListener('blur', () => { Input.down.clear(); Input.clearTouch(); });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });
   },
@@ -4491,6 +4496,7 @@ const Input = {
     for (const c of k.left) if (Input.down.has(c)) { s -= 1; break; }
     for (const c of k.right) if (Input.down.has(c)) { s += 1; break; }
     if (Input.touch.left) s -= Input.cfg.touchSens; if (Input.touch.right) s += Input.cfg.touchSens;
+    s += Input.touch.steer; // drag steering (already scaled by touch sensitivity)
     s += Input.pad.steer;
     s = clamp(s, -1, 1);
     return Input.cfg.invert ? -s : s;
@@ -4498,8 +4504,9 @@ const Input = {
   // fast-fall control held (keyboard, touch ▼, gamepad d-pad down / stick down)
   drop() {
     for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
-    return Input.touch.drop || Input.pad.drop;
+    return Input.touch.drop || Input.touchSwipeDrop() || Input.pad.drop;
   },
+  touchSwipeDrop() { for (const p of Input.touch.pts.values()) if (p.drop) return true; return false; },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
@@ -4537,17 +4544,82 @@ const Input = {
     Input.pad.prev = gp.buttons.map((b) => b.pressed);
   },
   // ---- touch ----
+  // Playfield gestures (touch layout). Drag: a finger's sideways movement steers through a rubber-band anchor
+  // (touching down steers nothing; the anchor trails the finger once it is a full deflection away; moving back by a
+  // quarter deflection restarts steering from the turning point, so a reversal reverses at once). Swipes: a quick,
+  // clearly vertical stroke (at least SWIPE px within SWIPE_T s, |dy| >= 2 |dx|) by any finger, also mid-drag:
+  // up = one jump through the normal jump action (its buffer included); down = fast fall while airborne, held until
+  // that finger lifts, moves back up, or the sphere lands. A down swipe never jumps. Each stroke acts once.
+  SWIPE_T: 0.16, SWIPE_DOM: 2,
+  dragR() { return Math.max(24, 0.1 * Math.min(window.innerWidth, window.innerHeight)) / (Input.cfg.touchSens || 1); },
+  swipeD() { return Math.max(30, 0.045 * window.innerHeight); },
+  clearTouch() {
+    const T = Input.touch; T.ids.clear(); T.pts.clear(); T.dragId = null; T.steer = 0; T.left = T.right = T.drop = false;
+  },
+  // the sphere landed: a swipe's fast fall ends (Main calls this while grounded)
+  touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
+  _touchDown(id, x, y, t) {
+    const T = Input.touch, R = Input.dragR();
+    // a new steering finger takes over from the current steer value: nothing jumps (and touching down alone steers 0)
+    const ax = x - clamp(T.steer, -1, 1) * R;
+    T.pts.set(id, { x, y, ax, hi: x, lo: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false });
+    T.dragId = id; Input._touchSteer();
+  },
+  _touchMove(id, x, y, t) {
+    const T = Input.touch, p = T.pts.get(id); if (!p) return;
+    p.x = x; p.y = y;
+    if (id === T.dragId) {
+      const R = Input.dragR(), rev = R * 0.25;
+      if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band: the anchor trails a far finger
+      p.hi = Math.max(p.hi, x); p.lo = Math.min(p.lo, x);
+      if (x > p.ax && p.hi - x > rev) { p.ax = p.hi; p.lo = p.hi = x; } // was steering right, moved back left: reverse
+      else if (x < p.ax && x - p.lo > rev) { p.ax = p.lo; p.lo = p.hi = x; } // was steering left, moved back right
+      Input._touchSteer();
+    }
+    // swipes: the stroke over the last SWIPE_T seconds
+    const h = p.hist; h.push([t, x, y]); while (h.length > 2 && t - h[0][0] > Input.SWIPE_T) h.shift();
+    const dx = x - h[0][1], dy = y - h[0][2], D = Input.swipeD(), vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
+    p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
+    if (p.up && dy <= -D && vert) {
+      p.up = false; p.top = y; p.drop = false; p.dn = true; h.length = 0; h.push([t, x, y]);
+      if (Input.onAction) Input.onAction('jump');
+    } else if (!p.up && y - p.top >= D * 0.5) { p.up = true; p.top = y; } // moved back down: the next up stroke jumps again
+    if (p.dn && dy >= D && vert) {
+      p.dn = false; p.bot = y; p.up = true; h.length = 0; h.push([t, x, y]);
+      const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
+      p.drop = !!(st && st.alive && !st.grounded); // fast fall in the air only; on the ground a down swipe does nothing
+    } else if (!p.dn && p.bot - y >= D * 0.5) { p.dn = true; p.bot = y; p.drop = false; } // moved back up: fast fall ends
+  },
+  _touchUp(id) {
+    const T = Input.touch; T.pts.delete(id);
+    if (T.dragId === id) {
+      T.dragId = null; for (const k of T.pts.keys()) T.dragId = k; // another finger still down keeps steering from here
+      const p = T.dragId != null && T.pts.get(T.dragId); if (p) { const R = Input.dragR(); p.ax = p.x - clamp(T.steer, -1, 1) * R; p.hi = p.lo = p.x; }
+    }
+    Input._touchSteer();
+  },
+  _touchSteer() {
+    const T = Input.touch, p = T.dragId != null && T.pts.get(T.dragId);
+    T.steer = p ? clamp((p.x - p.ax) / Input.dragR(), -1, 1) : 0;
+  },
   bindTouch(layer) {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
+    const playing = () => (typeof Main !== 'undefined') && Main.playing();
+    const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // playfield only: scrolling / zooming is prevented here during a run, never on menus
     const start = (e) => {
-      if (!((typeof Main !== 'undefined') && Main.playing())) return;
+      if (!playing()) return;
       T.active = true;
-      for (const t of e.changedTouches) T.ids.set(t.identifier, t.clientX < window.innerWidth / 2 ? -1 : 1);
-      upd(); e.preventDefault();
+      for (const t of e.changedTouches) Input._touchDown(t.identifier, t.clientX, t.clientY, ts(e));
+      e.preventDefault();
     };
-    const move = (e) => { if (!T.ids.size) return; for (const t of e.changedTouches) if (T.ids.has(t.identifier)) T.ids.set(t.identifier, t.clientX < window.innerWidth / 2 ? -1 : 1); upd(); e.preventDefault(); };
-    const end = (e) => { for (const t of e.changedTouches) T.ids.delete(t.identifier); upd(); };
+    const move = (e) => {
+      if (!T.pts.size) return;
+      for (const t of e.changedTouches) Input._touchMove(t.identifier, t.clientX, t.clientY, ts(e));
+      e.preventDefault();
+    };
+    const end = (e) => { for (const t of e.changedTouches) Input._touchUp(t.identifier); };
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
     layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', end);
@@ -4771,8 +4843,9 @@ const UI = {
   },
   touchButtons() {
     const mode = Save.data.settings.controls.touchButtons;
-    // steering buttons follow the setting; the jump button appears on any touch device (or with buttons forced on)
-    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch());
+    // steering buttons only when set to Always (desktop / mouse layout unchanged); on a touch device Automatic steers by
+    // dragging on the playfield, and the jump / fast-fall buttons stay as an alternative to swiping
+    const steerBtns = mode === 'on';
     const jumpBtn = Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     // fast fall has its own button: it works with Manual jump off too
     const dropBtn = Save.data.settings.controls.fastFall !== false && (steerBtns || Input.isTouch());
@@ -5237,14 +5310,14 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); }, 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
-        el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer.' })].filter(Boolean));
+        el('p', { class: 'small muted', text: 'Touch: ' + touchHint() })].filter(Boolean));
     } else if (tab === 'access') {
       const A = S.access;
       body.append(W.toggle('High-contrast mode', A.highContrast, (v) => { A.highContrast = v; apply(); }, 'Solid panels, stronger outlines, guaranteed hazard contrast.'),
@@ -5294,7 +5367,7 @@ const SCREENS = {
       el('h3', { text: 'Controls' }),
       el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: hold the left or right half of the screen to steer; tap ▲ to jump. Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
+      el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
@@ -5329,7 +5402,7 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen'),
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
-  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none' } }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   results(d) {
     const { run, sum } = d;
     const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
@@ -5367,10 +5440,10 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Hold the left or right half of the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Drag left or right anywhere on the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Tap the ▲ button' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
@@ -5415,6 +5488,12 @@ UI.shareCard = function (run, sum) {
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
   copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
 };
+
+// the one-line touch hint (parts follow the Manual jump / Fast fall settings)
+function touchHint() {
+  const C = Save.data.settings.controls;
+  return ['Drag to steer', C.manualJump !== false ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+}
 
 ;PD_LOAD(91,"ui.js");</script>
 <script>/* studio.js */
@@ -5933,7 +6012,7 @@ const Main = {
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
-    Sound.init(); Render.resetView();
+    Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
@@ -6003,6 +6082,7 @@ const Main = {
   pause() {
     if (Main.state !== 'playing' && Main.state !== 'countdown') return;
     Main.prevState = Main.state; Main.state = 'paused';
+    Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
     UI.show('pause'); Sound.update(0, false, false);
   },
@@ -6288,6 +6368,7 @@ const Main = {
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        if (st.grounded) Input.touchLanded(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up

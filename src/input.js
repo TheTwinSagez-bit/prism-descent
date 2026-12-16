@@ -10,7 +10,8 @@ function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KE
 
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
-  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false },
+  // touch: ids = held on-screen steer buttons; pts = fingers on the playfield (drag steering + swipes); steer = drag value
+  touch: { left: false, right: false, steer: 0, active: false, ids: new Map(), drop: false, pts: new Map(), dragId: null },
   pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
@@ -21,7 +22,7 @@ const Input = {
       // so steering or fast fall never sticks (pass AO)
       if (e.code === 'MetaLeft' || e.code === 'MetaRight' || e.code === 'OSLeft' || e.code === 'OSRight') for (const c of [...Input.down]) if (!Input.MOD_CODE.test(c)) Input.down.delete(c);
     });
-    window.addEventListener('blur', () => { Input.down.clear(); Input.touch.left = Input.touch.right = Input.touch.drop = false; });
+    window.addEventListener('blur', () => { Input.down.clear(); Input.clearTouch(); });
     window.addEventListener('gamepadconnected', () => { Input.pad.connected = true; if ((typeof UI !== 'undefined')) UI.toast('Gamepad connected'); });
     window.addEventListener('gamepaddisconnected', () => { Input.pad.connected = false; });
   },
@@ -68,6 +69,7 @@ const Input = {
     for (const c of k.left) if (Input.down.has(c)) { s -= 1; break; }
     for (const c of k.right) if (Input.down.has(c)) { s += 1; break; }
     if (Input.touch.left) s -= Input.cfg.touchSens; if (Input.touch.right) s += Input.cfg.touchSens;
+    s += Input.touch.steer; // drag steering (already scaled by touch sensitivity)
     s += Input.pad.steer;
     s = clamp(s, -1, 1);
     return Input.cfg.invert ? -s : s;
@@ -75,8 +77,9 @@ const Input = {
   // fast-fall control held (keyboard, touch ▼, gamepad d-pad down / stick down)
   drop() {
     for (const c of Input.cfg.keys.drop || []) if (Input.down.has(c)) return true;
-    return Input.touch.drop || Input.pad.drop;
+    return Input.touch.drop || Input.touchSwipeDrop() || Input.pad.drop;
   },
+  touchSwipeDrop() { for (const p of Input.touch.pts.values()) if (p.drop) return true; return false; },
   conflicts() {
     const seen = new Map(), dup = new Set();
     for (const [a, codes] of Object.entries(Input.cfg.keys)) for (const c of codes) { if (!c) continue; if (seen.has(c) && seen.get(c) !== a) { dup.add(c); } else seen.set(c, a); }
@@ -114,17 +117,82 @@ const Input = {
     Input.pad.prev = gp.buttons.map((b) => b.pressed);
   },
   // ---- touch ----
+  // Playfield gestures (touch layout). Drag: a finger's sideways movement steers through a rubber-band anchor
+  // (touching down steers nothing; the anchor trails the finger once it is a full deflection away; moving back by a
+  // quarter deflection restarts steering from the turning point, so a reversal reverses at once). Swipes: a quick,
+  // clearly vertical stroke (at least SWIPE px within SWIPE_T s, |dy| >= 2 |dx|) by any finger, also mid-drag:
+  // up = one jump through the normal jump action (its buffer included); down = fast fall while airborne, held until
+  // that finger lifts, moves back up, or the sphere lands. A down swipe never jumps. Each stroke acts once.
+  SWIPE_T: 0.16, SWIPE_DOM: 2,
+  dragR() { return Math.max(24, 0.1 * Math.min(window.innerWidth, window.innerHeight)) / (Input.cfg.touchSens || 1); },
+  swipeD() { return Math.max(30, 0.045 * window.innerHeight); },
+  clearTouch() {
+    const T = Input.touch; T.ids.clear(); T.pts.clear(); T.dragId = null; T.steer = 0; T.left = T.right = T.drop = false;
+  },
+  // the sphere landed: a swipe's fast fall ends (Main calls this while grounded)
+  touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
+  _touchDown(id, x, y, t) {
+    const T = Input.touch, R = Input.dragR();
+    // a new steering finger takes over from the current steer value: nothing jumps (and touching down alone steers 0)
+    const ax = x - clamp(T.steer, -1, 1) * R;
+    T.pts.set(id, { x, y, ax, hi: x, lo: x, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false });
+    T.dragId = id; Input._touchSteer();
+  },
+  _touchMove(id, x, y, t) {
+    const T = Input.touch, p = T.pts.get(id); if (!p) return;
+    p.x = x; p.y = y;
+    if (id === T.dragId) {
+      const R = Input.dragR(), rev = R * 0.25;
+      if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band: the anchor trails a far finger
+      p.hi = Math.max(p.hi, x); p.lo = Math.min(p.lo, x);
+      if (x > p.ax && p.hi - x > rev) { p.ax = p.hi; p.lo = p.hi = x; } // was steering right, moved back left: reverse
+      else if (x < p.ax && x - p.lo > rev) { p.ax = p.lo; p.lo = p.hi = x; } // was steering left, moved back right
+      Input._touchSteer();
+    }
+    // swipes: the stroke over the last SWIPE_T seconds
+    const h = p.hist; h.push([t, x, y]); while (h.length > 2 && t - h[0][0] > Input.SWIPE_T) h.shift();
+    const dx = x - h[0][1], dy = y - h[0][2], D = Input.swipeD(), vert = Math.abs(dy) >= Input.SWIPE_DOM * Math.abs(dx);
+    p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
+    if (p.up && dy <= -D && vert) {
+      p.up = false; p.top = y; p.drop = false; p.dn = true; h.length = 0; h.push([t, x, y]);
+      if (Input.onAction) Input.onAction('jump');
+    } else if (!p.up && y - p.top >= D * 0.5) { p.up = true; p.top = y; } // moved back down: the next up stroke jumps again
+    if (p.dn && dy >= D && vert) {
+      p.dn = false; p.bot = y; p.up = true; h.length = 0; h.push([t, x, y]);
+      const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
+      p.drop = !!(st && st.alive && !st.grounded); // fast fall in the air only; on the ground a down swipe does nothing
+    } else if (!p.dn && p.bot - y >= D * 0.5) { p.dn = true; p.bot = y; p.drop = false; } // moved back up: fast fall ends
+  },
+  _touchUp(id) {
+    const T = Input.touch; T.pts.delete(id);
+    if (T.dragId === id) {
+      T.dragId = null; for (const k of T.pts.keys()) T.dragId = k; // another finger still down keeps steering from here
+      const p = T.dragId != null && T.pts.get(T.dragId); if (p) { const R = Input.dragR(); p.ax = p.x - clamp(T.steer, -1, 1) * R; p.hi = p.lo = p.x; }
+    }
+    Input._touchSteer();
+  },
+  _touchSteer() {
+    const T = Input.touch, p = T.dragId != null && T.pts.get(T.dragId);
+    T.steer = p ? clamp((p.x - p.ax) / Input.dragR(), -1, 1) : 0;
+  },
   bindTouch(layer) {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
+    const playing = () => (typeof Main !== 'undefined') && Main.playing();
+    const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // playfield only: scrolling / zooming is prevented here during a run, never on menus
     const start = (e) => {
-      if (!((typeof Main !== 'undefined') && Main.playing())) return;
+      if (!playing()) return;
       T.active = true;
-      for (const t of e.changedTouches) T.ids.set(t.identifier, t.clientX < window.innerWidth / 2 ? -1 : 1);
-      upd(); e.preventDefault();
+      for (const t of e.changedTouches) Input._touchDown(t.identifier, t.clientX, t.clientY, ts(e));
+      e.preventDefault();
     };
-    const move = (e) => { if (!T.ids.size) return; for (const t of e.changedTouches) if (T.ids.has(t.identifier)) T.ids.set(t.identifier, t.clientX < window.innerWidth / 2 ? -1 : 1); upd(); e.preventDefault(); };
-    const end = (e) => { for (const t of e.changedTouches) T.ids.delete(t.identifier); upd(); };
+    const move = (e) => {
+      if (!T.pts.size) return;
+      for (const t of e.changedTouches) Input._touchMove(t.identifier, t.clientX, t.clientY, ts(e));
+      e.preventDefault();
+    };
+    const end = (e) => { for (const t of e.changedTouches) Input._touchUp(t.identifier); };
     layer.addEventListener('touchstart', start, { passive: false });
     layer.addEventListener('touchmove', move, { passive: false });
     layer.addEventListener('touchend', end); layer.addEventListener('touchcancel', end);

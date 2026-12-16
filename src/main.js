@@ -138,7 +138,7 @@ const Main = {
   // ------------------------------------------------------------ runs
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
-    Sound.init(); Render.resetView();
+    Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
@@ -208,6 +208,7 @@ const Main = {
   pause() {
     if (Main.state !== 'playing' && Main.state !== 'countdown') return;
     Main.prevState = Main.state; Main.state = 'paused';
+    Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
     UI.show('pause'); Sound.update(0, false, false);
   },
@@ -493,6 +494,7 @@ const Main = {
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        if (st.grounded) Input.touchLanded(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up

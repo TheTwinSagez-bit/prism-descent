@@ -2,6 +2,33 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [Unreleased] — touch controls (branch `touch-drag`)
+
+Touch layout only; keyboard, gamepad, mouse-clickable arrows, physics and jump height are unchanged.
+
+### Changed
+- **Drag steering replaces the steering arrows and half-screen zones on touch devices:** slide a finger left or right anywhere on the playfield. The steering follows the finger through a rubber-band anchor (a full turn is about a tenth of the shorter screen side, scaled by *Touch sensitivity*). Moving back by a quarter of that reverses at once, without lifting. Touching down by itself steers nothing, so the ball never jumps sideways.
+- **Swipe up to jump:** a quick, clearly vertical stroke (at least 30 px, or 4.5% of the screen height, within 0.16 s, and at least twice as vertical as sideways) presses Jump once through the normal jump action and its buffer. It works with the steering thumb mid-drag. Holding the finger still, or continuing the same stroke, does not jump again; moving back down re-arms it.
+- **Swipe down to fast-fall:** the same kind of stroke downward holds fast fall while the ball is airborne, until the finger lifts, moves back up, or the ball lands. On the ground a down swipe does nothing; it never jumps or queues a jump.
+- Diagonal strokes and slow vertical drift only steer.
+- Scrolling and zoom gestures are blocked only on the playfield (`touch-action: none` moved from the whole app to the playfield, HUD and touch buttons); menus scroll as before.
+- Pause, run start, losing focus and a cancelled touch clear every touch input, so steering or fast fall cannot stick.
+- Hint: "Drag to steer • Swipe up to jump • Swipe down to fast-fall." under the countdown on touch devices, and in the tutorial, Settings and Help. The parts follow the *Manual jump* and *Fast fall* settings.
+- The ▲ / ▼ buttons stay on touch devices as an alternative. *On-screen buttons: Always* still shows the ◀ ▶ arrows, which work with mouse or touch exactly as before.
+
+### Tests
+- New browser tests (Chromium with emulated touch: Pixel 5 and iPhone 13 viewports plus phone landscape), via CDP touch events:
+  - a touch-down anywhere steers nothing; a drag steers and saturates; a reversal reverses at once;
+  - a swipe up mid-drag jumps once and steering continues; a held finger or a continued stroke does not repeat; a new stroke after moving down jumps again;
+  - a swipe down on the ground never jumps or queues a jump; a swipe down in the air fast-falls until landing;
+  - 45° diagonals and slow drift do neither;
+  - playfield touch moves are always default-prevented (no page scroll); menus still scroll by touch drag;
+  - pause, blur and touchcancel clear steering.
+- New desktop test: with *Always*, the on-screen arrows steer with the mouse; keyboard steering is unchanged.
+- The existing mobile browser test and the portrait-phone deployment test steer by dragging instead of holding a screen half.
+- Every behaviour was mutation-checked.
+- **Not phone-tested:** no real iPhone or Android device was available.
+
 ## [1.12.35] — 2026-12-16 — Review fixes (pass BB)
 
 Patch from regression pass BB, an independent full review of `src/` on v1.12.34. It found no P0–P2 and three P3 (KNOWN_ISSUES BB1–BB3); BB1 completes the 1.12.34 fix BA1. Generator probes (1,296 bot runs, 288 tunnel combinations, 1,844 checkpoint restores) found nothing new. CI and Pages for v1.12.34 were green on the first attempt.

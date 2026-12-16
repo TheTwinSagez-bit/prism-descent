@@ -1991,9 +1991,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const dd = await p.evaluate(() => { const c = Save.data.settings.controls; c.manualJump = false; c.fastFall = true; UI.touchButtons(); const v = (q) => getComputedStyle(document.querySelector(q)).display !== 'none'; const r = { drop: v('#touchpad .tdrop'), jump: v('#touchpad .tjump') }; c.manualJump = true; UI.touchButtons(); return r; });
     ok(dd.drop && !dd.jump, 'fast-fall button without manual jump: ' + JSON.stringify(dd));
     const x0 = await p.evaluate(() => Main.run.st.x);
-    // hold right half of the screen
+    // drag right on the playfield and hold there (drag steering)
     const cdp = await m.newCDPSession(p);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 780, y: 300 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 420, y: 300 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 500, y: 300 }] });
     // hold until the car moves (3 s limit): a fixed wait is too few frames on a slow CI runner
     await p.waitForFunction((x) => Main.run.st.x > x + 0.15, x0, { timeout: 3000 }).catch(() => {});
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -2012,6 +2013,131 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok((await p.evaluate(() => Main.run.hops)) === h0 + 1, 'touch jump: ' + h0 + ' -> ' + await p.evaluate(() => Main.run.hops));
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
     await m.close();
+  });
+
+  // Touch gestures, emulated in Chromium (hasTouch / isMobile device profiles; NOT a real phone, NOT Safari)
+  for (const [label, vp] of [['Android Chrome profile (Pixel 5, emulated)', { width: 393, height: 851 }], ['iPhone profile (iPhone 13 viewport, Chromium emulation)', { width: 390, height: 844 }], ['phone landscape (emulated)', { width: 844, height: 390 }]]) {
+    await t('touch gestures, ' + label + ': drag steers and reverses, swipe up jumps once, swipe down only fast-falls, diagonals do neither, no page scroll, state clears', async () => {
+      const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+      const p = await m.newPage(); watch(p);
+      try {
+        await p.goto(url);
+        await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        const cdp = await m.newCDPSession(p);
+        const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id: id || 0 })) });
+        const st = () => p.evaluate(() => ({ steer: Input.touch.steer, raw: Input.steer(), drop: Input.drop(), hops: Main.run.hops, buf: Main.run.st.jumpBuf, gr: Main.run.st.grounded, x: Main.run.st.x, alive: Main.run.st.alive }));
+        const ground = () => p.waitForFunction(() => Main.run.st.grounded && Main.run.st.jumpBuf <= 0, null, { timeout: 8000 });
+        const { R, D, cx, cy } = await p.evaluate(() => {
+          Save.data.settings.tutorialDone = true; const c = Save.data.settings.controls; c.manualJump = true; c.fastFall = true; c.touchButtons = 'auto'; c.touchSens = 1;
+          Main.startRun('classic', { instant: true }); Main.run.invincible = true;
+          window.__prevented = []; document.addEventListener('touchmove', (e) => window.__prevented.push(e.defaultPrevented));
+          return { R: Input.dragR(), D: Input.swipeD(), cx: innerWidth / 2, cy: innerHeight * 0.55 };
+        });
+        await p.waitForTimeout(200);
+        // layout: Automatic on a touch device has no steering arrows; the hint names the gestures
+        const lay = await p.evaluate(() => ({ arrows: getComputedStyle(document.querySelector('#touchpad .tleft')).display, hint: touchHint() }));
+        ok(lay.arrows === 'none' && lay.hint === 'Drag to steer • Swipe up to jump • Swipe down to fast-fall.', 'touch layout and hint: ' + JSON.stringify(lay));
+        // touching down steers nothing (no teleport); dragging steers; moving back reverses at once; it saturates
+        await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
+        await touch('touchStart', [[cx + R * 1.5, cy]]); const a00 = await st(); await touch('touchEnd', []); // off-centre touch-down
+        await touch('touchStart', [[cx, cy]]); const a0 = await st();
+        await touch('touchMove', [[cx + R * 0.6, cy]]); const a1 = await st();
+        await touch('touchMove', [[cx + R * 2, cy]]); const a2 = await st();
+        await touch('touchMove', [[cx + R * 2 - R * 0.4, cy]]); const a3 = await st();
+        await touch('touchMove', [[cx - R, cy]]); const a4 = await st();
+        ok(a00.steer === 0 && a00.raw === 0 && a0.steer === 0 && a0.raw === 0, 'touch-down alone steers nothing, wherever it lands: ' + JSON.stringify([a00, a0]));
+        ok(a1.steer > 0.5 && a1.steer < 0.7 && a2.steer === 1, 'drag right steers right in proportion, then fully: ' + JSON.stringify([a1, a2]));
+        ok(a3.steer < 0 && a4.steer === -1, 'moving back reverses immediately, without lifting: ' + JSON.stringify([a3, a4]));
+        // steering actually moves the sphere left while held
+        const xL = a4.x; await p.waitForFunction((x) => Main.run.st.x < x - 0.2, xL, { timeout: 3000 }).catch(() => {});
+        ok((await st()).x < xL - 0.2, 'held drag steers the sphere');
+        await touch('touchMove', [[cx - R * 0.5, cy]]); // back towards centre (still the same finger)
+        await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; }); await ground();
+        // swipe up mid-drag: one jump, steering continues with the same finger, holding still does not repeat
+        const b0 = await st(); const fx = cx - R * 0.5;
+        await touch('touchMove', [[fx, cy - D * 1.4]]);
+        await p.waitForFunction((h) => Main.run.hops > h, b0.hops, { timeout: 3000 }).catch(() => {});
+        const b1 = await st();
+        await touch('touchMove', [[fx + R * 1.5, cy - D * 1.4]]); const b2 = await st();
+        await p.waitForTimeout(400); const b3 = await st();
+        ok(b1.hops === b0.hops + 1, 'swipe up jumps: ' + JSON.stringify([b0, b1]));
+        ok(b2.steer > 0, 'steering continues after the swipe, same finger: ' + JSON.stringify(b2));
+        ok(b3.hops === b1.hops, 'finger held: no repeated jump: ' + JSON.stringify(b3));
+        // continuing upward in the same stroke does not jump again; after moving back down, the next up stroke does
+        // (the finger first moves back to its anchor, so the sphere is not steered off the track meanwhile)
+        const zx = await p.evaluate(() => [...Input.touch.pts.values()][0].ax); await touch('touchMove', [[zx, cy - D * 1.4]]);
+        await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
+        await ground(); await touch('touchMove', [[zx, cy - D * 2.8]]); await p.waitForTimeout(250); const b4 = await st();
+        ok(b4.hops === b1.hops, 'one stroke, one jump: ' + JSON.stringify(b4));
+        await touch('touchMove', [[zx, cy - D * 2.0]]); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; }); await ground(); await p.waitForTimeout(100);
+        await touch('touchMove', [[zx, cy - D * 3.4]]);
+        await p.waitForFunction((h) => Main.run.hops > h, b4.hops, { timeout: 3000 }).catch(() => {});
+        ok((await st()).hops === b4.hops + 1, 'a new up stroke after moving down jumps again');
+        await touch('touchEnd', []);
+        await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; }); await ground();
+        // swipe down on the ground: no jump, nothing queued, no fast fall
+        await touch('touchStart', [[cx, cy * 0.7]]); const c0 = await st();
+        await touch('touchMove', [[cx, cy * 0.7 + D * 1.4]]); const c1 = await st(); await p.waitForTimeout(300); const c2 = await st();
+        ok(c1.buf <= 0 && !c1.drop && c2.hops === c0.hops && !c2.drop, 'swipe down on the ground never jumps or queues a jump: ' + JSON.stringify([c0, c1, c2]));
+        await touch('touchEnd', []);
+        // swipe down in the air: fast fall held while the finger stays down, until the sphere lands
+        await ground(); await touch('touchStart', [[cx, cy]]); await touch('touchMove', [[cx, cy - D * 1.4]]);
+        await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
+        await touch('touchMove', [[cx, cy + D * 0.2]]); const d1 = await st();
+        await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
+        await ground(); await p.waitForTimeout(100); const d3 = await st();
+        ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
+        ok(!d3.drop, 'fast fall ends when the sphere lands (finger still down): ' + JSON.stringify(d3));
+        await touch('touchEnd', []);
+        // diagonals: a 45-degree stroke up or down steers but neither jumps nor fast-falls
+        await ground(); const e0 = await st();
+        await touch('touchStart', [[cx, cy]]); await touch('touchMove', [[cx + D * 1.2, cy - D * 1.2]]); await touch('touchMove', [[cx, cy]]);
+        await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 400 }).catch(() => {});
+        await touch('touchMove', [[cx + D * 1.2, cy + D * 1.2]]); const e1 = await st(); await p.waitForTimeout(300); const e2 = await st();
+        ok(e2.hops === e0.hops && !e1.drop && e1.buf <= 0, 'diagonal strokes neither jump nor fast-fall: ' + JSON.stringify([e0, e1, e2]));
+        // a slow vertical drift is steering noise, not a swipe
+        await touch('touchEnd', []); await ground(); const f0 = await st(); await touch('touchStart', [[cx, cy]]);
+        for (let k = 1; k <= 10; k++) { await touch('touchMove', [[cx, cy - k * 5]]); await p.waitForTimeout(60); }
+        await p.waitForTimeout(200); ok((await st()).hops === f0.hops, 'slow vertical drift does not jump');
+        // no page scrolling on the playfield
+        const pr = await p.evaluate(() => ({ all: window.__prevented.length > 0 && window.__prevented.every(Boolean), y: scrollY, ta: getComputedStyle(document.getElementById('stage')).touchAction }));
+        ok(pr.all && pr.y === 0 && pr.ta === 'none', 'playfield touch moves never scroll: ' + JSON.stringify(pr));
+        // interrupted input: pause, blur and touchcancel clear the drag
+        await touch('touchMove', [[cx + R * 2, cy]]); const g0 = await st();
+        const g1 = await p.evaluate(() => { Main.pause(); const r = { steer: Input.touch.steer, n: Input.touch.pts.size }; Main.resume(); return r; });
+        await touch('touchEnd', []); await touch('touchStart', [[cx, cy]]); await touch('touchMove', [[cx - R * 2, cy]]);
+        const g2 = await p.evaluate(() => { window.dispatchEvent(new Event('blur')); return { steer: Input.touch.steer, n: Input.touch.pts.size, drop: Input.drop() }; });
+        await touch('touchEnd', []); await touch('touchStart', [[cx, cy]]); await touch('touchMove', [[cx + R * 2, cy]]); await touch('touchCancel', []);
+        const g3 = await p.evaluate(() => ({ steer: Input.touch.steer, n: Input.touch.pts.size }));
+        ok(g0.steer === 1 && g1.steer === 0 && g1.n === 0 && g2.steer === 0 && g2.n === 0 && g3.steer === 0 && g3.n === 0, 'pause, blur and cancel clear touch steering: ' + JSON.stringify([g0, g1, g2, g3]));
+        // menus still scroll by touch
+        await p.evaluate(() => { Main.quitToMenu(); UI.show('settings', { tab: 'controls' }); });
+        await p.waitForTimeout(200);
+        const box = await p.evaluate(() => { const b = [...document.querySelectorAll('#ui .body, #ui .menu-left')].find((e) => e.scrollHeight > e.clientHeight + 40); if (!b) return null; const r = b.getBoundingClientRect(); b.scrollTop = 0; return { x: r.x + r.width / 2, y: r.y + r.height * 0.7 }; });
+        if (box) {
+          // (CDP's synthesized scroll gesture does nothing headless; a plain touch drag is what a thumb does)
+          const x = Math.round(box.x), y = Math.round(box.y);
+          await touch('touchStart', [[x, y]]); for (let k = 1; k <= 10; k++) await touch('touchMove', [[x, y - k * 20]]); await touch('touchEnd', []); await p.waitForTimeout(300);
+          const sc = await p.evaluate(() => [...document.querySelectorAll('#ui .body, #ui .menu-left')].reduce((m, e) => Math.max(m, e.scrollTop), 0));
+          ok(sc > 20, 'a menu scrolls with a touch drag: ' + sc);
+        } else log('     (no overflowing menu at this size: touch-scroll check skipped)');
+      } finally { await m.close(); }
+    });
+  }
+
+  await t('desktop: clickable on-screen arrows (On-screen buttons: Always) still steer with the mouse; keyboard steering unchanged', async () => {
+    await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.controls.touchButtons = 'on'; Main.startRun('classic', { instant: true }); Main.run.invincible = true; UI.touchButtons(); });
+    await wait(200);
+    const vis = await ev(() => ['.tleft', '.tright', '.tjump', '.tdrop'].map((q) => getComputedStyle(document.querySelector('#touchpad ' + q)).display !== 'none'));
+    const bx = await ev(() => { const r = document.querySelector('#touchpad .tright').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page.mouse.move(bx[0], bx[1]); await page.mouse.down(); const s1 = await ev(() => Input.steer()); await page.mouse.up(); const s2 = await ev(() => Input.steer());
+    await page.keyboard.down('ArrowLeft'); const k1 = await ev(() => Input.steer()); await page.keyboard.up('ArrowLeft');
+    await page.keyboard.down('KeyD'); const k2 = await ev(() => Input.steer()); await page.keyboard.up('KeyD');
+    await ev(() => { Save.data.settings.controls.touchButtons = 'auto'; UI.touchButtons(); Main.quitToMenu(); });
+    ok(vis.every(Boolean), 'arrows, jump and fast-fall buttons shown: ' + JSON.stringify(vis));
+    ok(s1 > 0 && s2 === 0, 'mouse on the right arrow steers right, release stops: ' + JSON.stringify([s1, s2]));
+    ok(k1 === -1 && k2 === 1, 'keyboard steering unchanged: ' + JSON.stringify([k1, k2]));
+    await toMenu();
   });
 
   await t('soak: 60 s autopilot run + 25 quick restarts, no errors, bounded heap', async () => {
