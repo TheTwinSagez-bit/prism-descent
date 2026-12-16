@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AB (independent full review of `src/` on v1.12.7; no P0/P1)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AB1 | P2 | Obstacles were checked only one row either side: spinner near-misses and hurdles never scored, and long-bar tips on wide Custom tracks did not collide | ✅ fixed in 1.12.8 |
+| AB2 | P3 | Spinner crash debris appeared 2 m from the spinner | ✅ fixed in 1.12.8 |
+| AB3 | P3 | Collapsing platforms stopped falling 6 m behind the ball, so they never visibly collapsed at normal speed | ✅ fixed in 1.12.8 |
+| AB4 | P3 (cosmetic) | On banked turns where the bank changes along a row, the ball can float or sink up to 0.17 m at a tile edge (tiles drawn flat at the mid-row bank) | Accepted: needs twisted tile geometry; collision unaffected |
+
 ## Found by regression pass AA (independent full review of `src/` on v1.12.6; one P1)
 | # | Sev | Issue | Status |
 |---|---|---|---|

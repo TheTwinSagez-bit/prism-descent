@@ -229,6 +229,14 @@
 - **v1.12.7, "Review fixes (pass AA)":** local: unit 72, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10.
 - **Note:** Z1 and AA1 were both drawn-versus-collision mismatches that no bot or corridor test could see. The new browser test compares the renderer's instance geometry directly with the collision maths, closing that test gap.
 
+- **v1.12.7** pushed as `25a7c53`; CI and Pages succeeded.
+- **Regression pass AB** (v1.12.7):
+  - the fresh-clone suite of `25a7c53` was green (unit 72, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 56, deploy 10);
+  - the independent review found no P0/P1, one P2 (AB1) and three P3 (AB2–AB4; AB4 accepted as cosmetic);
+  - generator fairness probes (40 extreme Custom/Practice combinations, every segment alone × 16 profiles, ramp-lip jumps) found nothing;
+  - the count restarts.
+- **v1.12.8, "Review fixes (pass AB)":** local: unit 74, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 56, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

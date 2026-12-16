@@ -8,7 +8,7 @@ const Physics = {
       s: s0, x: 0, h: 0, vs: P.v0, vx: 0, vh: 0, grounded: true, airT: 0, coyote: 0, t: 0,
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
-      deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
+      deathS: 0, deathX: 0, deathH: 0, hitObs: null, hitOs: null, ghost: false,
       jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0, gx: 0, gh: 0, recovered: false,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
@@ -23,7 +23,7 @@ const Physics = {
     st.t += dt;
     // collapsing platforms fall once triggered (after the sphere has rolled on)
     const ic = Math.floor(st.s / ROW);
-    for (let i = ic - 3; i <= ic + 1; i++) {
+    for (let i = ic - 10; i <= ic + 1; i++) { // 20 m back: they keep falling while the camera can still see them (pass AB)
       const rr = Track.row(i); if (!rr) continue;
       for (const tl of rr.tiles) if (tl.trig >= 0) { const q = Math.max(0, st.t - tl.trig - 0.3); tl.fall = q * q * 14; }
     }
@@ -158,8 +158,8 @@ const Physics = {
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
-    const i0 = Math.floor(st.s / ROW);
-    for (let i = i0 - 1; i <= i0 + 1; i++) {
+    const i0 = Math.floor(st.s / ROW), K = Track.obsK || 1; // wide enough for the longest obstacle's reach (pass AB)
+    for (let i = i0 - K; i <= i0 + K; i++) {
       const rr = Track.row(i);
       if (!rr || !rr.obs.length) continue;
       for (const o of rr.obs) {
@@ -173,7 +173,7 @@ const Physics = {
             st.invuln = 0.6; ev.push(['bump', 10]);
             continue;
           }
-          st.hitObs = o;
+          st.hitObs = o; st.hitOs = os;
           return Physics._die(st, ev, 'crash');
         }
         // near-miss bookkeeping: closest approach while alongside

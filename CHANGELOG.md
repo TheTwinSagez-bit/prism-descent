@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.8] — 2026-12-16 — Review fixes (pass AB)
+
+Patch from regression pass AB, an independent full review of `src/` on v1.12.7. It found no P0/P1, one P2 and three P3 (KNOWN_ISSUES AB1–AB4). CI and Pages for v1.12.7 were green.
+
+### Fixed
+- **Spinners never scored near-misses or hurdles; long bar tips did not collide (AB1, P2):** obstacles were only checked one 2 m row either side of the ball, but a spinner scores only once the ball is more than its bar length past it, so spinner near-misses and hurdles never counted in any mode. On wide Custom tracks (width ≥ ~1.1) the tips of the longer bars were drawn but did not collide. The check window is now sized from the longest obstacle actually on the track (2 rows either side on default tracks, up to 4 on the widest), so spinners score and their whole bar collides.
+- **Spinner crash debris (AB2):** the shattered obstacle appeared 2 m from the spinner when hit from a neighbouring row. It now appears at the obstacle.
+- **Collapsing platforms (AB3):** triggered tiles stopped falling as soon as the ball rolled 6 m on, so at normal speeds they never visibly collapsed. They now keep falling while still in view behind the ball.
+
+### Known, accepted
+- **AB4 (P3, cosmetic):** on banked turns where the bank changes along a row, the ball can float or sink up to 0.17 m at the very edge of a tile, because tiles are drawn flat at the mid-row bank. Fixing it needs twisted tile geometry; logged in KNOWN_ISSUES.
+
+### Tests
+- New unit tests: spinner near-miss and hurdle events, collision at the tip of a 4.7 m bar, the crash position used for debris, the check window covering every generated obstacle at widths 1.0 and 1.6, and collapsing tiles still falling 8 m behind the ball. They fail on the v1.12.7 physics.
+
 ## [1.12.7] — 2026-12-16 — Review fixes (pass AA)
 
 Patch from regression pass AA, an independent full review of `src/` on v1.12.6, with a mandatory check that everything drawn matches what collides. It found **one P1** and two P3 (KNOWN_ISSUES AA1–AA3). CI and Pages for v1.12.6 were green.

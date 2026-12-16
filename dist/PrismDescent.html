@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.7';
+const VERSION = '1.12.8';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1396,6 +1396,12 @@ const Track = {
       last: [], hist: [], segCount: 0, d: P.d0, segIdx: 0, wave: null,
     };
     Track.counts = {};
+    Track.obsK = 1; // rows either side of the sphere that obstacle checks must cover (grows with the longest obstacle; pass AB)
+  },
+  // rows either side needed to see an obstacle's whole reach (collision, and the near-miss / hurdle check past its end)
+  obsRows(o) {
+    const ext = Math.max(o.d / 2 || 0, o.type === 'spinner' ? o.len + o.th / 2 : 0);
+    return Math.max(1, Math.ceil((ROW + ext + 1 + PHYS.R) / ROW) - 1);
   },
   last() { return Track.rows[Track.rows.length - 1]; },
   row(i) { const r = Track.rows[i - Track.base]; return r || null; },
@@ -1455,6 +1461,7 @@ const Track = {
     c.x += Math.sin(ym) * cp * ROW; c.y -= Math.sin(spec.pitch) * ROW; c.z -= Math.cos(ym) * cp * ROW;
     c.yaw += spec.curv * ROW; c.i++;
     Track.rows.push(r);
+    for (const o of r.obs) { const k = Track.obsRows(o); if (k > Track.obsK) Track.obsK = k; }
     return r;
   },
   // world position of track-space point (s, x, h) -> out[0..2]; also basis if asked
@@ -2516,7 +2523,7 @@ const Physics = {
       s: s0, x: 0, h: 0, vs: P.v0, vx: 0, vh: 0, grounded: true, airT: 0, coyote: 0, t: 0,
       alive: true, cause: '', boostT: 0, spin: 0, spinAxis: 0, tile: null, row: null, invuln: 0,
       lastSafe: { s: s0, x: 0, vs: P.v0, h: 0 }, safeT: 0, maxSpeed: P.v0, steer: 0, landImpact: 0,
-      deathS: 0, deathX: 0, deathH: 0, hitObs: null, ghost: false,
+      deathS: 0, deathX: 0, deathH: 0, hitObs: null, hitOs: null, ghost: false,
       jumpBuf: 0, manualAir: false, overGap: false, launched: false, fromRoof: false, takeH: 0, takeX: 0, gx: 0, gh: 0, recovered: false,
       drop: false, dropping: false, boostAdd: 0, // drop = fast-fall control held (set by the caller each frame)
     };
@@ -2531,7 +2538,7 @@ const Physics = {
     st.t += dt;
     // collapsing platforms fall once triggered (after the sphere has rolled on)
     const ic = Math.floor(st.s / ROW);
-    for (let i = ic - 3; i <= ic + 1; i++) {
+    for (let i = ic - 10; i <= ic + 1; i++) { // 20 m back: they keep falling while the camera can still see them (pass AB)
       const rr = Track.row(i); if (!rr) continue;
       for (const tl of rr.tiles) if (tl.trig >= 0) { const q = Math.max(0, st.t - tl.trig - 0.3); tl.fall = q * q * 14; }
     }
@@ -2666,8 +2673,8 @@ const Physics = {
       for (const sh of r.shards) if (!sh.taken && Math.abs(st.x - sh.x) < 0.95 && Math.abs(st.h + PHYS.R - sh.h) < 1.2) { sh.taken = true; ev.push(['shard']); }
     }
     if (st.invuln > 0) st.invuln -= dt;
-    const i0 = Math.floor(st.s / ROW);
-    for (let i = i0 - 1; i <= i0 + 1; i++) {
+    const i0 = Math.floor(st.s / ROW), K = Track.obsK || 1; // wide enough for the longest obstacle's reach (pass AB)
+    for (let i = i0 - K; i <= i0 + K; i++) {
       const rr = Track.row(i);
       if (!rr || !rr.obs.length) continue;
       for (const o of rr.obs) {
@@ -2681,7 +2688,7 @@ const Physics = {
             st.invuln = 0.6; ev.push(['bump', 10]);
             continue;
           }
-          st.hitObs = o;
+          st.hitObs = o; st.hitOs = os;
           return Physics._die(st, ev, 'crash');
         }
         // near-miss bookkeeping: closest approach while alongside
@@ -6050,9 +6057,8 @@ const Main = {
       const o = st.hitObs;
       if (o) {
         o.broken = true;
-        const r = Track.rowAt(st.s);
-        const os = r ? r.s0 + o.so : st.s;
-        const op = Track.world(os + (Track.rowAt(os) ? 0 : 0), Physics._obsX(o, st.t), o.hb + o.ht / 2, [0, 0, 0]);
+        const os = st.hitOs != null ? st.hitOs : st.s; // the obstacle's own row, not the sphere's (pass AB)
+        const op = Track.world(os, Physics._obsX(o, st.t), o.hb + o.ht / 2, [0, 0, 0]);
         Render.shatter(op[0], op[1], op[2], [c.hazard, c.hazard2, c.hazardEdge], 26, 12, 0.24);
       }
       Render.emit(40, wp[0], wp[1], wp[2], c.deathFx, { spread: 14, up: 8, life: 0.9, size: 0.2 });

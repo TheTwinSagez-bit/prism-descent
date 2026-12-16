@@ -394,6 +394,38 @@ t('jump: a hop above an obstacle that sits wholly below the take-off point is no
     ok(!evs.some((e) => e[0] === 'hurdle' || e[1] === 'hurdle'), 'no hurdle for an obstacle below the take-off point @' + v);
   }
 });
+t('spinners: near-miss and hurdle score, a long bar tip collides, the row window covers every obstacle (pass AB)', () => {
+  const R = G.PHYS.R * 0.88;
+  const add = (r, o) => { r.obs.push(o); G.Track.obsK = Math.max(G.Track.obsK, G.Track.obsRows(o)); return o; }; // as Track does for generated rows
+  const spin = (x, len, ph) => ({ type: 'spinner', x, len, th: 0.36, w: 2 * len, d: 2 * len, ht: 1.0, hb: 0.15, so: G.ROW / 2, amp: 0, freq: 0, ph });
+  // near miss: a still bar lying along the lane, just beside the ball's line
+  let P = flat('SPNM', 30), r = G.Track.row(40); add(r, spin(R + 0.18 + 0.3, 2.1, Math.PI / 2));
+  let st = G.Physics.create(P), evs = jumpRun(P, st, Math.ceil((r.s0 + 20) / 30 / G.SIM_DT));
+  ok(st.alive && evs.some((e) => e[1] === 'nearmiss'), 'spinner near miss scores: ' + JSON.stringify(evs.filter((e) => e[1] !== 'land').slice(0, 5)));
+  // hurdle: a still bar across the lane, jumped
+  P = flat('SPH', 30); r = G.Track.row(40); add(r, spin(0, 2.1, 0));
+  st = G.Physics.create(P); const reach = 30 * G.Physics.jumpSpeed(P) / (38 * Math.cos(r.pitch));
+  evs = jumpRun(P, st, Math.ceil((r.s0 + 20) / 30 / G.SIM_DT), (i, s) => s.grounded && r.s0 + 1 - s.s <= reach && s.s < r.s0);
+  ok(st.alive && evs.some((e) => e[1] === 'hurdle'), 'spinner hurdle scores');
+  // a long bar (wide Custom track) whose tip alone crosses the ball's line, about 4 m past its row
+  P = flat('SPTIP', 20); r = G.Track.row(40); const a = Math.PI / 3, o = add(r, spin(-4.5 * Math.cos(a), 4.7, a));
+  st = G.Physics.create(P); jumpRun(P, st, Math.ceil((r.s0 + 20) / 20 / G.SIM_DT));
+  ok(!st.alive && st.cause === 'crash' && st.hitObs === o, 'the tip of a 4.7 m bar collides');
+  ok(Math.abs(st.hitOs - (r.s0 + o.so)) < 1e-9, 'crash records the obstacle\'s own position for the debris: ' + st.hitOs);
+  // generated tracks: the window covers every obstacle actually generated, at default and wide widths
+  for (const width of [1, 1.6]) {
+    G.Track.reset('SPW' + width, { width, d0: 1 }); G.Track.ensure(20000);
+    let need = 1, spinners = 0; for (const row of G.Track.rows) for (const ob of row.obs) { need = Math.max(need, G.Track.obsRows(ob)); if (ob.type === 'spinner') spinners++; }
+    ok(spinners > 0 && G.Track.obsK >= need && G.Track.obsK >= 2, `width ${width}: window ${G.Track.obsK} rows covers ${need} (${spinners} spinners)`);
+  }
+});
+t('collapsing tiles keep falling while they are still in view behind the sphere (pass AB)', () => {
+  const P = flat('COL', 10), st = G.Physics.create(P);
+  jumpRun(P, st, Math.ceil(10 / G.SIM_DT));
+  const tl = G.Track.row(Math.floor(st.s / G.ROW) - 4).tiles[0]; tl.trig = st.t;
+  jumpRun(P, st, Math.ceil(1 / G.SIM_DT));
+  ok(tl.fall > 3, 'a tile 8 m behind fell ' + tl.fall.toFixed(2) + ' m in 1 s');
+});
 t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
   const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
   jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];

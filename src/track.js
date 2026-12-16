@@ -108,6 +108,12 @@ const Track = {
       last: [], hist: [], segCount: 0, d: P.d0, segIdx: 0, wave: null,
     };
     Track.counts = {};
+    Track.obsK = 1; // rows either side of the sphere that obstacle checks must cover (grows with the longest obstacle; pass AB)
+  },
+  // rows either side needed to see an obstacle's whole reach (collision, and the near-miss / hurdle check past its end)
+  obsRows(o) {
+    const ext = Math.max(o.d / 2 || 0, o.type === 'spinner' ? o.len + o.th / 2 : 0);
+    return Math.max(1, Math.ceil((ROW + ext + 1 + PHYS.R) / ROW) - 1);
   },
   last() { return Track.rows[Track.rows.length - 1]; },
   row(i) { const r = Track.rows[i - Track.base]; return r || null; },
@@ -167,6 +173,7 @@ const Track = {
     c.x += Math.sin(ym) * cp * ROW; c.y -= Math.sin(spec.pitch) * ROW; c.z -= Math.cos(ym) * cp * ROW;
     c.yaw += spec.curv * ROW; c.i++;
     Track.rows.push(r);
+    for (const o of r.obs) { const k = Track.obsRows(o); if (k > Track.obsK) Track.obsK = k; }
     return r;
   },
   // world position of track-space point (s, x, h) -> out[0..2]; also basis if asked

@@ -379,9 +379,8 @@ const Main = {
       const o = st.hitObs;
       if (o) {
         o.broken = true;
-        const r = Track.rowAt(st.s);
-        const os = r ? r.s0 + o.so : st.s;
-        const op = Track.world(os + (Track.rowAt(os) ? 0 : 0), Physics._obsX(o, st.t), o.hb + o.ht / 2, [0, 0, 0]);
+        const os = st.hitOs != null ? st.hitOs : st.s; // the obstacle's own row, not the sphere's (pass AB)
+        const op = Track.world(os, Physics._obsX(o, st.t), o.hb + o.ht / 2, [0, 0, 0]);
         Render.shatter(op[0], op[1], op[2], [c.hazard, c.hazard2, c.hazardEdge], 26, 12, 0.24);
       }
       Render.emit(40, wp[0], wp[1], wp[2], c.deathFx, { spread: 14, up: 8, life: 0.9, size: 0.2 });
