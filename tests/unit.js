@@ -665,7 +665,7 @@ t('ghost race: encode, interpolate, clean, record and race', () => {
   const D = G.Save.validate({}); G.Save.data = D; D.settings.tutorialDone = true;
   const run = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(run); eq(run.ghost, null, 'no ghost yet');
   const ev = [];
-  for (let i = 0; i < Math.round(20 / G.SIM_DT) && run.st.alive; i++) { G.Physics.step(run.st, G.Bot.steer(run.st, run.P), G.SIM_DT, run.P, { lethal: true }, ev); ev.length = 0; run.time += G.SIM_DT; run.dist = run.st.s - 4; Gh.sample(run, run.st, G.SIM_DT); G.Track.ensure(run.st.s + 300); G.Track.trim(run.st.s - 30); }
+  for (let i = 0; i < Math.round(20 / G.SIM_DT) && run.st.alive; i++) { G.Physics.step(run.st, G.Bot.steer(run.st, run.P), G.SIM_DT, run.P, { lethal: true }, ev); ev.length = 0; run.time += G.SIM_DT; run.dist = run.st.s - 4; Gh.sample(run, run.st); G.Track.ensure(run.st.s + 300); G.Track.trim(run.st.s - 30); }
   ok(run.ghostRec.pts.length / 3 >= 190, 'about 10 samples a second');
   ok(Gh.save(run, 1234), 'saved'); ok(JSON.stringify(D.ghosts).length < 20000, 'compact');
   const again = G.createRun('classic', D.settings, 'GHOSTSEED'); Gh.begin(again);
@@ -702,10 +702,10 @@ t('course codes: round trip, clamping, bad input, per-rules key', () => {
 
 t('review fixes: ghost timing, code-point names, course key uses the raced seed', () => {
   // a constant-speed run: the ghost must be where the run was at the same time (no 0.1 s lead)
-  const run = { mode: 'classic', debugUsed: false, key: 'classic', seed: 'T', P: {}, st: { s: 0, x: 0, h: 0, vs: 10 } };
+  const run = { mode: 'classic', debugUsed: false, key: 'classic', seed: 'T', P: {}, st: { s: 0, x: 0, h: 0, vs: 10, t: 0 } };
   G.Save.data = G.Save.validate({}); G.Ghost.begin(run);
   const dt = 1 / 60; let t = 0;
-  for (let i = 0; i < 180; i++) { t += dt; run.st.s = 10 * t; G.Ghost.sample(run, run.st, dt); }
+  for (let i = 0; i < 180; i++) { t += dt; run.st.t = t; run.st.s = 10 * t; G.Ghost.sample(run, run.st); }
   const gh = { pts: run.ghostRec.pts, n: run.ghostRec.pts.length / 3 }, o = [0, 0, 0];
   for (const tt of [0, 0.5, 1, 2.5]) { G.Ghost.at(gh, tt, o); ok(Math.abs(o[0] - 10 * tt) < 0.02, `ghost at ${tt}s: ${o[0]}`); }
   // names cut on code points: a long emoji name still encodes, and the copy buttons cannot throw

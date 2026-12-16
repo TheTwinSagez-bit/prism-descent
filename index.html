@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.26';
+const VERSION = '1.12.27';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4028,7 +4028,7 @@ const Ghost = {
   // called by createRun's caller once the run exists
   begin(run) {
     // sample k is the state at k * RATE seconds: the first one is the start position
-    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
+    run.ghostRec = Ghost.eligible(run) ? { pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
     // decoded whatever the setting: the toggle applies at once, mid-run included (main.js checks it every frame; pass AL-b)
@@ -4037,13 +4037,14 @@ const Ghost = {
     const pts = Ghost.decode(g.data);
     if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
   },
-  sample(run, st, dt) {
-    const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
-    R.acc += dt;
-    // samples fall between frames: step back along the track by the overshoot so sample k lands at k * RATE
-    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s - st.vs * R.acc, st.x, st.h); }
+  // sampled on the physics clock st.t, the clock the sampled position belongs to (the frame clock runs ahead of it
+  // by the unsimulated remainder, which differs between frame rates; pass AT)
+  sample(run, st) {
+    const R = run.ghostRec; if (!R) return;
+    // samples fall between physics steps: step back along the track by the overshoot so sample k lands at k * RATE
+    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-9 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
   },
-  // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
+  // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
     const f = t / Ghost.RATE, i = Math.floor(f);
     if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }
@@ -6250,7 +6251,7 @@ const Main = {
         }
         run.time += dt * scale;
         run.dist = Math.max(0, st.s - 4);
-        if (st.alive) Ghost.sample(run, st, dt * scale);
+        if (st.alive) Ghost.sample(run, st);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
@@ -6294,7 +6295,7 @@ const Main = {
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     const R0 = Main.run; let gp = null;
-    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); }
     Render.ghost = gp;
     if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);

@@ -1370,6 +1370,27 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AT: a ghost recorded at 60 Hz is raced at 144 Hz on the same line', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, saved = Save.data.ghosts.classic;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null);
+      Main.autoPause = () => {}; Main.autopilot = true;
+      try {
+        Main.startRun('classic', { seed: 'ATGHOST1', instant: true });
+        for (let i = 0; i < 60 * 25 && Main.run.st.alive; i++) { Main.paused = false; Main.update(1 / 60); }
+        out.saved = Ghost.save(Main.run, 1e9); Main.quitToMenu();
+        Main.startRun('classic', { seed: 'ATGHOST1', instant: true }); out.ghost = !!Main.run.ghost;
+        let mx = 0, n = 0;
+        for (let i = 0; i < 144 * 22 && Main.run.st.alive; i++) { Main.update(1 / 144); if (Render.ghost) { n++; mx = Math.max(mx, Math.abs(Main.run.st.s - Render.ghost[0])); } }
+        out.mx = mx; out.n = n; out.v = Main.run.st.vs;
+      } finally { Main.autopilot = false; Main.autoPause = ap; Main.quitToMenu(); if (saved) Save.data.ghosts.classic = saved; else delete Save.data.ghosts.classic; }
+      return out;
+    });
+    ok(r.saved && r.ghost && r.n > 1000 && r.v > 40, 'ghost raced: ' + JSON.stringify(r));
+    ok(r.mx < 0.15, 'ghost stays on the recorded line at another frame rate: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

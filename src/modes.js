@@ -128,7 +128,7 @@ const Ghost = {
   // called by createRun's caller once the run exists
   begin(run) {
     // sample k is the state at k * RATE seconds: the first one is the start position
-    run.ghostRec = Ghost.eligible(run) ? { acc: 0, pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
+    run.ghostRec = Ghost.eligible(run) ? { pts: [run.st.s, run.st.x, run.st.h], ph: Ghost.paramHash(run.P) } : null;
     run.ghost = null;
     const D = Save.data, g = D.ghosts && D.ghosts[run.key];
     // decoded whatever the setting: the toggle applies at once, mid-run included (main.js checks it every frame; pass AL-b)
@@ -137,13 +137,14 @@ const Ghost = {
     const pts = Ghost.decode(g.data);
     if (pts && pts.length >= 6) run.ghost = { pts, n: pts.length / 3, score: g.score, dist: g.dist };
   },
-  sample(run, st, dt) {
-    const R = run.ghostRec; if (!R || R.pts.length >= Ghost.MAX_SAMPLES * 3) return;
-    R.acc += dt;
-    // samples fall between frames: step back along the track by the overshoot so sample k lands at k * RATE
-    while (R.acc >= Ghost.RATE) { R.acc -= Ghost.RATE; R.pts.push(st.s - st.vs * R.acc, st.x, st.h); }
+  // sampled on the physics clock st.t, the clock the sampled position belongs to (the frame clock runs ahead of it
+  // by the unsimulated remainder, which differs between frame rates; pass AT)
+  sample(run, st) {
+    const R = run.ghostRec; if (!R) return;
+    // samples fall between physics steps: step back along the track by the overshoot so sample k lands at k * RATE
+    for (let k = R.pts.length / 3; k * Ghost.RATE <= st.t + 1e-9 && R.pts.length < Ghost.MAX_SAMPLES * 3; k++) R.pts.push(st.s - st.vs * (st.t - k * Ghost.RATE), st.x, st.h);
   },
-  // position of the ghost at run time t (seconds), into out [s, x, h]; false once it has finished
+  // position of the ghost at physics time t (seconds), into out [s, x, h]; false once it has finished
   at(gh, t, out) {
     const f = t / Ghost.RATE, i = Math.floor(f);
     if (i >= gh.n - 1) { const k = (gh.n - 1) * 3; out[0] = gh.pts[k]; out[1] = gh.pts[k + 1]; out[2] = gh.pts[k + 2]; return false; }

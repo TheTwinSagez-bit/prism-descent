@@ -232,6 +232,11 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AT (independent full review of `src/` on v1.12.26; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AT1 | P3 (cosmetic) | Ghost timed on the frame clock but positioned from physics: up to ~0.7 m off at a different refresh rate | ✅ fixed in 1.12.27 (physics clock) |
+
 ## Found by regression pass AS (independent full review of `src/` on v1.12.25; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

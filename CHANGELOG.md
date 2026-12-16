@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.27] — 2026-12-16 — Review fixes (pass AT)
+
+Patch from regression pass AT, an independent full review of `src/` on v1.12.26. It found no P0–P2 and one P3 (KNOWN_ISSUES AT1). Generator probes (3,544 lethal runs on fresh seeds plus 1,836 chain-tunnel configurations with 7,408 roof-to-roof jumps, all landing) found nothing. CI and Pages for v1.12.26 were green on the first attempt.
+
+### Fixed
+- **The ghost drifted up to about 0.7 m off its line on high-refresh displays (AT1):** ghost samples were timed on the frame clock while their positions came from the physics state, which runs behind it by a fraction of a step that depends on the frame rate. Recording and replaying at different rates (say 60 Hz and 144 Hz) put the ghost slightly ahead or behind, and the HUD's "Ghost: level / 1 m behind" text could flicker. The ghost is now recorded and replayed on the physics clock. Saved ghosts stay valid (they were already within one frame).
+
+### Tests
+- New browser test: a ghost recorded at 60 Hz and raced at 144 Hz stays within 0.15 m of the player on the same line (0.006 m now; 0.44 m on v1.12.26). Ghost unit tests updated to the physics clock.
+
 ## [1.12.26] — 2026-12-16 — Review fixes (pass AS)
 
 Patch from regression pass AS, an independent full review of `src/` on v1.12.25. It found no P0–P2; six P3 (KNOWN_ISSUES AS1–AS6): one in the course generator (Practice/Custom only, never lethal), four in the developer tools and one achievement-counting slip. Generator probes (about 3,800 lethal runs on fresh seeds plus a 111-profile chain-tunnel scan) found no unavoidable death. CI and Pages for v1.12.25 were green on the first attempt.

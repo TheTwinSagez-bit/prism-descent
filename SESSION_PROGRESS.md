@@ -388,6 +388,14 @@
 - **Decision (AS1):** the fix changes generation only where the slowest jump cannot clear a 2-row gap; `COURSE_GEN` is not bumped because no ranked, Daily or Weekly course is affected (golden replays identical). A Custom course best set on such an extreme setting stays valid; the route is now easier, not harder.
 - **v1.12.26, "Review fixes (pass AS)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 73, deploy 10.
 
+- **v1.12.26** pushed as `c6ef9e7`; CI and Pages succeeded on the first attempt.
+- **Regression pass AT** (v1.12.26):
+  - the fresh-clone suite of `c6ef9e7` was green (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 73, deploy 10);
+  - the independent review found no P0–P2 and one P3 (AT1, ghost clock);
+  - generator probes (3,544 lethal runs; 7,408 chain-tunnel roof jumps, all landing) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.27, "Review fixes (pass AT)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 74, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

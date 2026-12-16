@@ -512,7 +512,7 @@ const Main = {
         }
         run.time += dt * scale;
         run.dist = Math.max(0, st.s - 4);
-        if (st.alive) Ghost.sample(run, st, dt * scale);
+        if (st.alive) Ghost.sample(run, st);
         if (!st.grounded) { run.airTime += dt; }
         Scoring.tick(run, dt);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.time >= run.timeLimit) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
@@ -556,7 +556,7 @@ const Main = {
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     const R0 = Main.run; let gp = null;
-    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.time, gp); }
+    if (R0 && R0.ghost && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused', 'dying'].includes(Main.state)) { gp = Main._gp || (Main._gp = [0, 0, 0]); Ghost.at(R0.ghost, R0.st.t, gp); }
     Render.ghost = gp;
     if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);
