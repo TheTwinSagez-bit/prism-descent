@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.29] — 2026-12-16 — Review fixes (pass AV)
+
+Patch from regression pass AV, an independent full review of `src/` on v1.12.28. It found no P0–P2 and two P3 (KNOWN_ISSUES AV1–AV2); AV2 was a side effect of the 1.12.28 physics run clock. Generator probes (4,112 lethal runs on fresh seeds; 171,167 of 171,167 rooftop-route rows ridden on the roof) found nothing. CI and Pages for v1.12.28 were green on the first attempt, confirming the CI test fixes.
+
+### Fixed
+- **Exact times could show one tenth low (AV2):** since 1.12.28 the run clock is the sum of 1/120 s physics steps, which drifts just below exact tenths, so a 20.0 s run read "19.9s" on the HUD, results, records and boards, and a run of exactly 60 s could miss *One Minute*. The run time is now rounded to the microsecond.
+- **Air time and the combo window still ran on the frame clock (AV1):** in developer slow motion the 4 s combo window lasted 1.4 s of game time and air time grew too fast. Both now advance with the physics steps (normal play was within one step already).
+
+### Tests
+- New browser test: an exactly 20 s run reads 20.0; the combo window lasts 4 s of game time in slow motion. Mutation-checked.
+
 ## [1.12.28] — 2026-12-16 — Review fixes (pass AU)
 
 Patch from regression pass AU, an independent full review of `src/` on v1.12.27. It found no P0–P2 and three P3 (KNOWN_ISSUES AU1–AU3), all places where the frame clock and the physics clock still disagreed. Generator probes (7,228 lethal runs on fresh seeds, every rooftop route completed) found nothing. Pages for v1.12.27 deployed; its CI failed (see AU-CI below), fixed in the tests here.

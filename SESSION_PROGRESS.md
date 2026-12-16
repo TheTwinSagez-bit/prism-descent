@@ -405,6 +405,14 @@
 - **Decision (AU2/AU3):** the run clock is now the physics clock (`run.time = st.t`), so time, distance, Time Trial end and ghost all read one clock. It lags the frame clock by under one 1/120 s step, which is not visible.
 - **v1.12.28, "Review fixes (pass AU)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 75, deploy 10.
 
+- **v1.12.28** pushed as `fc44811`; CI (75/75) and Pages succeeded on the first attempt, so the AU-CI test fixes hold on the runner.
+- **Regression pass AV** (v1.12.28):
+  - the fresh-clone suite of `fc44811` was green (unit 81, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 75, deploy 10);
+  - the independent review found no P0–P2 and two P3 (AV1 developer slow motion; AV2, a side effect of my AU change);
+  - generator probes (4,112 lethal runs, every rooftop-route row ridden) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.29, "Review fixes (pass AV)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 76, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

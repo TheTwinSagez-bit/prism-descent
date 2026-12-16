@@ -232,6 +232,12 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AV (independent full review of `src/` on v1.12.28; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AV1 | P3 (developer tools) | Air time and the combo window ran on the frame clock: wrong in slow motion | ✅ fixed in 1.12.29 (physics steps) |
+| AV2 | P3 (cosmetic / achievement edge) | From AU: the summed physics clock drifted below exact tenths (20.0 s shown as 19.9) | ✅ fixed in 1.12.29 (rounded to a microsecond) |
+
 ## Found by regression pass AU (independent full review of `src/` on v1.12.27; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

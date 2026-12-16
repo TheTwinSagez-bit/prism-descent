@@ -508,15 +508,16 @@ const Main = {
           for (const e of Main.ev) Main.handle(run, e);
           Main.ev.length = 0;
           Main.roofTick(run, st, st.s - s0);
+          if (!st.grounded) run.airTime += SIM_DT; // air time and the combo window run on the physics clock too (pass AV)
           if (!st.alive) break;
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
-        run.time = st.t;
+        // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
+        run.time = Math.round(st.t * 1e6) / 1e6;
         run.dist = Math.max(0, st.s - 4);
         if (st.alive) Ghost.sample(run, st);
-        if (!st.grounded) { run.airTime += dt; }
-        Scoring.tick(run, dt);
+        Scoring.tick(run, used);
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);

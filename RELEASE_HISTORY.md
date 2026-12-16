@@ -64,6 +64,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.26 | Review fixes (pass AS) | 2026-12-16 | Slow chain-tunnel roof gaps jumpable; developer-tool and share-count fixes | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 73, deploy 10 |
 | 1.12.27 | Review fixes (pass AT) | 2026-12-16 | Ghost recorded and replayed on the physics clock | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 74, deploy 10 |
 | 1.12.28 | Review fixes (pass AU) | 2026-12-16 | Run clock is the physics clock (HUD ghost gap, Time Trial end, crash time); faster CI tests | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 75, deploy 10 |
+| 1.12.29 | Review fixes (pass AV) | 2026-12-16 | Exact run times; air time and combo window on the physics clock | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 76, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

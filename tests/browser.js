@@ -1422,7 +1422,32 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(r.saved && r.hud[0] > 200 && r.hud[1] === 0, 'HUD ghost gap reads level on the same line at 30 Hz: ' + JSON.stringify(r));
     ok(r.tt.every((x) => x[0] === 'over' && x[1] === 30) && r.tt[0][2] === r.tt[1][2] && r.tt[0][3] === r.tt[1][3], 'Time Trial ends on the same step at 60 and 144 Hz: ' + JSON.stringify(r));
-    ok(r.crash[1] === r.crash[2], 'run time is the physics time: ' + JSON.stringify(r));
+    ok(Math.abs(r.crash[1] - r.crash[2]) < 1e-6, 'run time is the physics time (to the microsecond, pass AV): ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass AV: exact run times show exactly; the combo window runs on the physics clock in slow motion', async () => {
+    const r = await ev(() => {
+      const out = {}, ap = Main.autoPause, rf = Render.frame;
+      Save.data.settings.tutorialDone = true; Main.debug = false; UI.show(null); Main.autoPause = () => {}; Main.autopilot = true; Render.frame = () => {};
+      try {
+        // AV2: 1200 frames at 60 Hz is exactly 20 s of physics: shown as 20.0, not 19.9
+        Main.startRun('classic', { seed: 'AVTIME1', instant: true }); Main.run.invincible = true;
+        for (let i = 0; i < 1200; i++) Main.update(1 / 60);
+        out.time = Main.run.time; out.hud = UI._hud.sub.textContent;
+        Main.quitToMenu();
+        // AV1: in developer slow motion the 4 s combo window lasts 4 s of game time
+        Main.debug = true; Main.dbg.slow = true;
+        Main.startRun('zen', { instant: true }); const run = Main.run;
+        for (let i = 0; i < 5; i++) Main.update(1 / 60);
+        Scoring.bonus(run, 10); const t0 = run.st.t; let i = 0;
+        while (run.combo > 0 && i++ < 2000) Main.update(1 / 60);
+        out.window = run.st.t - t0;
+      } finally { Main.dbg.slow = false; Main.debug = false; UI.debugPanel(false); Render.frame = rf; Main.autopilot = false; Main.autoPause = ap; Main.quitToMenu(); }
+      return out;
+    });
+    ok(r.time === 20 && /20\.0/.test(r.hud), 'an exact 20 s run reads 20.0: ' + JSON.stringify(r));
+    ok(Math.abs(r.window - 4) < 0.05, 'combo window is 4 s of game time in slow motion: ' + JSON.stringify(r));
     await toMenu();
   });
 
