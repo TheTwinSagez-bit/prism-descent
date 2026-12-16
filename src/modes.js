@@ -107,7 +107,8 @@ const Scoring = {
     if (run.comboT > 0) { run.comboT -= dt; if (run.comboT <= 0) { run.combo = 0; run.mult = 1; } }
   },
   xp(run) {
-    const base = 10 + run.dist / 20 + run.bonus / 40;
+    // the flat participation XP ramps in over the first 10 s, so instant finishes / crashes can't be farmed (pass X)
+    const base = 10 * Math.min(1, (run.time || 0) / 10) + run.dist / 20 + run.bonus / 40;
     const mul = run.mode === 'practice' ? 0.25 : run.mode === 'zen' ? 0.5 : run.mode === 'hardcore' ? 1.5 : 1;
     return Math.max(1, Math.round(base * mul));
   },

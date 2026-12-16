@@ -432,7 +432,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0) Main.refreshColors();
+    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && Main.state !== 'paused') Main.refreshColors(); // paused: let the frame freeze (pass X)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

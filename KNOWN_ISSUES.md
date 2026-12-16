@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass X (independent full review of `src/` on v1.12.3; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| X1 | P3 | 1.12.3 regression: the menu Daily card's text block lost the card's grid spacing | ✅ fixed in 1.12.4 |
+| X2 | P3 | The pixel-density watcher did nothing where MediaQueryList only has `addListener` (Safari ≤ 13) | ✅ fixed in 1.12.4 |
+| X3 | P3 (tests) | Input-test helpers could leave auto-pause off after a failure and silently resume a real pause | ✅ fixed in 1.12.4 |
+| X4 | P3 | Every run earned a flat 10 XP base (×0.5 Zen), so instant finishes / crashes could be repeated for XP | ✅ fixed in 1.12.4: ramps in over 10 s |
+| X5 | P3 | Rainbow themes kept restyling and redrawing a paused game | ✅ fixed in 1.12.4 |
+
 ## Found by regression pass W (independent full review of `src/` on v1.12.2; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

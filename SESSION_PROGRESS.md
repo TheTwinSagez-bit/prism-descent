@@ -196,6 +196,14 @@
   - the count restarts.
 - **v1.12.3, "Review fixes (pass W)":** local: unit 70, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 52, deploy 10.
 
+- **v1.12.3** pushed as `c9ed1e2`; CI and Pages succeeded (the jump-test flake fix holds on the runner).
+- **Regression pass X** (v1.12.3):
+  - the fresh-clone suite of `c9ed1e2` was green (unit 70, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 52, deploy 10);
+  - the independent review found no P0–P2 and five P3 (KNOWN_ISSUES X1–X5);
+  - the count restarts.
+- **v1.12.4, "Review fixes (pass X)":** local: unit 71, replay 28 cases, 56 checks, 0 failures, reach 156/0, tunnels 192/0, stress 0, browser 53, deploy 10.
+- **Trend:** the last P1 was found by pass P (on v1.9.17) and the last P2 by pass O (on v1.9.16). Since then, passes Q–X (eight independent reviews) have found nothing above P3. Every new reviewer finds a few P3s, so the strict rule "two consecutive passes with no findings at all" may never be met. Whether "clean" should mean "no P0–P2" for the v2.0.0 gate is a question for the owner; until they answer, the strict rule stays.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

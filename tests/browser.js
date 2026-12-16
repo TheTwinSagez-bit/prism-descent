@@ -51,7 +51,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   const frames = async (n) => { const f0 = await ev(() => Main.frameNo || 0); await page.waitForFunction(([f, k]) => (Main.frameNo || 0) >= f + k, [f0, n], { timeout: 20000 }); };
   // step the game in fixed 1/60 s frames inside the page until cond (a JS expression) holds: no real-time waits,
   // which a slow CI runner can stall; a headless focus pause is resumed
-  const stepUntil = (cond, max) => ev(([c, m]) => { const f = new Function('return ' + c); for (let i = 0; i < m && !f(); i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); } return f(); }, [cond, max]);
+  // while holdFocus is on, auto-pause is off, so any pause seen here came from game code: that is a failure (pass X)
+  const stepUntil = async (cond, max) => {
+    const r = await ev(([c, m]) => { const f = new Function('return ' + c); for (let i = 0; i < m && !f(); i++) { if (Main.state === 'paused') { if (window.__autoPause) return 'paused'; Main.resume(); } Main.update(1 / 60); } return f(); }, [cond, max]);
+    if (r === 'paused') throw new Error('the run paused unexpectedly while stepping (' + cond + ')');
+    return r;
+  };
   // input tests: a stray headless blur / visibility event must not pause the run between a key press and its effect
   const holdFocus = (on) => ev((v) => { if (v) { window.__autoPause = window.__autoPause || Main.autoPause; Main.autoPause = () => {}; if (Main.state === 'paused') Main.resume(); } else if (window.__autoPause) { Main.autoPause = window.__autoPause; window.__autoPause = null; } }, on);
   const until = (fn, arg, ms = 5000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
@@ -179,6 +184,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('jump: Up / W / Space jump in a run, held keys do not repeat, page never scrolls', async () => {
+   try {
     await ev(() => {
       Main.startRun('classic', { instant: true, skipTutorial: true }); Main.run.invincible = true;
       window.__kd = []; window.addEventListener('keydown', (e) => window.__kd.push([e.code, e.defaultPrevented]));
@@ -207,7 +213,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { Save.data.settings.controls.manualJump = true; });
     await shot('07b-jump');
     // fast fall: hold S in the air -> shorter flight, flagged on landing; the key never scrolls the page
-    await ev(() => { window.__lands = []; const h = Main.handle; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
+    await ev(() => { window.__lands = []; const h = Main.handle; window.__realHandle = h; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
     const flight = async (hold) => {
       await landed(); await ev(() => { window.__lands.length = 0; });
       // hold S from the jump press itself (it only acts in the air): waiting to see the ball airborne can take
@@ -223,10 +229,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(!n[1] && d[1], 'fast-fall flag ' + JSON.stringify([n, d]));
     ok(d[0] < n[0] * 0.85, 'fast fall shortens the flight ' + JSON.stringify([n, d]));
     ok((await ev(() => window.scrollY)) === 0 && (await state()) === 'playing', 'no scroll, still playing');
+   } finally {
     await holdFocus(false);
+    await ev(() => { if (window.__realHandle) { Main.handle = window.__realHandle; window.__realHandle = null; } window.__lands = []; });
+   }
   });
 
   await t('jump: gamepad A and D-pad up jump; Space still starts from the menu', async () => {
+   const realPads = await ev(() => { window.__realPads = navigator.getGamepads; return true; });
+   try {
     await ev(() => {
       const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
       window.__pad = pad; navigator.getGamepads = () => [pad]; Input.cfg.gamepad = true;
@@ -246,6 +257,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu(); await page.keyboard.press('Space'); await wait(200);
     ok(['countdown', 'playing', 'tutorial'].includes(await state()) || (await screen()) === 'tutorial', 'Space starts a run: ' + await state());
     await toMenu();
+   } finally {
+    await holdFocus(false);
+    await ev(() => { if (window.__realPads) navigator.getGamepads = window.__realPads; });
+   }
   });
 
   await t('tunnels: ride a rooftop route in the real game (practice, autopilot on the roof)', async () => {
@@ -703,6 +718,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.modes.day && r.modes.week && r.modes.notPlayed, 'Daily and Weekly cards show the new day / week: ' + JSON.stringify(r));
     ok(r.menu.same && r.menu.card && r.menu.focus, 'menu Daily card refreshed in place, Play daily keeps focus: ' + JSON.stringify(r));
     ok(r.same.resizes === 0 && r.same.geoKept && r.changed === 1, 'GPU rebuilds only on real changes: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
+  await t('review pass X: menu Daily card keeps its grid spacing; a rainbow theme does not redraw a paused game', async () => {
+    const r = await ev(() => {
+      UI.show('menu');
+      const card = [...document.querySelectorAll('#ui .menu-cards .card')].find((c) => /Daily challenge/.test(c.textContent));
+      const info = card && card.firstElementChild;
+      const out = { contents: !!info && getComputedStyle(info).display === 'contents' };
+      // rainbow theme while paused: no colour refreshes
+      Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true });
+      const T = Main.theme, saved = T.rainbow; T.rainbow = { keys: ['accent'], speed: 1 };
+      let calls = 0; const rc = Main.refreshColors; Main.refreshColors = function () { calls++; return rc.apply(this, arguments); };
+      Main.pause(); for (let i = 0; i < 30; i++) Main.update(1 / 60); out.paused = calls;
+      Main.resume(); calls = 0; for (let i = 0; i < 30; i++) Main.update(1 / 60); out.playing = calls;
+      Main.refreshColors = rc; T.rainbow = saved; Main.quitToMenu();
+      return out;
+    });
+    ok(r.contents, 'Daily card text block uses display: contents: ' + JSON.stringify(r));
+    ok(r.paused === 0 && r.playing > 0, 'rainbow refresh only while not paused: ' + JSON.stringify(r));
     await toMenu();
   });
 

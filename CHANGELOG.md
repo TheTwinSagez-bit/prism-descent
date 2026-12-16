@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.4] — 2026-12-16 — Review fixes (pass X)
+
+Patch from regression pass X, an independent full review of `src/` on v1.12.3. It found no P0–P2 and five P3 (KNOWN_ISSUES X1–X5). v1.12.3's CI was green, which confirms the jump-test flake fix.
+
+### Fixed
+- **Menu Daily card spacing (X1):** the card's text block no longer collapses the card's grid gap. This was a 1.12.3 regression.
+- **Pixel-density watcher on older Safari (X2):** the watcher falls back to `addListener` / `removeListener`.
+- **XP for instant runs (X4):** the flat 10 XP every run earned now ramps in over the first 10 s of the run. Before, repeatedly finishing Zen (or crashing in any mode) at once earned XP without playing. Distance and bonus XP are unchanged.
+- **Rainbow themes while paused (X5):** the colour cycle stops while the game is paused, so the paused frame freezes again and the page stops restyling (*Aurora Borealis*, *Holographic*, *Rainbow Rush*).
+
+### Tests (X3)
+- The two input tests restore auto-pause, the gamepad API and the event hook in a `finally` block.
+- `stepUntil` now fails if the run pauses while auto-pause is held off, instead of silently resuming it. That would be a real pause from game code.
+
 ## [1.12.3] — 2026-12-15 — Review fixes (pass W)
 
 Patch from regression pass W, an independent full review of `src/` on v1.12.2. It found no P0–P2 and one P3 (KNOWN_ISSUES W1). It also confirmed the 1.12.2 GPU-rebuild change with 62 headless checks across presets, the Automatic ladder, anti-aliasing swaps and WebGL context loss.

@@ -326,6 +326,12 @@ t('Weekly countdown reaches Monday 00:00 even where DST starts at Sunday midnigh
     eq([day, h, min], [1, 0, 0], tz + ' next Monday midnight');
   }
 });
+t('XP: the flat participation XP ramps in over 10 s, so instant finishes and crashes are worth almost nothing (pass X)', () => {
+  const xp = (mode, time, dist = 0, bonus = 0) => G.Scoring.xp({ mode, time, dist, bonus });
+  eq(xp('zen', 0), 1); eq(xp('classic', 0), 1); eq(xp('practice', 0.5), 1);
+  eq(xp('zen', 10), 5); eq(xp('classic', 10), 10); eq(xp('classic', 30), 10); eq(xp('hardcore', 10), 15);
+  eq(xp('classic', 60, 2000, 400), Math.round(10 + 100 + 10)); // distance and bonus XP unchanged
+});
 t('Daily seeds and ghost keys follow COURSE_GEN, not the version number', () => {
   ok(/^\d+\.\d+$/.test(G.COURSE_GEN), 'COURSE_GEN looks like a generation number');
   const run = G.createRun('daily', JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)));
