@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.12] — 2026-12-16 — Review fixes (pass AF)
+
+Patch from regression pass AF, an independent full review of `src/` on v1.12.11. It found no P0–P2 and three P3 (KNOWN_ISSUES AF1–AF3). It re-verified the AE1 Time Trial cap (no off-by-one; slow motion cannot apply to ranked runs). CI and Pages for v1.12.11 were green.
+
+### Fixed
+- **Speed FOV after a restart; shake after a checkpoint restore (AF1):** a restart after a fast crash began with the previous run's wide speed FOV (up to +14°), easing back over about a second; restoring a Practice checkpoint kept crash shake and boost zoom. A new run now starts at its own FOV, and a checkpoint restore clears shake and zoom.
+- **Zen: bumped obstacles stopped colliding (AF2):** after a Zen bump the obstacle never collided again for the rest of the run, though it was still drawn, so after a catch behind it the ball rolled straight through it. It now collides again once the ball is clear of it. A bumped obstacle still never scores a near miss or hurdle.
+- **Daily clock read (AF3, robustness):** a Daily started on the stroke of midnight read the clock twice and could race one day's course while credited to the next. It now reads the clock once, as Weekly does.
+
+### Tests
+- New unit test: a bumped Zen obstacle re-arms once clear, collides on a second approach, and scores nothing. New browser test: FOV snaps on restart; a checkpoint restore clears shake and zoom. Both fail on the v1.12.11 source.
+
 ## [1.12.11] — 2026-12-16 — Review fixes (pass AE)
 
 Patch from regression pass AE, an independent full review of `src/` on v1.12.10. It found no P0–P2 and two P3 (KNOWN_ISSUES AE1, AE2). Every recent drawn-vs-collision fix was re-verified (worst spinner-tip gap 2e-13 m over 148 spinners × 4 times). CI and Pages for v1.12.10 were green.

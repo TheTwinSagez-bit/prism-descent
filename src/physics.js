@@ -165,12 +165,13 @@ const Physics = {
       for (const o of rr.obs) {
         const os = rr.s0 + o.so;
         const d = Physics._obsDist(o, os, st);
+        if (o.hit && o.bumped && d > 0.5) o.hit = false; // Zen: a bumped obstacle collides again once the sphere is clear of it (pass AF)
         if (d < 0) {
           if (o.hit || st.invuln > 0 || opts.invincible) continue;
           o.hit = true;
           if (opts.lethal === false) { // Zen: bounce, no death
             st.vs = Math.max(P.v0 * 0.5, st.vs * 0.7); st.vx = -st.vx * 0.5 + (st.x > Physics._obsX(o, st.t) ? 5 : -5);
-            st.invuln = 0.6; ev.push(['bump', 10]);
+            o.bumped = true; st.invuln = 0.6; ev.push(['bump', 10]);
             continue;
           }
           st.hitObs = o; st.hitOs = os;
@@ -181,7 +182,7 @@ const Physics = {
           if (o.md == null || d < o.md) o.md = d;
           // passing over the top of it (horizontally overlapping, vertically clear) = a hurdle
           if (!st.grounded && d === 9 && st.h + PHYS.R > o.hb + o.ht && st.takeH < o.hb + o.ht && Physics._obsDist(o, os, st, true) < 0) o.over = st.flight; // took off below its top: not a hop on a tunnel roof above it (pass AA)
-        } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit) {
+        } else if (st.s > os + o.d / 2 + 1 && o.md != null && !o.nm && !o.hit && !o.bumped) {
           o.nm = true;
           if (o.over) { if (rr.hurdled !== o.over) { rr.hurdled = o.over; ev.push(['hurdle', o.type]); } } // one hurdle per hop per row: a hop over a seam between blocks counts once (pass AC)
           else if (o.md < 0.55) ev.push(['nearmiss', o.md]);

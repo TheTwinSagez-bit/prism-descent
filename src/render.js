@@ -769,7 +769,7 @@ const Render = {
   // course ahead always shows at least PREVIEW_T seconds, up to PREVIEW_MAX metres (within every preset's instance budget)
   PREVIEW_T: 1.2, PREVIEW_MAX: 220, drawDist: 0,
   // a new course (menu demo, run): the preview distance starts again from the preset's (pass T)
-  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; }, // no crash shake / boost zoom carried into a new run (pass AE)
+  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -953,7 +953,8 @@ const Render = {
     const asp = Render.camera.aspect;
     if (asp < 1.2) fovT = Math.min(108, Math.max(fovT, 2 * Math.atan(Math.tan(31 * Math.PI / 180) / asp) * 180 / Math.PI));
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
-    if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
+    if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
+    else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, dt * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
   },

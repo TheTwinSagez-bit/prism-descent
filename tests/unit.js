@@ -437,6 +437,20 @@ t('one hop over the seam between two hurdle blocks scores one hurdle (pass AC)',
     ok(evs.filter((e) => e[1] === 'hurdle').length === 1, 'exactly one hurdle @' + v + ': ' + evs.filter((e) => e[1] === 'hurdle').length);
   }
 });
+t('Zen: a bumped obstacle collides again once clear (e.g. after a catch) but never scores a near miss (pass AF)', () => {
+  const P = flat('ZENB', 20), r = G.Track.row(40);
+  const o = { type: 'block', x: 0, so: 1, amp: 0, freq: 0, ph: 0, hb: 0, ht: 1.4, w: 1.2, d: 0.9 }; r.obs.push(o);
+  const st = G.Physics.create(P), ev = [], all = [];
+  const go = (n) => { for (let i = 0; i < n; i++) { G.Physics.step(st, 0, G.SIM_DT, P, { lethal: false }, ev); all.push(...ev); ev.length = 0; } };
+  go(Math.ceil((r.s0 + 20) / 20 / G.SIM_DT));
+  const bumps1 = all.filter((e) => e[0] === 'bump').length;
+  ok(st.alive && bumps1 === 1 && o.bumped && !o.hit, 'bumped once, then re-armed once clear: ' + JSON.stringify({ bumps1, hit: o.hit }));
+  ok(!all.some((e) => e[0] === 'nearmiss' || e[0] === 'hurdle'), 'a bumped obstacle scores nothing');
+  // as after a Zen catch behind it: roll at it again on the same line
+  st.s = r.s0 - 10; st.x = 0; st.vx = 0; st.vs = 20; st.invuln = 0; all.length = 0;
+  go(Math.ceil(20 / 20 / G.SIM_DT));
+  ok(all.filter((e) => e[0] === 'bump').length === 1, 'the drawn obstacle still collides on the second approach');
+});
 t('jump: lateral momentum kept in the air, steering weaker than on the ground', () => {
   const P = flat('JL', 30), a = G.Physics.create(P), b = G.Physics.create(P); a.vx = b.vx = 8;
   jumpRun(P, a, 1, () => true); ok(!a.grounded); const ev = [];

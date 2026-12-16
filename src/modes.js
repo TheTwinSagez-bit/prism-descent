@@ -60,7 +60,7 @@ function createRun(mode, S, seed, opts = {}) {
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
-  if (mode === 'daily') { seed = Modes.dailySeed(); dailyKey = localDateKey(); }
+  if (mode === 'daily') { const now = new Date(); seed = Modes.dailySeed(now); dailyKey = localDateKey(now); } // one clock read: course and credit are the same day (pass AF)
   if (mode === 'weekly') seed = Modes.weeklySeed(weekKey);
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();

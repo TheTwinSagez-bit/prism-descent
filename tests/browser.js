@@ -900,6 +900,25 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AF: a new run starts at its own FOV; a checkpoint restore clears crash shake', async () => {
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; UI.show(null);
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Render.camera.fov = 110; Render.camera.updateProjectionMatrix(); // as at top speed
+      Main.restart(false); Main.update(1 / 60); out.fovAfter = Render.camera.fov;
+      Main.update(1 / 60); out.fovNext = Render.camera.fov;
+      const P = Save.data.settings.practice, cp = P.checkpoints; P.checkpoints = true;
+      Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Render.shake = 1; Render.fovKick = 8; Main.restartCheckpoint(); out.shake = Render.shake; out.kick = Render.fovKick;
+      P.checkpoints = cp; Main.quitToMenu();
+      return out;
+    });
+    ok(r.fovAfter < 100 && Math.abs(r.fovNext - r.fovAfter) < 1, 'FOV snapped to the new run, not eased from 110: ' + JSON.stringify(r));
+    ok(r.shake === 0 && r.kick === 0, 'checkpoint restore clears shake and zoom: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

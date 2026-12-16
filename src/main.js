@@ -182,11 +182,12 @@ const Main = {
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
+    Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
     Object.assign(st, Physics.create(run.P, cp.s)); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
       const r = Track.row(i); if (!r) continue;
       for (const t of r.tiles) { t.trig = -1; t.fall = 0; }
-      for (const o of r.obs) { o.hit = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
+      for (const o of r.obs) { o.hit = false; o.bumped = false; o.nm = false; o.md = null; o.broken = false; o.over = false; }
       r.hurdled = 0; // flight numbers restart with the restored sphere
       for (const p of r.pads) p.used = false;
       for (const sh of r.shards) sh.taken = false;
