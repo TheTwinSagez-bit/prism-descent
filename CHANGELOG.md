@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.25] — 2026-12-16 — Review fixes (pass AR)
+
+Patch from regression pass AR, an independent full review of `src/` on v1.12.24. It found no P0–P2; three P3 (KNOWN_ISSUES AR1–AR3), two in the developer tools and one cosmetic left over from the 1.12.23 render clock. Generator probes (5,580 lethal runs on fresh seeds, including all 512 Custom slider corners and No-Jump rooftop routes without jumping) found nothing. Pages for v1.12.24 deployed; its CI failed two timing-sensitive jump tests once and passed on a re-run (see KNOWN_ISSUES, test flakiness).
+
+### Fixed
+- **`?debug=1` turned the developer tools on without showing the panel (AR1):** the panel is now shown on the menu at start-up.
+- **A ranked run left the developer tools on but hidden (AR2):** during the run, its pause screen and results, the \` key silently switched them off, Settings offered "Hide developer panel" with no panel shown, and back on the menu the route button showed "on" while the route view was off. The key now only explains that the tools are disabled during competitive modes; after a ranked run the first press shows the panel again; the menu restores the route view the button shows; and the Settings button relabels after a click.
+- **Sphere shadow on the wrong platform position after a fall (AR3):** during the fall-death animation the shadow was placed with the frozen physics clock while moving platforms were drawn with the render clock, so it could float over the void. It now uses the clock the tiles are drawn with.
+
+### Tests
+- New browser test covering AR1–AR3 (boots with `?debug=1`; a ranked run with the route view on; the Settings label; the shadow query during a fall). Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.24] — 2026-12-16 — Review fixes (pass AQ)
 
 Patch from regression pass AQ, an independent full review of `src/` on v1.12.23. It found no P0–P2; two P3 (KNOWN_ISSUES AQ1–AQ2), AQ1 a side effect of the 1.12.23 AP1 fix. It verified every state that draws a run under the new render clock, and that physics never reads it. Generator probes (2,996 lethal runs on fresh seeds, including No-Jump rooftop routes without jumping) found nothing. CI and Pages for v1.12.23 were green.

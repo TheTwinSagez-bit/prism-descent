@@ -692,7 +692,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         el('h3', { text: 'Developer tools' }),
-        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => Main.toggleDebug() }, Main.debug ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
     }
     return UI.wide('Settings', tabs, body);
   },

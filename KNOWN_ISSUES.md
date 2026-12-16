@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AR (independent full review of `src/` on v1.12.24; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AR1 | P3 (developer tools) | `?debug=1` turned the tools on without showing the panel | ✅ fixed in 1.12.25 |
+| AR2 | P3 (developer tools) | A ranked run left the tools on but hidden; the key switched them off silently; the route view and its button disagreed on the menu; the Settings label went stale | ✅ fixed in 1.12.25 |
+| AR3 | P3 (cosmetic) | During a fall death the sphere's shadow used the frozen physics clock while moving platforms used the render clock | ✅ fixed in 1.12.25 |
+| AR-CI | P3 (test flakiness) | CI for v1.12.24 failed two real-input jump tests ("fast fall shortens the flight", "gamepad A and D-pad up jump"); the re-run passed 71/71 and they pass locally. They measure hops of about 0.25 s with real frames, so a slow runner can tip them | ⬜ monitored; make them less timing-dependent if it recurs |
+
 ## Found by regression pass AQ (independent full review of `src/` on v1.12.23; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.24';
+const VERSION = '1.12.25';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3758,7 +3758,7 @@ const Render = {
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
     if (g.shadows && alive) {
-      const tl = Track.surface(st.s, st.x, st.t, null, st.h + 0.35);
+      const tl = Track.surface(st.s, st.x, view.trackT != null ? view.trackT : st.t, null, st.h + 0.35); // the clock the tiles are drawn with (pass AR)
       if (tl && st.h - Track._h < 12) {
         const sp = Track.world(st.s, st.x, Track._h + 0.03, Render._p, Render._b);
         S.shadow.visible = true; S.shadow.position.set(sp[0] - O[0], sp[1] - O[1], sp[2] - O[2]);
@@ -5223,7 +5223,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         el('h3', { text: 'Developer tools' }),
-        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => Main.toggleDebug() }, Main.debug ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
     }
     return UI.wide('Settings', tabs, body);
   },
@@ -5776,7 +5776,7 @@ const Main = {
     Main.state = 'menu';
     Main.startDemo();
     const seed = cleanSeed(Main.params.get('seed') || '');
-    UI.show('menu');
+    UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
@@ -5977,6 +5977,7 @@ const Main = {
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
+    if (Render.T && Render.T.corr) Render.T.corr.visible = !!(Main.debug && Main.dbg.corridor); // the route button and the view agree again (pass AR)
     Main.startDemo(); UI.show('menu');
   },
   endRun(result) {
@@ -6313,7 +6314,9 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
-    if (!Main.debug && Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    // a live ranked run hides the tools without switching them off: the key only explains why (pass AR)
+    if (Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    if (Main.debug && !UI.dbgEl) { UI.debugPanel(true); return; } // on but hidden (after a ranked run ends): show it, not a silent switch-off
     Main.debug = !Main.debug;
     UI.debugPanel(Main.debug);
     if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.corridor = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }

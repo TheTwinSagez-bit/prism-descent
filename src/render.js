@@ -927,7 +927,7 @@ const Render = {
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
     if (g.shadows && alive) {
-      const tl = Track.surface(st.s, st.x, st.t, null, st.h + 0.35);
+      const tl = Track.surface(st.s, st.x, view.trackT != null ? view.trackT : st.t, null, st.h + 0.35); // the clock the tiles are drawn with (pass AR)
       if (tl && st.h - Track._h < 12) {
         const sp = Track.world(st.s, st.x, Track._h + 0.03, Render._p, Render._b);
         S.shadow.visible = true; S.shadow.position.set(sp[0] - O[0], sp[1] - O[1], sp[2] - O[2]);

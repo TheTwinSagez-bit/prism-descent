@@ -371,6 +371,14 @@
   - under the strict rule the count restarts.
 - **v1.12.24, "Review fixes (pass AQ)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 71, deploy 10.
 
+- **v1.12.24** pushed as `3b9dc0c`; Pages succeeded. CI failed two timing-sensitive jump tests on the first attempt and passed 71/71 on one re-run (AR-CI).
+- **Regression pass AR** (v1.12.24):
+  - the fresh-clone suite of `3b9dc0c` was green (unit 80, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 71, deploy 10);
+  - the independent review found no P0–P2 and three P3 (AR1–AR2 developer tools; AR3 cosmetic, left over from the AP1 render clock);
+  - generator probes (5,580 lethal runs) found nothing;
+  - under the strict rule the count restarts.
+- **v1.12.25, "Review fixes (pass AR)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 72, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

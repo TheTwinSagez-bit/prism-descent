@@ -1288,6 +1288,46 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AR: ?debug=1 shows the panel; a ranked run hides the tools without losing them; the shadow follows the drawn track after a fall', async () => {
+    // AR1: the developer panel is shown on the menu at boot
+    await page.goto(url + '?debug=1');
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+    const boot = await ev(() => [Main.debug, !!UI.dbgEl]);
+    const r = await ev(() => {
+      const out = {};
+      Save.data.settings.tutorialDone = true; Main.autopilot = false; UI.show(null);
+      // AR2: route view on, then a ranked run: the key only explains; the menu gets the view back
+      Main.dbg.corridor = true; Render.T.corr.visible = true;
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 5; i++) Main.update(1 / 60);
+      out.inRun = [Main.debug, !!UI.dbgEl, Render.T.corr.visible];
+      Main.toggleDebug(); out.afterKey = [Main.debug, !!UI.dbgEl];
+      Main.pause(); UI.show('settings', { tab: 'data' }); out.label = /Show developer panel/.test(document.getElementById('ui').textContent);
+      Main.quitToMenu(); out.menu = [Main.debug, !!UI.dbgEl, Main.dbg.corridor, Render.T.corr.visible];
+      // AR2: Settings button relabels after a click
+      UI.show('settings', { tab: 'data' });
+      const btn = () => [...document.querySelectorAll('#ui .btn')].find((b) => /developer panel/.test(b.textContent));
+      btn().click(); out.relabel = [Main.debug, btn().textContent];
+      // AR3: during a fall death the blob shadow is placed on the render clock
+      const g = Render.gfx, sh = g.shadows; g.shadows = true; UI.show(null);
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      const run = Main.run, ts = [], surf = Track.surface;
+      run.st.alive = false; run.st.cause = 'fall'; Main.die(run, 'fall', Track.world(run.st.s, run.st.x, run.st.h, [0, 0, 0]));
+      Track.surface = function (s, x, t, a, h) { if (h != null) ts.push(t); return surf.apply(this, arguments); };
+      try { for (let i = 0; i < 30; i++) { Main.update(1 / 60); } } finally { Track.surface = surf; g.shadows = sh; }
+      out.ts = ts.length; out.dc = Main.deadClock; out.moved = ts.length > 10 && ts[ts.length - 1] > run.st.t + 0.2;
+      Main.quitToMenu(); Main.toggleDebug();
+      return out;
+    });
+    ok(boot.join() === 'true,true', '?debug=1 shows the panel at boot: ' + JSON.stringify(boot));
+    ok(r.inRun.join() === 'true,false,false' && r.afterKey.join() === 'true,false' && r.label, 'ranked run hides the tools; the key does not switch them off: ' + JSON.stringify(r));
+    ok(r.menu.join() === 'true,true,true,true', 'route button and route view agree on the menu: ' + JSON.stringify(r));
+    ok(r.relabel[0] === false && /Show developer panel/.test(r.relabel[1]), 'Settings button relabels: ' + JSON.stringify(r));
+    ok(r.moved, 'shadow query uses the render clock after a fall: ' + JSON.stringify(r));
+    await page.goto(url);
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

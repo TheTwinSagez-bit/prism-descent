@@ -40,7 +40,7 @@ const Main = {
     Main.state = 'menu';
     Main.startDemo();
     const seed = cleanSeed(Main.params.get('seed') || '');
-    UI.show('menu');
+    UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
@@ -241,6 +241,7 @@ const Main = {
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
+    if (Render.T && Render.T.corr) Render.T.corr.visible = !!(Main.debug && Main.dbg.corridor); // the route button and the view agree again (pass AR)
     Main.startDemo(); UI.show('menu');
   },
   endRun(result) {
@@ -577,7 +578,9 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
-    if (!Main.debug && Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    // a live ranked run hides the tools without switching them off: the key only explains why (pass AR)
+    if (Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
+    if (Main.debug && !UI.dbgEl) { UI.debugPanel(true); return; } // on but hidden (after a ranked run ends): show it, not a silent switch-off
     Main.debug = !Main.debug;
     UI.debugPanel(Main.debug);
     if (!Main.debug) { Render.T.corr.visible = false; Main.dbg.corridor = false; Main.dbg.slow = false; Main.dbg.invincible = false; Main.dbg.autopilot = false; }
