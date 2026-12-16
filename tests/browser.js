@@ -1328,6 +1328,48 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('review pass AS: route view agrees on ranked results and stays out of the Studio; no tools without 3D; reopened Practice runs are marked; failed theme copies do not count', async () => {
+    const r = await ev(async () => {
+      const out = {}, wait = (n) => { for (let i = 0; i < n; i++) Main.update(1 / 60); };
+      Save.data.settings.tutorialDone = true; Main.autopilot = false; UI.show(null);
+      // AS2: route view on, ranked run crashes, ` on its results: button and view agree
+      if (!Main.debug) Main.toggleDebug(); Main.dbg.corridor = true; Render.T.corr.visible = true;
+      Main.startRun('classic', { instant: true }); wait(5);
+      const run = Main.run; run.st.alive = false; run.st.cause = 'crash'; Main.die(run, 'crash', Track.world(run.st.s, run.st.x, run.st.h, [0, 0, 0])); wait(150);
+      out.state = Main.state; Main.toggleDebug(); out.results = [!!UI.dbgEl, Main.dbg.corridor, Render.T.corr.visible];
+      // AS3: the Studio preview never draws the route view; the menu demo does
+      Main.quitToMenu(); wait(5); out.menuCount = Render.T.corr.count;
+      UI.show('studio'); wait(5); out.studioCount = Render.T.corr.count;
+      UI.show('menu'); Main.dbg.corridor = false; Main.toggleDebug();
+      // AS4: the developer key does nothing without 3D graphics
+      const okWas = Render.ok, T = Render.T; Render.ok = false; Render.T = undefined;
+      try { Main.toggleDebug(); Main.toggleDebug(); out.nogl = [Main.debug, !!UI.dbgEl]; } catch (e) { out.nogl = String(e); } finally { Render.ok = okWas; Render.T = T; }
+      // AS5: tools used on a crashed Practice run that is then reopened mark it
+      const P = Save.data.settings.practice, cpWas = P.checkpoints; P.checkpoints = true;
+      Main.startRun('practice', { instant: true }); const pr = Main.run; wait(10);
+      pr.cps.push({ s: pr.st.s, x: pr.st.x, h: 0, vs: pr.st.vs }); pr.over = true;
+      out.touch = UI.dbgTouch(); out.marked = pr.debugUsed;
+      P.checkpoints = cpWas; Main.quitToMenu();
+      // AS6: a failed theme copy is not counted as shared
+      const copy = window.copyText, D = Save.data, n0 = D.stats.themesShared;
+      const th = deepClone(PRESETS[0]); th.id = 'custom-astest'; th.name = 'AS test'; D.theme.custom.push(th);
+      window.copyText = async () => false;
+      try {
+        UI.show('themes'); [...document.querySelectorAll('#ui .btn')].find((b) => b.textContent === 'Share code').click();
+        await new Promise((res) => setTimeout(res, 50)); out.failCount = D.stats.themesShared - n0;
+        window.copyText = async () => true; [...document.querySelectorAll('#ui .btn')].find((b) => b.textContent === 'Share code').click();
+        await new Promise((res) => setTimeout(res, 50)); out.okCount = D.stats.themesShared - n0;
+      } finally { window.copyText = copy; D.theme.custom = D.theme.custom.filter((x) => x !== th); D.stats.themesShared = n0; UI.show('menu'); }
+      return out;
+    });
+    ok(r.state === 'over' && r.results.join() === 'true,true,true', 'route view shown with its button on ranked results: ' + JSON.stringify(r));
+    ok(r.menuCount > 0 && r.studioCount === 0, 'route view drawn on the menu demo, not in the Studio: ' + JSON.stringify(r));
+    ok(Array.isArray(r.nogl) && r.nogl.join() === 'false,false', 'no developer tools without 3D graphics: ' + JSON.stringify(r));
+    ok(r.touch === true && r.marked === true, 'a reopenable Practice run is marked when tools are used: ' + JSON.stringify(r));
+    ok(r.failCount === 0 && r.okCount === 1, 'only a theme copy that worked counts as shared: ' + JSON.stringify(r));
+    await toMenu();
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];

@@ -656,7 +656,8 @@ function Builder(G, segId, sStart) {
       if (Jl) Jl.s = sNext();
       // 3) the tubes
       const Tair = 2 * vj / g, [vmin, vmaxW] = Track.speedWindow(sNext());
-      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 2, 4), gapL = gapRows * ROW;
+      // 2-row gaps at least, unless the slowest jump cannot clear 2 rows: then 1 row, so the roof route stays jumpable (pass AS)
+      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 0.97 * vmin * Tair >= 2 * ROW + 0.4 ? 2 : 1, 4), gapL = gapRows * ROW;
       // Gaps between roofs: fast enough and you roll across; slower, jump so the apex is over the gap.
       // Each roof is long enough to take off from and land on for the slowest speed that has to jump.
       const vRoll = Math.min(vmaxW, gapL / Math.sqrt(2 * 0.2 / g));

@@ -281,7 +281,7 @@ const Render = {
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
-    const debug = T.corr.visible;
+    const debug = T.corr.visible && Render.routeOn !== false;
     for (let i = i0; i <= i1; i++) {
       const r = Track.row(i); if (!r) continue;
       const sm = r.s0 + ROW / 2;

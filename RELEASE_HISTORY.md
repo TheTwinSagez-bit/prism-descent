@@ -61,6 +61,7 @@ Every stable release: version, title, date, purpose, commit, verification. The l
 | 1.12.23 | Review fixes (pass AP) | 2026-12-16 | World keeps moving after a crash, checkpoint restore keeps the top speed, developer route view reset | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 70, deploy 10 |
 | 1.12.24 | Review fixes (pass AQ) | 2026-12-16 | World moves after a crash only, developer panel shown on the menu while on | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 71, deploy 10 |
 | 1.12.25 | Review fixes (pass AR) | 2026-12-16 | Developer tools kept in step through ranked runs and `?debug=1`; shadow on the render clock after a fall | see SESSION_PROGRESS.md | local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 72, deploy 10 |
+| 1.12.26 | Review fixes (pass AS) | 2026-12-16 | Slow chain-tunnel roof gaps jumpable; developer-tool and share-count fixes | see SESSION_PROGRESS.md | local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 73, deploy 10 |
 
 **Tags:** this development environment can push to `main` but is not allowed to push tags or create GitHub Releases (the git proxy refuses tag pushes and the API refuses release writes). The owner can create them from any clone:
 

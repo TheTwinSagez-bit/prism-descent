@@ -379,6 +379,15 @@
   - under the strict rule the count restarts.
 - **v1.12.25, "Review fixes (pass AR)":** local: unit 80, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 72, deploy 10.
 
+- **v1.12.25** pushed as `cb2e6ad`; CI and Pages succeeded on the first attempt.
+- **Regression pass AS** (v1.12.25):
+  - the fresh-clone suite of `cb2e6ad` was green (unit 80, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 72, deploy 10);
+  - the independent review found no P0–P2 and six P3 (AS1 generator, Practice/Custom only; AS2–AS5 developer tools; AS6 share count);
+  - generator probes found no unavoidable death;
+  - under the strict rule the count restarts.
+- **Decision (AS1):** the fix changes generation only where the slowest jump cannot clear a 2-row gap; `COURSE_GEN` is not bumped because no ranked, Daily or Weekly course is affected (golden replays identical). A Custom course best set on such an extreme setting stays valid; the route is now easier, not harder.
+- **v1.12.26, "Review fixes (pass AS)":** local: unit 81, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 73, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

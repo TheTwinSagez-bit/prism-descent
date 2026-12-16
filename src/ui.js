@@ -267,12 +267,13 @@ const UI = {
   // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
   dbgTouch() {
     const run = Main.run;
-    if (!run || run.over) return true;
+    if (!run || (run.over && !Main.canCheckpoint())) return true; // a crashed Practice run can be reopened: mark it (pass AS)
     if (run.competitive) { UI.toast('Developer tools are disabled during competitive modes.'); return false; }
     run.debugUsed = true; return true;
   },
   debugPanel(on) {
     if (UI.dbgEl) { UI.dbgEl.remove(); UI.dbgEl = null; }
+    if (Render.T && Render.T.corr) Render.T.corr.visible = !!(on && Main.dbg.corridor); // the route button and the view always agree (pass AS)
     if (!on) return;
     const D = Main.dbg;
     const tog = (k, label, fn) => el('button', { class: 'btn' + (D[k] ? ' on' : ''), onclick: (e) => { D[k] = !D[k]; e.currentTarget.classList.toggle('on', D[k]); if (fn) fn(D[k]); } }, label);
@@ -510,7 +511,7 @@ const SCREENS = {
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
           el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
           el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
-          el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
+          el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); if (ok) Progress.stat('themesShared'); /* only a copy that worked counts (pass AS) */ UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
           el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
           el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))
         : el('p', { class: 'muted', text: 'No custom themes yet. Open Customisation, change some colours and press “Save as theme”.' }));

@@ -358,7 +358,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),
       el('h3', { text: 'Share code' }), code,
       el('div', { class: 'row', style: { marginTop: '8px' } },
-        el('button', { class: 'btn', onclick: async () => { const ok = await copyText(code.value); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Select the code above and copy it'); } }, 'Copy code'),
+        el('button', { class: 'btn', onclick: async () => { const ok = await copyText(code.value); if (ok) Progress.stat('themesShared'); /* only a copy that worked counts (pass AS) */ UI.toast(ok ? 'Theme code copied' : 'Select the code above and copy it'); } }, 'Copy code'),
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {

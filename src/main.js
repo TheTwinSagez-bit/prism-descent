@@ -549,6 +549,7 @@ const Main = {
     Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
+    Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
@@ -578,6 +579,7 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
+    if (!Render.ok) return; // no 3D graphics: nothing for the tools to work on (pass AS)
     // a live ranked run hides the tools without switching them off: the key only explains why (pass AR)
     if (Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
     if (Main.debug && !UI.dbgEl) { UI.debugPanel(true); return; } // on but hidden (after a ranked run ends): show it, not a silent switch-off

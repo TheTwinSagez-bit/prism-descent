@@ -336,7 +336,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.25';
+const VERSION = '1.12.26';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1944,7 +1944,8 @@ function Builder(G, segId, sStart) {
       if (Jl) Jl.s = sNext();
       // 3) the tubes
       const Tair = 2 * vj / g, [vmin, vmaxW] = Track.speedWindow(sNext());
-      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 2, 4), gapL = gapRows * ROW;
+      // 2-row gaps at least, unless the slowest jump cannot clear 2 rows: then 1 row, so the roof route stays jumpable (pass AS)
+      const gapRows = clamp(Math.floor(0.5 * vmin * Tair / ROW), 0.97 * vmin * Tair >= 2 * ROW + 0.4 ? 2 : 1, 4), gapL = gapRows * ROW;
       // Gaps between roofs: fast enough and you roll across; slower, jump so the apex is over the gap.
       // Each roof is long enough to take off from and land on for the slowest speed that has to jump.
       const vRoll = Math.min(vmaxW, gapL / Math.sqrt(2 * 0.2 / g));
@@ -3112,7 +3113,7 @@ const Render = {
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
-    const debug = T.corr.visible;
+    const debug = T.corr.visible && Render.routeOn !== false;
     for (let i = i0; i <= i1; i++) {
       const r = Track.row(i); if (!r) continue;
       const sm = r.s0 + ROW / 2;
@@ -4798,12 +4799,13 @@ const UI = {
   // a developer tool is about to change the active run: refuse in competitive runs, otherwise mark the run unranked
   dbgTouch() {
     const run = Main.run;
-    if (!run || run.over) return true;
+    if (!run || (run.over && !Main.canCheckpoint())) return true; // a crashed Practice run can be reopened: mark it (pass AS)
     if (run.competitive) { UI.toast('Developer tools are disabled during competitive modes.'); return false; }
     run.debugUsed = true; return true;
   },
   debugPanel(on) {
     if (UI.dbgEl) { UI.dbgEl.remove(); UI.dbgEl = null; }
+    if (Render.T && Render.T.corr) Render.T.corr.visible = !!(on && Main.dbg.corridor); // the route button and the view always agree (pass AS)
     if (!on) return;
     const D = Main.dbg;
     const tog = (k, label, fn) => el('button', { class: 'btn' + (D[k] ? ' on' : ''), onclick: (e) => { D[k] = !D[k]; e.currentTarget.classList.toggle('on', D[k]); if (fn) fn(D[k]); } }, label);
@@ -5041,7 +5043,7 @@ const SCREENS = {
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
           el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
           el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
-          el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
+          el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); if (ok) Progress.stat('themesShared'); /* only a copy that worked counts (pass AS) */ UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
           el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
           el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))
         : el('p', { class: 'muted', text: 'No custom themes yet. Open Customisation, change some colours and press “Save as theme”.' }));
@@ -5719,7 +5721,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),
       el('h3', { text: 'Share code' }), code,
       el('div', { class: 'row', style: { marginTop: '8px' } },
-        el('button', { class: 'btn', onclick: async () => { const ok = await copyText(code.value); Progress.stat('themesShared'); UI.toast(ok ? 'Theme code copied' : 'Select the code above and copy it'); } }, 'Copy code'),
+        el('button', { class: 'btn', onclick: async () => { const ok = await copyText(code.value); if (ok) Progress.stat('themesShared'); /* only a copy that worked counts (pass AS) */ UI.toast(ok ? 'Theme code copied' : 'Select the code above and copy it'); } }, 'Copy code'),
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
@@ -6285,6 +6287,7 @@ const Main = {
     Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
+    Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     if (Main.state === 'paused' && UI.current === 'pause' && Main.pauseDrawn >= 2 && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
@@ -6314,6 +6317,7 @@ const Main = {
   },
   // ------------------------------------------------------------ developer tools
   toggleDebug() {
+    if (!Render.ok) return; // no 3D graphics: nothing for the tools to work on (pass AS)
     // a live ranked run hides the tools without switching them off: the key only explains why (pass AR)
     if (Main.run && Main.run.competitive && !Main.run.over) { UI.toast('Developer tools are disabled during competitive modes.'); return; }
     if (Main.debug && !UI.dbgEl) { UI.debugPanel(true); return; } // on but hidden (after a ranked run ends): show it, not a silent switch-off

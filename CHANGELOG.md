@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.26] — 2026-12-16 — Review fixes (pass AS)
+
+Patch from regression pass AS, an independent full review of `src/` on v1.12.25. It found no P0–P2; six P3 (KNOWN_ISSUES AS1–AS6): one in the course generator (Practice/Custom only, never lethal), four in the developer tools and one achievement-counting slip. Generator probes (about 3,800 lethal runs on fresh seeds plus a 111-profile chain-tunnel scan) found no unavoidable death. CI and Pages for v1.12.25 were green on the first attempt.
+
+### Fixed
+- **Chain-tunnel roof gaps could not be jumped at the slowest settings (AS1):** at about 10 u/s with high gravity and a low jump (Practice/Custom only), the gaps between roofs were 4 m while the jump covered under 3 m, so the rooftop route dropped you to the floor. When the slowest jump cannot clear two rows the gap is now one row. Every course where the jump clears two rows is unchanged, so ranked modes, Daily/Weekly seeds and ghosts are unaffected (golden replays identical); a shared Custom code at those extreme settings gets the fixed layout.
+- **Route view and its button disagreed on a ranked run's results (AS2):** the panel now always sets the route view to match its button.
+- **Route view drawn in the Customisation preview (AS3):** the Studio now previews the theme without it, as it already did without biomes.
+- **The developer key threw an error on the "3D graphics unavailable" screen (AS4):** the tools are now inert without 3D graphics.
+- **Developer tools used on a crashed Practice run's results were not marked when the run was reopened from a checkpoint (AS5):** the run is now marked as a developer run (it only affected Practice XP).
+- **"Share code" and the Studio's "Copy code" counted as shared even when the copy failed (AS6):** only a copy that worked counts toward *Show and Tell*.
+
+### Tests
+- New unit test: on the slowest, heaviest, lowest-jump chain tunnels every roof-to-roof jump lands on the next roof.
+- New browser test covering AS2–AS6. Each fix was mutation-checked: undoing it fails its assertion.
+
 ## [1.12.25] — 2026-12-16 — Review fixes (pass AR)
 
 Patch from regression pass AR, an independent full review of `src/` on v1.12.24. It found no P0–P2; three P3 (KNOWN_ISSUES AR1–AR3), two in the developer tools and one cosmetic left over from the 1.12.23 render clock. Generator probes (5,580 lethal runs on fresh seeds, including all 512 Custom slider corners and No-Jump rooftop routes without jumping) found nothing. Pages for v1.12.24 deployed; its CI failed two timing-sensitive jump tests once and passed on a re-run (see KNOWN_ISSUES, test flakiness).

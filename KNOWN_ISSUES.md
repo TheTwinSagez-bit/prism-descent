@@ -232,6 +232,16 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass AS (independent full review of `src/` on v1.12.25; no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| AS1 | P3 (generator) | Chain-tunnel roof gaps (min 4 m) could not be jumped at ~10 u/s, gravity ×2, jump 0.8–0.9 m (Practice/Custom only; not lethal, the route dropped to the floor) | ✅ fixed in 1.12.26 (1-row gaps when 2 rows cannot be cleared; other courses unchanged) |
+| AS2 | P3 (developer tools) | Route view and its button disagreed on a ranked run's results | ✅ fixed in 1.12.26 |
+| AS3 | P3 (developer tools) | Route view drawn in the Studio preview | ✅ fixed in 1.12.26 |
+| AS4 | P3 (developer tools) | The developer key threw a TypeError without WebGL | ✅ fixed in 1.12.26 |
+| AS5 | P3 (developer tools) | Tools used on a crashed Practice run's results were not marked after reopening it | ✅ fixed in 1.12.26 |
+| AS6 | P3 (achievements) | A failed theme-code copy still counted as shared | ✅ fixed in 1.12.26 |
+
 ## Found by regression pass AR (independent full review of `src/` on v1.12.24; no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

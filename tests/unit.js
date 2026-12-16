@@ -810,5 +810,27 @@ t('review pass AM: No-Jump never generates a rooftop route that only a jump can 
   eq(count('nojump'), 0, 'No-Jump never picks the jump-up rooftop variant');
 });
 
+t('review pass AS: chain-tunnel roof gaps stay jumpable at the slowest, heaviest, lowest-jump settings', () => {
+  const res = [];
+  for (const jh of [0.8, 0.9]) {
+    let made = 0, fell = 0;
+    for (let i = 0; i < 3; i++) {
+      G.Track.reset(`AS-chain-10-2-${jh}-${i}`, { v0: 10, vmax: 10, accel: 0, fixedSpeed: true, gravity: 2, jumpH: jh, segments: ['tunnel', 'straight'], tunnelVariant: 'chain', d0: 1 });
+      const P = G.Track.P, st = G.Physics.create(P), ev = []; let k = 0;
+      while (st.alive && st.s < 800 && k < 120 * 200) {
+        if (G.Bot.wantJump(st, P)) G.Physics.requestJump(st);
+        G.Physics.step(st, G.Bot.steer(st, P, true), G.SIM_DT, P, { lethal: true }, ev);
+        for (const e of ev) if (e[0] === 'land' && e[7] && e[5]) { // a manual jump from a roof
+          if (e[3] && e[3].roof) made++;
+          else { const i0 = Math.floor(st.s / G.ROW); for (let q = i0; q <= i0 + 3; q++) { const r = G.Track.row(q); if (r && r.tiles.some((tl) => tl.roof)) { fell++; break; } } }
+        }
+        ev.length = 0; if (k++ % 30 === 0) { G.Track.ensure(st.s + 300); G.Track.trim(st.s - 40); }
+      }
+    }
+    res.push([jh, made, fell]);
+  }
+  ok(res.every(([, m, f]) => m > 0 && f === 0), 'every roof-to-roof jump lands on the next roof: ' + JSON.stringify(res));
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
