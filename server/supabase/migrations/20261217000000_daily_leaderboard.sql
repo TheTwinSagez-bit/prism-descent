@@ -15,13 +15,32 @@ create unique index profiles_display_name_ci on public.profiles (lower(display_n
 
 create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare h text := upper(replace(new.id::text, '-', ''));
 begin
-  insert into public.profiles (id, display_name)
-  values (new.id, 'Player-' || upper(substr(replace(new.id::text, '-', ''), 1, 8)));
+  -- a default name never blocks a sign-up: on the rare clash of the short form, the longer one (pass BV4). Players
+  -- cannot choose names of either form (profiles_reserved_names below), so only another default can clash.
+  begin
+    insert into public.profiles (id, display_name) values (new.id, 'Player-' || substr(h, 1, 8));
+  exception when unique_violation then
+    insert into public.profiles (id, display_name) values (new.id, 'P-' || substr(h, 1, 16));
+  end;
   return new;
 end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- the default-name forms are reserved: a player cannot rename to one (another player's default could otherwise be taken
+-- in advance and make that sign-up fail)
+create function public.profiles_reserved_names() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.display_name is distinct from old.display_name and new.display_name ~* '^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$' then
+    raise exception 'reserved display name' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger profiles_reserved_names before update of display_name on public.profiles
+  for each row execute function public.profiles_reserved_names();
 
 -- ---- verified Daily scores: the best per player and day
 create table public.daily_scores (
@@ -60,22 +79,26 @@ create policy "players rename themselves" on public.profiles for update to authe
   using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 create policy "scores are public" on public.daily_scores for select using (true);
 -- no insert / update / delete policies: only the Edge Functions (service role) write scores and the log
-revoke insert, update, delete on public.profiles from anon, authenticated;
+-- start from nothing (Supabase's default privileges grant everything, TRUNCATE included, which ignores row-level
+-- security) and grant exactly what the game uses (pass BV5); the sign-up time stays private
+revoke all on public.profiles, public.daily_scores, public.submit_log, public.daily_board from public, anon, authenticated;
+grant select (id, display_name) on public.profiles to anon, authenticated;
 grant update (display_name) on public.profiles to authenticated;
-revoke all on public.daily_scores, public.submit_log from anon, authenticated;
 grant select on public.daily_scores to anon, authenticated;
 grant select on public.daily_board to anon, authenticated;
 
 -- ---- used by the submit-daily Edge Function (service role only)
--- logs a submission and says whether the player is still within the hourly limit
+-- says whether the player is still within the hourly limit and, if so, logs the submission (refused calls are not
+-- logged, so a flood cannot grow the log: pass BV11)
 create function public.allow_submit(p_user uuid, p_limit integer) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
 begin
   delete from public.submit_log where user_id = p_user and at < now() - interval '1 day';
-  insert into public.submit_log (user_id) values (p_user);
   select count(*) into n from public.submit_log where user_id = p_user and at > now() - interval '1 hour';
-  return n <= p_limit;
+  if n >= p_limit then return false; end if;
+  insert into public.submit_log (user_id) values (p_user);
+  return true;
 end $$;
 
 -- keeps the better of the stored and the new verified score; returns the player's best for the day and its rank

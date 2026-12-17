@@ -2,12 +2,35 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.13.1] — 2026-12-17 — Pass BV fixes: online test switch local-only, sign-in kept across tabs
+
+Fixes from regression pass BV, the first review to cover the online leaderboard. The board is still off (empty `ONLINE_CONFIG`), so most of these matter only once the owner sets it up. Desktop controls, touch, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BV1 (P2): `?online=local` turned the online features on in the published game.** The test switch pointed the page at a mock server on the player's own computer (`http://localhost:8787`), showed the Online tab and the board, and kept the run's inputs in localStorage, while the docs said nothing online happens until set up. It now works only on a page opened from a file or from localhost; on the published site the game stays fully offline.
+- **BV2 (P2, latent): a second tab erased the sign-in.** The sign-in link usually opens a new tab; the older tab's next write (finishing a Daily run) stored "signed out" over it. Tabs now follow each other's sign-in and sign-out, and a tab's write keeps a session another tab stored since.
+- **BV3 (P3, latent): a queued run was sent by whoever signed in next on the device**, and the last player's rank line stayed after sign-out. Each queued run keeps its account and is sent only by it (a run played signed out is sent by whoever signs in, as before); sign-out clears the results lines.
+- **BV4 (P3, latent): a taken default name blocked a sign-up.** The default `Player-XXXXXXXX` falls back to a longer form on a clash, and players cannot rename themselves to either form.
+- **BV5 (P3, latent): database grants.** Players had TRUNCATE (which ignores row-level security) and other unused rights on the profiles table and the board view, and sign-up times were public. The migration now grants exactly what the game uses.
+- **BV6 (P3, latent): a run the server keeps failing on was retried for ever.** After four server errors it is given up and the results line says so. Verifier CPU time was measured under Deno (see `server/supabase/README.md`).
+- **BV8 (P3, latent): any sign-in link was accepted, and error text from the address was shown.** Only a link this browser asked for in the last day is taken; errors show a fixed message.
+- **BV9 (P3): pop-ups outlived their run** (a "Go!" from the last run over the next countdown). They are cleared when a run starts and when the HUD closes.
+- **BV10, BV11 (P3, latent):** the Edge Function stops reading a request body as soon as it passes the size cap (also without a Content-Length); refused submissions no longer grow the rate-limit log.
+- **BV7 (docs):** the online docs said the code loads lazily, inputs are compressed, the version is checked and sign-in is on the Daily card or results screen; they now describe what the game does.
+- The CI-only failure of the keyboard jump check (v1.12.57–v1.13.0) was a test fault, fixed in the v1.13.0 commit series (see 1.13.0).
+
+### Tests
+- New `tests/onlineclient.js` (22 checks): the real online client in Node against the mock, with two tabs sharing one storage: BV1, BV2, BV3, BV6, BV8. It fails on v1.13.0's client.
+- `tests/supabase-sql.sh` (23 checks, was 17): BV4 (reserved names, a natural default-name clash), BV5 (no TRUNCATE, private sign-up time, read-only board view), BV11.
+- Browser: pop-ups cleared on quit and on a new run (BV9; fails on v1.13.0).
+- Not verified: a live Supabase project, real phones.
+
 ## [1.13.0] — 2026-12-17 — Online Daily leaderboard, built in and off until set up
 
 The optional online Daily Challenge leaderboard (ONLINE_LEADERBOARD.md, phases 3–4) is now part of the game. **It is off**: it stays hidden and makes no network request until the owner creates the free Supabase project and fills in its two public values (`server/supabase/README.md`). Nothing has been created, bought or activated. With it off, the game is exactly as before: no account, no server, fully offline.
 
 ### Added (inactive until the owner's setup)
-- **Client** (`src/online.js`): sign-in by an e-mail link, a display name, submission of a finished ranked Daily run's recorded inputs, an offline queue in localStorage (that day's board only), the online board on the Daily card, a status line on the Daily results, an Online tab in Settings (sign out, delete account). Every failure falls back silently to offline. Playing never needs an account.
+- **Client** (`src/online.js`): sign-in by an e-mail link, a display name, submission of a finished ranked Daily run's recorded inputs, an offline queue in localStorage (that day's board only), the online board on the Leaderboards → Daily tab, a status line on the Daily results, an Online tab in Settings (sign out, delete account). Every failure falls back silently to offline. Playing never needs an account.
 - **Server** (`server/`): the verifier re-plays each recording with the game's own code and keeps **its own** score; request handlers with a body-size cap and a rate limit (30 submissions an hour per account); a local mock backend (`server/mock.js`) with the same API for tests.
 - **Supabase package** (`server/supabase/`): SQL migration (profiles, daily scores, submission log, public board view, row-level security: players can read boards and rename themselves, never write scores), Edge Functions `submit-daily` and `delete-account`, generated `game.mjs` (the game's logic, built from `src/` by `tools/build-server.js`), CLI config, and the owner's steps.
 

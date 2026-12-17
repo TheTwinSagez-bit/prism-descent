@@ -40,6 +40,9 @@ do $$ begin begin update public.profiles set display_name = 'x' where id = auth.
 do $$ begin begin update public.profiles set created_at = now() - interval '1 year' where id = auth.uid(); insert into r values ('only display_name is writable', false); exception when insufficient_privilege then insert into r values ('only display_name is writable', true); end; end $$;
 do $$ begin begin insert into public.daily_scores (user_id, day_key, score, dist, time_s, gen, inputs_hash) values (auth.uid(), '2026-12-16', 999999, 1, 1, '1.9', 'x'); insert into r values ('players cannot write scores', false); exception when insufficient_privilege then insert into r values ('players cannot write scores', true); end; end $$;
 do $$ begin begin perform public.record_daily_score(auth.uid(), '2026-12-16', 999999, 1, 1, '1.9', '', 'x', false); insert into r values ('players cannot call the score function', false); exception when insufficient_privilege then insert into r values ('players cannot call the score function', true); end; end $$;
+do $$ begin begin update public.profiles set display_name = 'player-9abcdef0' where id = auth.uid(); insert into r values ('default-name forms reserved (BV4)', false); exception when check_violation then insert into r values ('default-name forms reserved (BV4)', true); end; end $$;
+do $$ begin begin truncate public.profiles; insert into r values ('no TRUNCATE for players (BV5)', false); exception when insufficient_privilege then insert into r values ('no TRUNCATE for players (BV5)', true); end; end $$;
+do $$ begin begin perform created_at from public.profiles; insert into r values ('sign-up time private (BV5)', false); exception when insufficient_privilege then insert into r values ('sign-up time private (BV5)', true); end; end $$;
 reset role;
 set role authenticated; set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 do $$ begin begin update public.profiles set display_name = 'PRISM ACE' where id = auth.uid(); insert into r values ('duplicate name refused', false); exception when unique_violation then insert into r values ('duplicate name refused', true); end; end $$;
@@ -53,13 +56,19 @@ insert into r select 'higher score replaces it', (select best = 700 and rank = 1
 insert into r select 'second player ranked below', (select best = 600 and rank = 2 from public.record_daily_score('22222222-2222-2222-2222-222222222222', '2026-12-16', 600, 120, 35, '1.9', '1.12.43', 'h4', false));
 insert into r select 'rate limit allows 30 an hour', (select bool_and(public.allow_submit('11111111-1111-1111-1111-111111111111', 30)) from generate_series(1, 30));
 insert into r select 'and refuses the 31st', (select not public.allow_submit('11111111-1111-1111-1111-111111111111', 30));
+insert into r select 'refused calls are not logged (BV11)', (select bool_and(not public.allow_submit('11111111-1111-1111-1111-111111111111', 30)) from generate_series(1, 20)) and (select count(*) = 30 from public.submit_log where user_id = '11111111-1111-1111-1111-111111111111');
 reset role;
 -- the public board (anon): names and scores, no e-mail; nothing else is readable
 set role anon;
 insert into r select 'anon reads the board in order', (select string_agg(display_name || ':' || score, ',' order by score desc, verified_at) = 'Prism Ace:700,' || (select display_name from public.profiles where id = '22222222-2222-2222-2222-222222222222') || ':600' from public.daily_board where day_key = '2026-12-16');
 do $$ begin begin perform * from public.submit_log; insert into r values ('submit log is private', false); exception when insufficient_privilege then insert into r values ('submit log is private', true); end; end $$;
+insert into r select 'board view only readable (BV5)', not has_table_privilege('anon', 'public.daily_board', 'INSERT, UPDATE, DELETE, TRUNCATE') and not has_table_privilege('authenticated', 'public.daily_board', 'INSERT, UPDATE, DELETE, TRUNCATE');
 do $$ begin begin perform * from auth.users; insert into r values ('no e-mail exposed', false); exception when insufficient_privilege then insert into r values ('no e-mail exposed', true); end; end $$;
 reset role;
+-- two accounts whose ids share the first 8 hex digits: the sign-up still succeeds with the longer form (BV4)
+insert into auth.users (id, email) values ('99999999-aaaa-4000-8000-000000000002', 'd@example.invalid');
+insert into auth.users (id, email) values ('99999999-0000-4000-8000-000000000001', 'c@example.invalid');
+insert into r select 'sign-up survives a default-name clash (BV4)', (select display_name = 'P-9999999900004000' from public.profiles where id = '99999999-0000-4000-8000-000000000001');
 -- deleting the account removes its profile, scores and log
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
 insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');

@@ -31,9 +31,13 @@ What is in this folder:
    (`config.toml` sets the same for the CLI). E-mail sign-in links use Supabase's built-in mailer, which has a low hourly
    limit on the free plan; that is fine for a small player base.
 5. Live check (after deployment): sign in from the game's Settings → Online tab, play a Daily run, and confirm it
-   appears on the online board; check the Edge Function's logs for its CPU time. Verifying a 20-minute run took about
-   0.3 s under Deno in development (a 30-minute recording is never ranked); compare with Supabase's current per-request
-   CPU limit for Edge Functions, which has not been checked against a live project yet.
+   appears on the online board; check the Edge Function's logs for its CPU time. Measured under Deno 2 on the
+   development container (one Xeon core, 2026-12-17, v1.13.1): verifying a 5-minute run took 0.05–0.07 s, a 20-minute
+   run 0.21–0.24 s and the longest accepted recording (30 minutes, 215,999 steps) 0.33–0.53 s, the first call slowest.
+   A recording that reaches 30 minutes with the run still going is refused; one a step shorter is accepted as a quit
+   run. Compare with Supabase's current per-request CPU limit for Edge Functions, which has not been checked against a
+   live project yet. If the function is stopped for CPU, the game gives that run up after four server errors instead
+   of retrying it for ever.
 
 ## Removing it
 Empty `ONLINE_CONFIG` again and push: the online features disappear and the game is exactly as before. Deleting the

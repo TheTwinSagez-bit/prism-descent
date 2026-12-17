@@ -639,3 +639,6 @@
 ### Next
 See AUTONOMOUS_DEVELOPMENT.md → *Next release: v1.3.0*.
 - **CI-only jump check failure solved (v1.12.57–v1.12.59):** test fault. The check set `manualJump` off and on in the saved settings without `Main.applySettings()`; a slow runner's auto-quality step (`main.js` ~456) applied the 'off' value to the run in between, so the run could not jump again. Reproduced locally with a forced `applySettings()` (same message `["playing",true,0,4]`); the check now applies each change. Shipped with v1.13.0.
+- **v1.13.0 pushed** (`156e022`, with the jump-check test fix): CI and Deploy succeeded (the jump-check fix holds).
+- **Pass BV (on v1.13.0): not clean.** Fresh-clone suite: everything passed (run-all, supabase-sql 17, Deno 26). Review: P2 BV1 (`?online=local` honoured in production), latent P2 BV2 (a second tab erased the sign-in), P3 BV3–BV11. All fixed in v1.13.1 except where noted in KNOWN_ISSUES.
+- **v1.13.1, "Pass BV fixes: online test switch local-only, sign-in kept across tabs":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, online 33, online client 22, supabase 24 (26 with Deno), supabase-sql 23, browser 98, layout 732, deploy 10. Emulated phones only; no real device tested.

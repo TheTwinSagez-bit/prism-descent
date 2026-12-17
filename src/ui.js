@@ -257,8 +257,11 @@ const UI = {
       H.speedo = el('div', { class: 'speedo' }, el('div', null, H.v, el('span', { class: 'u' }, ' km/h')), el('div', { class: 'bar' }, H.vbar)),
       H.combo, H.pops);
   },
+  // pop-ups belong to one run: a quick quit-and-replay must not show the last run's "Go!" over the countdown (pass BV9)
+  clearPops() { if (UI._hud && UI._hud.pops) { UI._hud.pops.replaceChildren(); UI._hud.pops.style.top = ''; } },
   hud(on) {
     UI.hudEl.hidden = !on;
+    if (!on) UI.clearPops();
     $('#toasts').classList.toggle('below-hud', !!on); // keep notifications clear of the pause button
     UI._hud.cache = {};
     $('#touchpad').hidden = !(on && UI.showTouch);

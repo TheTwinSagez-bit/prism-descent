@@ -3,8 +3,8 @@
 Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0, off** until the owner creates the Supabase project and fills in `ONLINE_CONFIG` (`server/supabase/README.md`). Phase 4's live verification and phase 5 wait for that. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
 
 ## Goals and non-negotiables
-- Solo play stays account-free and fully offline. The online code loads lazily, is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
-- An account is needed only to take part in ranked boards. Signing in is opt-in from the Daily card or the results screen.
+- Solo play stays account-free and fully offline. The online code is part of the page but does nothing (no request, nothing shown) until the owner configures it; it is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
+- An account is needed only to take part in ranked boards. Signing in is opt-in from Settings → Online (the Leaderboards → Daily tab has a button that goes there); the Daily results screen shows the run's online status.
 - Only server-verified scores appear on the board, and they sync to every device signed in to the same account.
 - Daily Challenge first. The design is per-board, so Weekly and other modes can follow.
 - Free tier only. Nothing is bought, no paid plan is activated, and no external account is created without the owner's approval. Until the owner creates the project, everything runs against a mock backend that has the same API.
@@ -20,7 +20,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 
 ## How a ranked Daily run works
 1. **Recording:** during a ranked Daily run, the client records one quantised input per physics step (`SIM_DT`): steering in 1/20 steps plus the jump and fast-fall flags. This is the encoding `tests/replay.js` already proves deterministic. The steering the physics receives is the quantised value in every Daily run, ranked or not, so what is recorded is exactly what was simulated.
-2. **Submission:** after the run, if signed in and online, the client sends `{ dailyKey, gen, version, inputs (compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board.
+2. **Submission:** after the run, if signed in and online, the client sends `{ dailyKey, gen, version, inputs (the compact recording: one character per physics step, not compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board.
 3. **Verification (server):** the Edge Function:
    - rebuilds the seed from `dailyKey` and `COURSE_GEN`; the client never chooses the seed;
    - re-simulates every step with the same physics and the same headless scoring;
@@ -30,12 +30,12 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - the day window is enforced from server time (plus a short grace period);
    - inputs are bounded: step count at most the time cap, steering at most 1 per step;
    - a rate limit per account;
-   - the client and server `gen` and `version` must match a supported list;
+   - the course generation `gen` must be the server's own; the game `version` is stored for reference only (not checked);
    - a run whose server score differs widely from the client's is kept but flagged;
    - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
    Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated honestly on the site.
-5. **Sync:** the board and the player's own verified best are fetched when the Daily card opens and after a submission. Local records stay local as before.
+5. **Sync:** the board and the player's own verified best are fetched when the Leaderboards → Daily tab opens and after a submission. Local records stay local as before.
 
 ## Engineering work needed first
 - **Headless scoring:** scoring now lives inside `Main.update` (event handling mixed with effects and UI). It has to move into one pure function, shared by the client and the verifier, that applies the run events to the score. A golden test pins identical scores for recorded runs.
@@ -56,6 +56,6 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 ## Phases
 1. Headless scoring refactor + golden score test (no visible change). ✅ v1.12.41 (`RunSim`, `tests/score.js`).
 2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs). ✅ v1.12.41 (`RunRec`, `Main.record`, `server/verify.js`, `tests/verify.js`, browser end-to-end check). Recording format: one character per 1/120 s step, `chr(0x30 + (steer+20) + 41*flags)` with steer in −20..20 and flags 1 = jump, 2 = fast fall; a token `'*' + chr(0x30+sens*20) + chr(0x30+cf)` (cf 1 = Manual jump on, 2 = Fast fall on) starts the recording and follows every settings change. About 7 KB a minute before compression. **Next: phase 3.**
-3. Client online layer (lazy, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service). ✅ v1.13.0 (`src/online.js`, `server/mock.js`, `tests/online.js`, browser checks); off until configured.
+3. Client online layer (inactive until configured, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service). ✅ v1.13.0 (`src/online.js`, `server/mock.js`, `tests/online.js`, browser checks); off until configured.
 4. Supabase SQL and Edge Function packaged; owner setup; live verification. Package ✅ v1.13.0 (`server/supabase/`, `tests/supabase.js`, `tests/supabase-sql.sh`); owner setup and live verification ⬜.
 5. Website and documentation update: the Google Site's "No accounts, no servers" statement changes to "No account needed to play; optional sign-in for online leaderboards".

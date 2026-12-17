@@ -261,10 +261,11 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Item | Status |
 |---|---|
 | The online Daily board is not live: no Supabase project exists | waits for the owner (steps in `server/supabase/README.md`); the game is unchanged while it is off |
-| Edge Function CPU time on Supabase's free plan | not measured on a live project (about 0.3 s for a 20-minute run under Deno locally) |
+| Edge Function CPU time on Supabase's free plan | not measured on a live project; under Deno on the development container a 30-minute recording took 0.33–0.53 s, a 20-minute one 0.21–0.24 s (v1.13.1); a run the server keeps failing on is given up after four errors |
 | Sign-in e-mails use Supabase's built-in mailer (low hourly limit on the free plan) | owner decision when going live |
 | Bot-perfect plausibility check (design) | not implemented: re-simulation stops forged scores, not perfect bot inputs |
 | Phase 5 (website statement "No accounts, no servers") | to change only when the board goes live |
+| Sign-in links work only in the browser that asked for them (pass BV8) | by design: a link opened on another device or browser is ignored with a message |
 
 ## Found by regression pass BU (independent review of `src/` on v1.12.56) — clean (no P0–P2)
 | # | Sev | Issue | Status |

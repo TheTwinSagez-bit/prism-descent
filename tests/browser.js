@@ -331,6 +331,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok((await state()) === 'menu' && (await screen()) === 'menu', 'quit to menu');
   });
 
+  await t('pop-ups do not outlive their run (pass BV9)', async () => {
+    const r = await ev(() => {
+      const old = () => [...UI._hud.pops.children].filter((c) => /OLD-RUN/.test(c.textContent)).length;
+      Main.startRun('classic', { instant: true, skipTutorial: true }); UI.pop('OLD-RUN 1', true); UI.pop('OLD-RUN 2');
+      const during = old(); Main.quitToMenu(); const menu = UI._hud.pops.children.length;
+      Main.startRun('classic', { instant: true, skipTutorial: true }); UI.pop('OLD-RUN 3', true);
+      Main.restart(false); const restarted = old(); Main.quitToMenu();
+      return { during, menu, restarted };
+    });
+    ok(r.during === 2 && r.menu === 0 && r.restarted === 0, 'cleared on quit and on a new run: ' + JSON.stringify(r));
+  });
+
   await t('blur auto-pauses a run', async () => {
     await holdFocus(false); // in case an earlier input test failed before restoring it
     await ev(() => Main.startRun('classic', { instant: true })); await wait(200);

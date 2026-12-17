@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.13.0';
+const VERSION = '1.13.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2764,7 +2764,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, o
 // the outside world is passed in:
 //   verify(sub, now)            the verifier (verify-core.js)
 //   store.user(token)           -> { id } for a valid access token, else null
-//   store.allowSubmit(uid, n)   -> true while the player has made at most n submissions in the last hour (and logs this one)
+//   store.allowSubmit(uid, n)   -> true (and logs this one) while the player has made fewer than n submissions in the last hour;
+//                               a refused call is not logged
 //   store.record(row)           -> { best, rank }: keeps the player's best verified score for the day, returns it and its rank
 //   store.deleteUser(uid)       removes the account; profile, scores and submission log go with it
 //   hash(text)                  -> hex SHA-256

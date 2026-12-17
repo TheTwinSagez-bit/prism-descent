@@ -64,7 +64,7 @@ function record(seed, maxSteps, crash) {
     let t = 0;
     return { scores, log, deleted: [],
       async user(tok) { return users.get(tok) || null; },
-      async allowSubmit(uid, n) { log.push(uid); return log.filter((u) => u === uid).length <= n; },
+      async allowSubmit(uid, n) { if (log.filter((u) => u === uid).length >= n) return false; log.push(uid); return true; },
       async record(r) { const k = r.user_id + '|' + r.day_key, o = scores.get(k); if (!o || r.score > o.score) scores.set(k, Object.assign({}, r, { at: ++t }));
         const me = scores.get(k), rows = [...scores.values()].filter((x) => x.day_key === r.day_key);
         return { best: me.score, rank: 1 + rows.filter((x) => x.score > me.score || (x.score === me.score && x.at < me.at)).length }; },

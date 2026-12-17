@@ -48,6 +48,24 @@ export function handlers() {
   return createHandlers({ verify, store, hash: sha256 });
 }
 
+// reads the body as text, stopping as soon as it passes the cap: a chunked body without content-length is not read in
+// full first (pass BV10). Returns null when it is too large.
+async function readCapped(req: Request, cap: number): Promise<string | null> {
+  if (!req.body) return '';
+  const reader = req.body.getReader(), parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > cap) { try { await reader.cancel(); } catch (_e) { /* ignore */ } return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
 export function serve(run: (req: Request, body: string) => Promise<{ status: number; body: unknown }>) {
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -56,7 +74,9 @@ export function serve(run: (req: Request, body: string) => Promise<{ status: num
     try {
       const len = Number(req.headers.get('content-length') || 0);
       if (len > 600000) return json(413, { error: 'body too large', message: 'body too large' });
-      const r = await run(req, await req.text());
+      const body = await readCapped(req, 600000);
+      if (body === null) return json(413, { error: 'body too large', message: 'body too large' });
+      const r = await run(req, body);
       return json(r.status, r.body);
     } catch (e) {
       console.error(e);

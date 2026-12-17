@@ -107,7 +107,7 @@ function createMock(opts = {}) {
     if (method === 'POST' && path === '/functions/v1/submit-daily') {
       const me = userOf(headers); if (!me) return err(401, 'not signed in');
       const hour = Math.floor(now() / 3600e3), rk = me.id + '|' + hour, n = (db.submits.get(rk) || 0) + 1;
-      db.submits.set(rk, n); if (n > LIMITS.submitsPerHour) return err(429, 'too many submissions');
+      if (n > LIMITS.submitsPerHour) return err(429, 'too many submissions'); db.submits.set(rk, n); // refused calls are not counted (BV11)
       const v = verify({ day: body.day, gen: body.gen, inputs: body.inputs, clientScore: body.clientScore }, now());
       if (!v.ok) return err(422, v.reason);
       const key = me.id + '|' + v.day, old = db.scores.get(key);

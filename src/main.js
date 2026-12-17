@@ -173,7 +173,7 @@ const Main = {
   skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
-    Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
+    Sound.init(); Render.resetView(); Input.clearTouch(); UI.clearPops(); // a new run starts with no touch steering held and no pop-ups
     Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }

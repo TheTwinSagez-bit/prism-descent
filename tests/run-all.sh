@@ -16,6 +16,7 @@ node tests/replay.js
 node tests/score.js
 node tests/verify.js
 node tests/online.js
+node tests/onlineclient.js
 node tests/supabase.js
 bash tests/supabase-sql.sh
 node tests/browser.js
