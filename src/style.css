@@ -74,14 +74,15 @@ p { margin: 0 0 10px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
 .logo .word span { display: block; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ver { font-size: calc(12px * var(--fs)); opacity: .6; }
+.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; }
+.logo > * { min-width: 0; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
 .nav .btn { justify-content: flex-start; font-size: calc(17px * var(--fs)); padding-left: 16px; }
 .nav .btn.play { font-size: calc(22px * var(--fs)); min-height: 58px; }
 .nav .key { margin-left: auto; font-size: calc(12px * var(--fs)); opacity: .6; font-weight: 500; }
 .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.stat { background: #0003; border-radius: 10px; padding: 8px 10px; }
+.stat { background: #0003; border-radius: 10px; padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; }
 .stat span { font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
@@ -101,7 +102,7 @@ p { margin: 0 0 10px; }
   .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
   .menu-right { display: block; align-self: start; }
   .menu-cards { width: 100%; }
-  .logo .word { font-size: calc(34px * var(--fs)); }
+  .logo .word { font-size: min(calc(34px * var(--fs)), 11vw); } /* large text on a 320 px phone: the word still fits (pass BO, CI fonts) */
 }
 /* short landscape screens: everything starts at the top (the screen scrolls) */
 @media (max-height: 560px) and (min-width: 761px) { .menu-wrap { align-items: start; } .menu-right { align-self: start; } }
@@ -149,7 +150,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .speedo .v { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--speedo); }
 .speedo .u { font-size: 13px; opacity: .8; }
 .speedo .bar > i { background: var(--speedo); transition: width .1s; }
-.combo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: bottom left; font-size: 28px; color: var(--hud); }
+.combo { position: absolute; bottom: var(--combobot, max(16px, env(safe-area-inset-bottom))); left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: bottom left; font-size: 28px; color: var(--hud); }
 .combo small { display: block; font-size: 13px; color: var(--score); opacity: .8; }
 .timer { font-size: 26px; color: var(--hud); }
 .timer.low { color: #ff5a6a; }
@@ -284,12 +285,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
 @media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
 /* narrow portrait: speedometer sits below the centred score, compact */
-@media (max-width: 560px) { #app.touchui .speedo { width: 128px; } }
+@media (max-width: 560px) { .speedo { width: 128px; } }
 /* the mode / ghost line moves under the score when it would run into it (UI.hudFit; pass BO) */
 .hud-score .t2 { display: none; }
 #hud.stack .hud-left .hl-text, #hud.stack-t .hud-left .timer { display: none; } #hud.stack .hud-score .mode:not(:empty), #hud.stack-t .hud-score .t2:not(:empty) { display: block; }
 /* the pause button keeps a 44 px touch target at small HUD scales */
-#app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
+@media (pointer: coarse) { .hud-right { transform: scale(max(var(--hs), 1)); } } #app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
 /* studio header: the title never runs into the undo / redo / done buttons */
 .studio .head { gap: 8px; }
 .studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }

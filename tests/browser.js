@@ -2100,7 +2100,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.setViewportSize({ width: 1280, height: 720 });
   });
 
-  await t('mobile: touch device shows touch controls and steering works', async () => {
+  await t('mobile: a touch-only device has no gameplay buttons and no button option; finger steering works (owner request 2026-12-17)', async () => {
     const m = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     const p = await m.newPage(); watch(p);
     await p.goto(url);
@@ -2108,14 +2108,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await p.screenshot({ path: path.join(OUT, '15-mobile-menu.png') });
     await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
     await p.waitForTimeout(300);
-    const vis = await p.evaluate(() => { const t = document.getElementById('touchpad'); return t && getComputedStyle(t).display !== 'none' && Input.isTouch(); });
-    ok(vis, 'touchpad visible');
-    // changing a setting while paused must not hide the touch controls after Resume
-    const vis2 = await p.evaluate(() => { Main.pause(); Main.applySettings(); Main.resume(); const t = document.getElementById('touchpad'); return !t.hidden && getComputedStyle(t).display !== 'none'; });
-    ok(vis2, 'touchpad visible after a settings change while paused');
-    // Manual jump off keeps the fast-fall button (fast fall still works)
-    const dd = await p.evaluate(() => { const c = Save.data.settings.controls; c.manualJump = false; c.fastFall = true; UI.touchButtons(); const v = (q) => getComputedStyle(document.querySelector(q)).display !== 'none'; const r = { drop: v('#touchpad .tdrop'), jump: v('#touchpad .tjump') }; c.manualJump = true; UI.touchButtons(); return r; });
-    ok(dd.drop && !dd.jump, 'fast-fall button without manual jump: ' + JSON.stringify(dd));
+    // no button whatever the saved choice or the jump / fast-fall settings, also after a settings change while paused; the
+    // On-screen buttons option is not offered; the pause button stays
+    const nb = await p.evaluate(() => {
+      const c = Save.data.settings.controls, keep = [c.touchButtons, c.manualJump, c.fastFall], out = [];
+      const shown = () => [...document.querySelectorAll('#touchpad .tbtn')].filter((b) => b.getBoundingClientRect().width > 0 && getComputedStyle(b).visibility !== 'hidden').length;
+      for (const tb of ['auto', 'on', 'off']) for (const mj of [true, false]) { c.touchButtons = tb; c.manualJump = mj; c.fastFall = true; UI.touchButtons(); out.push(shown()); }
+      Main.pause(); Main.applySettings(); Main.resume(); out.push(shown());
+      [c.touchButtons, c.manualJump, c.fastFall] = keep; UI.touchButtons();
+      Main.pause(); UI.show('settings', { tab: 'controls' }); const opt = /On-screen buttons/.test(document.getElementById('ui').innerText);
+      const pz = document.querySelector('#hud .hud-pause').getBoundingClientRect(); UI.show('pause'); Main.resume();
+      return { out, opt, touchOnly: UI.touchOnly(), saved: c.touchButtons, pause: [Math.round(pz.width), Math.round(pz.height)] };
+    });
+    ok(nb.touchOnly && nb.out.every((n) => n === 0) && !nb.opt && nb.pause[0] >= 44 && nb.pause[1] >= 44, 'no gameplay buttons or button option on a phone; pause stays: ' + JSON.stringify(nb));
     const x0 = await p.evaluate(() => Main.run.st.x);
     // drag right on the playfield and hold there (drag steering)
     const cdp = await m.newCDPSession(p);
@@ -2126,24 +2131,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const x1 = await p.evaluate(() => Main.run.st.x);
     ok(x1 > x0 + 0.15, `touch steer ${x0} -> ${x1}`);
-    // jump button
-    const jb = await p.evaluate(() => { const b = document.querySelector('[data-jump]'); const r = b.getBoundingClientRect(); return b.offsetParent ? [r.x + r.width / 2, r.y + r.height / 2] : null; });
-    ok(jb, 'jump button visible');
-    // recentre on the safe corridor (the steering check above drifted right); invincible runs recover from falls
+    // where the jump button was (bottom right): a tap there is just a touch on the playfield, it never jumps
     await p.evaluate(() => { const st = Main.run.st; st.x = Bot.corr(st.s); st.vx = 0; });
     await p.waitForFunction(() => Main.run.st.grounded, null, { timeout: 15000 }).catch(async () => { throw new Error('not grounded ' + await p.evaluate(() => JSON.stringify([Main.state, Main.run.st.alive, Main.run.st.h, Main.run.st.s]))); });
-    const h0 = await p.evaluate(() => Main.run.hops);
-    await p.touchscreen.tap(jb[0], jb[1]);
-    // the press is applied on the next physics step (slow CI runners can take a while to get there)
-    await p.waitForFunction((h) => Main.run.hops > h, h0, { timeout: 3000 }).catch(() => {});
-    ok((await p.evaluate(() => Main.run.hops)) === h0 + 1, 'touch jump: ' + h0 + ' -> ' + await p.evaluate(() => Main.run.hops));
+    const h0 = await p.evaluate(() => Main.run.hops), vw = await p.evaluate(() => [innerWidth, innerHeight]);
+    await p.touchscreen.tap(vw[0] - 60, vw[1] - 60); await p.waitForTimeout(300);
+    ok((await p.evaluate(() => Main.run.hops)) === h0, 'a tap where the jump button was does not jump');
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
     await m.close();
   });
 
   // Touch gestures, emulated in Chromium (hasTouch / isMobile device profiles; NOT a real phone, NOT Safari)
   for (const [label, vp] of [['Android Chrome profile (Pixel 5, emulated)', { width: 393, height: 851 }], ['iPhone profile (iPhone 13 viewport, Chromium emulation)', { width: 390, height: 844 }], ['phone landscape (emulated)', { width: 844, height: 390 }]]) {
-    await t('touch gestures, ' + label + ': absolute steering (touch left / centre / right, hold, drag, release, re-touch), swipe up jumps once, swipe down only fast-falls, diagonals do neither, no page scroll, state clears', async () => {
+    await t('touch gestures, ' + label + ': absolute steering (touch left / centre / right, hold, drag, release, re-touch), swipe up jumps once (steering carries on), swipe down only fast-falls, diagonals do neither, no page scroll, state clears', async () => {
       const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
       const p = await m.newPage(); watch(p);
       try {
@@ -2172,7 +2172,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await p.waitForTimeout(200);
         // layout: Automatic on a touch device has no steering arrows; the hint names the gestures
         const lay = await p.evaluate(() => ({ arrows: getComputedStyle(document.querySelector('#touchpad .tleft')).display, hint: touchHint() }));
-        ok(lay.arrows === 'none' && lay.hint === 'Touch where to steer • Swipe up to jump • Swipe down to fast-fall.', 'touch layout and hint: ' + JSON.stringify(lay));
+        ok(lay.arrows === 'none' && lay.hint === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down to fast-fall.', 'touch layout and hint: ' + JSON.stringify(lay));
         // absolute steering: the sphere goes to the track position under the finger (left, centre, right) and stays there
         // while the finger is held; no teleport (it travels there through the physics); lifting stops touch steering
         const goto = async (fx) => {
@@ -2236,6 +2236,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await ground(); await p.waitForFunction(() => !Input.drop(), null, { timeout: 3000 }).catch(() => {}); const d3 = await st();
         ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
         ok(!d3.drop, 'fast fall ends when the sphere lands (finger still down): ' + JSON.stringify(d3));
+        await touch('touchEnd', []);
+        // steering and jumping together (owner request 2026-12-17): the steering finger swipes up on its way to a target at
+        // the side; the sphere jumps once and keeps travelling toward that target in the air, the target unchanged
+        await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
+        const xs = (await st()).x; await touch('touchStart', [[cx - R, cy]]); await p.waitForTimeout(80); const sj0 = await st();
+        await swipe(cx - R, cy, cy - D * 1.4); const sj1 = await st(); await p.waitForTimeout(220); const sj2 = await st();
+        const dir = Math.sign(sj0.x - xs);
+        ok(sj2.hops === sj0.hops + 1 && !sj2.gr && Math.abs(sj1.aim - (cx - R)) < 1 && Math.abs(sj2.aim - (cx - R)) < 1 && dir !== 0 && (sj2.x - sj0.x) * dir > 0.2, 'a swipe up while steering jumps and steering carries on: ' + JSON.stringify([xs, sj0, sj1, sj2]));
         await touch('touchEnd', []);
         // diagonals: a 45-degree stroke up or down steers but neither jumps nor fast-falls
         await ground(); const e0 = await st();
@@ -2419,7 +2427,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.bf3.every((n) => n === 1), 'jittery swipes at 60, 120 and 240 Hz jump: ' + JSON.stringify(r.bf3));
       ok(r.jitter[0] === 1 && r.jitter[1] === 1, 'repeated samples or one stray step do not cancel a swipe: ' + JSON.stringify(r.jitter));
       ok(r.cancel[0] === 315 && r.cancel[1] === null && r.cancel[2] === 0, 'touchcancel releases everything: ' + JSON.stringify(r.cancel));
-      ok(r.hint === 'Touch where to steer • Swipe down to fast-fall.' && r.hintNormal === 'Touch where to steer • Swipe up to jump • Swipe down to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));
+      ok(r.hint === 'Slide a finger anywhere to steer • Swipe down to fast-fall.' && r.hintNormal === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));
       // a canvas swap mid-drag (Automatic dropping anti-aliasing): the finger still ends cleanly
       const cdp = await m.newCDPSession(p);
       const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });

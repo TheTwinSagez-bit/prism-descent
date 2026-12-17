@@ -117,6 +117,8 @@ function audit(o) {
     if (kw) probs.push(`keyboard wording shown on a touch-only device: ${[...new Set(kw)].join(', ')}`);
   }
   if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
+  // phones and tablets play by touch alone: no on-screen gameplay buttons (owner request 2026-12-17)
+  if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
     const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });

@@ -2,6 +2,25 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.51] — 2026-12-17 — Mobile controls: touch only, no on-screen buttons
+
+Owner request: phones and tablets play by touch alone. Desktop keyboard, mouse arrows, gamepad, physics, scoring and ranked-run verification are unchanged.
+
+### Changed
+- **No on-screen gameplay buttons on touch-only devices (phones and tablets):** the ◀ ▶ steering arrows and the ▲ jump / ▼ fast-fall buttons never appear there, whatever was saved; the **On-screen buttons** setting is not offered there (the saved choice is kept and still applies on computers, including touchscreen laptops). Pause and the menus' buttons stay.
+- **Touch only:** put a finger anywhere on the playfield and slide it — the sphere follows the finger's horizontal position; swipe up anywhere to jump while steering carries on (the steering target is held during the swipe, and a second finger can steer while another swipes); swipe down in the air to fast-fall. Browser scrolling, zooming and text selection stay blocked during play (as before).
+- **Screen space:** with the buttons gone, the speedometer and combo return to the bottom corners on phones, so nothing sits under the score; on narrow screens the combo moves above the speedometer if they would meet, and on a very short screen at a large HUD scale the HUD steps down in size.
+- **Instructions:** the tutorial, the countdown hint, Settings → Controls (Manual jump, Fast fall) and How to play describe finger-following and swipes only on touch-only devices.
+
+### Fixed
+- **The main menu could scroll sideways on a 320 px phone at 150 % text size** (the logo word was wider than its column with CI's fonts; v1.12.50's CI layout run failed on it): the phone logo is capped by the screen width, and the stat tiles and version line wrap.
+
+### Tests
+- Browser: on an emulated phone no gameplay button appears for any saved button choice or jump setting (also after a settings change while paused), the setting is not offered, the pause button stays at least 44 px, a tap where the jump button was does not jump; in all three phone profiles a swipe up by the steering finger jumps once while the sphere keeps travelling to the finger's target in the air.
+- Layout: no gameplay buttons on touch-only devices in every HUD view.
+- Mutation check: the v1.12.50 ui.js fails the new layout check (jump and fast-fall buttons shown in every phone HUD view).
+- Emulated in Chromium (iPhone and Android profiles, portrait and landscape); no real iPhone or Android device tested.
+
 ## [1.12.50] — 2026-12-17 — Phone HUD layout, touch steering at speed and in the air (pass BO)
 
 Fixes what regression pass BO (an independent full review of `src/` on v1.12.49) found: three P2s and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, ground physics and ranked-run verification are unchanged.

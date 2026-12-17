@@ -185,10 +185,12 @@ const UI = {
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
   touchButtons() {
-    const mode = Save.data.settings.controls.touchButtons;
-    // steering buttons only when set to Always (desktop / mouse layout unchanged); on a touch device Automatic steers by
-    // dragging on the playfield, and the jump / fast-fall buttons stay as an alternative to swiping
-    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch() && matchMedia('(pointer: fine)').matches); // touchscreen laptops keep them
+    // phones and tablets (touch only) play by touch alone: the sphere follows the finger, swipe up jumps, swipe down in the
+    // air fast-falls; no gameplay buttons and no button option (owner request 2026-12-17). The saved choice is kept for
+    // computers: there On-screen buttons (Automatic / Always / Never) works as before, mouse arrows included.
+    const mode = UI.touchOnly() ? 'off' : Save.data.settings.controls.touchButtons;
+    // steering buttons only when set to Always (desktop / mouse layout unchanged); a touchscreen laptop keeps them on Automatic
+    const steerBtns = mode === 'on' || (mode === 'auto' && Input.isTouch() && matchMedia('(pointer: fine)').matches);
     const anyBtn = mode !== 'off'; // Never hides every button; swipes still jump and fast-fall (pass BD-b1)
     const jumpBtn = anyBtn && Save.data.settings.controls.manualJump !== false && (steerBtns || Input.isTouch());
     // fast fall has its own button: it works with Manual jump off too
@@ -278,8 +280,8 @@ const UI = {
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
     const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
     const hit = (r) => r.height && btns.some((t) => r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom);
-    // a screen too short for the chosen HUD scale above the touch buttons (a small phone in landscape at 160 %): the HUD
-    // steps down in size (to 60 % at most) until nothing reaches the buttons
+    // a screen too short for the chosen HUD scale (a small phone in landscape at 160 %): the HUD steps down in size (to 60 %
+    // at most) until the top bar, speedometer, combo and any touch buttons no longer meet
     hud.style.removeProperty('--hs');
     for (let hs = Number(A.hudScale) || 1, k = 0; ; k++) {
       const clash = UI._hudFit(H, hs, box, gap, hit);
@@ -326,7 +328,15 @@ const UI = {
         hud.style.setProperty('--combotop', ct + 'px');
       }
     }
-    return hit(box(H.sbox)) || hit(box(H.speedo)) || (!!H.combo.textContent && hit(box(H.combo)));
+    else if (H.combo.textContent) { // at the bottom (computers, and phones now that they have no buttons): the combo goes above
+      // the speedometer if the two would meet (narrow screens at large HUD scales)
+      hud.style.removeProperty('--combobot');
+      const C = box(H.combo), V = box(H.speedo);
+      if (C.right > V.left - gap && C.bottom > V.top - gap && C.top < V.bottom) hud.style.setProperty('--combobot', Math.ceil(R0.bottom - V.top + gap) + 'px');
+    }
+    const meet = (a, b) => a.height && b.height && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+    const S2 = box(H.sbox), V2 = box(H.speedo), C2 = H.combo.textContent ? box(H.combo) : { height: 0 };
+    return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
   },
   pop(text, big) {
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
@@ -720,10 +730,10 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults'))),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe up or tap the ▲ button to jump (gamepad: A).' : 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A).') + ' Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe down in the air or hold the ▼ button to drop faster and choose where you land (gamepad: d-pad or stick down).' : 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down).') + ' It never adds forward speed.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe up anywhere to jump; steering carries on (gamepad: A).' : 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A).') + ' Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe down while in the air to drop faster and choose where you land (gamepad: d-pad or stick down).' : 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down).') + ' It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
-        W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
+        UI.touchOnly() ? null : W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
         W.toggle('Gamepad', C.gamepad, (v) => { C.gamepad = v; Save.touch(); }, 'Left stick or D-pad steers; A starts, Start pauses, Y restarts, B goes back.'),
         W.slider('Gamepad dead zone', C.deadzone, 0.05, 0.6, 0.01, (v) => { C.deadzone = v; Save.touch(); }, (v) => Math.round(v * 100) + '%'),
@@ -850,10 +860,10 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Touch or drag where you want the sphere to go.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up (you keep steering)' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
@@ -904,5 +914,5 @@ UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Touch where to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }
