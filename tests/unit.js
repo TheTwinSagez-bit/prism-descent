@@ -589,6 +589,17 @@ t('theme codes from earlier versions still import (v1, v2)', () => {
     for (const k of ['tunnelExt', 'roof', 'roofEdge']) ok(G.Color.valid(d1.colors[k]), k);
   }
 });
+t('warning diamonds: the drawn colour never contrasts less than the theme warning colour with fog, skyline and track (pass BY P2-1)', () => {
+  let changed = 0;
+  for (const p of G.PRESETS) {
+    const c = p.colors, bg = [c.fog, c.skyline, G.Color.mix(c.trackPrimary, c.trackSecondary, 0.5)];
+    const sc = (x) => Math.min(...bg.map((b) => G.Color.contrast(x, b)));
+    const w = G.Themes.warnColor(c);
+    ok(sc(w) >= sc(c.warning) - 1e-9, p.name + ': ' + sc(w).toFixed(2) + ' < ' + sc(c.warning).toFixed(2));
+    if (w !== c.warning) { changed++; ok(sc(w) >= sc(c.warning) * 1.25, p.name + ' lifted without a clear gain'); }
+  }
+  ok(changed < G.PRESETS.length, 'most presets keep their own warning colour');
+});
 t('biomes: the first sector change comes before 1,000 m on every seed, later ones every 1.1-1.8 km (refinement B1)', () => {
   for (let i = 0; i < 60; i++) {
     G.Track.reset('B1-' + i, {}); G.Biomes.at(20000); const S = G.Biomes.sched;

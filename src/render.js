@@ -234,15 +234,12 @@ const Render = {
     const flatMat = (vtx, frag, extra = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: U, vertexShader: vtx, fragmentShader: frag }, extra));
     const flatV = `attribute vec4 iData; varying vec4 vD; varying vec3 vL; varying float vDist; void main(){ vD = iData; vL = position; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(position,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`;
     const oct = new THREE.OctahedronGeometry(1, 0);
-    // warning diamonds: a dark theme warning colour (e.g. Neon City's navy hazards) vanished against a dark skyline, so
-    // a dark one is lifted toward the theme's second hazard colour (or the edge colour if that is dark too), and the facets are shaded so the shape reads (refinement D1)
-    T.warns = new THREE.InstancedMesh(mk(oct, 600, [['iData', 4]]), flatMat(flatV, `uniform vec3 cWarn,cHaz2,cHazEdge,cFog; uniform float time, fogD, depthQ; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
-      void main(){ vec3 lw = vec3(0.299, 0.587, 0.114);
-        float k = clamp((0.5 - dot(cWarn, lw)) * 2.0, 0.0, 0.85); // every preset: readability, not decoration
-        vec3 w = mix(cWarn, dot(cHaz2, lw) > 0.3 ? cHaz2 : cHazEdge, k) * (1.0 + 0.6 * k);
-        float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x); p = mix(p, 0.85 + 0.15 * sin(time * 7.0 + vD.x), k);
+    // warning diamonds: drawn in Themes.warnColor (cWarn is set from it in applyTheme: the theme's warning colour, or a
+    // hazard colour that contrasts clearly better against fog, skyline and track; pass BY P2-1); facets shaded so the shape reads (D1)
+    T.warns = new THREE.InstancedMesh(mk(oct, 600, [['iData', 4]]), flatMat(flatV, `uniform vec3 cWarn,cFog; uniform float time, fogD, depthQ; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
+      void main(){ float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x);
         float f = 0.85 + 0.15 * sign(vL.y) * sign(vL.x + vL.z);
-        gl_FragColor = vec4(mix(w * p * mix(1.0, f, depthQ), cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
+        gl_FragColor = vec4(mix(cWarn * p * mix(1.0, f, depthQ), cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
     T.shards = new THREE.InstancedMesh(mk(oct, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float s = 0.75 + 0.25 * sin(time * 9.0 + vD.x + vL.y * 3.0); gl_FragColor = vec4(mix(cBoost * s + 0.15, cFog, fogF(vDist, fogD) * 0.5), 1.0); }`), 300);
     T.pads = new THREE.InstancedMesh(mk(tileGeo, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog,cA; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
@@ -647,7 +644,7 @@ const Render = {
   // speed streaks (refinement C2): thin lines that rush past the camera above ~170 km/h, thicker in number and longer
   // with speed. Camera-space positions kept outside a clear middle (the track and the ball stay unobstructed);
   // one draw call, 2 vertices each; off with reduced motion, on Ultra Low and while the speed is low
-  streaks: null,
+  streaks: null, streakOK: false,
   _buildStreaks() {
     const N = 36, pos = new Float32Array(N * 6), al = new Float32Array(N * 2);
     const geo = new THREE.BufferGeometry();
@@ -673,10 +670,11 @@ const Render = {
   _updStreaks(st, g, dt) {
     const K = Render.streaks; if (!K) return;
     const kmh = st ? st.vs * KMH : 0;
-    const allow = g.detail >= 1 && g.particles > 0 && !g.reducedMotion && Render.camMode === 'follow' && st && st.alive;
+    // only during play: a run that ended alive keeps a still picture behind its results (pass BY P3-1)
+    const allow = g.detail >= 1 && g.particles > 0 && !g.reducedMotion && Render.camMode === 'follow' && st && st.alive && Render.streakOK;
     const want = allow ? clamp((kmh - 170) / 110, 0, 1) : 0;
     K.amt += (want - K.amt) * Math.min(1, dt * 4);
-    if (!allow && K.amt < 0.01) K.amt = 0;
+    if ((!allow && K.amt < 0.01) || !Render.streakOK) K.amt = 0; // results, pause and menus: gone at once, no moving lines
     K.mesh.visible = K.amt > 0.01;
     if (!K.mesh.visible) return;
     K.mat.uniforms.amt.value = K.amt * 0.5;
@@ -857,7 +855,7 @@ const Render = {
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
     set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
-    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
+    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); U.cWarn.value.set(Themes.warnColor(c)); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
     U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();
@@ -1069,7 +1067,7 @@ const Render = {
     return f;
   },
   dropCam() { if (Render._camSave) Render._camSave.ok = false; },
-  resetView() { Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
+  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -1242,7 +1240,7 @@ const Render = {
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
     const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
-    Render._updParticles(fxDt); Render._updRings(fxDt); Render._updFragments(fxDt); Render._updStreaks(st, g, dt);
+    Render._updParticles(fxDt); Render._updRings(fxDt); Render._updFragments(fxDt);
     // sky / stars / skyline / motes follow the camera
     const cx = Render.camPos[0] - O[0], cy = Render.camPos[1] - O[1], cz = Render.camPos[2] - O[2];
     Render.sky.position.set(cx, cy, cz); Render.stars.position.set(cx, cy, cz); Render.city.position.set(cx, cy, cz);
@@ -1266,6 +1264,7 @@ const Render = {
       Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
     }
     Render.shake = Math.max(0, Render.shake - dt * 2.5);
+    Render._updStreaks(st, g, dt); // after the camera is posed in this frame's origin (pass BY P3-3)
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
     const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);

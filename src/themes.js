@@ -239,6 +239,16 @@ const Themes = {
     c.speedo = Color.ensureContrast(c.speedo, c.fog, 2.0);
     return c;
   },
+  // the colour warning diamonds are drawn in (refinement D1, pass BY P2-1): the theme's warning colour unless the
+  // second hazard colour or the edge colour stands out clearly better against everything a diamond is seen against
+  // (fog/sky, skyline, track). Chosen by luminance contrast, so a lift can never lower readability.
+  warnColor(c) {
+    const bg = [c.fog, c.skyline, Color.mix(c.trackPrimary, c.trackSecondary, 0.5)];
+    const score = (x) => Math.min(...bg.map((b) => Color.contrast(x, b)));
+    let best = c.warning, s0 = score(c.warning), bs = s0;
+    for (const x of [c.hazard2, c.hazardEdge]) { const s = score(x); if (s > bs) { best = x; bs = s; } }
+    return bs >= s0 * 1.25 ? best : c.warning;
+  },
   warnings(t) {
     const c = t.colors, w = [];
     const surf = Color.mix(c.trackPrimary, c.trackSecondary, 0.5);

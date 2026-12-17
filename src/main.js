@@ -241,7 +241,7 @@ const Main = {
     }
     Render.resetTrail(); Main._snap = true; Main.deadT = 0; Main.deadClock = 0; Main.state = 'playing';
     run.lastInput = run.time; // restoring is a deliberate action: a fresh idle window (pass AN)
-    run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; // no combo or rooftop chain carried over the crash (pass AZ)
+    run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; run.shardChain = 0; run.shardAt = null; // no combo, rooftop or shard chain carried over the crash (passes AZ, BY P3-4)
     UI.show(null); UI.hud(true); UI.pop('Checkpoint', true);
   },
   pause() {
@@ -587,6 +587,7 @@ const Main = {
     if (Main.debug) Main.dbgFrame(st);
     Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
     Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.streakOK = Main.state === 'playing' && !!Main.run && st === Main.run.st;
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);

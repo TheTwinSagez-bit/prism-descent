@@ -2217,12 +2217,20 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Render.ring(0, 0, 0, '#ffffff');
       Main.startRun('classic', { instant: true, seed: 'SHARDS-1' });
       out.cleared = Render.rings.every((x) => x.t < 0 && !x.mesh.visible);
+      // pass BY P3-4: a checkpoint restore ends the shard chain like the combo
+      const cp0 = Save.data.settings.practice.checkpoints; Save.data.settings.practice.checkpoints = true;
+      Main.startRun('practice', { instant: true }); for (let i = 0; i < 10; i++) Main.update(1 / 60);
+      Main.run.cps.push({ s: Main.run.st.s + 4, x: 0, h: 0.8, vs: 20, t: 0 });
+      Main.run.shardChain = 3; Main.run.shardAt = Main.run.time;
+      Main.restartCheckpoint(); out.cp = [Main.run.shardChain, Main.run.shardAt];
+      Save.data.settings.practice.checkpoints = cp0;
       return out;
     });
     ok(r.items >= 3 && r.items === r.shards, 'the run took shards, one presentation item each: ' + JSON.stringify(r));
     ok(r.fx === r.items && r.pops === r.items && r.snd === r.items && r.rings === r.items, 'exactly one effect, pop-up and sound per shard ' + JSON.stringify(r));
     ok(r.seenRing, 'a pickup ring was drawn');
     ok(r.cleared, 'a new run starts with no rings');
+    ok(r.cp[0] === 0 && r.cp[1] === null, 'a checkpoint restore ends the shard chain ' + JSON.stringify(r.cp));
     ok(!errors.length, errors.slice(0, 3).join(' | '));
     await toMenu();
   });
@@ -2235,11 +2243,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = vs; Main.update(1 / 60); }
         return { vis: Render.streaks.mesh.visible, amt: +Render.streaks.amt.toFixed(2) }; };
       const out = { slow: run('medium', false, 30), fast: run('medium', false, 78), rm: run('medium', true, 78), ul: run('ultralow', false, 78) };
+      // pass BY P3-1/P3-2: a run that ends alive keeps a still picture; a new run starts without streaks
+      run('medium', false, 78); Main.endRun('time');
+      for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      out.over = { state: Main.state, vis: Render.streaks.mesh.visible, amt: +Render.streaks.amt.toFixed(2) };
+      run('medium', false, 78); Main.startRun('classic', { instant: true, seed: 'STREAK-2' }); Main.update(1 / 60);
+      out.restart = { vis: Render.streaks.mesh.visible, amt: Render.streaks.amt };
       G.reducedMotion = false; G.preset = 'medium'; Main.applySettings();
       return out;
     });
     ok(!r.slow.vis && r.fast.vis && r.fast.amt > 0.5, 'streaks off when slow, on when fast ' + JSON.stringify(r));
     ok(!r.rm.vis && !r.ul.vis, 'no streaks with reduced motion or on Ultra Low ' + JSON.stringify(r));
+    ok(r.over.state === 'over' && !r.over.vis && r.over.amt < 0.05, 'no streaks behind the results of a run that ended alive ' + JSON.stringify(r.over));
+    ok(!r.restart.vis && r.restart.amt < 0.05, 'a new run starts without streaks ' + JSON.stringify(r.restart));
     ok(!errors.length, errors.slice(0, 3).join(' | '));
     await toMenu();
   });
