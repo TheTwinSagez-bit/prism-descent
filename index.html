@@ -559,7 +559,7 @@ function b64uDecode(str) {
 }
 const Log = { errors: [], err(e, where) { Log.errors.push(`${where || ''}: ${e && e.message ? e.message : e}`); if (Log.errors.length > 50) Log.errors.shift(); try { console.warn('[Prism Descent]', where, e); } catch (x) { /* ignore */ } } };
 
-;PD_LOAD(35,"util.js");</script>
+;PD_LOAD(34,"util.js");</script>
 <script>/* themes.js */
 // themes.js — theme schema, built-in presets, validation, compact share codes.
 'use strict';
@@ -925,7 +925,7 @@ const Cosmetics = {
   },
 };
 
-;PD_LOAD(44,"cosmetics.js");</script>
+;PD_LOAD(43,"cosmetics.js");</script>
 <script>/* save.js */
 // save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
 'use strict';
@@ -1134,7 +1134,7 @@ const Save = {
   reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };
 
-;PD_LOAD(49,"save.js");</script>
+;PD_LOAD(48,"save.js");</script>
 <script>/* audio.js */
 // audio.js — everything is synthesised with the Web Audio API (no audio files, nothing licensed).
 'use strict';
@@ -1295,7 +1295,7 @@ const Music = {
   _snare(t) { const ctx = Sound.ctx, s = ctx.createBufferSource(); s.buffer = Sound.noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); s.connect(f); f.connect(g); g.connect(Sound.bus.music); s.start(t, Math.random()); s.stop(t + 0.2); },
 };
 
-;PD_LOAD(53,"audio.js");</script>
+;PD_LOAD(52,"audio.js");</script>
 <script>/* track.js */
 // track.js — endless, seeded, procedural track. Pure logic (no THREE), so tests can run it in Node.
 //
@@ -2455,7 +2455,7 @@ const GEN = {
 
 };
 
-;PD_LOAD(58,"track.js");</script>
+;PD_LOAD(56,"track.js");</script>
 <script>/* biomes.js */
 // biomes.js — scenery biomes along a run (pure logic; Render reads Biomes.at(s)).
 // Biomes: long runs travel through different places. A biome changes the *shape and motion* of the scenery
@@ -2528,7 +2528,7 @@ const Biomes = {
   name(i) { return BIOMES[i] ? BIOMES[i].name : ''; },
 };
 
-;PD_LOAD(63,"biomes.js");</script>
+;PD_LOAD(61,"biomes.js");</script>
 <script>/* physics.js */
 // physics.js — fixed-timestep sphere simulation in track space (pure logic, Node-testable).
 'use strict';
@@ -2839,7 +2839,7 @@ const Bot = {
   },
 };
 
-;PD_LOAD(67,"physics.js");</script>
+;PD_LOAD(65,"physics.js");</script>
 <script>/* render.js */
 // render.js — Three.js presentation: track, obstacles, sphere, trail, particles, sky, skyline, post.
 // Everything is instanced / pooled; per-frame work writes into preallocated buffers.
@@ -3952,7 +3952,7 @@ const Render = {
   },
 };
 
-;PD_LOAD(72,"render.js");</script>
+;PD_LOAD(69,"render.js");</script>
 <script>/* modes.js */
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
@@ -4307,7 +4307,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;PD_LOAD(77,"modes.js");</script>
+;PD_LOAD(74,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
 'use strict';
@@ -4538,7 +4538,197 @@ const Progress = {
   },
 };
 
-;PD_LOAD(81,"progression.js");</script>
+;PD_LOAD(78,"progression.js");</script>
+<script>/* online.js */
+// Online Daily leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md). Entirely optional: playing never needs
+// it, and with no backend configured it stays off and nothing online is shown. It talks to a Supabase project (or the
+// local mock, server/mock.js) with plain fetch, only when the player opens the online board, signs in, or finishes a
+// Daily run while online play is set up. Every failure falls back silently to offline; queued runs wait in localStorage.
+// The server re-simulates each submitted recording (server/verify.js) and its score is the one that counts.
+// The owner fills in ONLINE_CONFIG (phase 4); both values are public by design (the anon key only allows what row-level
+// security allows). ?online=local points the game at the mock on http://localhost:8787 for testing.
+const ONLINE_CONFIG = { url: '', anonKey: '' };
+
+const Online = {
+  KEY: 'prism-descent-online',
+  TIMEOUT: 8000,
+  api: null, // { url, key, local } once configured
+  st: null, // persisted: { session: { access, refresh, exp, uid } | null, name, queue: [{ day, gen, version, inputs, clientScore, at }] }
+  results: {}, // day -> latest server answer for this device's submissions: { status, score, best, rank, flagged, reason }
+  boards: {}, // day -> { rows, at } (last board fetched)
+  busy: false,
+  listeners: new Set(),
+
+  init(search = location.search) {
+    let url = ONLINE_CONFIG.url, key = ONLINE_CONFIG.anonKey, local = false;
+    try { if (new URLSearchParams(search).get('online') === 'local') { url = 'http://localhost:8787'; key = 'local'; local = true; } } catch (e) { /* ignore */ }
+    if (!url || !key) return false;
+    Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
+    Online.load();
+    Online.takeRedirect();
+    window.addEventListener('online', () => Online.flush());
+    if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500);
+    return true;
+  },
+  enabled() { return !!Online.api; },
+  signedIn() { return !!(Online.st && Online.st.session && Online.st.session.access); },
+  load() {
+    const d = Store.get(Online.KEY, null) || {};
+    const s = d.session && typeof d.session === 'object' && typeof d.session.access === 'string' ? d.session : null;
+    const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
+    Online.st = { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q };
+  },
+  save() { Store.set(Online.KEY, Online.st); },
+  on(fn) { Online.listeners.add(fn); return () => Online.listeners.delete(fn); },
+  emit() { for (const f of [...Online.listeners]) { try { f(); } catch (e) { Log.err(e, 'online listener'); } } },
+  redirectUrl() { return pageUrl() + (Online.api.local ? '?online=local' : ''); },
+
+  // one HTTP request; resolves { status, data } (data parsed when JSON), rejects on network failure or timeout
+  async req(method, path, body, auth) {
+    const A = Online.api, ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), Online.TIMEOUT) : 0;
+    try {
+      const h = { apikey: A.key, 'content-type': 'application/json' };
+      h.authorization = 'Bearer ' + (auth && Online.signedIn() ? Online.st.session.access : A.key);
+      const r = await fetch(A.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', cache: 'no-store' });
+      const txt = await r.text(); let data = null;
+      try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
+      return { status: r.status, data };
+    } finally { if (tm) clearTimeout(tm); }
+  },
+  // a request as the signed-in player: refreshes an expired session once; a dead session signs out locally
+  async authed(method, path, body) {
+    const s = Online.st.session; if (!s) return { status: 401, data: null };
+    if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
+    let r = await Online.req(method, path, body, true);
+    if (r.status === 401 && await Online.refresh()) r = await Online.req(method, path, body, true);
+    if (r.status === 401) { Online.st.session = null; Online.save(); Online.emit(); }
+    return r;
+  },
+  async refresh() {
+    const s = Online.st.session; if (!s || !s.refresh) return false;
+    let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return false; }
+    if (r.status !== 200 || !r.data || !r.data.access_token) { if (r.status >= 400 && r.status < 500) { Online.st.session = null; Online.save(); Online.emit(); } return false; }
+    Online.setSession(r.data); return true;
+  },
+  setSession(d) {
+    const uid = (d.user && d.user.id) || (Online.st.session && Online.st.session.uid) || '';
+    Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid };
+    Online.save();
+  },
+
+  // ---- sign-in by email link. The link returns to the game with the session in the URL fragment.
+  async requestLink(email) {
+    email = String(email || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, msg: 'Enter a valid email address.' };
+    try {
+      const r = await Online.req('POST', '/auth/v1/otp?redirect_to=' + encodeURIComponent(Online.redirectUrl()), { email, create_user: true });
+      if (r.status === 200) return { ok: true, msg: 'Check your email: the link signs you in here.' };
+      if (r.status === 429) return { ok: false, msg: 'Too many requests. Try again in a minute.' };
+      return { ok: false, msg: 'The online service refused the request.' };
+    } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }
+  },
+  takeRedirect() {
+    const h = String(location.hash || '');
+    if (!/[#&](access_token|error)=/.test(h)) return false;
+    const p = new URLSearchParams(h.slice(1));
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+    if (p.get('error')) { Online.notice = 'Sign-in failed: ' + cpSlice(p.get('error_description') || p.get('error'), 120); return false; }
+    Online.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') });
+    Online.notice = 'Signed in for online leaderboards.';
+    Online.whoami();
+    return true;
+  },
+  async whoami() {
+    try {
+      const r = await Online.authed('GET', '/auth/v1/user');
+      if (r.status !== 200 || !r.data || !r.data.id) return false;
+      Online.st.session.uid = String(r.data.id);
+      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name');
+      if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
+      Online.save(); Online.emit(); Online.flush();
+      return true;
+    } catch (e) { return false; }
+  },
+  async setName(name) {
+    name = String(name || '').trim();
+    if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
+    try {
+      const r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.st.session.uid), { display_name: name });
+      if (r.status === 204 || r.status === 200) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      return { ok: false, msg: r.status === 409 ? 'That name is taken.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
+    } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
+  },
+  async signOut() {
+    const had = Online.signedIn();
+    if (had) { try { await Online.req('POST', '/auth/v1/logout', undefined, true); } catch (e) { /* signing out locally is enough */ } }
+    Online.st.session = null; Online.st.name = ''; Online.save(); Online.emit();
+  },
+  async deleteAccount() {
+    try {
+      const r = await Online.authed('POST', '/functions/v1/delete-account', {});
+      if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
+    } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
+    Online.st = { session: null, name: '', queue: [] }; Online.results = {}; Online.save(); Online.emit();
+    return { ok: true, msg: 'Online account and scores deleted.' };
+  },
+
+  // ---- Daily submissions: the best run of each day waits in the queue until it is sent (signed in and online)
+  eligible(run) { return Online.enabled() && run && run.mode === 'daily' && run.rec && !run.rec.full && !run.debugUsed && run.rec.inputs.length > 1; },
+  recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
+  submit(run, score) {
+    if (!Online.eligible(run)) return false;
+    const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now() };
+    const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find((x) => x.day === e.day);
+    const res = Online.results[e.day];
+    if (old && old.clientScore >= e.clientScore) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
+    else if (res && res.best >= score && res.status === 'sent') { Online.results[e.day] = Object.assign({}, res, { status: 'below', run: score }); }
+    else { Online.st.queue = q.filter((x) => x.day !== e.day).concat([e]); Online.results[e.day] = { status: 'queued', run: score }; }
+    Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
+    Online.save(); Online.emit(); Online.flush();
+    return true;
+  },
+  async flush() {
+    if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
+    Online.busy = true;
+    try {
+      while (Online.st.queue.length && Online.signedIn()) {
+        const e = Online.st.queue[0];
+        if (!Online.recent(e.day)) { Online.st.queue.shift(); continue; }
+        let r;
+        try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
+        if (!r || r.status >= 500 || r.status === 429 || r.status === 0) { if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // retried later
+        if (r.status === 401) break; // signed out: kept until the player signs in again
+        Online.st.queue.shift();
+        const d = r.data || {};
+        Online.results[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+          : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
+        delete Online.boards[e.day];
+      }
+    } finally { Online.busy = false; Online.save(); Online.emit(); }
+  },
+  async board(day, force) {
+    const c = Online.boards[day];
+    if (c && !force && Date.now() - c.at < 30e3) return c.rows;
+    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc&limit=50&select=user_id,display_name,score,dist,time_s');
+    if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('board ' + r.status);
+    const rows = r.data.slice(0, 50).map((x) => ({ uid: String(x.user_id || ''), name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
+    Online.boards[day] = { rows, at: Date.now() };
+    return rows;
+  },
+  // the results-screen line for a finished Daily run
+  statusText(day) {
+    const r = Online.results[day];
+    if (!r) return '';
+    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.rank ? ` · rank ${r.rank} today` : ''}${r.best > r.score ? ` (your best ${fmtNum(r.best)})` : ''}${r.flagged ? ' · flagged for review' : ''}`;
+    if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${r.rank})` : ''}; this run was not sent`;
+    if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
+    if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
+    return Online.signedIn() ? 'Online: waiting to send this run (it is sent when the service is reachable)' : 'Online: sign in (Settings → Online) to rank this run';
+  },
+};
+
+;PD_LOAD(83,"online.js");</script>
 <script>/* input.js */
 // input.js — keyboard (remappable), gamepad and touch, merged into one steering value + actions.
 'use strict';
@@ -4841,7 +5031,7 @@ const Haptics = {
   },
 };
 
-;PD_LOAD(86,"input.js");</script>
+;PD_LOAD(87,"input.js");</script>
 <script>/* ui.js */
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
@@ -5417,6 +5607,54 @@ const SCREENS = {
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.floor(last.speed * KMH) + ' km/h']])) : null);
   },
+  // a line that follows the online state while it is on screen
+  live(node, fill) { fill(); const off = Online.on(() => { if (!node.isConnected) return off(); fill(); }); return node; },
+  onlineLine(day) {
+    const n = el('div', { class: 'small online-line', style: { marginTop: '6px' } });
+    return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
+  },
+  onlineBoard(day) {
+    const box = el('div', { class: 'online-board' });
+    const who = el('p', { class: 'small muted' });
+    const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const load = async (force) => {
+      try {
+        const rows = await Online.board(day, force); const me = Online.st.session && Online.st.session.uid;
+        list.replaceChildren(rows.length ? el('table', null,
+          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h) => el('th', { text: h })))),
+          el('tbody', null, rows.map((r, i) => el('tr', { class: r.uid && r.uid === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', { text: r.name + (r.uid && r.uid === me ? ' (you)' : '') }),
+            el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }), el('td', { text: fmtTime(r.time) })))))
+          : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
+      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
+    };
+    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : 'Sign in to rank your Daily runs online (optional). ',
+      Online.signedIn() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); });
+    box.append(el('h3', { text: 'Online — today\'s Daily board' }), who, list, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
+    load(false);
+    return box;
+  },
+  onlinePanel() {
+    const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
+    const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
+    const fill = () => {
+      const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Your email is used only to send sign-in links.' })];
+      if (!Online.signedIn()) {
+        const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
+        kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: async () => say(await Online.requestLink(email.value)) }, 'Email me a sign-in link'))));
+      } else {
+        const name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20' });
+        kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+          Online.st.queue.length ? el('p', { class: 'small muted', text: `${Online.st.queue.length} run(s) waiting to be sent.` }) : null,
+          el('div', { class: 'row' },
+            el('button', { class: 'btn', onclick: async () => { await Online.signOut(); msg.textContent = 'Signed out.'; } }, 'Sign out'),
+            el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Delete your online account and all your online scores? Your progress on this device is not affected.', 'Delete online account')) say(await Online.deleteAccount()); } }, 'Delete online account')));
+      }
+      kids.push(msg);
+      box.replaceChildren(...kids.filter(Boolean));
+    };
+    let was = null;
+    return SCREENS.live(box, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
+  },
   boards(data) {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
     const cur = data.key || 'classic';
@@ -5424,6 +5662,8 @@ const SCREENS = {
     return UI.wide('Leaderboards',
       el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
+      cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
+      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
@@ -5435,7 +5675,7 @@ const SCREENS = {
     const tab = data.tab || 'graphics';
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
-    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']], tab, (t) => UI.show('settings', { tab: t }));
+    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
     const body = el('div');
     const G = S.gfx;
     const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
@@ -5515,6 +5755,8 @@ const SCREENS = {
         W.toggle('Theater mode', !!S.theater, (v) => { S.theater = v; Save.touch(); $('#app').classList.toggle('theater', v); }, 'Hides the HUD during runs for a clean view — handy for embeds and recording.'),
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
         el('p', { class: 'small muted', text: 'Hazards always carry diagonal stripes and pulsing markers, so they can be recognised without relying on colour.' }));
+    } else if (tab === 'online' && Online.enabled()) {
+      body.append(SCREENS.onlinePanel());
     } else if (tab === 'data') {
       const txt = el('textarea', { placeholder: 'Paste exported save data here', 'aria-label': 'Save data' });
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -5603,6 +5845,7 @@ const SCREENS = {
         Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
+      Online.eligible(run) ? SCREENS.onlineLine(run.dailyKey) : null,
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
@@ -6057,7 +6300,7 @@ const Studio = {
 SCREENS.studio = () => Studio.build();
 UI.Studio = Studio;
 
-;PD_LOAD(95,"studio.js");</script>
+;PD_LOAD(96,"studio.js");</script>
 <script>/* main.js */
 // main.js — boot, state machine, fixed-timestep loop, run events → score / FX / audio.
 'use strict';
@@ -6078,6 +6321,7 @@ const Main = {
     Sound.cfg = S.audio;
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
     UI.init();
+    try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
@@ -6102,6 +6346,7 @@ const Main = {
     Main.startDemo();
     const seed = cleanSeed(Main.params.get('seed') || '');
     UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
@@ -6237,7 +6482,7 @@ const Main = {
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && Main.state === 'dying' && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
-      const sum = Progress.finishRun(run); Main.lastSummary = sum;
+      const sum = Progress.finishRun(run); Main.lastSummary = sum; Online.submit(run, sum.score);
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -6317,6 +6562,7 @@ const Main = {
     Main.state = 'over';
     const sum = Progress.finishRun(run);
     Main.lastSummary = sum;
+    Online.submit(run, sum.score); // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });

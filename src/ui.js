@@ -572,6 +572,54 @@ const SCREENS = {
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
       last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.floor(last.speed * KMH) + ' km/h']])) : null);
   },
+  // a line that follows the online state while it is on screen
+  live(node, fill) { fill(); const off = Online.on(() => { if (!node.isConnected) return off(); fill(); }); return node; },
+  onlineLine(day) {
+    const n = el('div', { class: 'small online-line', style: { marginTop: '6px' } });
+    return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
+  },
+  onlineBoard(day) {
+    const box = el('div', { class: 'online-board' });
+    const who = el('p', { class: 'small muted' });
+    const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const load = async (force) => {
+      try {
+        const rows = await Online.board(day, force); const me = Online.st.session && Online.st.session.uid;
+        list.replaceChildren(rows.length ? el('table', null,
+          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h) => el('th', { text: h })))),
+          el('tbody', null, rows.map((r, i) => el('tr', { class: r.uid && r.uid === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', { text: r.name + (r.uid && r.uid === me ? ' (you)' : '') }),
+            el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }), el('td', { text: fmtTime(r.time) })))))
+          : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
+      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
+    };
+    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : 'Sign in to rank your Daily runs online (optional). ',
+      Online.signedIn() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); });
+    box.append(el('h3', { text: 'Online — today\'s Daily board' }), who, list, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
+    load(false);
+    return box;
+  },
+  onlinePanel() {
+    const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
+    const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
+    const fill = () => {
+      const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Your email is used only to send sign-in links.' })];
+      if (!Online.signedIn()) {
+        const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
+        kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: async () => say(await Online.requestLink(email.value)) }, 'Email me a sign-in link'))));
+      } else {
+        const name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20' });
+        kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+          Online.st.queue.length ? el('p', { class: 'small muted', text: `${Online.st.queue.length} run(s) waiting to be sent.` }) : null,
+          el('div', { class: 'row' },
+            el('button', { class: 'btn', onclick: async () => { await Online.signOut(); msg.textContent = 'Signed out.'; } }, 'Sign out'),
+            el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Delete your online account and all your online scores? Your progress on this device is not affected.', 'Delete online account')) say(await Online.deleteAccount()); } }, 'Delete online account')));
+      }
+      kids.push(msg);
+      box.replaceChildren(...kids.filter(Boolean));
+    };
+    let was = null;
+    return SCREENS.live(box, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
+  },
   boards(data) {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
     const cur = data.key || 'classic';
@@ -579,6 +627,8 @@ const SCREENS = {
     return UI.wide('Leaderboards',
       el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
+      cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
+      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
@@ -590,7 +640,7 @@ const SCREENS = {
     const tab = data.tab || 'graphics';
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
-    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']], tab, (t) => UI.show('settings', { tab: t }));
+    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
     const body = el('div');
     const G = S.gfx;
     const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
@@ -670,6 +720,8 @@ const SCREENS = {
         W.toggle('Theater mode', !!S.theater, (v) => { S.theater = v; Save.touch(); $('#app').classList.toggle('theater', v); }, 'Hides the HUD during runs for a clean view — handy for embeds and recording.'),
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
         el('p', { class: 'small muted', text: 'Hazards always carry diagonal stripes and pulsing markers, so they can be recognised without relying on colour.' }));
+    } else if (tab === 'online' && Online.enabled()) {
+      body.append(SCREENS.onlinePanel());
     } else if (tab === 'data') {
       const txt = el('textarea', { placeholder: 'Paste exported save data here', 'aria-label': 'Save data' });
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -758,6 +810,7 @@ const SCREENS = {
         Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
         el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
+      Online.eligible(run) ? SCREENS.onlineLine(run.dailyKey) : null,
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),

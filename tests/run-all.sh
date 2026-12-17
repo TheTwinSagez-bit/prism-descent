@@ -13,6 +13,7 @@ node tests/stress.js "${STRESS_SCALE:-1}"
 node tests/replay.js
 node tests/score.js
 node tests/verify.js
+node tests/online.js
 node tests/browser.js
 node tests/deploy.js
 echo "all tests passed"

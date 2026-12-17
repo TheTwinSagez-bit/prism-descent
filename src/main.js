@@ -17,6 +17,7 @@ const Main = {
     Sound.cfg = S.audio;
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
     UI.init();
+    try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
@@ -41,6 +42,7 @@ const Main = {
     Main.startDemo();
     const seed = cleanSeed(Main.params.get('seed') || '');
     UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
@@ -176,7 +178,7 @@ const Main = {
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && Main.state === 'dying' && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
-      const sum = Progress.finishRun(run); Main.lastSummary = sum;
+      const sum = Progress.finishRun(run); Main.lastSummary = sum; Online.submit(run, sum.score);
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -256,6 +258,7 @@ const Main = {
     Main.state = 'over';
     const sum = Progress.finishRun(run);
     Main.lastSummary = sum;
+    Online.submit(run, sum.score); // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });
