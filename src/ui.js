@@ -833,7 +833,7 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Drag left or right anywhere on the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Touch or drag where you want the sphere to go.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
         Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
@@ -887,5 +887,5 @@ UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Drag to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return ['Touch where to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }

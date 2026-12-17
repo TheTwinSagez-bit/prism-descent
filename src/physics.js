@@ -27,6 +27,19 @@ const Physics = {
     }
   },
   // One fixed step. P = track params, opts: {lethal, invincible, sens}. ev = event sink (array).
+  // absolute touch steering: the steering input that takes the sphere to lateral position xt and holds it there, through
+  // the normal momentum steering (no teleporting; curves, banks, collisions and edges all still apply). Evaluated every
+  // physics step, so it behaves the same at any frame rate. gain = Touch sensitivity (0.3 to 2.5).
+  aimSteer(st, P, xt, gain = 1, sens = 1) {
+    const v = st.vs, lag = 1 / (8 + 0.1 * v), row = Track.rowAt(st.s);
+    const F = st.grounded && row ? Physics.sideForce(row, v) : 0;
+    // the gain follows the sphere's real lateral response (air control, steering sensitivity), so the loop keeps the
+    // same damping in the air and at any sensitivity instead of overshooting the finger (pass BI)
+    const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
+    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
+    const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
+    return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
+  },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
     st.t += dt;

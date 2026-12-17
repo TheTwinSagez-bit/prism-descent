@@ -232,6 +232,23 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BI (independent full review of `src/` on v1.12.42)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BI1 | P1 (touch) | The sphere was not drawn under the finger: the camera follows the sphere sideways, so it stayed near the screen's middle | ✅ fixed in 1.12.43 (partial camera follow while touch steers; the mapping solves for the sphere under the finger, frame-rate aware) |
+| BI2 | P2 (touch) | A finger beside the track could steer the sphere off at narrowings, ramps and moving platforms | ✅ fixed in 1.12.43 (narrowest stretch ahead, moving tiles predicted, larger margin) |
+| BI3 | P3 (touch) | The touch controller overshot by 13–35 % in the air | ✅ fixed in 1.12.43 (gain follows the real air / sensitivity response) |
+| BI4 | P3 (touch) | Touch times could mix event time stamps and `performance.now()` | ✅ fixed in 1.12.43 (one clock) |
+| BI-n1 | note (touch) | In landscape the track covers the middle of the screen, so only that part steers precisely; a finger farther out holds the sphere at the edge | Accepted (that is where the track is drawn) |
+
+## Found by regression pass BH (independent full review of `src/` on v1.12.41)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BH1 | P2 (touch) | After a swipe, the opposite swipe from the same finger was lost until it went back past the swipe's start (the BG1 fix was too strict), e.g. a jump after fast-falling onto a platform | ✅ fixed in 1.12.42 (the opposite direction also returns after 0.45 s settled on the ground) |
+| BH2 | P3 (robustness) | Effect / event queues could replay after an exception in a step | ✅ fixed in 1.12.42 (cleared before every step) |
+| BH-n1 | note (leaderboard) | Runs over 30 min are not recorded to the end; verifying a full 30-min recording took 1.0–1.2 s in Node (2 s free-tier budget); pauses are not in the recording | Phase 4: mark full recordings unrankable, measure on the Edge Function |
+| BH-n2 | note (touch, 1.12.42) | With absolute steering, a very wide Custom track can be wider than a portrait screen at the sphere's depth; its outermost strips are then out of a finger's reach (keyboard / arrows still reach them) | Accepted |
+
 ## Found by regression pass BG (independent full review of `src/` on v1.12.40; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|
