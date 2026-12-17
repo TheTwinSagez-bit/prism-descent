@@ -1786,10 +1786,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(off.every((v) => !v) && net.length === 0, 'online play is off unless configured; nothing is requested: ' + JSON.stringify([off, net]));
 
     const m = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    let down = false; const seen = [];
+    let down = false, failUser = 0; const seen = [];
     await m.route('http://localhost:8787/**', async (route) => {
       const rq = route.request(), u = new URL(rq.url()); seen.push(rq.method() + ' ' + u.pathname);
       if (down) return route.abort('connectionrefused');
+      if (failUser && rq.method() === 'GET' && u.pathname === '/auth/v1/user') { failUser--; return route.abort('timedout'); }
       const r = M.handle(rq.method(), u.pathname + u.search, rq.headers(), rq.postData() || '');
       await route.fulfill({ status: r.status, headers: r.headers, body: r.body });
     });
@@ -1819,6 +1820,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const cons2 = []; p2.on('console', (c) => cons2.push(c.type() + ': ' + c.text().slice(0, 160)));
       const seen2 = []; p2.on('response', (r) => { if (!/^file:/.test(r.url())) seen2.push(r.request().method() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80) + ' ' + r.status()); });
       p2.on('requestfailed', (r) => seen2.push('FAILED ' + r.method() + ' ' + r.url().slice(0, 80) + ' ' + (r.failure() || {}).errorText));
+      failUser = 1; // the first look-up of who the session belongs to fails (a slow phone can outlast the timeout): it is retried
       await p2.goto(link);
       try { await p2.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && Online.signedIn() && /^Player-/.test(Online.st.name), null, { timeout: 45000 }); }
       catch (e) { // say why (seen only on CI so far)

@@ -4699,9 +4699,10 @@ const Online = {
     if (!url || !key) return false;
     Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
     Online.load();
-    Online.takeRedirect();
+    const took = Online.takeRedirect();
     window.addEventListener('online', () => Online.flush());
     if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500);
+    else if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
     return true;
   },
   enabled() { return !!Online.api; },
@@ -4773,16 +4774,20 @@ const Online = {
     Online.whoami();
     return true;
   },
-  async whoami() {
+  // who the session belongs to (and the profile name). A network failure or timeout (a slow device still busy starting
+  // up can outlast the request timeout) is retried a few times with growing delays; a refused session is not.
+  async whoami(attempt = 0) {
+    const retry = () => { if (attempt < 3 && Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt]); return false; };
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
+      if (r.status >= 500) return retry();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
       const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name');
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       Online.save(); Online.emit(); Online.flush();
       return true;
-    } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return false; } // kept for diagnostics
+    } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
   },
   async setName(name) {
     name = String(name || '').trim();
