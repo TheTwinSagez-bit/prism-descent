@@ -2284,7 +2284,25 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.resume(); Main.endRun('finish'); await wait(); history.back(); await wait(); out.results = [Main.state, UI.current, g(), location.href === u0];
       return out;
     });
+    // a back during the crash animation: the run still counts and its results show (pass BR1)
+    const bk3 = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), runs0 = (Save.data.stats && Save.data.stats.runs) || 0;
+      Main.startRun('classic', { instant: true }); await wait(200); const st = Main.run.st; Main.run.invincible = false;
+      st.alive = false; st.cause = 'wall'; st.deathS = st.s; st.deathX = st.x; st.deathH = st.h; Main.die(Main.run, 'wall', Track.world(st.s, st.x, st.h, [0, 0, 0]));
+      history.back(); await wait(500); for (let i = 0; i < 300 && Main.state === 'dying'; i++) await wait(20);
+      return { state: Main.state, screen: UI.current, runs: ((Save.data.stats && Save.data.stats.runs) || 0) - runs0, guard: !!(history.state && history.state.pdRun) };
+    });
+    ok(bk3.state === 'over' && bk3.screen === 'results' && bk3.runs === 1, 'a back during the crash animation keeps the run, which counts: ' + JSON.stringify(bk3));
+    // on a phone the results screen puts notifications inside its panel, not over it (passes BQ7, BR5)
+    const inl = await p.evaluate(() => { UI.toast('Level 2 reached', 'Level up'); UI.toast('Unlocked: something', 'Achievement'); UI.toast('New best: 12');
+      return [document.querySelectorAll('#ui .panel .inline-toasts .toast').length, document.querySelectorAll('#toasts .toast').length]; });
+    ok(inl.join() === '3,0', 'phone results: notifications inside the panel, none floating: ' + inl.join());
     ok(bk2.paused.join() === 'paused,true' && bk2.resumed && bk2.again.join() === 'paused,true,true' && bk2.results.join() === 'menu,menu,false,true', 'back on the pause screen, after Resume, and on the results screen: ' + JSON.stringify(bk2));
+    // a reload mid-run: the run's history entry is taken back at start-up, so the first back on the menu leaves (pass BR2)
+    const u1 = await p.evaluate(() => { Main.quitToMenu(); Main.startRun('classic', { instant: true }); return [!!(history.state && history.state.pdRun), history.length]; });
+    await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 }); await p.waitForTimeout(500);
+    const u2 = await p.evaluate(() => [!!(history.state && history.state.pdRun), Main.state]);
+    ok(u1[0] && !u2[0] && u2[1] === 'menu', 'after a reload mid-run the run\'s history entry is released: ' + JSON.stringify([u1, u2]));
     await m.close();
   });
 
@@ -2525,7 +2543,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           // BQ5: a quick short upward drift that comes to rest is not a stroke for ever: after SWIPE_T at rest it takes over
           acts.length = 0; dn(55, cx, cy); dn(56, 300, 600); for (let k = 1; k <= 4; k++) mv(56, 300, 600 - 6 * k); const q5 = [T.dragId, acts.length];
           spin(400); aim(); q5.push(T.dragId); I.clearTouch();
-          out.multi = [q3, q4, q5];
+          // BR3: the steering finger lifts with two pending fingers down: the newest steers and the older one never takes it
+          dn(60, cx, cy); dn(61, 300, 600); dn(62, 100, 600); up(60); const q6 = [T.dragId]; spin(220); aim(); q6.push(T.dragId); I.clearTouch();
+          out.multi = [q3, q4, q5, q6];
           // BE3: a down swipe and a slower return never jump (ground or air); after a pause an up swipe jumps again
           const ret = (dist, secs, air) => { I.clearTouch(); acts.length = 0; st.grounded = !air; dn(24, cx, cy); stroke(24, cx, cy, cx, cy + dist, 3); const n = Math.round(secs / 0.016); stroke(24, cx, cy + dist, cx, cy, n); const a = acts.join(); up(24); return a; };
           out.ret = [ret(90, 0.3), ret(120, 0.3), ret(120, 0.4), ret(120, 0.5), ret(120, 0.4, true)];
@@ -2610,7 +2630,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.turn[0] === '' && r.turn[1] === true, 'a quick down stroke right after a small upward movement fast-falls: ' + JSON.stringify(r.turn));
       ok(r.prune[0] === 315 && r.prune[1] === 195 && !r.prune[2] && r.prune[3], 'a finger the browser no longer lists is released: ' + JSON.stringify(r.prune));
 
-      ok(JSON.stringify(r.multi) === JSON.stringify([[52, 52], ['jump', 53, 54, 'jump'], [55, 0, 56]]), 'three fingers, a swiped thumb sliding, a drift at rest (pass BQ3-BQ5): ' + JSON.stringify(r.multi));
+      ok(JSON.stringify(r.multi) === JSON.stringify([[52, 52], ['jump', 53, 54, 'jump'], [55, 0, 56], [62, 62]]), 'three fingers, a swiped thumb sliding, a drift at rest, a lift with two pending fingers (passes BQ3-BQ5, BR3): ' + JSON.stringify(r.multi));
       ok(r.flick2[0][0] === 'jump' && r.flick2[0][1] === 22 && r.flick2[0][2] === 315 && r.flick2[1].join() === [22, 315, 30, 320].join() && r.flick2[2].join() === [22, 315].join(), 'another finger\'s quick flick jumps and hands the steering back; a new touch without a swipe steers: ' + JSON.stringify(r.flick2));
       ok(r.ret6 === '|' && r.retSteer[0] === 315 && r.retSteer[1] === 315, 'a one-step return or a short move after a brief pause does not jump; the return keeps the aim: ' + JSON.stringify([r.ret6, r.retSteer]));
       ok(r.ret.slice(0, 5).every((a) => a === '') && r.ret[5] === 'jump', 'a down swipe and a slower return never jump; after a pause an up swipe does: ' + JSON.stringify(r.ret));

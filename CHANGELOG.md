@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.54] — 2026-12-17 — Back during a crash, notifications in phone panels (pass BR)
+
+Fixes from independent regression pass BR (on v1.12.53). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BR1 (P2, touch; a v1.12.53 regression): a back gesture during the crash animation threw the run away unrecorded** (record, ghost, XP, achievements and the Daily attempt). A back while the sphere's death plays now keeps the run guarded; it finishes and its results show as usual.
+- **BR2 (P3): after a reload mid-run, one back press on the menu did nothing:** the run's history entry is taken back at start-up.
+- **BR3 (P3, touch): when the steering finger lifted with two other fingers down, the older one took the steering from the newer one 0.16 s later:** the hand-over now settles older pending fingers.
+- **BR4 (P3): on phones that report hover, keyboard labels and key tables still showed:** they are hidden on any device with a coarse pointer and no fine pointer, as touch-only detection already decided.
+- **BR5 (P3, mobile): on phone results and pause screens, notifications at the bottom covered Same seed, Menu, Main menu and the stat tiles:** on those screens notifications now sit inside the panel, at its top, in the flow, and stay until the screen closes (also on 320 × 568, so BQ7-n is resolved).
+- **BR6 (P3, mobile): in-run notifications covered "Go!" and bonus pop-ups:** in a run a phone shows only the newest notification, and pop-ups start below any notification showing.
+- **BR7 (P3): the studio colour lock button was 36 px on touch screens:** 44 px.
+- **The countdown overlapped the score lines on short landscape phones at large HUD scales** (BP3 was incomplete: the layout check had been passing because the countdown finished before it looked; pass BR's fresh-clone suite caught it): the digit and the hint are sized from the room between the top bar and the speedometer, and with no room at all (568 × 320 at 160 % HUD) the hint steps aside. The layout checks now hold the countdown while they look.
+
+### Tests
+- Browser: a back during the crash animation keeps the run (it counts and its results show); notifications inside the phone results panel; a reload mid-run releases the history entry; a lift with two pending fingers.
+- Layout: three notifications plus pop-ups in a run at 160 % HUD and on the results screen; floating notifications never cover any button, headline, score, countdown or pop-up; lock buttons need 44 px (625 checks).
+- Mutation checks: v1.12.53 main.js loses the crashed run on back (runs +0, menu shown); v1.12.53 input.js fails the two-pending-fingers lift.
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.53] — 2026-12-17 — Back gesture, multi-finger steering, notifications (pass BQ)
 
 Fixes from independent regression pass BQ (on v1.12.52). Desktop controls, physics, scoring and ranked-run verification are unchanged.

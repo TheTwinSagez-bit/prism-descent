@@ -33,12 +33,14 @@ const Main = {
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
+    Main.releaseBack(); // a reload mid-run keeps the run's history entry: no run now, so it is taken back (pass BR2)
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
       if (Main._bkSkip) { Main._bkSkip = false; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused') Main.guardBack(); else if (Main.state === 'over' || Main.state === 'dying') Main.quitToMenu();
+      // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') Main.guardBack(); else if (Main.state === 'over') Main.quitToMenu();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));

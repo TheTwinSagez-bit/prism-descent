@@ -193,7 +193,12 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* countdown */
 /* the countdown sits between the HUD's top bar and the speedometer (pass BP3; variables set by UI._hudFit) */
 .screen.cd { padding: max(var(--hudbot, 0px), 16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(var(--hudlow, 0px), 16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-.cd .count { font-size: min(120px, 20vh); }
+.screen.cd { container-type: size; }
+/* sized from the room left between the top bar and the speedometer (short landscape phones at large HUD scales): the
+   digit shrinks, the hint gets smaller and, with no room at all, steps aside (pass BR suite) */
+.cd .count { font-size: min(120px, 20vh, 55cqh); line-height: 1.15; }
+@container (max-height: 150px) { .cd .touch-hint { font-size: 12px; margin-bottom: 4px; } }
+@container (max-height: 95px) { .cd .touch-hint { display: none; } }
 .count { font-size: 120px; font-weight: 900; color: var(--hud); text-shadow: 0 6px 30px #000c; animation: cnt .45s ease-out; }
 @keyframes cnt { from { transform: scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -309,9 +314,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 
 /* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
 @media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
+/* also phones that report hover: a coarse pointer and no fine pointer at all, as UI.touchOnly() (pass BR4) */
+@media (pointer: coarse) and (not (any-pointer: fine)) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } /* (pass BQ: the studio undo / redo were 38 px wide) */
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], input[type=email], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -322,9 +329,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
-/* on the results and pause screens of a phone the notifications sit at the bottom, clear of the headline, the score and
-   Retry / Resume (pass BQ7; they never take taps) */
-@media (max-width: 560px), (max-height: 500px) { #toasts.at-results { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }
+/* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
+.inline-toasts { display: grid; gap: 6px; margin-bottom: 10px; } .inline-toasts:empty { display: none; }
+.inline-toasts .toast { animation: none; box-shadow: none; }
+/* in a run on a phone only the newest notification shows, so the pop-ups below it stay clear (pass BR6) */
+@media (max-width: 560px), (max-height: 500px) { #toasts.below-hud .toast:not(:last-child) { display: none; } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */

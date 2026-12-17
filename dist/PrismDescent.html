@@ -204,7 +204,12 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* countdown */
 /* the countdown sits between the HUD's top bar and the speedometer (pass BP3; variables set by UI._hudFit) */
 .screen.cd { padding: max(var(--hudbot, 0px), 16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(var(--hudlow, 0px), 16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-.cd .count { font-size: min(120px, 20vh); }
+.screen.cd { container-type: size; }
+/* sized from the room left between the top bar and the speedometer (short landscape phones at large HUD scales): the
+   digit shrinks, the hint gets smaller and, with no room at all, steps aside (pass BR suite) */
+.cd .count { font-size: min(120px, 20vh, 55cqh); line-height: 1.15; }
+@container (max-height: 150px) { .cd .touch-hint { font-size: 12px; margin-bottom: 4px; } }
+@container (max-height: 95px) { .cd .touch-hint { display: none; } }
 .count { font-size: 120px; font-weight: 900; color: var(--hud); text-shadow: 0 6px 30px #000c; animation: cnt .45s ease-out; }
 @keyframes cnt { from { transform: scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -320,9 +325,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 
 /* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
 @media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
+/* also phones that report hover: a coarse pointer and no fine pointer at all, as UI.touchOnly() (pass BR4) */
+@media (pointer: coarse) and (not (any-pointer: fine)) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } /* (pass BQ: the studio undo / redo were 38 px wide) */
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], input[type=email], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -333,9 +340,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
-/* on the results and pause screens of a phone the notifications sit at the bottom, clear of the headline, the score and
-   Retry / Resume (pass BQ7; they never take taps) */
-@media (max-width: 560px), (max-height: 500px) { #toasts.at-results { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }
+/* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
+.inline-toasts { display: grid; gap: 6px; margin-bottom: 10px; } .inline-toasts:empty { display: none; }
+.inline-toasts .toast { animation: none; box-shadow: none; }
+/* in a run on a phone only the newest notification shows, so the pop-ups below it stay clear (pass BR6) */
+@media (max-width: 560px), (max-height: 500px) { #toasts.below-hud .toast:not(:last-child) { display: none; } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
@@ -378,7 +387,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.53';
+const VERSION = '1.12.54';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5177,7 +5186,8 @@ const Input = {
   _touchUp(id) {
     const T = Input.touch; T.pts.delete(id); T.order = (T.order || []).filter((k) => k !== id && T.pts.has(k));
     // the steering finger lifted: a finger still down steers at its own position, otherwise touch steering stops
-    if (T.dragId === id) { T.dragId = T.order.length ? T.order[T.order.length - 1] : null; const q = T.dragId != null && T.pts.get(T.dragId); if (q) q.pend = false; }
+    // (through _take, so older pending fingers are settled too and never take it from the new one; pass BR3)
+    if (T.dragId === id) { if (T.order.length) Input._take(T.order[T.order.length - 1]); else T.dragId = null; }
   },
   _th: null,
   // a canvas replaced during a run (Automatic quality dropping anti-aliasing) still receives the events of fingers that
@@ -5291,7 +5301,7 @@ const UI = {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
-    UI.current = name; $('#toasts').classList.toggle('at-results', name === 'results' || name === 'pause');
+    UI.current = name; UI._inl = null;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -5301,6 +5311,12 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
+    // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
+    // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
+    if ((name === 'results' || name === 'pause') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
+      const panel = node.querySelector('.panel');
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); panel.prepend(UI._inl); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+    }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
@@ -5337,12 +5353,16 @@ const UI = {
       el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
   },
   wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
+  // a notification: floating for 4 s, or in the open phone results / pause panel until it closes (UI.show)
+  _putToast(t) {
+    const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
+    for (const o of box.children) if (o.textContent === t.textContent) o.remove();
+    box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
+    while (box.children.length > 3) box.firstChild.remove();
+  },
   toast(msg, title) {
     const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
-    for (const o of $('#toasts').children) if (o.textContent === t.textContent) o.remove();
-    $('#toasts').append(t);
-    setTimeout(() => t.remove(), 4200);
-    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+    UI._putToast(t);
   },
   // Custom → Course codes: name, per-course best, copy code / link, load a code
   coursePanel(C) {
@@ -5378,8 +5398,7 @@ const UI = {
     const rewards = UI.rewards(a[0]);
     const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] }),
       rewards.length ? el('small', { style: { display: 'block', opacity: 0.85 }, text: 'Reward: ' + rewards.join(', ') + ' (Studio)' }) : null));
-    $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
-    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+    UI._putToast(t);
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
@@ -5615,6 +5634,9 @@ const UI = {
     return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
   },
   pop(text, big) {
+    // below any notification showing in a run (pop-ups rise 24 px as they fade; pass BR6)
+    const T = $('#toasts'), vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => c.offsetParent !== null) : [];
+    UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - UI.hudEl.getBoundingClientRect().top + 30)}px)` : '';
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
@@ -6658,12 +6680,14 @@ const Main = {
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
+    Main.releaseBack(); // a reload mid-run keeps the run's history entry: no run now, so it is taken back (pass BR2)
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
       if (Main._bkSkip) { Main._bkSkip = false; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused') Main.guardBack(); else if (Main.state === 'over' || Main.state === 'dying') Main.quitToMenu();
+      // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') Main.guardBack(); else if (Main.state === 'over') Main.quitToMenu();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
