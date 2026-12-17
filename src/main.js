@@ -459,15 +459,19 @@ const Main = {
         const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt * scale; // game time, so slow motion ramps the same (pass AX)
         run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
         const steer = run.steerS;
+        // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
+        const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
+        let xt = aim == null ? null : Render.touchTarget(st, aim);
+        if (xt != null && Input.cfg.invert) xt = -xt; // Mirror World: the mirrored target
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
-        if (st.grounded) Input.touchLanded(); // a swipe's fast fall ends when the sphere lands
+        if (st.grounded) Input.touchLanded(); else Input.touchAirborne(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
         // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
-        if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
+        if (Main.zenActivity(run, xt != null ? clamp(xt / 4, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
@@ -478,8 +482,9 @@ const Main = {
           used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
-          let sv = auto ? Bot.steer(st, run.P, roofBot) : steer;
+          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens) : steer;
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
+          Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
           RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier
           Main.acc -= SIM_DT;
           for (const it of Main.fxq) Main.present(run, it);

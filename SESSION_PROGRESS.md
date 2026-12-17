@@ -518,6 +518,12 @@
 - **Leaderboard phases 1–2** (owner confirmed the leaderboard requirement): scoring moved into `RunSim` (autopilot runs in six modes score identically before and after), Daily runs record their inputs, and `server/verify.js` re-simulates them. Verified end to end: a Daily run played in the page through `Main.update` verifies in Node to the same score and statistics.
 - **v1.12.41, "Leaderboard groundwork and swipe-return fix (pass BG)":** local: unit 82, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 90, deploy 10.
 
+- **v1.12.41 CI** and Pages green.
+- **Leaderboard phase 3** (client online layer, off unless configured; `server/mock.js`; 33 Node + 1 browser test) is parked on branch `wip/leaderboard-phase3`, unreleased, because the owner's absolute-touch request came first.
+- **Regression pass BH** (v1.12.41): fresh-clone suite green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, score 57, verify 29, browser 90, deploy 10); the review found no P0/P1, one P2 (BH1, touch) and one P3 (BH2), and confirmed RunSim equivalent to the old code (132 runs, all modes) and Daily recordings faithful. The count stays at 0 (P2).
+- **Owner request: absolute touch steering.** Inspected the relative drag steering, the camera (it follows the sphere sideways, so a live screen-to-track mapping would run away from a held finger) and the physics. Design: the finger maps onto the track through the follow camera's settled, centred pose at the sphere's depth; a per-step controller steers there through the normal physics; targets stay on the track. Swipes kept.
+- **v1.12.42, "Absolute touch steering (owner request; pass BH)":** local: unit 82, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 91, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

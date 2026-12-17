@@ -340,7 +340,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.41';
+const VERSION = '1.12.42';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2559,6 +2559,16 @@ const Physics = {
     }
   },
   // One fixed step. P = track params, opts: {lethal, invincible, sens}. ev = event sink (array).
+  // absolute touch steering: the steering input that takes the sphere to lateral position xt and holds it there, through
+  // the normal momentum steering (no teleporting; curves, banks, collisions and edges all still apply). Evaluated every
+  // physics step, so it behaves the same at any frame rate. gain = Touch sensitivity (0.3 to 2.5).
+  aimSteer(st, P, xt, gain = 1) {
+    const v = st.vs, lag = 1 / (8 + 0.1 * v), row = Track.rowAt(st.s);
+    const F = st.grounded && row ? Physics.sideForce(row, v) : 0; // lean against the outward push in curves / banks
+    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5));
+    const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
+    return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
+  },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
     st.t += dt;
@@ -3665,6 +3675,48 @@ const Render = {
     return true; },
   // the FOV the camera eases towards: setting + speed zoom + boost kick, widened on portrait / narrow screens so at
   // least ~62° stays visible horizontally (capped at 108°). Shared by play and the paused-camera restore (pass AL)
+  // absolute touch steering: the lateral track position x under screen x px (CSS px), as seen by the follow camera in
+  // its settled pose with the sphere centred on the track (the camera follows the sphere sideways, so mapping through
+  // the live camera would run away from a held finger). The cross-section at the sphere (TOUCH_REF units ahead) is
+  // projected with the current field of view, aspect ratio and view offset, so every screen size and orientation maps
+  // the same way; outside the sampled range the mapping is extended linearly. Returns null without a 3D view.
+  TOUCH_REF: 0, TOUCH_L: 12,
+  touchTarget(st, px) {
+    const cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
+    if (!cam || !cv || !st) return null;
+    const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
+    const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], q: [0, 0, 0] });
+    const C = T.cam, O = Render.origin, back = 6.4, up = Render.camUp, h = st.h + PHYS.R;
+    C.copy(cam, false);
+    const p = Track.world(st.s, 0, h, T.p, T.b), b = T.b;
+    C.position.set(p[0] - b[0] * back + b[6] * up - O[0], p[1] - b[1] * back + b[7] * up + 0.4 - O[1], p[2] - b[2] * back + b[8] * up - O[2]);
+    const a = Track.world(st.s + 14, 0, 0.4 + Render.lookH * 0.85, T.a);
+    C.lookAt(a[0] - O[0], a[1] - O[1], a[2] - O[2]); C.updateMatrixWorld(true);
+    const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
+    let u0 = null, x0 = 0, u1 = null, x1 = 0;
+    for (let i = 0; i < N; i++) {
+      const x = -L + 2 * L * i / (N - 1), q = Track.world(st.s + Render.TOUCH_REF, x, h, T.q);
+      const ux = T.v.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(C).x;
+      if (i === 0) { u0 = ux; x0 = x; }
+      if (u1 !== null && (u - u1) * (u - ux) <= 0 && ux !== u1) return Render.touchClamp(st, x1 + (x - x1) * (u - u1) / (ux - u1));
+      u1 = ux; x1 = x;
+    }
+    // outside the sampled range: extend the end segments linearly
+    if (u1 === u0) return Render.touchClamp(st, 0);
+    const slope = (x1 - x0) / (u1 - u0);
+    return Render.touchClamp(st, x0 + (u - u0) * slope);
+  },
+  // a finger beside the track holds the sphere at the track's edge rather than steering it off: targets are kept within
+  // the pieces of the next stretch (moving tiles at either end of their travel; gaps skipped)
+  touchClamp(st, x) {
+    let lo = Infinity, hi = -Infinity;
+    for (let s = st.s; s <= st.s + Render.TOUCH_REF + 12; s += ROW) {
+      const r = Track.rowAt(s); if (!r) continue;
+      for (const t of r.tiles) { const m = Math.abs(t.mv || 0); if (t.x0 - m < lo) lo = t.x0 - m; if (t.x1 + m > hi) hi = t.x1 + m; }
+    }
+    if (!(hi - lo > 2 * PHYS.R)) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
+    return clamp(x, lo + PHYS.R, hi - PHYS.R);
+  },
   fovTarget(st) {
     const g = Render.gfx || GFX_PRESETS.medium;
     let f = g.fov + (g.reducedMotion ? 0 : clamp(((st ? st.vs : 0) - 25) * 0.18, 0, 14) + Render.fovKick);
@@ -4553,7 +4605,7 @@ function keyName(code) { if (!code) return '—'; if (KEY_NAMES[code]) return KE
 const Input = {
   down: new Set(), cfg: null, onAction: null, capturing: null,
   // touch: ids = held on-screen steer buttons; pts = fingers on the playfield (drag steering + swipes); steer = drag value
-  touch: { left: false, right: false, steer: 0, ids: new Map(), drop: false, pts: new Map(), dragId: null },
+  touch: { left: false, right: false, ids: new Map(), drop: false, pts: new Map(), order: [], dragId: null, air: false, groundT: 0, airT: 0 },
   pad: { steer: 0, prev: [], connected: false, navT: 0, drop: false },
   init(cfg) {
     Input.cfg = cfg;
@@ -4611,7 +4663,6 @@ const Input = {
     for (const c of k.left) if (Input.down.has(c)) { s -= 1; break; }
     for (const c of k.right) if (Input.down.has(c)) { s += 1; break; }
     if (Input.touch.left) s -= Input.cfg.touchSens; if (Input.touch.right) s += Input.cfg.touchSens;
-    s += Input.touch.steer; // drag steering (already scaled by touch sensitivity)
     s += Input.pad.steer;
     s = clamp(s, -1, 1);
     return Input.cfg.invert ? -s : s;
@@ -4666,42 +4717,47 @@ const Input = {
   },
   // ---- touch ----
   // Playfield gestures (touch layout).
-  // Drag: the steering finger's sideways movement steers through a rubber-band anchor: steer = (x - anchor) / R, the
-  // anchor trailing the finger once it is a full deflection away. Moving back eases off through neutral into the
-  // other direction without lifting; touching down steers nothing. The first finger steers; another finger takes over
-  // only with a deliberate sideways move (more than takeoverD() px within SWIPE_T s, mostly sideways, not in or after a
-  // swipe, never in its first GRACE s, so a landing slip does not count), and then steers from where that move began.
-  // Lifting the steering finger releases the steering.
+  // Steering is absolute: the sphere steers toward the point of the track under the steering finger (Input.touchAim()
+  // gives its screen x; Render.touchTarget maps it through the camera onto the track; Physics.aimSteer steers there
+  // through the normal physics every step). Touching down sets a new target at once; dragging moves it; holding still
+  // keeps it; lifting the finger stops touch steering. The newest finger steers; when it lifts, a finger still down
+  // takes over at its own position.
   // Swipes: a quick, clearly vertical stroke (at least swipeD() px within SWIPE_T s, |dy| >= SWIPE_DOM |dx|, judged by
   // the straight line from any point of that window to the finger, so jitter at any event rate does not matter) by any
   // finger, also mid-drag. Up = one jump through the normal jump action (its buffer included); down = fast fall while
   // airborne, held until that finger lifts, moves back up, or the sphere lands; a down swipe never jumps. Each stroke
   // acts once. After a swipe, that finger makes no swipe for SWIPE_LOCK s, and its return stroke never swipes: the
   // return lasts until the finger is back past where the swipe began, turns back deliberately, or holds still for
-  // SWIPE_HOLD s (positions, not event timing, decide this). Steering holds still during a vertical stroke or a return.
-  SWIPE_T: 0.16, SWIPE_DOM: 2, SWIPE_LOCK: 0.25, SWIPE_HOLD: 0.25, GRACE: 0.08, TAKEOVER: 0.3,
-  // full deflection: shrinks with Touch sensitivity, but never so wide that full lock is out of a thumb's reach
-  dragR() { const m = Math.min(window.innerWidth, window.innerHeight); return clamp(0.1 * m / (Input.cfg.touchSens || 1), 18, Math.max(18, 0.25 * m)); },
-  // a deliberate takeover move: a fraction of a deflection, but never less than a landing slip at high sensitivity
-  takeoverD() { return Math.max(Input.TAKEOVER * Input.dragR(), 0.03 * Math.min(window.innerWidth, window.innerHeight)); },
+  // SWIPE_HOLD s; the opposite direction stays off until it is back past that start (pass BG1), or until the sphere has
+  // been on the ground and the finger at the same height (sideways steering allowed) for SETTLE s (pass BH1). The aim holds still
+  // during a vertical stroke or a return, so a swipe does not pull the sphere sideways; a swipe by a finger that has
+  // just touched down while another finger steers hands the steering back to that finger (two-thumb play).
+  SWIPE_T: 0.16, SWIPE_DOM: 2, SWIPE_LOCK: 0.25, SWIPE_HOLD: 0.25, SETTLE: 0.45,
   swipeD() { return Math.max(30, 0.045 * window.innerHeight); },
   clearTouch() {
-    const T = Input.touch; T.ids.clear(); T.pts.clear(); T.dragId = null; T.steer = 0; T.left = T.right = T.drop = false;
+    const T = Input.touch; T.ids.clear(); T.pts.clear(); T.order = []; T.dragId = null; T.left = T.right = T.drop = false;
   },
   // the sphere landed: a swipe's fast fall ends (also checked in touchSwipeDrop, whatever the frame timing)
-  touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
+  touchLanded(t) { const T = Input.touch; if (T.air) { T.air = false; T.groundT = t != null ? t : performance.now() / 1000; } for (const p of T.pts.values()) p.drop = false; },
+  touchAirborne(t) { const T = Input.touch; if (!T.air) { T.air = true; T.airT = t != null ? t : performance.now() / 1000; } },
   _touchDown(id, x, y, t) {
     const T = Input.touch;
-    T.pts.set(id, { x, y, ax: x, t0: t, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0, ban: 0 });
-    if (T.dragId == null) T.dragId = id;
-    Input._touchSteer();
+    T.pts.set(id, { x, y, aim: x, t0: t, vy: y, vt: t, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0, ban: 0 });
+    T.order = (T.order || []).filter((k) => k !== id && T.pts.has(k)).concat([id]);
+    T.dragId = id; // a new touch is a new target, at once
   },
+  // the steering finger's screen x (CSS px), or null when no finger steers
+  touchAim() { const T = Input.touch, p = T.dragId != null && T.pts.get(T.dragId); return p ? p.aim : null; },
   _touchMove(id, x, y, t) {
     const T = Input.touch, p = T.pts.get(id); if (!p) return;
     const mx = x - p.x, my = y - p.y; p.x = x; p.y = y;
-    const W = Input.SWIPE_T, h = p.hist, D = Input.swipeD(), R = Input.dragR();
+    const W = Input.SWIPE_T, h = p.hist, D = Input.swipeD();
     // a swipe's return stroke (blk = its direction, +1 down / -1 up; r = position along it): it ends once the finger
     // is back past where the swipe began (ry), turns back by 0.15 D after returning, or stays within 3 px for SWIPE_HOLD s
+    // a swipe's opposite also comes back once the finger has settled at its new height with the sphere on the ground
+    // (pass BH1): measured from the later of landing and the finger's last vertical move, so a re-centring right after a
+    // fast fall's landing never jumps. This ends the return too, and the next stroke is measured from the resting point.
+    if (p.ban && (T.air ? T.airT : t) - Math.max(p.vt, T.groundT) >= Input.SETTLE) { p.ban = 0; p.blk = 0; }
     const ret = !!p.blk; // this move belongs to a return (even the one that ends it)
     if (p.blk) {
       const r = p.blk * y;
@@ -4715,6 +4771,7 @@ const Input = {
     // fast-falls (pass BG1). A hold or turn back above only re-enables the same direction. From there the opposite swipe
     // needs a full stroke of its own.
     if (p.ban && p.ban * y >= p.ban * p.ry) { p.ban = 0; h.length = 0; }
+    if (Math.abs(y - p.vy) > 0.3 * D) { p.vy = y; p.vt = t; }
     h.push([t, x, y]);
     while (h.length > 2 && t - h[1][0] >= W) h.shift();
     // where the finger was at time u (interpolated between samples; the oldest sample if u is before it)
@@ -4734,21 +4791,16 @@ const Input = {
       if (dy <= -D && (upY === null || q[2] > upY)) upY = q[2];
       if (dy >= D && (dnY === null || q[2] < dnY)) dnY = q[2];
     }
-    // a vertical stroke or a swipe's return under way: steering holds still meanwhile
+    // a vertical stroke or a swipe's return under way: the aim holds still meanwhile; otherwise it follows the finger
     const stroke = hold || (ret && Math.abs(my) >= Math.abs(mx));
-    // steering: another finger takes over only with a deliberate sideways move, steering from where that move began
-    if (T.dragId !== id && !stroke && !ret && t >= p.lock && t - p.t0 >= Input.GRACE) {
-      const w = at(Math.max(t - W, p.t0 + Input.GRACE)), wdx = x - w[1];
-      if (Math.abs(wdx) > Input.takeoverD() && Math.abs(wdx) > Math.abs(y - w[2])) { T.dragId = id; p.ax = w[1]; }
-    }
-    if (T.dragId === id) {
-      if (stroke) p.ax += mx; // keep the steer value through a jump / fast-fall flick
-      else if (x > p.ax + R) p.ax = x - R; else if (x < p.ax - R) p.ax = x + R; // rubber band
-      Input._touchSteer();
-    }
+    if (!stroke) p.aim = x;
     // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
-    const fired = (dir, from) => { p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; h.length = 0; h.push([t, x, y]); };
+    const fired = (dir, from) => {
+      p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
+      // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
+      if (T.dragId === id && t - p.t0 <= 2 * W) { const o = T.order.filter((k) => k !== id && T.pts.has(k)); if (o.length) T.dragId = o[o.length - 1]; }
+    };
     if (t >= p.lock && !p.blk && p.ban !== -1 && p.up && upY !== null) {
       p.up = false; p.top = y; p.drop = false; fired(-1, upY);
       if (Input.onAction) Input.onAction('jump');
@@ -4761,13 +4813,9 @@ const Input = {
     if (!p.dn && p.bot - y >= D * 0.5) { p.dn = true; p.bot = y; p.drop = false; } // moved back up: fast fall ends
   },
   _touchUp(id) {
-    const T = Input.touch; T.pts.delete(id);
-    if (T.dragId === id) T.dragId = null; // the steering finger lifted: steering is released until another finger steers
-    Input._touchSteer();
-  },
-  _touchSteer() {
-    const T = Input.touch, p = T.dragId != null && T.pts.get(T.dragId);
-    T.steer = p ? clamp((p.x - p.ax) / Input.dragR(), -1, 1) : 0;
+    const T = Input.touch; T.pts.delete(id); T.order = (T.order || []).filter((k) => k !== id && T.pts.has(k));
+    // the steering finger lifted: a finger still down steers at its own position, otherwise touch steering stops
+    if (T.dragId === id) T.dragId = T.order.length ? T.order[T.order.length - 1] : null;
   },
   _th: null,
   // a canvas replaced during a run (Automatic quality dropping anti-aliasing) still receives the events of fingers that
@@ -5625,7 +5673,7 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Drag left or right anywhere on the screen.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Touch or drag where you want the sphere to go.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
         Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.') : null,
@@ -5679,7 +5727,7 @@ UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Drag to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return ['Touch where to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }
 
 ;PD_LOAD(91,"ui.js");</script>
@@ -6520,15 +6568,19 @@ const Main = {
         const rate = (fast ? 1 / 0.035 : 1 / 0.1) * dt * scale; // game time, so slow motion ramps the same (pass AX)
         run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
         const steer = run.steerS;
+        // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
+        const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
+        let xt = aim == null ? null : Render.touchTarget(st, aim);
+        if (xt != null && Input.cfg.invert) xt = -xt; // Mirror World: the mirrored target
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
-        if (st.grounded) Input.touchLanded(); // a swipe's fast fall ends when the sphere lands
+        if (st.grounded) Input.touchLanded(); else Input.touchAirborne(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
         // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
-        if (Main.zenActivity(run, raw, st.drop) || auto) run.lastInput = run.time;
+        if (Main.zenActivity(run, xt != null ? clamp(xt / 4, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,
@@ -6539,8 +6591,9 @@ const Main = {
           used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
-          let sv = auto ? Bot.steer(st, run.P, roofBot) : steer;
+          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens) : steer;
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
+          Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
           RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier
           Main.acc -= SIM_DT;
           for (const it of Main.fxq) Main.present(run, it);

@@ -2,6 +2,32 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.42] — 2026-12-17 — Absolute touch steering (owner request; pass BH)
+
+Touch steering is now absolute, as the owner asked: the sphere goes to the point of the track under your finger. This replaces the relative drag steering of 1.12.36–1.12.41. Also fixes what regression pass BH (an independent full review of `src/` on v1.12.41) found: one P2 in the touch gestures and one P3 (KNOWN_ISSUES BH1–BH2). Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall and the physics are unchanged. Touch results are from emulated touch in Chromium; no real phone was available.
+
+### Changed — touch steering
+- **Touch where you want to go:** touching the playfield sets the target to the point of the track under the finger. Dragging moves the target continuously; holding still keeps the sphere there; lifting the finger stops touch steering (the sphere rolls on as usual); touching somewhere else sets a new target at once.
+- **No teleporting:** the sphere travels to the target through the normal momentum steering, every physics step, so curves, banks, collisions, edges and the lateral speed limit all still apply, and the same touch gives the same path at 30, 60 or 144 fps.
+- **Perspective-correct mapping:** the finger's screen position is projected onto the track at the sphere's depth through the follow camera (its settled pose with the sphere centred, because the camera follows the sphere sideways and a live mapping would run away from a held finger), using the current field of view, aspect ratio and orientation. Portrait screens span about the track's width; in landscape the track covers the middle of the screen, as drawn.
+- **Never off the side on purpose:** a finger beside the track holds the sphere at the track's edge (targets stay within the pieces of the next stretch, moving tiles at either end of their travel).
+- **Fingers:** the newest finger steers; when it lifts, a finger still down steers from where it is. A quick swipe by a finger that has just touched down while another one steers hands the steering straight back (two-thumb play: one steers, the other swipes).
+- **Swipes unchanged:** swipe up to jump, swipe down in the air to fast-fall, with the same thumb or another. The aim holds still during a vertical swipe, so swiping does not pull the sphere sideways. Diagonal drags steer and neither jump nor fast-fall.
+- **Touch sensitivity** now sets how firmly the sphere is pulled to the target.
+- Hints: "Touch where to steer • Swipe up to jump • Swipe down to fast-fall."; the tutorial says "Touch or drag where you want the sphere to go."
+- Ranked runs: the steering the controller produces is what Daily recordings store, so touch-steered Daily runs verify exactly (tested).
+
+### Fixed (pass BH)
+- **After a swipe, the opposite swipe from the same thumb was lost until it went back past the swipe's start (BH1, P2; from the 1.12.41 BG1 fix):** e.g. fast-fall onto a platform, rest the thumb low, then swipe up to jump the next gap: no jump. The opposite direction now also comes back once the sphere has been on the ground and the thumb at the same height (sideways steering allowed) for 0.45 s; a quick re-centring right after a fast fall's landing still never jumps (BG1).
+- **Effect and event queues could replay after an exception in a step (BH2, P3):** both are cleared before every physics step.
+
+### Tests
+- New browser test (portrait and landscape, emulated): the same touch gives the same path at 30, 60 and 144 fps and reaches its target; the sphere never moves faster sideways than the physics allows (no teleport); lethal Classic, Precision and Rooftop courses are navigated for 25 s by a finger placed over the safe line (real TouchEvents, jumps through the jump action); a touch-steered Daily run verifies to the same score with `server/verify.js`.
+- Device-profile tests (Pixel 5 and iPhone 13 viewports, landscape): touching left, centre and right reaches and holds the point under the finger; dragging moves the target; lifting stops steering; re-touching retargets; swipes, diagonals, scrolling and clearing as before.
+- Edge cases: newest finger steers and hands back on lift; swipe arcs keep the aim; a second thumb's flick hands the steering back; settled-thumb swipes (BH1) and quick re-centring (BG1); sensitivity; canvas swap mid-drag.
+- Probe (not in the suite): 24 lethal two-minute runs (Classic, Precision, Rooftop, Hardcore × 3 seeds × portrait / landscape) steered only by finger placement: all survived (7–10 km each).
+- Mutation checks: 6 of 6 mutants fail a test (aim moving during a swipe, no hand-back after a second thumb's flick, settling ignoring the landing, settling keeping the return block, no edge clamp, sensitivity ignored).
+
 ## [1.12.41] — 2026-12-17 — Leaderboard groundwork and swipe-return fix (pass BG)
 
 Phases 1 and 2 of the online Daily leaderboard (ONLINE_LEADERBOARD.md), and the fix for what regression pass BG (an independent full review of `src/` on v1.12.40) found in the touch gestures: one P1 and two P3 (KNOWN_ISSUES BG1–BG3). Nothing online is added yet: no network code, no accounts, no new screens. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.

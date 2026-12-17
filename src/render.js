@@ -822,6 +822,48 @@ const Render = {
     return true; },
   // the FOV the camera eases towards: setting + speed zoom + boost kick, widened on portrait / narrow screens so at
   // least ~62° stays visible horizontally (capped at 108°). Shared by play and the paused-camera restore (pass AL)
+  // absolute touch steering: the lateral track position x under screen x px (CSS px), as seen by the follow camera in
+  // its settled pose with the sphere centred on the track (the camera follows the sphere sideways, so mapping through
+  // the live camera would run away from a held finger). The cross-section at the sphere (TOUCH_REF units ahead) is
+  // projected with the current field of view, aspect ratio and view offset, so every screen size and orientation maps
+  // the same way; outside the sampled range the mapping is extended linearly. Returns null without a 3D view.
+  TOUCH_REF: 0, TOUCH_L: 12,
+  touchTarget(st, px) {
+    const cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
+    if (!cam || !cv || !st) return null;
+    const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
+    const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], q: [0, 0, 0] });
+    const C = T.cam, O = Render.origin, back = 6.4, up = Render.camUp, h = st.h + PHYS.R;
+    C.copy(cam, false);
+    const p = Track.world(st.s, 0, h, T.p, T.b), b = T.b;
+    C.position.set(p[0] - b[0] * back + b[6] * up - O[0], p[1] - b[1] * back + b[7] * up + 0.4 - O[1], p[2] - b[2] * back + b[8] * up - O[2]);
+    const a = Track.world(st.s + 14, 0, 0.4 + Render.lookH * 0.85, T.a);
+    C.lookAt(a[0] - O[0], a[1] - O[1], a[2] - O[2]); C.updateMatrixWorld(true);
+    const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
+    let u0 = null, x0 = 0, u1 = null, x1 = 0;
+    for (let i = 0; i < N; i++) {
+      const x = -L + 2 * L * i / (N - 1), q = Track.world(st.s + Render.TOUCH_REF, x, h, T.q);
+      const ux = T.v.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(C).x;
+      if (i === 0) { u0 = ux; x0 = x; }
+      if (u1 !== null && (u - u1) * (u - ux) <= 0 && ux !== u1) return Render.touchClamp(st, x1 + (x - x1) * (u - u1) / (ux - u1));
+      u1 = ux; x1 = x;
+    }
+    // outside the sampled range: extend the end segments linearly
+    if (u1 === u0) return Render.touchClamp(st, 0);
+    const slope = (x1 - x0) / (u1 - u0);
+    return Render.touchClamp(st, x0 + (u - u0) * slope);
+  },
+  // a finger beside the track holds the sphere at the track's edge rather than steering it off: targets are kept within
+  // the pieces of the next stretch (moving tiles at either end of their travel; gaps skipped)
+  touchClamp(st, x) {
+    let lo = Infinity, hi = -Infinity;
+    for (let s = st.s; s <= st.s + Render.TOUCH_REF + 12; s += ROW) {
+      const r = Track.rowAt(s); if (!r) continue;
+      for (const t of r.tiles) { const m = Math.abs(t.mv || 0); if (t.x0 - m < lo) lo = t.x0 - m; if (t.x1 + m > hi) hi = t.x1 + m; }
+    }
+    if (!(hi - lo > 2 * PHYS.R)) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
+    return clamp(x, lo + PHYS.R, hi - PHYS.R);
+  },
   fovTarget(st) {
     const g = Render.gfx || GFX_PRESETS.medium;
     let f = g.fov + (g.reducedMotion ? 0 : clamp(((st ? st.vs : 0) - 25) * 0.18, 0, 14) + Render.fovKick);

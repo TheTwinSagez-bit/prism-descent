@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BH (independent full review of `src/` on v1.12.41)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BH1 | P2 (touch) | After a swipe, the opposite swipe from the same finger was lost until it went back past the swipe's start (the BG1 fix was too strict), e.g. a jump after fast-falling onto a platform | ✅ fixed in 1.12.42 (the opposite direction also returns after 0.45 s settled on the ground) |
+| BH2 | P3 (robustness) | Effect / event queues could replay after an exception in a step | ✅ fixed in 1.12.42 (cleared before every step) |
+| BH-n1 | note (leaderboard) | Runs over 30 min are not recorded to the end; verifying a full 30-min recording took 1.0–1.2 s in Node (2 s free-tier budget); pauses are not in the recording | Phase 4: mark full recordings unrankable, measure on the Edge Function |
+| BH-n2 | note (touch, 1.12.42) | With absolute steering, a very wide Custom track can be wider than a portrait screen at the sphere's depth; its outermost strips are then out of a finger's reach (keyboard / arrows still reach them) | Accepted |
+
 ## Found by regression pass BG (independent full review of `src/` on v1.12.40; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|
