@@ -60,6 +60,16 @@ The browser suite's soak measured an average `Main.update` of 0.20 ms and 0.34 m
 - **Change:** `fmtNum` now uses a hand-written thousands formatter: 0.37 → 0.13 µs per call in a Node microbenchmark. A unit test checks it gives the same text as `toLocaleString('en-US')`.
   - The HUD already writes to the DOM only when a value changes (`UI._set`), so no other change was justified by the profile.
 
+## v1.14.0 check (Depth & Feedback)
+Container only (headless Chromium, SwiftShader software GL): relative numbers, not device frame rates. Baseline is the frozen v1.13.3 build; `tools/shots.js` (seeded Classic run BASELINE-1, Medium preset, autopilot).
+| View | Build | JS ms/frame median (0 / 600 / 2000 / 5000 m) | software-GPU ms median | draw calls | heap |
+|---|---|---|---|---|---|
+| Phone 390×844 @2x | 1.13.3 | 0.6 / 0.4 / 0.5 / 0.4 | 22 / 23 / 28 / 23 | 13–16 | 11 MB |
+| Phone 390×844 @2x | 1.14.0 | 1.0 / 0.6 / 0.6 / 0.5 | 27 / 32 / 25 / 25 | 14–18 | 10 MB |
+| Desktop 1280×720 | 1.13.3 | 0.6 / 0.5 / 0.5 / 0.3 | 16 / 16 / 23 / 15 | 13–16 | 13 MB |
+| Desktop 1280×720 | 1.14.0 | 0.6 / 0.6 / 0.5 / 0.3 | 18 / 24 / 18 / 20 | 14–24 | 12 MB |
+The 1.14.0 run passes different biomes at the same distances (sectors now change earlier), so single cells are not like for like; the interleaved `tests/abbench.js` comparison on identical courses is the better measure: B/A 1.089, 1.040, 1.040 over three runs (median +4 %). 24 draw calls appear only while pickup rings play (0.35 s each, at most four).
+
 ## Known costs / next steps
 - Bloom is a full-resolution extra pass (KNOWN_ISSUES R3).
 - Floor/grid shading is per-pixel; on Ultra Low the shader is already simplified.

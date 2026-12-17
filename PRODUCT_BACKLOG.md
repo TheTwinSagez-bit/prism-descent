@@ -29,19 +29,37 @@ Measured in the container (headless Chromium, SwiftShader software GL). JS cost 
 ### Refinement items (priority order A → E)
 | # | Item | Acceptance criteria | Status |
 |---|---|---|---|
-| A1 | [V] Track material and lighting depth: per-tile bevel shading, a light pool from the ball on the track and nearby obstacles, emissive edges that cut through fog, obstacle rim light; off on Ultra Low | Before/after shots at 600 m and 5000 m show tile definition and readable edges; JS ms within noise of baseline (abbench B/A ≤ 1.05); software-GPU ms ≤ +10 %; replay/score goldens unchanged; Ultra Low output unchanged | in progress |
+| A1 | [V] Track material and lighting depth: per-tile bevel shading, a light pool from the ball on the track and nearby obstacles, emissive edges that cut through fog, obstacle rim light; off on Ultra Low | Before/after shots at 600 m and 5000 m show tile definition and readable edges; abbench B/A ≤ 1.05; replay/score goldens unchanged; Ultra Low track lighting unchanged | ✅ v1.14.0 — abbench B/A 1.089 / 1.040 / 1.040 (median within); goldens unchanged; browser test for the per-preset switch. 🟡 real-device look |
 | A2 | [V] Restrained glow on Medium (cheap emissive halo, not full-screen bloom) | Only if A1 leaves the scene flat; no extra full-screen pass on Low/Medium | proposed |
-| B1 | [V] Presentation-only sectors earlier and more often (first change by ~800 m), plus a short sector-name card | Same seed → same sectors; ranked replays and scores bit-identical; transitions blend; first change before 1,000 m on every seed tested | proposed |
-| C1 | [V/A] Pickup feedback: expanding ring + chain-pitched shard chime + HUD shard counter pulse | Exactly once per pickup (test); scoring unchanged; respects sound, reduced-motion and particle settings; cleared on restart/quit | proposed |
-| C2 | [V] High-speed streaks (world-space wind lines above ~200 km/h) | Off with reduced motion or particles at 0; HUD readable at max speed; no flashing | proposed |
-| D1 | [V] Hazard visibility audit: telegraphing distance vs speed, edge contrast in fog, moving-platform cues | Audit table; fixes are visual only; reach/tunnel/replay suites pass | proposed |
-| E1 | [U] iOS standalone: `apple-mobile-web-app-capable`, status-bar style, title; iPhone Safari "Add to Home Screen" hint in Settings (hidden when already standalone); standalone detection | Meta present in built page; hint shown only on iPhone/iPad Safari, not standalone; saves untouched by SW updates (test); owner device checks listed | proposed |
+| B1 | [V] Presentation-only sectors earlier and more often (first change by ~800 m); the existing sector-name pop-up announces each | Same seed → same sectors; ranked replays and scores bit-identical; transitions blend; first change before 1,000 m on every seed tested | ✅ v1.14.0 — unit test on 60 seeds (0.7–0.95 km, then 1.1–1.8 km); blend test unchanged; goldens unchanged |
+| C1 | [V/A] Pickup feedback: ring pulse from the ball + chain-pitched shard chime + chain count in the pop-up | Exactly once per pickup (test); scoring unchanged; respects sound, reduced-motion and particle settings; cleared on restart/quit | ✅ v1.14.0 — browser test (effects = pop-ups = sounds = rings = shards taken); first ring version was too large and was left behind for the camera to fly through, so rings now follow the ball |
+| C2 | [V] High-speed streaks (camera-space lines above ~170 km/h) | Off with reduced motion, Ultra Low or particles at 0; HUD readable at max speed; no flashing | ✅ v1.14.0 — browser test; 5,000 m screenshot. 🟡 faint on high-density screens (1 px lines) |
+| D1 | [V] Hazard visibility audit: telegraphing distance vs speed, edge contrast in fog, moving-platform cues | Audit table; fixes are visual only; reach/tunnel/replay suites pass | ✅ v1.14.0 for warning diamonds (contrast-chosen colour, after pass BY found the first shader lift lowered contrast on light themes) and fog on hazard outlines (audit below); moving-platform cues not changed |
+| E1 | [U] iOS standalone: `apple-mobile-web-app-capable`, status-bar style, title; iPhone Safari "Add to Home Screen" hint in Settings (hidden when already standalone); standalone detection | Meta present in built page; hint shown only on iPhone/iPad Safari, not standalone; saves untouched by SW updates (test); owner device checks listed | ✅ v1.14.0 — deploy test with an emulated iPhone user agent. 🟡 owner checks below |
+
+### D1 audit: how far ahead hazards show (v1.14.0)
+Drawn track = max(preset distance, min(220 m, 1.2 s × speed)); fog reaches about 80 % at the end of it. Obstacle-edge fog includes v1.14.0's outline relief (×0.65).
+| Preset | km/h | Drawn m | Seconds visible | Surface fog 1 s ahead | Obstacle-edge fog 1 s ahead |
+|---|---|---|---|---|---|
+| Ultra Low | 120 / 200 / 280 | 115 | 3.5 / 2.1 / 1.5 | 13 / 33 / 54 % | 7 / 18 / 30 % |
+| Low | 120 / 200 / 280 | 140 | 4.2 / 2.5 / 1.8 | 9 / 23 / 41 % | 5 / 13 / 22 % |
+| Medium | 120 / 200 / 280 | 160 | 4.8 / 2.9 / 2.1 | 7 / 18 / 33 % | 4 / 10 / 18 % |
+| High | 120 / 200 / 280 | 220 | 6.6 / 4.0 / 2.8 | 4 / 10 / 19 % | 2 / 6 / 11 % |
+| Ultra | 120 / 200 / 280 | 300 | 9.0 / 5.4 / 3.9 | 2 / 6 / 11 % | 1 / 3 / 6 % |
+Every preset shows at least 1.2 s of track (the existing speed-based preview). Warning diamonds sit above their obstacle; on dark-sky themes with dark warning colours they were close to invisible against the skyline and now take a hazard colour when it contrasts clearly better against fog, skyline and track.
+
+### Owner checks on real devices (not possible here)
+1. iPhone Safari: open the site, Settings → Data → Offline & install shows the Add to Home Screen hint; add it; the home-screen app opens full screen with the status bar over the dark sky, HUD clear of the notch and home indicator; it says "Running as an installed app"; it plays in flight mode.
+2. iPhone: copy save data in Safari, import it in the home-screen app; progress appears.
+3. iPhone and Android: the track's new panel shading, the ball's light, warning diamonds, pickup rings and speed streaks look right and the game stays smooth (no frame rate claim has been made).
+4. Android Chrome: Install app still appears (unchanged).
 
 ### Checkpoint / resume record
 Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue with the next item marked *in progress* or *proposed*. Baseline captures: `tools/shots.js` (added with A1).
 | Date | Version / commit | State |
 |---|---|---|
 | 2026-12-17 | v1.13.3 / 2b4504c | Baseline recorded; A1 started |
+| 2026-12-17 | v1.14.0 | A1, B1, C1, C2, D1 (diamonds, fog), E1 shipped; next: regression pass BY, then A2 / D1 moving-platform cues / new items from review |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)

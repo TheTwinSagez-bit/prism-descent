@@ -2,6 +2,42 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.14.0] — 2026-12-17 — Depth & Feedback: lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home screen
+
+The first release of the owner's refinement directive, which follows a written review of the owner's iPhone play (graphics 6.5/10; suggestions: more lighting and detail, more variety with distance, more satisfying pickups, a stronger sense of speed, clearer hazards, a home-screen app). Everything here is presentation: courses, physics, scoring, replays, ranked verification and saves are unchanged (the replay and score goldens pass untouched). Baseline, acceptance criteria and evidence are in PRODUCT_BACKLOG.md.
+
+### Added
+- **Lighting depth (A1):** track tiles are shaded like slightly raised panels (darker toward their seams); the ball lights the track and obstacles around it in its own glow colour; glowing track edges carry further through the fog than the surface, so the track's outline reads further ahead; obstacles get a rim of hazard glow where they turn away from the camera. Off on Ultra Low, which keeps the plain look.
+- **Pickup chains (C1):** shards taken within 1.5 s of each other form a chain: the chime climbs a pentatonic scale, the pop-up counts the chain ("Shard ×3 +25"), and a glow ring pulses out from the ball (smaller and shorter with reduced motion; none with particles off). Exactly one effect per shard (tested); cleared when a run starts.
+- **Speed streaks (C2):** thin lines rush past the camera above about 170 km/h, more and longer with speed, kept away from the track in the middle of the view. Only during play (gone at once on results, pause and menus); off with reduced motion, on Ultra Low and with particles off.
+- **iPhone / iPad home screen (E1):** the page declares itself a full-screen home-screen web app (dark translucent status bar; the layout already pads the notch and home indicator). On iPhone/iPad Safari, Settings → Data → Offline & install explains Share → "Add to Home Screen" and how to carry progress over (iOS gives the home-screen app its own storage). Installed, it says so instead. No fullscreen button is offered on iPhone, as before.
+
+### Changed
+- **Hazard visibility (D1):** warning diamonds are drawn in the theme's warning colour unless its second hazard colour or edge colour contrasts clearly better (≥ 1.25×, by luminance) against fog, skyline and track at once; that changes 22 of the 50 presets (dark skies, where navy or dark diamonds nearly vanished against the skyline) and never lowers contrast (unit test over every preset). Facets are shaded so the shape reads, and hazard outlines carry through fog. These apply on every preset, Ultra Low included (no extra cost). A custom theme's warning colour can be overridden the same way.
+- **Biome sectors (B1):** the first change of scenery now comes at 0.7–0.95 km (was 1.5–2.5 km) and later ones every 1.1–1.8 km, so a typical 2 km run passes through two or three places. Still seeded per course and presentation only. "Sightseer" and "World Tour" (biomes discovered) come sooner as a result.
+
+### Fixed before release (regression pass BY, game-core reviewer)
+- **P2:** the first version of the diamond lift worked in the shader from the warning colour's darkness alone and made diamonds *harder* to see on the default and on light themes (reviewer's measurements: Whiteout 11.5:1 → 1.65:1 against fog); replaced by the contrast-based choice above.
+- **P3:** streaks kept streaming behind the results of a run that ended alive, carried into the next run, and vanished for one frame at every origin shift (they were placed with the previous frame's camera); a practice checkpoint restore did not end a shard chain.
+
+### Fixed before release (regression pass BY, UI / online reviewer; the online board is still off)
+- **P2 (latent, online):** a Daily run left waiting after a failed send (no network, timeout, 429, 5xx) was only retried on a page load, another run or a tab event, so a player who left the results screen open could miss the day's window. The client now retries by itself when the wait ends (tested with real timers; fails without the fix).
+- **P3:** the Add to Home Screen hint appeared in Chrome/Firefox on iOS, in in-app browsers, inside embeds and in the one-file copy; it now shows in Safari itself only. Element fullscreen in an ordinary tab no longer counts as "installed".
+- **P3 (latent, online):** a tab that missed another tab's token refresh adopts the stored session instead of refreshing with a used token; the account look-up keeps retrying (every 2 min) after three quick tries; the default-name forms are refused in the game with a clear message, as the server does; the local mock's default names match the server's form.
+- **P3:** "Swipe down in the air to fast-fall" in the touch hints. Docs: the online data model (scores table private since 1.13.3), the unverified free-plan CPU limit, the linter warning on the board view, and the shared `github.io` origin for tokens and saves.
+
+### Measured (container, headless Chromium with SwiftShader software rendering; relative only, not a device frame rate)
+- `tests/abbench.js` v1.13.3 → v1.14.0, three runs: B/A 1.089, 1.040, 1.040 (median +4 %; this bench includes software GPU time).
+- `tools/shots.js` (new): seeded Classic run, Medium preset, phone 390×844 @2x and desktop 1280×720 at 0 / 600 / 2,000 / 5,000 m: JS per frame 0.3–1.0 ms median (baseline 0.3–0.6), draw calls 14–18 (24 at most for the 0.35 s of a pickup ring; baseline 13–16), heap 10–12 MB (11–13).
+
+### Tests
+- Unit (86, was 84): the first sector change comes before 1,000 m on 60 seeds; later stretches 1.1–1.8 km.
+- Unit: every preset's diamond colour contrasts at least as well as its warning colour.
+- Browser (102, was 99): the lighting switch per preset (off on Ultra Low), the ball light follows the ball; one effect, pop-up and sound per shard, rings cleared on restart, a checkpoint ends the chain; streaks only at speed, never with reduced motion or on Ultra Low, never behind results, not carried into a new run.
+- Online client (40, was 37): a failed send is retried by itself after its wait (no network, 503, 429).
+- Deploy (12, was 10): no hint in Chrome on iOS, an in-app browser, an embed or the one-file copy, and element fullscreen is not "installed"; iPhone Safari (emulated user agent in Chromium, not a real iPhone): home-screen meta, the Add to Home Screen hint, no fullscreen button, hint replaced once installed; progress survives the offline reload and the service worker never touches saved progress.
+- Not verified: real iPhone / Android devices (frame rate, the home-screen app, the look on an OLED screen).
+
 ## [1.13.3] — 2026-12-17 — Pass BX fixes: no request loop between tabs, phone board, touch id reuse
 
 Fixes from regression pass BX, the first with two reviewers who together read all of `src/` and `server/` in full. No defect of P2 or worse was found in the game as shipped; the online board is still off. Desktop controls, physics, scoring and ranked-run verification are unchanged.

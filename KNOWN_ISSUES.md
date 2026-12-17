@@ -330,6 +330,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BP6 | P3 | Touch-only detection rests on `(hover: none)`; a phone reporting hover shows buttons and the button option | ✅ fixed in 1.12.52 (not reproducible in Chromium; logic tested with stubbed media queries) |
 | BP7 | P3 (design) | On phones the speedometer and combo sit in the bottom corners, where a thumb may rest | open — design choice, kept |
 
+## Refinement round 1 (v1.14.0)
+| Issue | Impact | Status |
+|---|---|---|
+| An iPhone home-screen app has its own storage, separate from Safari's | progress made in Safari does not appear in the home-screen app until it is copied over (Settings → Data: Copy save data, then Import pasted data); the in-game hint says so | by design (iOS); documented |
+| Speed streaks are 1-pixel lines (WebGL line width) | on a high-density phone screen they are faint | 🟡 needs a real-device look; thin quads would cost more |
+| The new lighting and hazard looks were judged only from container screenshots | colours on an OLED phone may differ | 🟡 needs a real-device look |
+| Studio palette swatches (28 px), gradient-stop chips (30 px) and the hue slider (22 px tall) are below 44 px on phones (pass BY b-4); `tests/layout.js` allows 28 px for non-button controls | harder to hit on a phone | open, next patch |
+| Leaderboards → Daily "On this device" lists runs of every day under the online "today" heading; at 375 px the date column is scrolled out (pass BY b-8) | confusing labels | open, next patch |
+
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |
 |---|---|---|---|
