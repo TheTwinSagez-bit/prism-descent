@@ -776,7 +776,7 @@ const SCREENS = {
         kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
           queued,
           el('div', { class: 'row' },
-            el('button', { class: 'btn', onclick: async () => { await Online.signOut(); msg.textContent = 'Signed out.'; } }, 'Sign out'),
+            el('button', { class: 'btn', onclick: async () => { const gone = await Online.signOut(); msg.textContent = gone !== false && !Online.signedIn() ? 'Signed out.' : 'Another sign-in on this device (from another tab) is kept.'; } }, 'Sign out'),
             el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Delete your online account and all your online scores? Your progress on this device is not affected.', 'Delete online account')) say(await Online.deleteAccount()); } }, 'Delete online account')));
       }
       kids.push(msg);
@@ -1047,7 +1047,7 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.dailyKey || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }

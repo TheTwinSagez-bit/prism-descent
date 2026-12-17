@@ -82,10 +82,10 @@ const Online = {
   },
   // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
   // refreshed the same one first): that one is adopted instead of being erased (BW F4). True when s was dropped.
-  dropSession(s) {
+  dropSession(s, mine) { // mine: the player signed this sign-in out: a newer copy of it (same sid) goes too (pass CD b-L3)
     if (!s) return true;
     const d = Online.read();
-    if (d.session && d.session.access !== s.access) { Online.st.session = d.session; Online.st.name = d.name; Online.seen = JSON.stringify(d.session); Online.emit(); return false; }
+    if (d.session && d.session.access !== s.access && !(mine && s.sid && d.session.sid === s.sid)) { Online.st.session = d.session; Online.st.name = d.name; Online.seen = JSON.stringify(d.session); Online.emit(); return false; }
     Online.st.session = null; Online.st.name = ''; Online.save(); Online.emit(); return true;
   },
   // one tab at a time sends the queue (two open tabs sent the same run twice: BW F2): a short lease in localStorage
@@ -244,7 +244,8 @@ const Online = {
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
-    Online.dropSession(s); Online.save(); Online.emit();
+    const gone = Online.dropSession(s, true); Online.save(); Online.emit();
+    return gone; // false: another sign-in stored by another tab was kept
   },
   async deleteAccount() {
     try {
@@ -260,8 +261,18 @@ const Online = {
   // ---- Daily submissions: the best run of each day waits in the queue until it is sent (signed in and online)
   eligible(run) { return Online.enabled() && run && run.mode === 'daily' && run.rec && !run.rec.full && !run.debugUsed && run.rec.inputs.length > 1; },
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
+  // results (sent / below / kept…) belong to the sign-in they were made under: another account's verified best must
+  // not keep this account's run from being sent (another tab signed in, or a refresh adopted it: pass CD b-L1)
+  ownResults() {
+    // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
+    // send) are kept when someone signs in
+    const s = Online.st && Online.st.session, k = s ? String(s.sid || '') : '';
+    if (Online._resK && k !== Online._resK) { Online.results = {}; Online.boards = {}; }
+    Online._resK = k;
+  },
   submit(run, score) {
     if (!Online.eligible(run)) return false;
+    Online.ownResults();
     const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
@@ -277,6 +288,7 @@ const Online = {
   },
   async flush() {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
+    Online.ownResults();
     if (!Online.lease()) { Online.wakeAt(Number((Store.get(Online.LOCK, null) || {}).until) || 0); return; } // another tab is sending: look again when its lock ends (pass CB b-L3)
     Online.busy = true;
     try {
@@ -296,8 +308,8 @@ const Online = {
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
-        if (r && r.status >= 500) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
-        if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { // retried later, after a wait
+        if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
+        if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
           if (Online.results[e.day]) Online.results[e.day].status = 'queued';
           break;
@@ -348,10 +360,11 @@ const Online = {
   },
   // the results-screen line for a finished Daily run
   statusText(day) {
+    Online.ownResults();
     const r = Online.results[day];
     if (!r) return '';
-    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.rank ? ` · rank ${r.rank} today` : ''}${r.best > r.score ? ` (your best ${fmtNum(r.best)})` : ''}${r.flagged ? ' · flagged for review' : ''}`;
-    if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${r.rank})` : ''}; this run was not sent`;
+    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.best > r.score ? ` (your best ${fmtNum(r.best)})` : ''}${r.flagged ? ' · flagged for review' : ''}`;
+    if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
     if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
     return Online.signedIn() ? 'Online: waiting to send this run (it is sent when the service is reachable)' : 'Online: sign in (Settings → Online) to rank this run';

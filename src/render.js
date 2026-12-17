@@ -320,7 +320,8 @@ const Render = {
   // the spheres a decoration must not cut through: the player's (Render._ball, set by frame) and the ghost's
   // (Render.ghost, [s, x, h]); each as [s, x, centre height]. Shared buffers: no garbage per frame
   // ---- mid-ground towers (refinement B2) ----
-  MID_EVERY: 12, MID_CLEAR: 14, MID_LOOK: 160, MID_SIGHT: 80, midPops: 0,
+  // MID_LOOK rows (340 m) cover the longest drawn range: Custom's 320 m draw distance plus 10 m behind (pass CD a-P4-2)
+  MID_EVERY: 12, MID_CLEAR: 14, MID_LOOK: 170, MID_SIGHT: 80, midPops: 0,
   midAhead() { return Render.ok && Render.mid && Render.mid.visible && Render.midMax ? Render.MID_LOOK * ROW : 0; },
   _rowHW(r) { if (r._hw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); if (r.tubes) for (const tb of r.tubes) m = Math.max(m, Math.abs(tb[0]), Math.abs(tb[1])); r._hw = m + TUN.WT; } return r._hw; },
   _midPlan(i, r) {
@@ -375,7 +376,11 @@ const Render = {
       a[o + 4] = 0; a[o + 5] = p.h; a[o + 6] = 0; a[o + 7] = 0;
       a[o + 8] = -rz * p.d; a[o + 9] = 0; a[o + 10] = rx * p.d; a[o + 11] = 0;
       a[o + 12] = p.wp[0] - O[0]; a[o + 13] = p.wp[1] - p.h - O[1]; a[o + 14] = p.wp[2] - O[2]; a[o + 15] = 1;
-      Render._attr(M, 'iData', nm, p.w, p.h, p.d, clamp((sTo - p.s) / fadeL, 0, 1)); nm++; // w: fade-in (pass CC a-2)
+      // w: fade-in, along the track at the far end of the drawn range (pass CC a-2) and over half a second from the
+      // first frame it is drawn, so towers that appear together (an Automatic quality step, a preset change) fade in
+      // instead of popping in near the camera (pass CD a-P3-1)
+      const now = Render._clk || 0; if (p.t0 == null || now < p.t0) p.t0 = now;
+      Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1))); nm++;
     }
     return nm;
   },
@@ -1252,6 +1257,7 @@ const Render = {
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
+    Render._clk = time; // the frame clock (seconds, advancing with each frame's dt): towers fade in on it
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
     Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;

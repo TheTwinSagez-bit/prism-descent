@@ -12,17 +12,20 @@ const CORS = {
 
 export function makeStore(url: string, serviceKey: string) {
   const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  // an auth-service or database failure is an outage, not a run the server could not check: answered 503 with
+  // retry: true, which the client does not count toward giving a run up (pass CD b-L2)
+  const down = (msg: string) => Object.assign(new Error(msg), { transient: true });
   return {
     async user(token: string) {
       const { data, error } = await db.auth.getUser(token);
       // only a refused token means "not signed in"; an auth-service failure answers 500, so the client keeps the session
       // and retries later instead of signing the player out (pass CC b-4)
-      if (error) { const st = Number((error as { status?: number }).status) || 0; if (st === 400 || st === 401 || st === 403) return null; throw new Error(error.message); }
+      if (error) { const st = Number((error as { status?: number }).status) || 0; if (st === 400 || st === 401 || st === 403) return null; throw down(error.message); }
       return data?.user ? { id: data.user.id } : null;
     },
     async allowSubmit(uid: string, limit: number) {
       const { data, error } = await db.rpc('allow_submit', { p_user: uid, p_limit: limit });
-      if (error) throw new Error(error.message);
+      if (error) throw down(error.message);
       return data === true;
     },
     async record(r: Record<string, unknown>) {
@@ -30,7 +33,7 @@ export function makeStore(url: string, serviceKey: string) {
         p_user: r.user_id, p_day: r.day_key, p_score: r.score, p_dist: r.dist, p_time: r.time_s,
         p_gen: r.gen, p_version: r.version, p_hash: r.inputs_hash, p_flagged: r.flagged,
       });
-      if (error) throw new Error(error.message);
+      if (error) throw down(error.message);
       const row = Array.isArray(data) ? data[0] : data;
       return { best: row.best, rank: Number(row.rank) };
     },
@@ -97,6 +100,7 @@ export function serve(run: (req: Request, body: string) => Promise<{ status: num
       return json(r.status, r.body);
     } catch (e) {
       console.error(e);
+      if (e && (e as { transient?: boolean }).transient) return json(503, { error: 'service unavailable', message: 'try again later', retry: true });
       return json(500, { error: 'server error', message: 'server error' });
     }
   });

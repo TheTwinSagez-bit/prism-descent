@@ -114,6 +114,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  // pass CD b-P4-1/2: a tap that changes nothing (the current colour's swatch, the same hex in capitals, the hue bar on
+  // white) is no edit: no "Colour Theorist" count, no undo step, redo kept, and the theme does not become a draft
+  await t('studio: taps that change no colour are no edit (pass CD b-P4)', async () => {
+    await ev(() => { Studio.tab = 'colors'; UI.show('studio'); Studio.select({ kind: 'color', key: 'trackPrimary' }); Studio.set('#ffffff'); Studio.commit(); Studio.select({ kind: 'color', key: 'trackPrimary' }); Studio.render(); }); await wait(150); // selected while white, as a player would
+    const s0 = await ev(() => { Save.data.theme.recent = [Studio.get()]; Studio.refreshPalettes(); Studio.dirty = false; Studio.redo.push(Studio.snapshot()); return { e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length, c: Studio.get() }; });
+    await wait(80);
+    const sw = await page.$('#ui [data-pal="recent"] button'); ok(sw, 'a Recent swatch'); if (sw) await sw.click();
+    const hex = await page.$('#ui input[data-role="hex"]'); await hex.fill(s0.c.toUpperCase()); await hex.press('Enter');
+    const hb = await (await page.$('#ui .hue')).boundingBox(); await page.mouse.click(hb.x + hb.width * 0.3, hb.y + hb.height / 2); await wait(100);
+    const s1 = await ev(() => ({ e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length, c: Studio.get(), d: Studio.dirty }));
+    ok(s1.c === s0.c && s1.e === s0.e && s1.u === s0.u && s1.r === s0.r && !s1.d, 'no edit counted, no undo step, redo kept, not a draft: ' + JSON.stringify([s0, s1]));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2280,6 +2292,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const rowsKey = (n) => { const o = []; for (let i = Track.base; i < Track.base + n; i++) { const r = Track.row(i); if (r) o.push(r.tiles.map((t) => [t.x0, t.x1, t.h0, t.h1, t.kind].map((v) => +(+v).toFixed(3)).join(',')).join(';') + '|' + r.obs.length); } return o.join('/'); };
     Save.data.settings.gfx.preset = preset; Main.applySettings(); Render.midPops = 0;
     Main.startRun(mode, { instant: true, skipTutorial: true, seed }); Main.autopilot = true; Main.cdT = -1e6; if (Main.run) Main.run.invincible = true;
+    Track.ensure((Track.base + 300) * ROW); // the same 300 rows with towers on or off (more track exists at the start while they are on)
     const course = rowsKey(300);
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin, c = [0, 0, 0], seen = [];
     let near = 1e9, above = -1e9, n = 0, frames = 0;
@@ -2307,37 +2320,41 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   };
   let midA = null;
   await t('mid-ground towers (Medium, Classic): clear of the track, below it, never vanishing in view (refinement B2)', async () => { midA = await midRun('B2-TEST-1', 'medium', 'classic'); midOk('Medium', midA); });
-  // pass CC a-1/a-2: a tower first appears already hidden by fog or its fade-in: after a countdown ("Go!" showed towers
-  // 90–120 m ahead at once) and at the far end of the drawn track on curves (fog there is thinner than the draw range)
-  await t('mid-ground towers appear without popping in: from the countdown and at the end of the drawn track (pass CC a-1/a-2)', async () => {
+  // pass CC a-1/a-2, CD a-P3-1: no tower pops in. Each tower's visible fraction (1 − max(fog, 1 − fade)) may rise by at
+  // most 15 % from one 1/30 s frame to the next, also when it first appears: after a countdown ("Go!" showed towers
+  // 90–120 m ahead at once), at the far end of the drawn track on curves, and when the Automatic quality tier climbs
+  // from Ultra Low (no towers) mid-run (towers 24–80 m away appeared at once)
+  await t('mid-ground towers never pop in: countdown start, end of the drawn track, quality tier climb (pass CC a-1/a-2, CD a-P3-1)', async () => {
     const r = await page.evaluate(() => {
       const out = [];
-      for (const [preset, seed] of [['medium', 'CC-POP-1'], ['ultra', 'CC-POP-2']]) {
-        Save.data.settings.gfx.preset = preset; Main.applySettings();
+      for (const [preset, seed, climb] of [['medium', 'CC-POP-1', false], ['ultra', 'CC-POP-2', false], ['auto', 'CC-POP-3', true]]) {
+        const S = Save.data.settings; S.gfx.preset = preset; if (climb) Main.autoTier = 3; Main.applySettings();
         Main.startRun('classic', { skipTutorial: true, seed }); Main.autopilot = true; if (Main.run) Main.run.invincible = true;
-        const M = Render.mid, a = M.instanceMatrix.array, W = M.geometry.attributes.iData, seen = new Set();
+        const M = Render.mid, a = M.instanceMatrix.array, W = M.geometry.attributes.iData, prev = new Map();
         const fog = (d) => { const D = Render.U.fogD.value; return Math.min(1, (1 - Math.exp(-D * D * d * d)) * 1.1 + 0.1); };
-        let worst = 1, n = 0, cd = 0;
+        let jump = 0, n = 0, cd = 0, at = '';
         for (let f = 0; f < 30 * 25 && Main.run && Main.run.st.alive; f++) {
+          if (climb && f === 30 * 8) { Main.autoTier = 2; Render.autoScale = 0.85; Main.applySettings(); } // as Main.measure climbs
           Main.paused = false; if (Main.state === 'paused') Main.resume();
           Main.update(1 / 30); if (Main.state === 'countdown') cd++;
-          const O = Render.origin, cam = Render.camera.position;
+          const O = Render.origin, cam = Render.camera.position, now = new Map();
           for (let k = 0; k < M.count; k++) {
             const o = k * 16, x = a[o + 12] + O[0], y = a[o + 13] + a[o + 5] + O[1], z = a[o + 14] + O[2], key = Math.round(x) + ',' + Math.round(z);
-            if (seen.has(key)) continue; seen.add(key); if (f < 2) continue; // the towers of the first frame are behind the start screen
-            const r = Math.max(Math.hypot(a[o], a[o + 2]), Math.hypot(a[o + 8], a[o + 10])) / 2;
-            const hid = Math.max(fog(Math.max(0, Math.hypot(x - cam.x - O[0], y - cam.y - O[1], z - cam.z - O[2]) - r)), 1 - W.getW(k));
-            worst = Math.min(worst, hid); n++;
+            const rr = Math.max(Math.hypot(a[o], a[o + 2]), Math.hypot(a[o + 8], a[o + 10])) / 2;
+            const vis = 1 - Math.max(fog(Math.max(0, Math.hypot(x - cam.x - O[0], y - cam.y - O[1], z - cam.z - O[2]) - rr)), 1 - W.getW(k));
+            now.set(key, vis); if (!prev.has(key)) n++;
+            const d = vis - (prev.get(key) || 0); if (f >= 2 && d > jump) { jump = d; at = `frame ${f}, ${Main.state}`; } // the first frames are behind the start screen
           }
+          prev.clear(); for (const [k, v] of now) prev.set(k, v);
         }
-        Main.autopilot = false; Main.quitToMenu(); out.push({ preset, worst, n, cd });
+        Main.autopilot = false; Main.quitToMenu(); out.push({ preset, jump, at, n, cd });
       }
-      Save.data.settings.gfx.preset = 'medium'; Main.applySettings();
+      Save.data.settings.gfx.preset = 'medium'; Main.resetAutoTier(); Main.applySettings();
       return out;
     });
     for (const x of r) {
       ok(x.cd > 10 && x.n > 20, `${x.preset}: ran through the countdown (${x.cd} frames) and saw ${x.n} towers appear`);
-      ok(x.worst >= 0.9, `${x.preset}: every tower appears at least 90 % hidden by fog or fade-in (worst ${(x.worst * 100).toFixed(0)} %)`);
+      ok(x.jump <= 0.15, `${x.preset}: no tower becomes more than 15 % more visible in one frame (worst ${(x.jump * 100).toFixed(0)} %, ${x.at})`);
     }
   });
   await t('mid-ground towers (Ultra draw distance, Precision; High, Hardcore) (refinement B2, pass CB a-P3)', async () => { midOk('Ultra/Precision', await midRun('B2-TEST-3', 'ultra', 'precision')); midOk('High/Hardcore', await midRun('B2-TEST-2', 'high', 'hardcore')); });
@@ -2402,12 +2419,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.mouse.click(5, 5); // a user gesture unlocks Web Audio
     const r0 = await ev(() => { Sound.init(); return { ok: Sound.ok, muted: Save.data.settings.audio.muted }; });
     ok(r0.ok, 'audio context');
+    // the gain glides on the audio clock, which can lag right after a long test held the page (CI-style load): wait for it
+    const glide = (want) => page.waitForFunction((w) => Math.abs(Sound.master.gain.value - w) < 0.05, want, { timeout: 5000 }).catch(() => {});
     await page.keyboard.press('KeyM'); await wait(300);
-    const g1 = await ev(() => ({ muted: Save.data.settings.audio.muted, gain: Sound.master.gain.value }));
+    if (await ev(() => Save.data.settings.audio.muted)) await glide(0);
+    const g1 = await ev(() => ({ muted: Save.data.settings.audio.muted, gain: Sound.master.gain.value, state: Sound.ctx.state }));
     ok(g1.muted !== r0.muted, 'M toggles mute');
-    if (g1.muted) ok(g1.gain < 0.05, 'muted gain ' + g1.gain);
+    if (g1.muted) ok(g1.gain < 0.05, 'muted gain ' + g1.gain + ' (audio ' + g1.state + ')');
     await page.keyboard.press('KeyM'); await wait(300);
-    await ev(() => { Save.data.settings.audio.master = 0.3; Sound.apply(Save.data.settings.audio); }); await wait(400);
+    await ev(() => { Save.data.settings.audio.master = 0.3; Sound.apply(Save.data.settings.audio); }); await wait(400); await glide(0.3);
     const g2 = await ev(() => Sound.master.gain.value);
     ok(Math.abs(g2 - 0.3) < 0.05, 'master volume ' + g2);
     await ev(() => { Save.data.settings.audio.master = 0.8; Sound.apply(Save.data.settings.audio); });

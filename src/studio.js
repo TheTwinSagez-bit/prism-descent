@@ -61,6 +61,7 @@ const Studio = {
   },
   set(hex, tg = Studio.target, live = true) {
     hex = Color.norm(hex, Studio.get(tg));
+    if (hex === Studio.get(tg)) return; // nothing changes: a built-in theme does not become an "(edited)" draft (pass CD b-P4-2)
     if (tg.kind === 'color') Studio.draft.colors[tg.key] = hex;
     else if (tg.kind === 'grad') { if (Studio.draft.gradient[tg.i]) Studio.draft.gradient[tg.i].c = hex; }
     else if (tg.kind === 'sgrad') { if (Save.data.cosmetics.gradient[tg.i]) Save.data.cosmetics.gradient[tg.i].c = hex; Main.applyCosmetics(); Save.touch(); }
@@ -79,6 +80,7 @@ const Studio = {
   },
   commit() {
     const h = Studio.get(); const R = Save.data.theme.recent;
+    if (h === Studio.base) return; // nothing changed since it was selected or last committed: no edit (pass CD b-P4-1)
     const i = R.indexOf(h); if (i >= 0) R.splice(i, 1); R.unshift(h); R.length = Math.min(R.length, 16);
     Studio.base = h; Save.data.stats.colorEdits++; Save.touch();
     Progress.check();
@@ -188,7 +190,7 @@ const Studio = {
     const rgbIn = ['R', 'G', 'B'].map((c, i) => el('input', { type: 'number', min: 0, max: 255, value: Color.rgb(hex)[i], 'aria-label': c, 'data-role': 'rgb' + i }));
     const bright = el('input', { type: 'range', min: -60, max: 60, step: 1, value: 0, 'aria-label': 'Brightness' });
     const sat = el('input', { type: 'range', min: -100, max: 100, step: 1, value: 0, 'aria-label': 'Saturation' });
-    const setHex = (h) => { Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
+    const setHex = (h) => { if (Color.norm(h, null) === Studio.get()) return; Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
     hexIn.addEventListener('change', () => { const h = Color.norm(hexIn.value, null); if (h) { setHex(h); Studio.commit(); } else { hexIn.value = Studio.get(); Sound.play('error'); } });
     rgbIn.forEach((inp) => inp.addEventListener('change', () => { const v = rgbIn.map((x) => clamp(Number(x.value) || 0, 0, 255)); setHex(Color.hex(...v)); Studio.commit(); }));
     const adj = () => { Studio.record(); const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
@@ -269,7 +271,7 @@ const Studio = {
       const box = P.node.querySelector(`[data-pal="${name}"]`); if (!box) return;
       box.textContent = '';
       if (!list.length) box.append(el('span', { class: 'small muted', text: name === 'fav' ? 'Press ☆ to keep colours here.' : 'Colours you use appear here.' }));
-      for (const c of list) box.append(el('button', { style: { background: c }, title: c, 'aria-label': `Use ${c}`, onclick: () => { Studio.record(); Studio.hsv = Color.hsv(c); Studio.set(c); Studio.drawSV(); Studio.commit(); } }));
+      for (const c of list) box.append(el('button', { style: { background: c }, title: c, 'aria-label': `Use ${c}`, onclick: () => { if (c === Studio.get()) return; /* the current colour: no edit (pass CD b-P4-1) */ Studio.record(); Studio.hsv = Color.hsv(c); Studio.set(c); Studio.drawSV(); Studio.commit(); } }));
     };
     fill('recent', Save.data.theme.recent); fill('fav', Save.data.theme.favorites);
   },

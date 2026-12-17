@@ -402,6 +402,50 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(R1.O.st.session.sid && R1.O.st.session.sid === R2.O.st.session.sid, 'CC P4: one sid for an old session across tabs: ' + R1.O.st.session.sid + ' / ' + R2.O.st.session.sid);
     for (const t of tabs) { t.listeners = {}; }
   }
+  // pass CD b-L1: another account's result for the day does not stop this account's run (an account switch in another tab)
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'refA', exp: Date.now() + 3e6, uid: 'uA', sid: 'sA' }, name: 'A', pending: 0, queue: [] }));
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true, score: submits.length === 1 ? 5000 : 3000, best: submits.length === 1 ? 5000 : 3000, rank: 1 })) : null);
+    const X = tab('file:///g/index.html?online=local');
+    X.O.submit(run(), 5000); await settle();
+    ok(X.O.results[today()] && X.O.results[today()].status === 'sent', 'CD L1: account A sent its run');
+    const d = JSON.parse(mem.get('prism-descent-online')); d.session = { access: 'accB', refresh: 'refB', exp: Date.now() + 3e6, uid: 'uB', sid: 'sB' }; d.name = 'B'; mem.set('prism-descent-online', JSON.stringify(d));
+    X.O.load(); // another tab signed B in
+    X.O.submit(run(), 3000); await settle();
+    ok(submits.length === 2 && X.O.results[today()].status === 'sent' && X.O.results[today()].score === 3000, 'CD L1: account B\'s run is sent, not hidden behind A\'s best: ' + submits.length + ' ' + JSON.stringify(X.O.results[today()]));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CD b-L2: an outage (503 with retry: true) never gives a run up; a server error while checking it still does
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(503, { error: 'service unavailable', retry: true })) : null);
+    const R = tab('file:///g/index.html?online=local');
+    R.O.submit(run(), 5); await settle();
+    for (let k = 0; k < 8; k++) { due(R); await R.O.flush(); }
+    ok(submits.length === 9 && R.O.st.queue.length === 1 && R.O.results[today()].status === 'queued', `CD L2: still waiting after ${submits.length} outage answers: queue ${R.O.st.queue.length}, ${R.O.results[today()].status}`);
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(500, { error: 'server error' })) : null);
+    for (let k = 0; k < 6; k++) { due(R); await R.O.flush(); }
+    ok(R.O.st.queue.length === 0 && R.O.results[today()].status === 'rejected', 'CD L2: repeated server errors still give the run up: ' + R.O.results[today()].status);
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CD b-L3: signing out from a tab whose copy of the session is older (it missed a storage event) still signs out
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc1', refresh: 'ref1', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    const R = tab('file:///g/index.html?online=local');
+    const d = JSON.parse(mem.get('prism-descent-online')); d.session = { access: 'acc2', refresh: 'ref2', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }; mem.set('prism-descent-online', JSON.stringify(d)); // another tab refreshed it
+    hook = async (u) => (u.pathname === '/auth/v1/logout' ? resp(204) : null);
+    const gone = await R.O.signOut();
+    ok(gone && !R.O.signedIn() && !JSON.parse(mem.get('prism-descent-online')).session, 'CD L3: signed out although this tab\'s copy was older: ' + R.O.signedIn());
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc1', refresh: 'ref1', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    const R2 = tab('file:///g/index.html?online=local');
+    const d2 = JSON.parse(mem.get('prism-descent-online')); d2.session = { access: 'accB', refresh: 'refB', exp: Date.now() + 3e6, uid: 'uB', sid: 'sB' }; mem.set('prism-descent-online', JSON.stringify(d2)); // another tab signed in afresh
+    const gone2 = await R2.O.signOut();
+    ok(gone2 === false && R2.O.uid() === 'uB', 'CD L3: a new sign-in from another tab is kept, and sign-out says so: ' + gone2 + ' ' + R2.O.uid());
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
   deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
