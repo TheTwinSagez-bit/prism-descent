@@ -589,6 +589,13 @@ t('theme codes from earlier versions still import (v1, v2)', () => {
     for (const k of ['tunnelExt', 'roof', 'roofEdge']) ok(G.Color.valid(d1.colors[k]), k);
   }
 });
+t('biomes: the first sector change comes before 1,000 m on every seed, later ones every 1.1-1.8 km (refinement B1)', () => {
+  for (let i = 0; i < 60; i++) {
+    G.Track.reset('B1-' + i, {}); G.Biomes.at(20000); const S = G.Biomes.sched;
+    ok(S[1][0] >= 700 && S[1][0] <= 950, 'first change at ' + S[1][0]);
+    for (let k = 2; k < 8; k++) { const L = S[k][0] - S[k - 1][0]; ok(L >= 1100 && L <= 1800, 'stretch ' + L); }
+  }
+});
 t('biomes: deterministic per seed, start in Neon City, never repeat back to back, blend smoothly', () => {
   const sched = (seed) => { G.Track.reset(seed, {}); const out = []; for (let s = 0; s < 40000; s += 250) out.push(G.Biomes.at(s).idx); return out.join(); };
   eq(sched('BIO-A'), sched('BIO-A')); ok(sched('BIO-A') !== sched('BIO-B'), 'seeds differ');

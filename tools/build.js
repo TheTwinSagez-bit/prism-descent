@@ -30,7 +30,10 @@ function build() {
     .split('{{VERSION}}').join(version)
     .replace('{{CSS}}', () => css)
     .replace('{{STANDALONE}}', standalone ? 'true' : 'false')
-    .replace('{{HEADLINKS}}', standalone ? '' : '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png">')
+    .replace('{{HEADLINKS}}', standalone ? '' : '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png">' +
+      // iPhone / iPad home-screen app: full screen, dark translucent status bar (the layout already pads the safe areas)
+      '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' +
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Prism Descent">')
     .replace('{{THREE}}', () => `<script>/* three.js r149 (MIT) */\n${three}\n;PD_LOAD(30,'three.js');</script>`)
     .replace('{{SCRIPTS}}', () => parts.join('\n'));
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });

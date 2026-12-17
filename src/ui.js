@@ -185,6 +185,14 @@ const UI = {
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
+  // running as an installed / home-screen app (refinement E1)
+  standalone() { try { return navigator.standalone === true || (!!window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)); } catch (e) { return false; } },
+  // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
+  // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
+  iosBrowser() {
+    const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    return ios && !UI.standalone() && /^https?:$/.test(location.protocol);
+  },
   canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
@@ -903,6 +911,8 @@ const SCREENS = {
         el('div', { class: 'row' },
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
+        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
+          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'Play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : null,
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
     }

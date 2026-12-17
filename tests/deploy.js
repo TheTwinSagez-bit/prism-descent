@@ -97,9 +97,15 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); await page.waitForFunction(ready, null, { timeout: 20000 });
     ok(await page.evaluate(() => !!navigator.serviceWorker.controller), 'page controlled by SW');
+    // progress lives in localStorage, which the service worker never touches: a marker survives the offline reload
+    await page.evaluate(() => { Save.data.stats.runs = (Save.data.stats.runs || 0) + 4242; Save.touch(); Save.flush(); });
+    const runs = await page.evaluate(() => Save.data.stats.runs);
     await ctx.setOffline(true);
     await page.reload(); await page.waitForFunction(ready, null, { timeout: 20000 });
     ok(await page.evaluate(() => Render.ok), 'renders offline');
+    ok((await page.evaluate(() => Save.data.stats.runs)) === runs, 'save kept across the offline reload');
+    const sw = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8');
+    ok(!/localStorage|indexedDB/.test(sw), 'the service worker never touches saved progress');
     await ctx.setOffline(false);
     await ctx.close();
   });
@@ -168,6 +174,32 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     ok(hud === 0, hud + ' HUD elements overflow');
     await p.screenshot({ path: path.join(OUT, 'deploy-portrait-play.png') });
     await c.close();
+  });
+
+  // refinement E1 (emulated: a Chromium page with an iPhone Safari user agent — not a real iPhone)
+  const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  await t('iPhone Safari (emulated): home-screen meta, Add to Home Screen hint, no fullscreen button; hint hidden once installed', async () => {
+    const meta = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+    for (const m of ['apple-mobile-web-app-capable" content="yes"', 'apple-mobile-web-app-status-bar-style" content="black-translucent"', 'apple-mobile-web-app-title" content="Prism Descent"']) ok(meta.includes(m), 'missing meta ' + m);
+    ok(meta.includes('viewport-fit=cover'), 'viewport covers the notch area (the layout pads safe areas)');
+    for (const standalone of [false, true]) {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IOS_UA });
+      if (standalone) await c.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+      const p = await c.newPage(); watch(p, 'ios' + (standalone ? '-app' : ''));
+      // Safari has no fullscreen API on iPhone
+      await p.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
+      await p.goto(SITE_URL); await p.waitForFunction(ready, null, { timeout: 20000 });
+      const r = await p.evaluate(() => { UI.show('settings', { tab: 'data' });
+        return { ios: UI.iosBrowser(), sa: UI.standalone(), hint: !!document.getElementById('ios-install'), state: !!document.getElementById('install-state'),
+          fs: [...document.querySelectorAll('button')].some((b) => /fullscreen/i.test(b.textContent)) }; });
+      if (!standalone) ok(r.ios && !r.sa && r.hint && !r.state, 'browser tab shows the hint ' + JSON.stringify(r));
+      else ok(!r.ios && r.sa && !r.hint && r.state, 'installed app hides the hint ' + JSON.stringify(r));
+      ok(!r.fs, 'no fullscreen button on iPhone ' + JSON.stringify(r));
+      await p.evaluate(() => UI.show('menu'));
+      ok(!(await p.evaluate(() => !!document.getElementById('menu-fullscreen'))), 'no fullscreen button in the menu');
+      if (!standalone) await p.screenshot({ path: path.join(OUT, 'deploy-ios-menu.png') });
+      await c.close();
+    }
   });
 
   await t('standalone download (dist/PrismDescent.html) runs from file:// with no network', async () => {

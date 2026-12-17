@@ -2160,8 +2160,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('settings: graphics presets apply live, key rebinding detects conflicts', async () => {
     for (const p of ['ultralow', 'low', 'medium', 'high', 'ultra', 'auto']) {
-      const r = await ev((p) => { Save.data.settings.gfx.preset = p; Main.applySettings(); return { ok: Render.ok, g: Main.gfx && Main.gfx.dist }; }, p);
+      const r = await ev((p) => { Save.data.settings.gfx.preset = p; Main.applySettings(); return { ok: Render.ok, g: Main.gfx && Main.gfx.dist, dq: Render.U.depthQ.value }; }, p);
       ok(r.ok && r.g > 0, p + ' ' + JSON.stringify(r));
+      // refinement A1/D1: the extra lighting/shading is off on Ultra Low (its picture is unchanged) and on elsewhere
+      if (p !== 'auto') ok(r.dq === (p === 'ultralow' ? 0 : 1), p + ' lighting depth switch ' + r.dq);
       await wait(150);
     }
     // regression: switching anti-aliasing recreates the WebGL context; 20 switches must not exhaust the
@@ -2175,6 +2177,70 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => UI.show('settings', { tab: 'controls' })); await wait(100); await shot('12-settings-controls');
     const c = await ev(() => { const k = Save.data.settings.controls.keys; const old = k.right[0]; k.right[0] = k.left[0]; const n = Input.conflicts().size; k.right[0] = old; return n; });
     ok(c > 0, 'conflict detected');
+    await toMenu();
+  });
+
+  await t('lighting depth: the ball light follows the ball and goes out with it (refinement A1)', async () => {
+    const r = await ev(() => {
+      Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Save.data.settings.tutorialDone = true;
+      Main.startRun('classic', { instant: true, seed: 'LIGHT-1' }); Main.run.invincible = true; Main.autopilot = true;
+      for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); }
+      const U = Render.U, bp = Render.S.group.position;
+      const on = { amt: U.lightAmt.value, d: U.ballP.value.distanceTo(bp), col: U.cBallL.value.getHexString(), glow: Render.colors.ballGlow.replace('#', '').toLowerCase() };
+      Main.autopilot = false;
+      Save.data.settings.gfx.preset = 'ultralow'; Main.applySettings(); Main.update(1 / 60);
+      const off = U.lightAmt.value;
+      Save.data.settings.gfx.preset = 'medium'; Main.applySettings();
+      return { on, off };
+    });
+    ok(r.on.amt > 0 && r.on.d < 1e-6, 'ball light on and at the ball ' + JSON.stringify(r.on));
+    ok(r.on.col === r.on.glow, 'ball light uses the ball glow colour ' + JSON.stringify(r.on));
+    ok(r.off === 0, 'no ball light on Ultra Low: ' + r.off);
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await toMenu();
+  });
+
+  await t('pickups: one effect per shard, chains climb, rings clear on restart (refinement C1)', async () => {
+    const r = await ev(() => {
+      Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Save.data.settings.tutorialDone = true;
+      const pops = []; const pop0 = UI.pop; UI.pop = (t) => { pops.push(String(t)); return pop0.call(UI, t); };
+      const snd = []; const play0 = Sound.play; Sound.play = (n, x) => { if (n === 'shard') snd.push(x); return play0.call(Sound, n, x); };
+      let items = 0; const pr0 = Main.present; Main.present = (run, it) => { if (it[0] === 'shard') items++; return pr0.call(Main, run, it); };
+      let rings = 0; const ring0 = Render.ring; Render.ring = (...a) => { rings++; return ring0.apply(Render, a); };
+      const fx0 = Main.shardFx || 0;
+      Main.startRun('classic', { instant: true, seed: 'SHARDS-1' }); Main.run.invincible = true; Main.autopilot = true;
+      let seenRing = false;
+      for (let i = 0; i < 60 * 90 && items < 6; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); if (Render.rings.some((x) => x.t >= 0)) seenRing = true; }
+      const shards = Main.run.shards || 0;
+      UI.pop = pop0; Sound.play = play0; Main.present = pr0; Render.ring = ring0;
+      const out = { items, fx: (Main.shardFx || 0) - fx0, pops: pops.filter((t) => t.startsWith('Shard')).length, snd: snd.length, chain: Math.max(0, ...snd), rings, seenRing, shards };
+      Render.ring(0, 0, 0, '#ffffff');
+      Main.startRun('classic', { instant: true, seed: 'SHARDS-1' });
+      out.cleared = Render.rings.every((x) => x.t < 0 && !x.mesh.visible);
+      return out;
+    });
+    ok(r.items >= 3 && r.items === r.shards, 'the run took shards, one presentation item each: ' + JSON.stringify(r));
+    ok(r.fx === r.items && r.pops === r.items && r.snd === r.items && r.rings === r.items, 'exactly one effect, pop-up and sound per shard ' + JSON.stringify(r));
+    ok(r.seenRing, 'a pickup ring was drawn');
+    ok(r.cleared, 'a new run starts with no rings');
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
+    await toMenu();
+  });
+
+  await t('speed streaks: only at high speed, never with reduced motion or on Ultra Low (refinement C2)', async () => {
+    const r = await ev(() => {
+      const G = Save.data.settings.gfx; Save.data.settings.tutorialDone = true;
+      const run = (preset, rm, vs) => { G.preset = preset; G.reducedMotion = rm; Main.applySettings();
+        Main.startRun('classic', { instant: true, seed: 'STREAK-1' }); Main.run.invincible = true;
+        for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = vs; Main.update(1 / 60); }
+        return { vis: Render.streaks.mesh.visible, amt: +Render.streaks.amt.toFixed(2) }; };
+      const out = { slow: run('medium', false, 30), fast: run('medium', false, 78), rm: run('medium', true, 78), ul: run('ultralow', false, 78) };
+      G.reducedMotion = false; G.preset = 'medium'; Main.applySettings();
+      return out;
+    });
+    ok(!r.slow.vis && r.fast.vis && r.fast.amt > 0.5, 'streaks off when slow, on when fast ' + JSON.stringify(r));
+    ok(!r.rm.vis && !r.ul.vis, 'no streaks with reduced motion or on Ultra Low ' + JSON.stringify(r));
+    ok(!errors.length, errors.slice(0, 3).join(' | '));
     await toMenu();
   });
 

@@ -379,10 +379,19 @@ const Main = {
         UI.pop('Boost!'); Sound.play('boost'); if (!g.reducedMotion) Render.fovKick = 8;
         Render.emit(16, wp[0], wp[1] - 0.3, wp[2], c.boost, { spread: 4, up: 3, life: 0.5, size: 0.15 });
         break;
-      case 'shard':
-        UI.pop(`Shard +${it[1]}`); Sound.play('shard');
+      case 'shard': {
+        // refinement C1: shards taken in quick succession form a chain: a rising chime, a count in the pop-up,
+        // and a ring that grows with the chain (presentation only: the score already came from the physics event)
+        const tNow = run.time || 0;
+        run.shardChain = run.shardAt != null && tNow - run.shardAt < 1.5 ? (run.shardChain || 1) + 1 : 1;
+        run.shardAt = tNow;
+        const n = run.shardChain;
+        UI.pop(n > 1 ? `Shard ×${n} +${it[1]}` : `Shard +${it[1]}`); Sound.play('shard', n);
         Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
+        if (g.particles > 0) Render.ring(wp[0], wp[1], wp[2], c.boost, g.reducedMotion ? { follow: true, size: 0.5, dur: 0.25 } : { follow: true, size: 0.9 + Math.min(4, n) * 0.2, dur: 0.35 });
+        Main.shardFx = (Main.shardFx || 0) + 1; // test hook: effects played (one per pickup)
         break;
+      }
       case 'bump': Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.3); break;
       case 'recover': Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
       case 'die': Main.die(run, it[1], wp); break;

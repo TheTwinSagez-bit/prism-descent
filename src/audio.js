@@ -89,7 +89,10 @@ const Sound = {
       case 'perfect': Sound.tone('sfx', 'sine', 880, 880, 0.12, 0.18); Sound.tone('sfx', 'sine', 1320, 1320, 0.2, 0.15, 0.07); break;
       case 'nearmiss': Sound.burst('sfx', 600, 2, 0.22, 0.25, 'bandpass', 0, 4000); Sound.tone('sfx', 'sine', 660, 990, 0.12, 0.1); break;
       case 'boost': Sound.tone('sfx', 'sawtooth', 160, 640, 0.35, 0.12); Sound.burst('sfx', 800, 1, 0.4, 0.2, 'bandpass', 0, 5000); break;
-      case 'shard': Sound.tone('sfx', 'sine', 1200 + Math.random() * 200, 1800, 0.12, 0.16); break;
+      case 'shard': { // a chime that climbs a pentatonic scale along a chain of shards (x = chain length; refinement C1)
+        const step = [0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, Math.max(0, (x || 1) - 1))], f = 1175 * 2 ** (step / 12);
+        Sound.tone('sfx', 'sine', f, f * 1.01, 0.16, 0.15); Sound.tone('sfx', 'triangle', f * 2, f * 2, 0.09, 0.05, 0.02);
+        Sound.tone('sfx', 'sine', f * 1.5, f * 1.5, 0.12, 0.06, 0.05); break; }
       case 'bump': Sound.tone('sfx', 'square', 120, 60, 0.12, 0.12); Sound.burst('sfx', 300, 1, 0.08, 0.15, 'lowpass'); break;
       case 'crash':
         Sound.burst('sfx', 2000, 0.6, 0.5, 0.5, 'lowpass', 0, 200); Sound.tone('sfx', 'sine', 110, 30, 0.6, 0.6);

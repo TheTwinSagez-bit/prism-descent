@@ -23,7 +23,9 @@ const BIOMES = [
 const BIOME_KEYS = Object.keys(BIOMES[0].p);
 
 const Biomes = {
-  LEN: [1500, 2500], BLEND: 220,
+  // refinement B1: the first change comes by ~1 km (a typical phone run is about 2 km) and later stretches are shorter,
+  // so even short runs travel somewhere new. Presentation only: courses, physics and scores never read biomes
+  FIRST: [700, 950], LEN: [1100, 1800], BLEND: 220,
   sched: [], gen: -1, seed: '',
   // current blended state (reused object: no per-frame allocation)
   cur: { a: 0, b: 0, t: 0, idx: 0, p: Object.assign({}, BIOMES[0].p) },
@@ -47,7 +49,8 @@ const Biomes = {
         Biomes.bag = bag;
       }
       const b = Biomes.bag.pop();
-      S.push([s0 + rng.range(Biomes.LEN[0], Biomes.LEN[1]), b]);
+      const L = S.length === 1 ? Biomes.FIRST : Biomes.LEN;
+      S.push([s0 + rng.range(L[0], L[1]), b]);
       if (S.length > 4000) break;
     }
   },
