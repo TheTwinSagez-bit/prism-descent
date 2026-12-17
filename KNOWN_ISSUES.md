@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BJ (independent full review of `src/` on v1.12.43)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BJ1 | P2 (touch) | Mirror World plus touch could steer the sphere off the track (the target was clamped before being mirrored) | ✅ fixed in 1.12.44 |
+| BJ2 | P3 (touch) | The partial-follow touch camera carried over to the menu and later runs | ✅ fixed in 1.12.44 |
+| BJ3 | P3 (touch) | During play the drawn sphere drifted from a held finger (95th percentile up to 36 px) | ✅ improved in 1.12.44 (7–24 px); the remaining drift comes from the camera easing and is accepted |
+| BJ-n1 | note (touch) | Under a roof the camera anchor is chosen from the sphere's own row, so it switches at a tunnel's ends while the camera eases after it | Accepted (eased; no clipping observed, not measured) |
+| BJ-n2 | note (touch) | A finger over the hole between split lanes or islands targets the hole (the clamp keeps targets within a row's outer extent) | Accepted (that is where the finger points) |
+
 ## Found by regression pass BI (independent full review of `src/` on v1.12.42)
 | # | Sev | Issue | Status |
 |---|---|---|---|

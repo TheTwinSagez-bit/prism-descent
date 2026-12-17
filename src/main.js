@@ -133,7 +133,7 @@ const Main = {
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
     Main.run = null;
-    Render.resetTrail(); Render.clearParticles(); Render.resetView();
+    Render.resetTrail(); Render.clearParticles(); Render.resetView(); Render.touchCam = false; Render.camK = 1; // the menu demo: the full follow camera (pass BJ)
     Main._snap = true;
     Music.set('menu');
   },
@@ -142,6 +142,7 @@ const Main = {
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
+    Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     let seed = opts.seed || null;
@@ -464,14 +465,14 @@ const Main = {
         const steer = run.steerS;
         // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
         const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
-        let xt = aim == null ? null : Render.touchTarget(st, aim);
-        if (xt != null && Input.cfg.invert) xt = -xt; // Mirror World: the mirrored target
+        // Mirror World: the target is mirrored before it is kept on the track (pass BJ)
+        const xt = aim == null ? null : Render.touchTarget(st, aim, Input.cfg.invert);
         // the camera follows the sphere only partly sideways while touch steers (Render.camKT), so the sphere can sit under
         // the finger; keys, arrows or a gamepad bring back the full follow camera (pass BI)
-        if (aim != null) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
+        if (aim != null && !auto) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
         if (st.grounded) Input.touchLanded(); else Input.touchAirborne(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after

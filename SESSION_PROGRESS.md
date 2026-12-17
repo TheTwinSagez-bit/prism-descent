@@ -528,6 +528,10 @@
 - **Regression pass BI** (v1.12.42): fresh-clone suite green; the review found BI1 (P1: the sphere was not drawn under the finger, because the camera follows it sideways), BI2 (P2: edge holds could roll off at narrowings), BI3 and BI4 (P3). The count stays at 0.
 - **v1.12.43, "The sphere under the finger (pass BI)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 92, deploy 10. Touch results are emulated in Chromium; no real phone tested.
 
+- **Regression pass BJ** (v1.12.43): fresh-clone suite green (unit 83, replay 56, score 57, verify 29, browser 92, deploy 10), v1.12.43 Pages green but **CI failed** (on the slower runner: the new touch mapping test ran past the 150 s per-test limit, the iPhone swipe-down check caught the sphere in the air between its "grounded" wait and the swipe, and the soak covered 1336 m against a 1500 m bar; no game defect, all three fixed in the tests in 1.12.44); the review found no P0/P1, one P2 (BJ1, Mirror World touch) and two P3s. The count stays at 0.
+- **Leaderboard phase 3** merged with main on its branch (CI run on the branch); phase 4 (SQL migration, Edge Functions, packaged verifier, tests against PostgreSQL 16 and Deno) is in progress on that branch.
+- **v1.12.44, "Mirror World touch steering and camera fixes (pass BJ)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 94, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

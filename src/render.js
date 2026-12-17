@@ -827,11 +827,12 @@ const Render = {
   // tunnel tube the sphere is in), so a held finger has a fixed point: for each sampled x the camera is posed as it
   // settles for a sphere at x, the sphere is projected with the current field of view, aspect ratio and view offset,
   // and the x whose projection meets the finger is interpolated (every screen size and orientation maps the same way;
-  // outside the sampled range the mapping is extended linearly). Returns null without a 3D view. (passes BH, BI)
+  // outside the sampled range the mapping is extended linearly). With mirror (Mirror World) the position is mirrored
+  // before it is kept on the track. Returns null without a 3D view. (passes BH, BI, BJ)
   TOUCH_L: 12, TOUCH_K: 0.3, camK: 1, touchCam: false, _tube: null,
   camKT() { return Render.touchCam ? Render.TOUCH_K : 1; },
   camAnchor(x, K) { const a = K * x, t = Render._tube; return t ? clamp(a, t[0], t[1]) : a; },
-  touchTarget(st, px) {
+  touchTarget(st, px, mirror) {
     const cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
     if (!cam || !cv || !st) return null;
     const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
@@ -840,27 +841,31 @@ const Render = {
     // the eased camera trails a moving target: by v·g along the track, g being the steady-state lag of its per-frame
     // exponential easing at the current frame time (so the mapping holds at any frame rate)
     const dt = Render._camDt, lag = (r) => { if (!(dt > 0)) return 1 / r; const k = 1 - Math.exp(-r * dt); return dt * (1 - k) / k; };
-    const back = 6.4 + st.vs * lag(11), lb = st.vs * lag(9);
+    // the eased camera is close to its target delayed by that lag, so its pose is taken that far back along the track
+    // (curves and slopes included); the look point likewise
+    const back = 6.4, sc = st.s - st.vs * lag(11), sl = st.s + 14 - st.vs * lag(9);
     C.copy(cam, false);
     const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
     let u0 = null, x0 = 0, u1 = null, x1 = 0;
     for (let i = 0; i < N; i++) {
       const x = -L + 2 * L * i / (N - 1), xa = Render.camAnchor(x, K);
-      const p = Track.world(st.s, xa, h, T.p, T.b), b = T.b;
+      const p = Track.world(sc, xa, h, T.p, T.b), b = T.b;
       C.position.set(p[0] - b[0] * back + b[6] * up - O[0], p[1] - b[1] * back + b[7] * up + 0.4 - O[1], p[2] - b[2] * back + b[8] * up - O[2]);
-      const a = Track.world(st.s + 14, xa * 0.5, 0.4 + Render.lookH * 0.85, T.a, T.ab), fa = T.ab;
-      C.lookAt(a[0] - fa[0] * lb - O[0], a[1] - fa[1] * lb - O[1], a[2] - fa[2] * lb - O[2]); C.updateMatrixWorld(true);
+      const a = Track.world(sl, xa * 0.5, 0.4 + Render.lookH * 0.85, T.a);
+      C.lookAt(a[0] - O[0], a[1] - O[1], a[2] - O[2]); C.updateMatrixWorld(true);
       const q = Track.world(st.s, x, h, T.q);
       const ux = T.v.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(C).x;
       if (i === 0) { u0 = ux; x0 = x; }
-      if (u1 !== null && (u - u1) * (u - ux) <= 0 && ux !== u1) return Render.touchClamp(st, x1 + (x - x1) * (u - u1) / (ux - u1));
+      if (u1 !== null && (u - u1) * (u - ux) <= 0 && ux !== u1) return Render._touchKeep(st, mirror, x1 + (x - x1) * (u - u1) / (ux - u1));
       u1 = ux; x1 = x;
     }
     // outside the sampled range: extend the end segments linearly
-    if (u1 === u0) return Render.touchClamp(st, 0);
+    if (u1 === u0) return Render._touchKeep(st, mirror, 0);
     const slope = (x1 - x0) / (u1 - u0);
-    return Render.touchClamp(st, x0 + (u - u0) * slope);
+    return Render._touchKeep(st, mirror, x0 + (u - u0) * slope);
   },
+  // Mirror World mirrors the finger's position first; only then is it kept on the track (pass BJ)
+  _touchKeep(st, mirror, x) { return Render.touchClamp(st, mirror ? -x : x); },
   // a finger beside the track holds the sphere inside the track rather than steering it off: the target is kept within
   // the narrowest stretch of the rows ahead (nearest rows first: the window stops at a row that would leave less than a
   // sphere's width), moving tiles where they will be when the sphere gets there, gaps skipped, with a margin for the

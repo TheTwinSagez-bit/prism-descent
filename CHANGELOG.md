@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.44] — 2026-12-17 — Mirror World touch steering and camera fixes (pass BJ)
+
+Fixes what regression pass BJ (an independent full review of `src/` on v1.12.43) found: one P2 and two P3s in touch steering (KNOWN_ISSUES BJ1–BJ3). Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BJ)
+- **Mirror World with touch could steer the sphere off the track (BJ1, P2):** the target was kept on the track first and mirrored afterwards, so on rows that are not centred (tunnels, zigzags) the mirrored target could lie beside the track. The finger's position is now mirrored first and then kept on the track.
+- **The touch camera outlived the run (BJ2, P3):** after a run steered by touch, the menu background and the next run (even one played with the keys) kept the partial-follow camera. Every run and the menu now start with the full follow camera; a finger switches it on again (not the autopilot).
+- **During play the sphere drifted from a held finger on curves and slopes (BJ3, P3):** the mapping modelled the camera's trailing as a straight line along the track. The camera's pose is now taken that far back along the track itself. Measured with the real renderer over 20 s of Classic with a held finger (emulated phones, ground frames over the track): median 0–4 px, 95th percentile 7–24 px (was 9–36 px in portrait).
+
+### Tests
+- The touch mapping browser test adds: Mirror World edge holds in lethal Classic and Precision (no falls); a left finger steers right in Mirror World; the touch camera is reset for the menu and the next run; during 20 s of play the drawn sphere stays near a held finger (median ≤ 6 px, 95th percentile ≤ 30 px, portrait and landscape).
+- CI fixes (v1.12.43's CI run failed on the slower runner; Pages deployed, no game defect): the touch mapping test is split into three parts so each stays within the 150 s per-test limit; the iPhone swipe-down check now asserts the requirement itself (a down swipe never jumps or queues a jump, and fast-falls only in the air), since on a slow runner the sphere could leave the ground between the test's wait and the swipe; the soak's sanity bar on distance is 1000 m (it covered 1336 m in 60 s on that runner, ~1900 m normally).
+- Mutation checks: 5/5 mutants caught (clamp before mirror, no camera reset at run start, no camera reset for the menu, no camera-lag model; plus BI's 7 re-run on the touch test).
+
 ## [1.12.43] — 2026-12-17 — The sphere under the finger (pass BI)
 
 Fixes what regression pass BI (an independent full review of `src/` on v1.12.42, the first release with absolute touch steering) found: one P1 and one P2 in the new touch steering, and two P3s (KNOWN_ISSUES BI1–BI4). Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
