@@ -2,6 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.46] — 2026-12-17 — Touch edge holds at low gravity (pass BL)
+
+Fixes what regression pass BL (an independent full review of `src/` on v1.12.45) found: one P2 in touch steering, a regression from the 1.12.45 BK1 fix (KNOWN_ISSUES BL1), plus two of its notes. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BL)
+- **With low gravity at high speed a finger held beside the track could steer the sphere off before big jumps (BL1, P2; Custom and Practice only):** the edge clamp looks at the track from 0.15 s ahead (1.12.45); across the long gap after a ramp at gravity 0.4–0.5 and ~90 u/s it could find no track at all from there and let the target go to the side. It now falls back to the rows from the sphere's own position. Practice at gravity 0.4 with the finger held beside the track: 0 falls (was 60 in 8 runs of 90 s); gravity 0.5–2: 0.
+- The first touch of a run (or the first after the keys) is mapped through the touch camera it switches on, not the full follow camera (one frame, no visible effect before).
+- A finger held through a Practice crash no longer steers the run restored at its checkpoint.
+
+### Tests
+- The edge-hold test adds Practice at gravity 0.4 and 0.5 with acceleration 3, 90 s, finger held beside the track (no falls, top speeds ≥ 75 u/s).
+- Release note: the code commit (`1be655c`) reached main a moment before this version bump and these notes (a docs-script error); it is the same tested code, labelled 1.12.45 in the page until the follow-up commit.
+- Mutation check: 1/1 (no fallback to the sphere's own rows) caught.
+
 ## [1.12.45] — 2026-12-17 — Touch edge holds at full speed, results-screen taps, Zen idle (pass BK)
 
 Fixes what regression pass BK (an independent full review of `src/` on v1.12.44) found: one P1 and two P3s in touch play (KNOWN_ISSUES BK1–BK3), and v1.12.44's CI failure. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
