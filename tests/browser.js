@@ -1598,7 +1598,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // speeds: 319.68 km/h shows 319 on the share card text and the Previous run; the Zen slider label matches the HUD
         let text = ''; window.copyText = (t) => { text = t; return Promise.resolve(true); }; window.downloadDataURL = () => true;
         Render.frame = () => {}; Main.autopilot = true; Main.startRun('classic', { seed: 'AZS', instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
-        UI.shareCard(Main.run, { score: 1, dist: 1, time: 1, maxSpeed: 88.8 }); out.share = /top speed 319 km\/h/.test(text);
+        const ft = CanvasRenderingContext2D.prototype.fillText, drawn = []; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { drawn.push(String(t)); return ft.call(this, t, ...a); };
+        Main.run.day = '2001-02-03'; // the card carries the run's own day, not the day it is shared (pass BM)
+        try { UI.shareCard(Main.run, { score: 1, dist: 1, time: 1, maxSpeed: 88.8 }); } finally { CanvasRenderingContext2D.prototype.fillText = ft; }
+        out.share = /top speed 319 km\/h/.test(text); out.shareDay = drawn.some((t) => t.includes('2001-02-03'));
         Main.autopilot = false; Main.quitToMenu();
         Save.data.lastRun = { score: 1, dist: 1, time: 1, mode: 'classic', speed: 88.8, date: 0 }; UI.show('stats');
         out.prev = (document.getElementById('ui').textContent.split('Previous run')[1] || '').slice(0, 300);
@@ -1611,6 +1614,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.ribs[0] === 1 && r.ribs[1] > 0 && r.ribs[2] > 0 && r.ribs[3] === 0 && r.ribs[4] === 1, 'a rib touching the sphere is not drawn, others are: ' + JSON.stringify(r));
     ok(r.cp[0] > 0 && r.cp[1] === 0 && r.cp[2] === 0 && r.cp[3] === 1 && r.cp[4] === 0 && r.cp[5] === false, 'checkpoint restore clears combo and chain: ' + JSON.stringify(r));
     ok(r.share && /(^|[^0-9])319 km\/h\s*Top speed/.test(r.prev) && r.zen, 'share text, Previous run and the Zen slider round speeds down: ' + JSON.stringify(r));
+    ok(r.shareDay, 'the share card shows the run\'s own day (pass BM)');
     await toMenu();
   });
 
@@ -2594,6 +2598,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ['a', 'touch mapping (pass BI, emulated phones): the drawn sphere settles under the finger at 30 / 60 / 144 fps, waits at the edge beyond the track; keys restore the desktop camera, the touch camera is reset per run; one clock; the edge clamp on synthetic rows'],
     ['b', 'touch mapping (passes BI, BJ, emulated phones): a finger held beyond the track never steers the sphere off it in lethal modes, Mirror World included'],
     ['c', 'touch mapping (pass BJ, emulated phones): during play the drawn sphere stays near a held finger'],
+    ['d', 'touch mapping (pass BM, emulated phones): a finger switching sides mid-run never steers the sphere under a rising tunnel ramp'],
   ]) await t(title, async () => {
     for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -2638,7 +2643,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           { Main.startRun('classic', { instant: true, seed: 'CLAMP' }); const st = Main.run.st, ra = Track.rowAt, m = PHYS.R + Render.TOUCH_MARGIN;
             const mv = { x0: -2, x1: 2, mv: 1.2, mf: 2, mp: 0.3 }, at = (s) => st.t + (s - st.s) / Math.max(st.vs, 1);
             const s0 = st.s + st.vs * Render.TOUCH_LEAD; // the window starts where the sphere will be once the controller responds (pass BK)
-            const synth = (rows) => { Track.rowAt = (s) => { const i = Math.floor((s - s0) / ROW); return i >= 0 && i < rows.length ? rows[i] : null; }; };
+            // synthetic rows are shaped like real ones: a start position and flat tiles at the sphere's height (the clamp only counts
+            // tiles the sphere can roll onto, pass BM)
+            const synth = (rows) => { rows.forEach((r, i) => { r.s0 = s0 + i * ROW; for (const t of r.tiles) { if (t.h0 == null) t.h0 = st.h; if (t.h1 == null) t.h1 = st.h; } });
+              Track.rowAt = (s) => { const i = Math.floor((s - s0) / ROW); return i >= 0 && i < rows.length ? rows[i] : null; }; };
             try {
               synth([{ tiles: [mv] }]);
               const want = 2 + Track.tileX(mv, at(s0)) - m;
@@ -2698,6 +2706,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           out.zenIdle = [Main.state, +Main.run.time.toFixed(1)]; ev('touchend', 0); Main.quitToMenu();
           Render.frame = rf;
           }
+          if (part === 'd') {
+          // the finger switches sides every 1.7 s, so the sphere is often in one lane while a side ramp or roof beside it has
+          // already risen: the clamp must only count tiles the sphere can roll onto (pass BM: 3 falls in 16 Classic runs,
+          // about 50 in tunnel-only Practice courses before). Invincible, so every fall is counted.
+          const rf = Render.frame; Render.frame = () => {}; out.sw = [];
+          const swRun = (label, len) => { const run = Main.run, st = run.st; run.invincible = true; frames(10, 1 / 60);
+            for (let i = 0; i < len * 60 && !run.over && Main.state === 'playing'; i++) {
+              if (i % 102 === 0) { if (i) ev('touchend', 0); ev('touchstart', (i / 102) % 2 ? 2 : innerWidth - 2); }
+              if (Bot.wantJump(st, run.P)) Main.onAction('jump'); Main.run.lastInput = Main.run.time; frames(1, 1 / 60); }
+            ev('touchend', 0); out.sw.push([label, Math.floor(st.s), run.recovers]); Main.quitToMenu(); };
+          Main.startRun('classic', { instant: true, seed: 'RSV6VWAA' }); swRun('classic RSV6VWAA', 60);
+          const P0 = Save.data.settings.practice;
+          for (const tv of ['standard', 'narrow', 'ramps', 'sloped', 'chain', 'split']) {
+            Save.data.settings.practice = Object.assign({}, P0, { segments: ['tunnel'], tunnel: tv, startSpeed: 30, accel: 1, invincible: false });
+            Main.startRun('practice', { instant: true, seed: 'SW' + tv }); swRun('practice ' + tv, 30);
+          }
+          Save.data.settings.practice = P0; Render.frame = rf;
+          }
           if (part === 'a') {
           // the touch camera does not outlive the run: the menu demo and the next run start with the full follow camera
           Main.startRun('classic', { instant: true, seed: 'CAM' }); Main.run.invincible = true; ev('touchstart', innerWidth * 0.4); frames(60, 1 / 60); ev('touchend', 0);
@@ -2721,6 +2747,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         if (part === 'b') ok(r.fast.every((o) => o[4] === 0 && o[3] >= 65 && o[2] > 6000), lbl + ': at full Hardcore speed a finger held beside the track never throws the sphere off (seed, side, m, top speed, falls): ' + JSON.stringify(r.fast));
         if (part === 'b') ok(r.lowG.every((o) => o[4] === 0 && o[3] >= 75), lbl + ': low gravity at high speed: a finger held beside the track never steers the sphere off (gravity, side, m, top speed, falls): ' + JSON.stringify(r.lowG));
         if (part === 'b') ok(r.zenIdle[0] === 'paused' && r.zenIdle[1] < 32, lbl + ': in Zen a still finger counts as idle (paused at ~30 s): ' + JSON.stringify(r.zenIdle));
+        if (part === 'd') ok(r.sw.length === 7 && r.sw.every((o) => o[2] === 0 && o[1] > 500), lbl + ': a finger switching sides mid-run never steers the sphere off (run, m, falls): ' + JSON.stringify(r.sw));
         if (part === 'b') ok(r.mirrorX > 1, lbl + ': in Mirror World a finger on the left steers to the right: ' + r.mirrorX);
         if (part === 'a') ok(r.camReset[0][0] === true && r.camReset[1][0] === false && r.camReset[1][1] === 1 && r.camReset[2][0] === false && r.camReset[2][1] === 1, lbl + ': the touch camera is reset for the menu and the next run: ' + JSON.stringify(r.camReset));
         if (part === 'c') ok(r.drift.every((d) => d[0] > 100 && d[1] <= 6 && d[2] <= 30), lbl + ': during 20 s of play the drawn sphere stays near a held finger (count, median px, 95th percentile px): ' + JSON.stringify(r.drift));

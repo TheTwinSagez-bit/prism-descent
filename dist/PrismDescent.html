@@ -15,14 +15,14 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --r: 12px; color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
 #app { position: fixed; inset: 0; overflow: hidden; }
 /* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
 #stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-button { font: inherit; color: inherit; cursor: pointer; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 a { color: var(--accent); }
@@ -37,7 +37,7 @@ a { color: var(--accent); }
 
 /* ---------- screens ---------- */
 #ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
-.screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; }
+.screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
 .screen.center { align-items: center; justify-content: center; }
 /* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
 .screen.center > .panel { margin: auto; flex-shrink: 0; }
@@ -76,9 +76,11 @@ p { margin: 0 0 10px; }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: #0004; font-size: 20px; }
 
 /* main menu */
-#menu { align-items: stretch; }
-.menu-wrap { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 20px; width: 100%; align-items: center; }
-.menu-left { display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 32px); overflow: auto; }
+/* the menu grows with its content and the whole screen scrolls (iPhone report, v1.12.47): it never sits centred in a
+   box shorter than itself, which cut off the title and let the side cards overlap the panel */
+#menu { align-items: flex-start; }
+.menu-wrap { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 20px; width: 100%; min-height: 100%; align-items: center; }
+.menu-left { display: flex; flex-direction: column; gap: 12px; }
 .logo { display: flex; align-items: center; gap: 14px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
@@ -96,7 +98,6 @@ p { margin: 0 0 10px; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-@media (max-width: 760px) { .menu-wrap { grid-template-columns: 1fr; } .menu-right { display: none; } .logo .word { font-size: calc(34px * var(--fs)); } }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
 /* desktop menu: information column beside the menu */
@@ -105,7 +106,16 @@ p { margin: 0 0 10px; }
 .menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
 .menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
-@media (max-height: 600px) { .menu-cards .tip { display: none; } }
+@media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
+/* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
+@media (max-width: 760px) {
+  .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
+  .menu-right { display: block; align-self: start; }
+  .menu-cards { width: 100%; }
+  .logo .word { font-size: calc(34px * var(--fs)); }
+}
+/* short landscape screens: everything starts at the top (the screen scrolls) */
+@media (max-height: 560px) and (min-width: 761px) { .menu-wrap { align-items: start; } .menu-right { align-self: start; } }
 
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -172,14 +182,14 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
 .tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
-#touchpad.zones .tjump { bottom: var(--tb); }
+#touchpad.zones .tjump { bottom: var(--tb); margin-right: 0; }
 #touchpad.zones .tdrop { bottom: calc(var(--tb) + 14px); }
 #touchpad.nojump .tjump { display: none; }
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
 #app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
 /* the one-line touch hint above the countdown (one line on a phone in portrait) */
-.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; white-space: nowrap; }
+.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; max-width: 100%; text-align: center; text-wrap: balance; }
 #app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */
@@ -226,7 +236,11 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .studio .side .body { flex: 1; overflow: auto; padding-right: 4px; }
 .studio .view { position: relative; pointer-events: none; }
 .studio .view .hint { position: absolute; left: 14px; bottom: 14px; pointer-events: auto; }
-@media (max-width: 760px) { .studio { grid-template-columns: 1fr; grid-template-rows: 34vh 1fr; } .studio .side { border-width: 1px 0 0; } }
+@media (max-width: 760px) { .studio { grid-template-columns: 1fr; grid-template-rows: 34vh 1fr; grid-template-rows: 34dvh 1fr; } .studio .side { border-width: 1px 0 0; } }
+/* the studio fills the screen edge to edge: its panel and hint keep clear of the notch, the rounded corners and the home indicator */
+.studio .side { padding-top: max(14px, env(safe-area-inset-top)); padding-right: max(14px, env(safe-area-inset-right)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.studio .view .hint { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
+@media (max-width: 760px) { .studio .side { padding-top: 14px; padding-left: max(14px, env(safe-area-inset-left)); } .studio .view .hint { top: max(10px, env(safe-area-inset-top)); bottom: auto; } }
 .swatches { display: grid; gap: 6px; }
 .sw { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: #0003; border: 1px solid transparent; text-align: left; min-height: 44px; }
 .sw.sel { border-color: var(--accent); }
@@ -290,9 +304,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* a mode card with its options open gets two columns (wide screens) */
 @media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }
 
+/* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
+@media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn { min-height: 44px; }
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; }
+  input[type=text], input[type=number], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
   .switch::after { top: 4px; left: 4px; width: 24px; height: 24px; }
@@ -302,6 +319,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+/* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
+@media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 </style>
 <script>
 window.PD_STANDALONE = true;
@@ -340,7 +359,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.46';
+const VERSION = '1.12.48';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2570,7 +2589,9 @@ const Physics = {
     const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
     const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
-    return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
+    // velocity feedback ×1.5 damps the loop: large retargets (edge to edge) overshot by up to 14 % at sensitivity 1 with
+    // ×0.3; now ≈1 %, reaching the target as fast (pass BM)
+    return clamp((desired + (desired - st.vx) * 1.5) / vxMax, -1, 1);
   },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
@@ -3734,14 +3755,27 @@ const Render = {
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
     // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
     // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
-    for (const s0 of [st.s + st.vs * Render.TOUCH_LEAD, st.s]) {
-      let lo = -Infinity, hi = Infinity, n = 0;
-      for (let s = s0; s <= s0 + 60; s += ROW) {
+    // only tiles the sphere can roll onto count (pass BM): a tile is reachable when its near end is at most a step above
+    // the highest reachable tile end of the row before (from the sphere's own height), so a tunnel side ramp or roof that
+    // is already above the sphere's lane never widens the window (with no floor under it there, the sphere fell)
+    // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
+    // back over the track instead of falling back to ±TOUCH_L
+    for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true;
+      for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + Render.TOUCH_AHEAD) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
-        const tm = st.t + (s - st.s) / v;
-        let a = Infinity, b = -Infinity;
-        for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+        const tm = st.t + (s - st.s) / v, f = first ? clamp((st.s - r.s0) / ROW, 0, 1) : 0;
+        let a = Infinity, b = -Infinity, top = -Infinity;
+        for (const t of r.tiles) {
+          if (t.h0 + (t.h1 - t.h0) * f > ref + PHYS.STEP + 1e-6) continue;
+          const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
+          if (t.h1 > top) top = t.h1;
+        }
+        first = false;
+        if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
+        ref = top;
+        if (s < s0 - 1e-9) continue; // rows behind the lead point only carry the height forward
         if (!n && b - a < need) return (a + b) / 2;
         const na = Math.max(lo, a), nb = Math.min(hi, b);
         if (nb - na < need) break;
@@ -4126,7 +4160,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -5301,6 +5335,10 @@ const UI = {
     const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
+  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
+  canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
+  // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
+  touchOnly() { return !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); },
   fullscreen() {
     try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -5495,7 +5533,7 @@ function dailyCard() {
 }
 function menuCards() {
     const D = Save.data, lr = D.lastRun;
-    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tips = [UI.touchOnly() ? 'Swipe down in the air to fast-fall onto a landing.' : 'Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
       dailyCard(),
@@ -5541,7 +5579,7 @@ const SCREENS = {
           el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
-            el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen')),
+            UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           el('div', { class: 'nav' }, nav.map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : ''), id: 'nav-' + id, onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
@@ -5828,10 +5866,11 @@ const SCREENS = {
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
       });
-      body.append(...[dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
+      // keyboard rebinding: hidden on touch-only devices (no keyboard to bind)
+      body.append(...[el('div', { class: 'kbd-only' }, dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
         el('p', { class: 'small muted', text: 'Click a key slot, then press the new key. Backspace clears a slot, Escape cancels.' }),
         el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Action' }), el('th', { text: 'Key 1' }), el('th', { text: 'Key 2' }))), el('tbody', null, rows))),
-        el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
+        el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults'))),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
         W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
@@ -5891,7 +5930,7 @@ const SCREENS = {
     return UI.wide('How to play',
       el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
       el('h3', { text: 'Controls' }),
-      el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
+      el('table', { class: 'kbd-only' }, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
       el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
@@ -5925,7 +5964,7 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
-        el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen'),
+        UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
   countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -5956,7 +5995,7 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
-      el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
+      el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
@@ -6009,7 +6048,7 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
