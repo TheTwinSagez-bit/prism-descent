@@ -32,7 +32,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - inputs are bounded: step count at most the time cap, steering at most 1 per step;
    - a rate limit per account;
    - the course generation `gen` must be the server's own; the game `version` is stored for reference only (not checked);
-   - a run whose server score differs widely from the client's is kept but flagged;
+   - a run whose server score differs from the client's (any difference) is kept but flagged;
    - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
    Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated in the game, in Settings → Online (since v1.13.2), and here.

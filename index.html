@@ -3257,7 +3257,7 @@ const Render = {
       if (hs(sd + 3) < 0.3) continue; // irregular spacing
       const w = 3 + hs(sd + 5) * 6, d = 3 + hs(sd + 7) * 6, rho = Math.hypot(w, d) * 0.5 * 1.45; // 1.45: the widest biome (wMul 1.4)
       const x = sd * (hw + Render.MID_CLEAR + rho + hs(sd + 9) * 45);
-      const p = { s, x, top: top - 3 - hs(sd + 11) * 9, w, h: 70 + hs(sd + 13) * 90, d, seed: hs(sd + 15) * 100, rho, ok: true, lo: i + 1, hi: i - 1, wp: [0, 0, 0], rh: [0, 0] };
+      const p = { s, x, top: top - 3 - hs(sd + 11) * 9, w, h: 70 + hs(sd + 13) * 90, d, rho, ok: true, lo: i + 1, hi: i - 1, wp: [0, 0, 0], rh: [0, 0] };
       const b = Render._b2 || (Render._b2 = new Array(9).fill(0));
       Track.world(s, 0, p.top, p.wp, b); const rl = Math.hypot(b[3], b[5]) || 1; p.rh[0] = b[3] / rl; p.rh[1] = b[5] / rl;
       p.wp[0] += p.rh[0] * x; p.wp[2] += p.rh[1] * x;
@@ -3283,7 +3283,7 @@ const Render = {
     for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
-  _midRow(i, r, nm, MAXM) {
+  _midRow(i, r, nm, MAXM, sTo, fadeL) {
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
     for (const p of Render._midPlan(i, r)) {
       if (nm >= MAXM || !Render._midClear(p, i)) continue;
@@ -3298,7 +3298,7 @@ const Render = {
       a[o + 4] = 0; a[o + 5] = p.h; a[o + 6] = 0; a[o + 7] = 0;
       a[o + 8] = -rz * p.d; a[o + 9] = 0; a[o + 10] = rx * p.d; a[o + 11] = 0;
       a[o + 12] = p.wp[0] - O[0]; a[o + 13] = p.wp[1] - p.h - O[1]; a[o + 14] = p.wp[2] - O[2]; a[o + 15] = 1;
-      Render._attr(M, 'iData', nm, p.w, p.h, p.d, p.seed); nm++;
+      Render._attr(M, 'iData', nm, p.w, p.h, p.d, clamp((sTo - p.s) / fadeL, 0, 1)); nm++; // w: fade-in (pass CC a-2)
     }
     return nm;
   },
@@ -3348,7 +3348,7 @@ const Render = {
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
-      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM);
+      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, Math.max(1, Math.min(60, (sTo - sFrom) * 0.35)));
       for (const o of r.obs) {
         if (o.broken) continue;
         const os = r.s0 + o.so;
@@ -3833,7 +3833,9 @@ const Render = {
     // taller biomes extend these downward (into the void), so the tops stay below the track and never block the view ahead
     mmat.vertexShader = mmat.vertexShader.replace('p.y *= hMul;', 'p.y = 1.0 - (1.0 - p.y) * hMul;');
     mmat.fragmentShader = mmat.fragmentShader.replace('if (abs(vN.y) < 0.5) {', 'if (win > 0.001 && abs(vN.y) < 0.5) {').replace('uniform vec3 cBody', GLSL_FOG + '\n uniform vec3 cBody')
-      .replace('1.0 - exp(-fogD * fogD * vDist * vDist)', 'clamp(fogF(vDist, fogD) * 1.1 + 0.1, 0.0, 1.0)');
+      // iData.w (unused here: no windows or bands) is how far the tower has faded in at the far end of the drawn track:
+      // on a curve the fog (by straight distance) is thinner there than the along-track draw range (pass CC a-2)
+      .replace('1.0 - exp(-fogD * fogD * vDist * vDist)', 'max(clamp(fogF(vDist, fogD) * 1.1 + 0.1, 0.0, 1.0), 1.0 - vD.w)');
     const mid = new THREE.InstancedMesh(mgeo, mmat, MN); mid.count = 0; mid.frustumCulled = false; mid.renderOrder = 98;
     Render.mid = mid; Render.scene.add(mid);
     // ambient motes around the camera
@@ -5000,7 +5002,12 @@ const Online = {
     const took = Online.takeRedirect();
     // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
     // only this account's runs that waited for the network (a server's refusal or error keeps its wait; pass CB b-L8)
-    window.addEventListener('online', () => { for (const x of Online.st.queue) if (x.net && Online.mine(x)) x.retryAt = 0; Online.flush(); });
+    // a look-up waiting to retry starts again now too, instead of up to 2 minutes later (pass CC b-5)
+    window.addEventListener('online', () => {
+      for (const x of Online.st.queue) if (x.net && Online.mine(x)) x.retryAt = 0;
+      if (Online._whoT) { clearTimeout(Online._whoT); Online._whoT = null; Online._who = false; }
+      if (Online.signedIn() && !Online.uid()) Online.whoami(); else Online.flush();
+    });
     // another tab signed in or out, queued or sent a run: follow it (the sign-in link usually opens a new tab)
     // it sends only when that brought news (a sign-in, or a run it has not seen), never because another tab sent or failed
     window.addEventListener('storage', (e) => {
@@ -5020,6 +5027,7 @@ const Online = {
   read() {
     const d = Store.get(Online.KEY, null) || {};
     const s = d.session && typeof d.session === 'object' && typeof d.session.access === 'string' ? d.session : null;
+    if (s && !s.sid) s.sid = 'r' + (hashStr(String(s.refresh || s.access)) >>> 0).toString(36); // saved before 1.15: the same in every tab (pass CC b-P4)
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
     return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
   },
@@ -5147,8 +5155,8 @@ const Online = {
     // after three quick tries it keeps trying every 2 minutes while signed in, so a long outage does not block sending
     // and naming until a reload (pass BY b-6); one look-up at a time (pass CB b-L1)
     if (Online._who && attempt === 0) return false;
-    clearTimeout(Online._whoT); Online._who = true;
-    const retry = () => { if (Online.signedIn()) { Online._whoT = setTimeout(() => { Online._who = false; Online.whoami(attempt + 1); }, [2000, 6000, 20000][attempt] || 120e3); } else Online._who = false; return false; };
+    clearTimeout(Online._whoT); Online._whoT = null; Online._who = true; // (_whoT set: a retry is waiting, nothing is in flight)
+    const retry = () => { if (Online.signedIn()) { Online._whoT = setTimeout(() => { Online._whoT = null; Online._who = false; Online.whoami(attempt + 1); }, [2000, 6000, 20000][attempt] || 120e3); } else Online._who = false; return false; };
     // the answer belongs to the sign-in it was asked for: another tab may store a different account meanwhile (pass CB b-L2)
     const s0 = Online.st.session, sid = s0 && s0.sid, same = () => !!(Online.st.session && Online.st.session.sid === sid);
     try {
@@ -5182,9 +5190,17 @@ const Online = {
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
   async signOut() {
-    const s = Online.st.session;
-    // with a fresh token, so the server revokes the refresh token too (pass CB b-L7)
-    if (s) { try { if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh(); await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true) /* this device only (pass BZ b-4) */; } catch (e) { /* signing out locally is enough */ } }
+    let s = Online.st.session;
+    // with a fresh token, so the server revokes the refresh token too (pass CB b-L7). The refresh replaces the session:
+    // the new one is what is signed out, or this tab stayed signed in while saying "Signed out" (pass CC b-P2). A refresh
+    // that adopted another sign-in (another tab signed in again) leaves that one alone and revokes nothing here.
+    if (s) {
+      try {
+        if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
+        const cur = Online.st.session;
+        if (cur && cur.sid === s.sid) { s = cur; await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true); } // this device only (pass BZ b-4)
+      } catch (e) { /* signing out locally is enough */ }
+    }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
@@ -5207,7 +5223,9 @@ const Online = {
   submit(run, score) {
     if (!Online.eligible(run)) return false;
     const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
-    const same = (x) => x.day === e.day && (x.uid || '') === e.uid;
+    // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
+    // sign-in replaced each other: pass CC b-6)
+    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid);
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
     if (old && old.clientScore >= e.clientScore) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
@@ -5264,7 +5282,12 @@ const Online = {
     // only this account's runs, and only once the account is known (the look-up flushes by itself): a run another
     // account left waiting must not wake this tab every 250 ms (pass BZ b-1)
     if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return;
-    const now = Date.now(), t = Math.min(...Online.st.queue.filter(Online.mine).map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    const now = Date.now(), mine = Online.st.queue.filter(Online.mine);
+    let t = Math.min(...mine.map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    // a run ready now while another tab holds the send lock: look again when the lock ends (a storage event used to
+    // cancel that timer, leaving the run until some other event: pass CC b-3)
+    const l = Store.get(Online.LOCK, null);
+    if (l && l.id !== Online.tab && Number(l.until) > now && mine.some((x) => !(Number(x.retryAt) > now))) t = Math.min(t, Number(l.until));
     if (t !== Infinity) Online.wakeAt(t);
   },
   // one timer: a flush at time t (the earliest asked for wins); used for waits and for another tab's send lock (pass CB b-L3)
@@ -6549,7 +6572,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
-          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : null,
+          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
     }
@@ -6679,11 +6702,11 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.dailyKey || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
-  copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
+  copyText(text).then((c2) => UI.toast(ok || c2 ? (ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : '') : 'Could not download or copy the result on this browser.', 'Share'));
 };
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once
@@ -6741,9 +6764,9 @@ const Studio = {
     Studio.apply(); Studio.render();
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
-  record() {
+  record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
     const now = performance.now();
-    if (now - Studio.lastPush > 700) { Studio.undo.push(Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
+    if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
     Studio.lastPush = now;
   },
   doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; },
@@ -6894,10 +6917,13 @@ const Studio = {
     const done = () => { bright.value = 0; sat.value = 0; Studio.commit(); };
     bright.addEventListener('change', done); sat.addEventListener('change', done);
     const drag = (node, fn) => {
-      const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); };
-      node.addEventListener('pointerdown', (e) => { Studio.record(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
+      const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
+      node.addEventListener('pointerdown', (e) => { node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
-      node.addEventListener('pointerup', () => { if (Studio.get() !== Studio.base) Studio.commit(); }); // a tap that changes nothing is no edit (pass CB b-S1)
+      // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
+      const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };
+      node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
     };
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
@@ -7259,6 +7285,9 @@ const Main = {
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
+    // the countdown generates no track: the towers' window ahead is generated now, or towers 90–120 m ahead appeared at
+    // "Go!" (pass CC a-1); how far ahead the track exists never changes the course or its results
+    Track.ensure(Main.run.st.s + Math.max(Main.gfx.dist || 160, Render.viewDist(Main.run.st.vs)) + 40 + Render.midAhead());
     Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button

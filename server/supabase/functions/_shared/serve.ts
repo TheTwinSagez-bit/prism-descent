@@ -15,7 +15,10 @@ export function makeStore(url: string, serviceKey: string) {
   return {
     async user(token: string) {
       const { data, error } = await db.auth.getUser(token);
-      return error || !data?.user ? null : { id: data.user.id };
+      // only a refused token means "not signed in"; an auth-service failure answers 500, so the client keeps the session
+      // and retries later instead of signing the player out (pass CC b-4)
+      if (error) { const st = Number((error as { status?: number }).status) || 0; if (st === 400 || st === 401 || st === 403) return null; throw new Error(error.message); }
+      return data?.user ? { id: data.user.id } : null;
     },
     async allowSubmit(uid: string, limit: number) {
       const { data, error } = await db.rpc('allow_submit', { p_user: uid, p_limit: limit });

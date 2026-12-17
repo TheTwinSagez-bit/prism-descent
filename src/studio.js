@@ -43,9 +43,9 @@ const Studio = {
     Studio.apply(); Studio.render();
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
-  record() {
+  record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
     const now = performance.now();
-    if (now - Studio.lastPush > 700) { Studio.undo.push(Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
+    if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
     Studio.lastPush = now;
   },
   doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; },
@@ -196,10 +196,13 @@ const Studio = {
     const done = () => { bright.value = 0; sat.value = 0; Studio.commit(); };
     bright.addEventListener('change', done); sat.addEventListener('change', done);
     const drag = (node, fn) => {
-      const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); };
-      node.addEventListener('pointerdown', (e) => { Studio.record(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
+      const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
+      node.addEventListener('pointerdown', (e) => { node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
-      node.addEventListener('pointerup', () => { if (Studio.get() !== Studio.base) Studio.commit(); }); // a tap that changes nothing is no edit (pass CB b-S1)
+      // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
+      const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };
+      node.addEventListener('pointerup', end); node.addEventListener('pointercancel', end);
     };
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });

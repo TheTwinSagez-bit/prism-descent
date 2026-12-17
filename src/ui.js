@@ -917,7 +917,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
-          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : null,
+          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
     }
@@ -1047,11 +1047,11 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.dailyKey || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
-  copyText(text).then((c2) => UI.toast((ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : ''), 'Share'));
+  copyText(text).then((c2) => UI.toast(ok || c2 ? (ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : '') : 'Could not download or copy the result on this browser.', 'Share'));
 };
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once

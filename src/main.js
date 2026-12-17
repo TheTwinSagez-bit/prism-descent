@@ -186,6 +186,9 @@ const Main = {
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
     Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
+    // the countdown generates no track: the towers' window ahead is generated now, or towers 90–120 m ahead appeared at
+    // "Go!" (pass CC a-1); how far ahead the track exists never changes the course or its results
+    Track.ensure(Main.run.st.s + Math.max(Main.gfx.dist || 160, Render.viewDist(Main.run.st.vs)) + 40 + Render.midAhead());
     Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
     UI.touchButtons(); // the No-Jump Challenge hides the jump button

@@ -334,7 +334,7 @@ const Render = {
       if (hs(sd + 3) < 0.3) continue; // irregular spacing
       const w = 3 + hs(sd + 5) * 6, d = 3 + hs(sd + 7) * 6, rho = Math.hypot(w, d) * 0.5 * 1.45; // 1.45: the widest biome (wMul 1.4)
       const x = sd * (hw + Render.MID_CLEAR + rho + hs(sd + 9) * 45);
-      const p = { s, x, top: top - 3 - hs(sd + 11) * 9, w, h: 70 + hs(sd + 13) * 90, d, seed: hs(sd + 15) * 100, rho, ok: true, lo: i + 1, hi: i - 1, wp: [0, 0, 0], rh: [0, 0] };
+      const p = { s, x, top: top - 3 - hs(sd + 11) * 9, w, h: 70 + hs(sd + 13) * 90, d, rho, ok: true, lo: i + 1, hi: i - 1, wp: [0, 0, 0], rh: [0, 0] };
       const b = Render._b2 || (Render._b2 = new Array(9).fill(0));
       Track.world(s, 0, p.top, p.wp, b); const rl = Math.hypot(b[3], b[5]) || 1; p.rh[0] = b[3] / rl; p.rh[1] = b[5] / rl;
       p.wp[0] += p.rh[0] * x; p.wp[2] += p.rh[1] * x;
@@ -360,7 +360,7 @@ const Render = {
     for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
-  _midRow(i, r, nm, MAXM) {
+  _midRow(i, r, nm, MAXM, sTo, fadeL) {
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
     for (const p of Render._midPlan(i, r)) {
       if (nm >= MAXM || !Render._midClear(p, i)) continue;
@@ -375,7 +375,7 @@ const Render = {
       a[o + 4] = 0; a[o + 5] = p.h; a[o + 6] = 0; a[o + 7] = 0;
       a[o + 8] = -rz * p.d; a[o + 9] = 0; a[o + 10] = rx * p.d; a[o + 11] = 0;
       a[o + 12] = p.wp[0] - O[0]; a[o + 13] = p.wp[1] - p.h - O[1]; a[o + 14] = p.wp[2] - O[2]; a[o + 15] = 1;
-      Render._attr(M, 'iData', nm, p.w, p.h, p.d, p.seed); nm++;
+      Render._attr(M, 'iData', nm, p.w, p.h, p.d, clamp((sTo - p.s) / fadeL, 0, 1)); nm++; // w: fade-in (pass CC a-2)
     }
     return nm;
   },
@@ -425,7 +425,7 @@ const Render = {
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
-      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM);
+      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, Math.max(1, Math.min(60, (sTo - sFrom) * 0.35)));
       for (const o of r.obs) {
         if (o.broken) continue;
         const os = r.s0 + o.so;
@@ -910,7 +910,9 @@ const Render = {
     // taller biomes extend these downward (into the void), so the tops stay below the track and never block the view ahead
     mmat.vertexShader = mmat.vertexShader.replace('p.y *= hMul;', 'p.y = 1.0 - (1.0 - p.y) * hMul;');
     mmat.fragmentShader = mmat.fragmentShader.replace('if (abs(vN.y) < 0.5) {', 'if (win > 0.001 && abs(vN.y) < 0.5) {').replace('uniform vec3 cBody', GLSL_FOG + '\n uniform vec3 cBody')
-      .replace('1.0 - exp(-fogD * fogD * vDist * vDist)', 'clamp(fogF(vDist, fogD) * 1.1 + 0.1, 0.0, 1.0)');
+      // iData.w (unused here: no windows or bands) is how far the tower has faded in at the far end of the drawn track:
+      // on a curve the fog (by straight distance) is thinner there than the along-track draw range (pass CC a-2)
+      .replace('1.0 - exp(-fogD * fogD * vDist * vDist)', 'max(clamp(fogF(vDist, fogD) * 1.1 + 0.1, 0.0, 1.0), 1.0 - vD.w)');
     const mid = new THREE.InstancedMesh(mgeo, mmat, MN); mid.count = 0; mid.frustumCulled = false; mid.renderOrder = 98;
     Render.mid = mid; Render.scene.add(mid);
     // ambient motes around the camera

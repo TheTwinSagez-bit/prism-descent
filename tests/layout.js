@@ -56,6 +56,8 @@ function audit(o) {
     x0 = Math.max(x0, 0); y0 = Math.max(y0, 0); x1 = Math.min(x1, W); y1 = Math.min(y1, H);
     return x1 - x0 > 0.5 && y1 - y0 > 0.5 ? { x0, y0, x1, y1 } : null;
   };
+  // 0. stray "null" / "undefined" / "NaN" printed into a screen (a null passed to append() shows as text: pass CC b-1)
+  if (root) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let t; (t = tw.nextNode());) if (/\b(null|undefined|NaN)\b/.test(t.nodeValue) && t.parentElement && shown(t.parentElement)) probs.push(`stray text "${t.nodeValue.trim().slice(0, 40)}" in ${name(t.parentElement)}`); }
   // 1. sideways overflow
   if (document.documentElement.scrollWidth > W + 1) probs.push(`page is ${document.documentElement.scrollWidth}px wide (viewport ${W})`);
   for (const s of document.querySelectorAll('.screen, .screen .body, .studio .side .body')) if (shown(s) && s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflowX !== 'hidden') probs.push(`${name(s)} scrolls sideways (${s.scrollWidth} > ${s.clientWidth})`);

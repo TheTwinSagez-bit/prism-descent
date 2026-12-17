@@ -31,7 +31,9 @@ const fetchMock = async (url, o) => {
 };
 
 // one shared localStorage; setItem fires 'storage' in the other tabs (as browsers do) unless events are held back
-const mem = new Map(), tabs = [];
+const mem = new Map(), tabs = [], allTabs = [];
+// earlier cases' tabs can still hold a wait timer (a 30 s retry): silence them all before a timed case
+const quiet = () => { for (const t of allTabs) { t.listeners = {}; clearTimeout(t.O._wakeT); t.O._wakeT = null; clearTimeout(t.O._whoT); } };
 let deliver = true;
 const storage = (self) => ({
   getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -47,7 +49,7 @@ function tab(href, opts = {}) {
     history: { replaceState: (s, x, url) => { loc.hash = ''; loc.href = String(url); } }, fetch: fetchMock,
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
   vm.createContext(ctx); vm.runInContext(code, ctx, { filename: 'client.js' });
-  t.O = ctx.__x.Online; t.loc = loc; tabs.push(t);
+  t.O = ctx.__x.Online; t.loc = loc; tabs.push(t); allTabs.push(t);
   t.on = t.O.init(loc.search);
   return t;
 }
@@ -328,6 +330,77 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     await R.O.whoami(); await settle();
     ok(submits.length === 1 && R.O.st.queue.length === 0, 'CB L6: sent for its own account once known: ' + submits.length);
     hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CC b-P2: signing out with an expired access token signs out the refreshed session, and revokes it
+  {
+    tabs.length = 0; mem.clear(); deliver = false; hook = null;
+    const A = tab('file:///g/index.html?online=local'); await A.O.requestLink('out@example.com');
+    const B = tab(lastLink()); await settle();
+    ok(B.O.signedIn() && B.O.uid(), 'CC P2: signed in');
+    B.O.st.session.exp = Date.now() - 1000; B.O.save();
+    await B.O.signOut(); await settle();
+    const st = JSON.parse(mem.get('prism-descent-online'));
+    ok(!B.O.signedIn() && !st.session, 'CC P2: signed out after signing out with an expired token: ' + B.O.signedIn());
+    const ref = M.handle('POST', '/auth/v1/token?grant_type=refresh_token', { apikey: 'local', 'content-type': 'application/json' }, JSON.stringify({ refresh_token: 'none' }));
+    ok(ref.status === 400, 'CC P2: (mock) an unknown refresh token is refused');
+    for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CC b-P2 mock gap: logout revokes the sign-in's refresh token, as GoTrue does with scope=local
+  {
+    const J = { apikey: 'local', 'content-type': 'application/json' };
+    M.handle('POST', '/auth/v1/otp?redirect_to=x', J, JSON.stringify({ email: 'rev@example.com' }));
+    const p = new URLSearchParams(M.mail[M.mail.length - 1].link.split('#')[1]);
+    M.handle('POST', '/auth/v1/logout?scope=local', Object.assign({ authorization: 'Bearer ' + p.get('access_token') }, J), '');
+    const r = M.handle('POST', '/auth/v1/token?grant_type=refresh_token', J, JSON.stringify({ refresh_token: p.get('refresh_token') }));
+    ok(r.status === 400, 'CC P2: (mock) the refresh token no longer works after logout: ' + r.status);
+  }
+  // pass CC b-3: a storage event with no news keeps the "look again when the other tab's lock ends" timer
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }] }));
+    mem.set('prism-descent-online-lock', JSON.stringify({ id: 'another-tab', until: Date.now() + 2600 }));
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true, score: 5, best: 5, rank: 1 })) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: true });
+    await new Promise((r) => setTimeout(r, 1800)); // after the start-up flush (1.5 s), which found the lock held
+    ok(submits.length === 0, 'CC 3: not sent while another tab holds the send lock');
+    for (const f of R.listeners.storage || []) f({ key: 'prism-descent-online' }); // another tab wrote, with nothing new
+    await new Promise((r) => setTimeout(r, 1800));
+    ok(submits.length === 1 && R.O.st.queue.length === 0, `CC 3: sent once the lock ended despite a storage event: ${submits.length} send(s)`);
+    clearTimeout(R.O._wakeT); hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CC b-5: the network coming back restarts a look-up that waits to retry
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: '', sid: 's5' }, name: '', pending: 0, queue: [] }));
+    let up = false;
+    hook = async (u) => (u.pathname === '/auth/v1/user' ? (up ? resp(200, { id: 'u5' }) : Promise.reject(new Error('offline'))) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'n5' }]) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: true });
+    await R.O.whoami(); await settle();
+    ok(!R.O.uid() && R.O._whoT, 'CC 5: a failed look-up waits to retry');
+    up = true; for (const f of R.listeners.online || []) f({}); await settle();
+    ok(R.O.uid() === 'u5', 'CC 5: the look-up runs again when the network returns: ' + R.O.uid());
+    clearTimeout(R.O._whoT); hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CC b-6: a signed-out run never replaces a sign-in's waiting run of the same day (both have no account yet)
+  {
+    tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: '', sid: 's6' }, name: '', pending: 0, queue: [] }));
+    hook = async (u) => (u.pathname === '/auth/v1/user' ? resp(503, {}) : null);
+    const R = tab('file:///g/index.html?online=local');
+    R.O.submit(run(), 5); await settle();
+    R.O.st.session = null;
+    R.O.submit(run(), 9); await settle();
+    ok(R.O.st.queue.length === 2 && R.O.st.queue.some((x) => x.sid === 's6' && x.clientScore === 5), 'CC 6: both runs kept: ' + JSON.stringify(R.O.st.queue.map((x) => [x.sid, x.clientScore])));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CC b-P4: a session saved before 1.15 (no sid) gets the same sid in every tab
+  {
+    tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'refOld', exp: Date.now() + 3e6, uid: '' }, name: '', pending: 0, queue: [] }));
+    const R1 = tab('file:///g/index.html?online=local'), R2 = tab('file:///g/index.html?online=local');
+    ok(R1.O.st.session.sid && R1.O.st.session.sid === R2.O.st.session.sid, 'CC P4: one sid for an old session across tabs: ' + R1.O.st.session.sid + ' / ' + R2.O.st.session.sid);
+    for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');

@@ -25,7 +25,7 @@ function createMock(opts = {}) {
 
   function issue(uid) {
     const access = tok(), refresh = tok();
-    db.tokens.set(access, { uid, exp: now() + 3600e3 }); db.refresh.set(refresh, uid);
+    db.tokens.set(access, { uid, exp: now() + 3600e3, refresh }); db.refresh.set(refresh, uid);
     return { access_token: access, refresh_token: refresh, expires_in: 3600, token_type: 'bearer', user: { id: uid } };
   }
   function userOf(headers) {
@@ -78,7 +78,9 @@ function createMock(opts = {}) {
       return res(200, { id: u.id, email: u.email });
     }
     if (method === 'POST' && path === '/auth/v1/logout') {
-      const m = /^Bearer (\S+)$/.exec(headers.authorization || ''); if (m) db.tokens.delete(m[1]);
+      // as GoTrue with scope=local: this sign-in's refresh token is revoked too (pass CC b-P2)
+      const m = /^Bearer (\S+)$/.exec(headers.authorization || ''), t = m && db.tokens.get(m[1]);
+      if (t) { db.tokens.delete(m[1]); if (t.refresh) db.refresh.delete(t.refresh); }
       return res(204);
     }
 

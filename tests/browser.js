@@ -2307,6 +2307,39 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   };
   let midA = null;
   await t('mid-ground towers (Medium, Classic): clear of the track, below it, never vanishing in view (refinement B2)', async () => { midA = await midRun('B2-TEST-1', 'medium', 'classic'); midOk('Medium', midA); });
+  // pass CC a-1/a-2: a tower first appears already hidden by fog or its fade-in: after a countdown ("Go!" showed towers
+  // 90–120 m ahead at once) and at the far end of the drawn track on curves (fog there is thinner than the draw range)
+  await t('mid-ground towers appear without popping in: from the countdown and at the end of the drawn track (pass CC a-1/a-2)', async () => {
+    const r = await page.evaluate(() => {
+      const out = [];
+      for (const [preset, seed] of [['medium', 'CC-POP-1'], ['ultra', 'CC-POP-2']]) {
+        Save.data.settings.gfx.preset = preset; Main.applySettings();
+        Main.startRun('classic', { skipTutorial: true, seed }); Main.autopilot = true; if (Main.run) Main.run.invincible = true;
+        const M = Render.mid, a = M.instanceMatrix.array, W = M.geometry.attributes.iData, seen = new Set();
+        const fog = (d) => { const D = Render.U.fogD.value; return Math.min(1, (1 - Math.exp(-D * D * d * d)) * 1.1 + 0.1); };
+        let worst = 1, n = 0, cd = 0;
+        for (let f = 0; f < 30 * 25 && Main.run && Main.run.st.alive; f++) {
+          Main.paused = false; if (Main.state === 'paused') Main.resume();
+          Main.update(1 / 30); if (Main.state === 'countdown') cd++;
+          const O = Render.origin, cam = Render.camera.position;
+          for (let k = 0; k < M.count; k++) {
+            const o = k * 16, x = a[o + 12] + O[0], y = a[o + 13] + a[o + 5] + O[1], z = a[o + 14] + O[2], key = Math.round(x) + ',' + Math.round(z);
+            if (seen.has(key)) continue; seen.add(key); if (f < 2) continue; // the towers of the first frame are behind the start screen
+            const r = Math.max(Math.hypot(a[o], a[o + 2]), Math.hypot(a[o + 8], a[o + 10])) / 2;
+            const hid = Math.max(fog(Math.max(0, Math.hypot(x - cam.x - O[0], y - cam.y - O[1], z - cam.z - O[2]) - r)), 1 - W.getW(k));
+            worst = Math.min(worst, hid); n++;
+          }
+        }
+        Main.autopilot = false; Main.quitToMenu(); out.push({ preset, worst, n, cd });
+      }
+      Save.data.settings.gfx.preset = 'medium'; Main.applySettings();
+      return out;
+    });
+    for (const x of r) {
+      ok(x.cd > 10 && x.n > 20, `${x.preset}: ran through the countdown (${x.cd} frames) and saw ${x.n} towers appear`);
+      ok(x.worst >= 0.9, `${x.preset}: every tower appears at least 90 % hidden by fog or fade-in (worst ${(x.worst * 100).toFixed(0)} %)`);
+    }
+  });
   await t('mid-ground towers (Ultra draw distance, Precision; High, Hardcore) (refinement B2, pass CB a-P3)', async () => { midOk('Ultra/Precision', await midRun('B2-TEST-3', 'ultra', 'precision')); midOk('High/Hardcore', await midRun('B2-TEST-2', 'high', 'hardcore')); });
   await t('mid-ground towers: same per seed, seeded per course, off on Ultra Low, course unchanged by them (refinement B2, pass CB a-P4-1)', async () => {
     const B = await midRun('B2-TEST-1', 'medium', 'classic'), E = await midRun('B2-TEST-1', 'ultralow', 'classic');

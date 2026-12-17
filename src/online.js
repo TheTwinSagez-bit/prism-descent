@@ -42,7 +42,12 @@ const Online = {
     const took = Online.takeRedirect();
     // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
     // only this account's runs that waited for the network (a server's refusal or error keeps its wait; pass CB b-L8)
-    window.addEventListener('online', () => { for (const x of Online.st.queue) if (x.net && Online.mine(x)) x.retryAt = 0; Online.flush(); });
+    // a look-up waiting to retry starts again now too, instead of up to 2 minutes later (pass CC b-5)
+    window.addEventListener('online', () => {
+      for (const x of Online.st.queue) if (x.net && Online.mine(x)) x.retryAt = 0;
+      if (Online._whoT) { clearTimeout(Online._whoT); Online._whoT = null; Online._who = false; }
+      if (Online.signedIn() && !Online.uid()) Online.whoami(); else Online.flush();
+    });
     // another tab signed in or out, queued or sent a run: follow it (the sign-in link usually opens a new tab)
     // it sends only when that brought news (a sign-in, or a run it has not seen), never because another tab sent or failed
     window.addEventListener('storage', (e) => {
@@ -62,6 +67,7 @@ const Online = {
   read() {
     const d = Store.get(Online.KEY, null) || {};
     const s = d.session && typeof d.session === 'object' && typeof d.session.access === 'string' ? d.session : null;
+    if (s && !s.sid) s.sid = 'r' + (hashStr(String(s.refresh || s.access)) >>> 0).toString(36); // saved before 1.15: the same in every tab (pass CC b-P4)
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
     return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
   },
@@ -189,8 +195,8 @@ const Online = {
     // after three quick tries it keeps trying every 2 minutes while signed in, so a long outage does not block sending
     // and naming until a reload (pass BY b-6); one look-up at a time (pass CB b-L1)
     if (Online._who && attempt === 0) return false;
-    clearTimeout(Online._whoT); Online._who = true;
-    const retry = () => { if (Online.signedIn()) { Online._whoT = setTimeout(() => { Online._who = false; Online.whoami(attempt + 1); }, [2000, 6000, 20000][attempt] || 120e3); } else Online._who = false; return false; };
+    clearTimeout(Online._whoT); Online._whoT = null; Online._who = true; // (_whoT set: a retry is waiting, nothing is in flight)
+    const retry = () => { if (Online.signedIn()) { Online._whoT = setTimeout(() => { Online._whoT = null; Online._who = false; Online.whoami(attempt + 1); }, [2000, 6000, 20000][attempt] || 120e3); } else Online._who = false; return false; };
     // the answer belongs to the sign-in it was asked for: another tab may store a different account meanwhile (pass CB b-L2)
     const s0 = Online.st.session, sid = s0 && s0.sid, same = () => !!(Online.st.session && Online.st.session.sid === sid);
     try {
@@ -224,9 +230,17 @@ const Online = {
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
   async signOut() {
-    const s = Online.st.session;
-    // with a fresh token, so the server revokes the refresh token too (pass CB b-L7)
-    if (s) { try { if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh(); await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true) /* this device only (pass BZ b-4) */; } catch (e) { /* signing out locally is enough */ } }
+    let s = Online.st.session;
+    // with a fresh token, so the server revokes the refresh token too (pass CB b-L7). The refresh replaces the session:
+    // the new one is what is signed out, or this tab stayed signed in while saying "Signed out" (pass CC b-P2). A refresh
+    // that adopted another sign-in (another tab signed in again) leaves that one alone and revokes nothing here.
+    if (s) {
+      try {
+        if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
+        const cur = Online.st.session;
+        if (cur && cur.sid === s.sid) { s = cur; await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true); } // this device only (pass BZ b-4)
+      } catch (e) { /* signing out locally is enough */ }
+    }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
@@ -249,7 +263,9 @@ const Online = {
   submit(run, score) {
     if (!Online.eligible(run)) return false;
     const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
-    const same = (x) => x.day === e.day && (x.uid || '') === e.uid;
+    // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
+    // sign-in replaced each other: pass CC b-6)
+    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid);
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
     if (old && old.clientScore >= e.clientScore) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
@@ -306,7 +322,12 @@ const Online = {
     // only this account's runs, and only once the account is known (the look-up flushes by itself): a run another
     // account left waiting must not wake this tab every 250 ms (pass BZ b-1)
     if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return;
-    const now = Date.now(), t = Math.min(...Online.st.queue.filter(Online.mine).map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    const now = Date.now(), mine = Online.st.queue.filter(Online.mine);
+    let t = Math.min(...mine.map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    // a run ready now while another tab holds the send lock: look again when the lock ends (a storage event used to
+    // cancel that timer, leaving the run until some other event: pass CC b-3)
+    const l = Store.get(Online.LOCK, null);
+    if (l && l.id !== Online.tab && Number(l.until) > now && mine.some((x) => !(Number(x.retryAt) > now))) t = Math.min(t, Number(l.until));
     if (t !== Infinity) Online.wakeAt(t);
   },
   // one timer: a flush at time t (the earliest asked for wins); used for waits and for another tab's send lock (pass CB b-L3)
