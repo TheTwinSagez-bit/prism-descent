@@ -19,6 +19,9 @@ const Online = {
   seenPending: 0, // the same for the sign-in link marker (a marker this tab cleared stays cleared: pass BW F1)
   tab: Math.random().toString(36).slice(2), // this tab's id for the cross-tab send lock (BW F2)
   MAX_FAILS: 4, // server errors before a queued run is given up (a run the server cannot check is not retried forever: BV6)
+  // a run that could not be sent (no network, rate limited, server error) waits before the next try, 30 s doubling up to
+  // 30 min, in every tab: two open tabs no longer set each other off in a loop of requests (pass BX b-1)
+  backoff(n) { return Math.min(1800e3, 30e3 * Math.pow(2, Math.max(0, n - 1))); },
   results: {}, // day -> latest server answer for this device's submissions: { status, score, best, rank, flagged, reason }
   boards: {}, // day -> { rows, at } (last board fetched)
   busy: false,
@@ -31,15 +34,22 @@ const Online = {
     let url = ONLINE_CONFIG.url, key = ONLINE_CONFIG.anonKey, local = false;
     try { if (new URLSearchParams(search).get('online') === 'local' && Online.localPage()) { url = 'http://localhost:8787'; key = 'local'; local = true; } } catch (e) { /* ignore */ }
     if (!url || !key) return false;
+    // the standalone one-file copy opened from disk: an e-mailed sign-in link cannot come back to a file, so online play is
+    // left out there rather than offering a sign-in that cannot finish (pass BX b-5); the local mock still works
+    try { if (!local && location.protocol === 'file:') return false; } catch (e) { /* ignore */ }
     Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
     Online.load();
     const took = Online.takeRedirect();
-    window.addEventListener('online', () => Online.flush());
+    // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
+    window.addEventListener('online', () => { for (const x of Online.st.queue) x.retryAt = 0; Online.flush(); });
     // another tab signed in or out, queued or sent a run: follow it (the sign-in link usually opens a new tab)
+    // it sends only when that brought news (a sign-in, or a run it has not seen), never because another tab sent or failed
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
+      const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
       Online.load(); Online.emit();
-      if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
+      const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
+      if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
     if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500);
     else if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
@@ -75,7 +85,7 @@ const Online = {
   lease() {
     const l = Store.get(Online.LOCK, null), now = Date.now();
     if (l && l.id !== Online.tab && Number(l.until) > now) return false;
-    Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 3 }); return true;
+    Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 5 }); return true; // renewed before each request; a send (with two refreshes) takes up to 4 timeouts (BX b-3)
   },
   unlease() { const l = Store.get(Online.LOCK, null); if (l && l.id === Online.tab) Store.del(Online.LOCK); },
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
@@ -160,13 +170,14 @@ const Online = {
       if (r.status >= 500) return retry();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
-      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name');
+      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
   },
   async setName(name) {
+    if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
     try {
@@ -222,14 +233,19 @@ const Online = {
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
-        const e = Online.st.queue.find(mine); if (!e) break;
+        const e = Online.st.queue.find((x) => mine(x) && !(Number(x.retryAt) > Date.now())); if (!e) break;
         if (!Online.uid()) break; // the account is not known yet (whoami pending): wait for it
         if (!Online.lease()) break;
         let r;
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
-        if (r && r.status >= 500) { const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')); e.fails = (Number(cur ? cur.fails : e.fails) || 0) + 1; if (cur) cur.fails = e.fails; }
-        if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // retried later
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
+        if (r && r.status >= 500) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
+        if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { // retried later, after a wait
+          cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries);
+          if (Online.results[e.day]) Online.results[e.day].status = 'queued';
+          break;
+        }
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
         if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
@@ -244,9 +260,9 @@ const Online = {
   async board(day, force) {
     const c = Online.boards[day];
     if (c && !force && Date.now() - c.at < 30e3) return c.rows;
-    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc,verified_at.asc&limit=50&select=user_id,display_name,score,dist,time_s');
+    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('board ' + r.status);
-    const rows = r.data.slice(0, 50).map((x) => ({ uid: String(x.user_id || ''), name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
+    const rows = r.data.slice(0, 50).map((x) => ({ name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
     Online.boards[day] = { rows, at: Date.now() };
     return rows;
   },

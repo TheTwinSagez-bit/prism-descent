@@ -56,7 +56,8 @@ clock = Date.parse(DAY + 'T12:00:00Z');
 const tokA = signIn('a@example.com').access, uidA = ua.data.id;
 
 // --- profiles
-const prof = call('GET', '/rest/v1/profiles?id=eq.' + uidA + '&select=display_name');
+ok(call('GET', '/rest/v1/profiles?id=eq.' + uidA + '&select=display_name').data.length === 0, 'profiles are not public (BX b-7)');
+const prof = call('GET', '/rest/v1/profiles?id=eq.' + uidA + '&select=display_name', tokA);
 ok(prof.status === 200 && /^Player-[0-9A-F]{4}$/.test(prof.data[0].display_name), 'new accounts get a default name: ' + JSON.stringify(prof.data));
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, null, { display_name: 'Alice' }).status === 401, 'renaming needs sign-in');
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: 'A' }).status === 400 && call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: '<b>x</b>' }).status === 400, 'name rules');
@@ -76,7 +77,8 @@ const s2 = sub(B.access, r2, r2.score + 5000);
 ok(s2.status === 200 && s2.data.score === r2.score && s2.data.flagged && s2.data.rank === (r2.score > r1.score ? 1 : 2), 'a forged claim is replaced by the server score and flagged: ' + JSON.stringify(s2.data));
 const s3 = sub(tokA, r2);
 ok(s3.status === 200 && s3.data.score === r2.score && s3.data.best === Math.max(r1.score, r2.score), 'a worse run keeps the best: ' + JSON.stringify(s3.data));
-const bd = call('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&order=score.desc&limit=50&select=user_id,display_name,score,dist,time_s');
+const bd = call('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&order=score.desc&limit=50&select=display_name,score,dist,time_s');
+ok(bd.data.every((x) => !('user_id' in x)), 'the board shows no account ids (BX b-7)');
 ok(bd.status === 200 && bd.data.length === 2 && bd.data[0].score >= bd.data[1].score && bd.data.some((x) => x.display_name === 'Alice') && bd.data.some((x) => x.display_name === 'Bob'), 'public board, best first, with names: ' + JSON.stringify(bd.data));
 ok(call('GET', '/rest/v1/daily_board?day_key=eq.2026-12-15').data.length === 0 && call('GET', '/rest/v1/daily_board').status === 400, 'boards are per day');
 const bad = sub(tokA, { inputs: r1.inputs + 'ÿ', score: 1 });
@@ -90,7 +92,7 @@ clock += 3600e3; ok(sub(B.access, r2).status === 200, 'the limit resets the next
 const C = signIn('c@example.com');
 ok(call('POST', '/auth/v1/logout', C.access).status === 204 && call('GET', '/auth/v1/user', C.access).status === 401, 'logout revokes the token');
 const del = call('POST', '/functions/v1/delete-account', tokA, {});
-ok(del.status === 200 && call('GET', '/auth/v1/user', tokA).status === 401 && call('GET', '/rest/v1/daily_board?day_key=eq.' + DAY).data.every((x) => x.user_id !== uidA), 'deleting an account removes its scores and sessions');
+ok(del.status === 200 && call('GET', '/auth/v1/user', tokA).status === 401 && call('GET', '/rest/v1/daily_board?day_key=eq.' + DAY).data.every((x) => x.display_name !== 'Alice'), 'deleting an account removes its scores and sessions');
 const A3 = signIn('a@example.com'), uidA3 = call('GET', '/auth/v1/user', A3.access).data.id;
 ok(uidA3 !== uidA, 'signing in again after deletion is a new account');
 

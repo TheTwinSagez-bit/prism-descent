@@ -328,6 +328,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 }
 /* wide tables scroll sideways inside their box instead of squashing columns on narrow screens */
 .scroll > table { min-width: max-content; }
+/* the online board on a phone: the score stays in view (pass BX b-2): long names are cut, distance and time hidden */
+.online-board .bname { display: inline-block; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (max-width: 560px) { .online-board .opt { display: none; } }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */

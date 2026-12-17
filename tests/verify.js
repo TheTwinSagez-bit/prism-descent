@@ -55,6 +55,7 @@ const forged = verify({ day: DAY, gen: G.COURSE_GEN, inputs: A.inputs, clientSco
 ok(forged.ok && forged.score === A.score && forged.flagged, 'a forged score claim is flagged and replaced');
 const noClaim = verify({ day: DAY, gen: G.COURSE_GEN, inputs: A.inputs }, NOW);
 ok(noClaim.ok && noClaim.flagged && noClaim.score === A.score, 'no claim: still scored by the server, but flagged (pass BW F6)');
+{ const e = verify({ day: DAY, gen: G.COURSE_GEN, inputs: A.inputs.slice(0, 3), clientScore: 0 }, NOW); ok(!e.ok && /empty/.test(e.reason), 'a recording with no steps is refused (BX b-8): ' + JSON.stringify(e)); }
 
 // --- rejections
 const R = (sub, reason, m) => { const v = verify(sub, NOW); ok(!v.ok && v.reason === reason, m + ': ' + JSON.stringify(v)); };

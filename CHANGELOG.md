@@ -2,6 +2,32 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.13.3] — 2026-12-17 — Pass BX fixes: no request loop between tabs, phone board, touch id reuse
+
+Fixes from regression pass BX, the first with two reviewers who together read all of `src/` and `server/` in full. No defect of P2 or worse was found in the game as shipped; the online board is still off. Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BX a-1 (P3, touch): a finger that reused a lifted finger's identifier could get the steering back.** Browsers (notably Android) reuse touch ids. After a second thumb took the steering by a slide and jumped quickly, the steering went back to "the finger it took it from" by id, which could now be a new finger that had never steered. Each touch now carries its own serial number, and the steering goes back only to the very same touch.
+- **BX b-1 (P2, latent): two open tabs sent requests endlessly while the server answered "too many" or the network was down.** Each tab's save set the other tab off, with no wait in between (34 requests in 10 s in the reviewer's test). A run that could not be sent now waits before the next try (30 s, doubling, up to 30 min), and a tab reacts to another tab's write only when it brings news (a sign-in, or a run it has not seen). When the network comes back, waiting runs are sent at once.
+- **BX b-2 (P3, latent): on phones the online board hid the Score column off to the side.** Long names are cut short and distance and time are hidden below 560 px wide.
+- **BX b-3 (P3, latent):** the one-tab send lease outlasts the longest possible send (five request timeouts).
+- **BX b-5 (P3, latent):** the standalone one-file copy opened from disk leaves online play out (a sign-in link cannot return to a file).
+- **BX b-6 (P3, latent):** "Save name" right after sign-in says to wait instead of failing.
+- **BX b-7 (P3, latent, privacy):** the public board no longer shows account ids, and the scores table (review flags, input hashes, versions) and other players' profiles are no longer readable; the board view is the one public window and shows names, scores, distance, time and dates only. "(you)" is marked by your (unique) name.
+- **BX b-8 (P3, latent):** a recording with no steps is refused.
+- The Daily results' online line stays next to Retry, above notifications, on landscape phones.
+- **BX b-4 (docs):** the Daily window (about 52 hours, so every time zone gets its whole day) and the fact that a future course can be rehearsed (its seed is public) are now stated in ONLINE_LEADERBOARD.md. The README names the key type that was tested.
+- `tests/layout.js` measured notifications 60 ms into their 0.32 s slide-in, so whether one counted as off screen depended on machine load (failed once at 667×375 during this release's run; reproduced by freezing them mid-slide). Notifications are now measured where they settle.
+- `tests/supabase-sql.sh` counted a check that came out NULL as neither passed nor failed; it now counts it as failed (one check, "rename own profile only", needed rewriting because players can no longer see each other's profiles).
+
+### Tests
+- `tests/fingers.js` (11, was 10): BX a-1 (fails on v1.13.2).
+- `tests/onlineclient.js` (37, was 34): two tabs with real timers against a server answering 429, then with no network: one or two requests, then a wait (v1.13.2's client made 10 and 40 in 4 s).
+- `tests/online.js` (35, was 33), `tests/supabase-sql.sh` (28, was 24): no account ids on the board, profiles and the scores table not public.
+- `tests/verify.js` (30, was 29): an empty recording is refused.
+- Browser: the online board at 375 px keeps the Score column in view with 20-character names (fails on v1.13.2).
+- Not verified: a live Supabase project, real phones.
+
 ## [1.13.2] — 2026-12-17 — Pass BW fixes: sign-in link marker, one sending tab, rate limit under load
 
 Fixes from regression pass BW (on v1.13.1). The online board is still off (empty `ONLINE_CONFIG`); every code fix below only matters once it is set up. Desktop controls, touch, physics, scoring and ranked-run verification are unchanged.

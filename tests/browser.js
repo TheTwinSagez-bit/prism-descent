@@ -331,6 +331,25 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok((await state()) === 'menu' && (await screen()) === 'menu', 'quit to menu');
   });
 
+  await t('online board on a phone: the score column stays in view with long names (pass BX b-2)', async () => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    try {
+      await page.waitForFunction(() => innerWidth === 375, null, { timeout: 30000 });
+      const r = await ev(async () => {
+        const real = Online.board, st = Online.st;
+        Online.st = st || { session: null, name: '', queue: [] };
+        Online.board = async () => Array.from({ length: 5 }, (_, i) => ({ name: 'Abcdefghij Klmnopqr' + i, score: 12345678, dist: 98765, time: 1799 }));
+        const host = el('div', { class: 'panel', style: { position: 'fixed', left: '0', top: '0', width: '100%', boxSizing: 'border-box' } }, SCREENS.onlineBoard('2026-12-17'));
+        document.body.append(host); await new Promise((res) => setTimeout(res, 50));
+        const box = host.querySelector('.scroll'), th = [...host.querySelectorAll('th')].find((x) => x.textContent === 'Score');
+        const b = box.getBoundingClientRect(), c = th.getBoundingClientRect();
+        const out = { scoreRight: Math.round(c.right), boxRight: Math.round(b.right), sideways: box.scrollWidth - box.clientWidth };
+        host.remove(); Online.board = real; Online.st = st; return out;
+      });
+      ok(r.scoreRight <= r.boxRight && r.sideways <= 1, 'score column inside the visible box, no sideways scroll: ' + JSON.stringify(r));
+    } finally { await page.setViewportSize({ width: 1280, height: 720 }); }
+  });
+
   await t('pop-ups do not outlive their run (pass BV9)', async () => {
     const r = await ev(() => {
       const old = () => [...UI._hud.pops.children].filter((c) => /OLD-RUN/.test(c.textContent)).length;

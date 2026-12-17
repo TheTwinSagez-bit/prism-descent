@@ -339,6 +339,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 }
 /* wide tables scroll sideways inside their box instead of squashing columns on narrow screens */
 .scroll > table { min-width: max-content; }
+/* the online board on a phone: the score stays in view (pass BX b-2): long names are cut, distance and time hidden */
+.online-board .bname { display: inline-block; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (max-width: 560px) { .online-board .opt { display: none; } }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
@@ -391,7 +394,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.13.2';
+const VERSION = '1.13.3';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4764,6 +4767,9 @@ const Online = {
   seenPending: 0, // the same for the sign-in link marker (a marker this tab cleared stays cleared: pass BW F1)
   tab: Math.random().toString(36).slice(2), // this tab's id for the cross-tab send lock (BW F2)
   MAX_FAILS: 4, // server errors before a queued run is given up (a run the server cannot check is not retried forever: BV6)
+  // a run that could not be sent (no network, rate limited, server error) waits before the next try, 30 s doubling up to
+  // 30 min, in every tab: two open tabs no longer set each other off in a loop of requests (pass BX b-1)
+  backoff(n) { return Math.min(1800e3, 30e3 * Math.pow(2, Math.max(0, n - 1))); },
   results: {}, // day -> latest server answer for this device's submissions: { status, score, best, rank, flagged, reason }
   boards: {}, // day -> { rows, at } (last board fetched)
   busy: false,
@@ -4776,15 +4782,22 @@ const Online = {
     let url = ONLINE_CONFIG.url, key = ONLINE_CONFIG.anonKey, local = false;
     try { if (new URLSearchParams(search).get('online') === 'local' && Online.localPage()) { url = 'http://localhost:8787'; key = 'local'; local = true; } } catch (e) { /* ignore */ }
     if (!url || !key) return false;
+    // the standalone one-file copy opened from disk: an e-mailed sign-in link cannot come back to a file, so online play is
+    // left out there rather than offering a sign-in that cannot finish (pass BX b-5); the local mock still works
+    try { if (!local && location.protocol === 'file:') return false; } catch (e) { /* ignore */ }
     Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
     Online.load();
     const took = Online.takeRedirect();
-    window.addEventListener('online', () => Online.flush());
+    // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
+    window.addEventListener('online', () => { for (const x of Online.st.queue) x.retryAt = 0; Online.flush(); });
     // another tab signed in or out, queued or sent a run: follow it (the sign-in link usually opens a new tab)
+    // it sends only when that brought news (a sign-in, or a run it has not seen), never because another tab sent or failed
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
+      const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
       Online.load(); Online.emit();
-      if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
+      const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
+      if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
     if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500);
     else if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
@@ -4820,7 +4833,7 @@ const Online = {
   lease() {
     const l = Store.get(Online.LOCK, null), now = Date.now();
     if (l && l.id !== Online.tab && Number(l.until) > now) return false;
-    Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 3 }); return true;
+    Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 5 }); return true; // renewed before each request; a send (with two refreshes) takes up to 4 timeouts (BX b-3)
   },
   unlease() { const l = Store.get(Online.LOCK, null); if (l && l.id === Online.tab) Store.del(Online.LOCK); },
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
@@ -4905,13 +4918,14 @@ const Online = {
       if (r.status >= 500) return retry();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
-      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name');
+      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
   },
   async setName(name) {
+    if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
     try {
@@ -4967,14 +4981,19 @@ const Online = {
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
-        const e = Online.st.queue.find(mine); if (!e) break;
+        const e = Online.st.queue.find((x) => mine(x) && !(Number(x.retryAt) > Date.now())); if (!e) break;
         if (!Online.uid()) break; // the account is not known yet (whoami pending): wait for it
         if (!Online.lease()) break;
         let r;
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
-        if (r && r.status >= 500) { const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')); e.fails = (Number(cur ? cur.fails : e.fails) || 0) + 1; if (cur) cur.fails = e.fails; }
-        if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // retried later
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
+        if (r && r.status >= 500) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
+        if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { // retried later, after a wait
+          cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries);
+          if (Online.results[e.day]) Online.results[e.day].status = 'queued';
+          break;
+        }
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
         if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
@@ -4989,9 +5008,9 @@ const Online = {
   async board(day, force) {
     const c = Online.boards[day];
     if (c && !force && Date.now() - c.at < 30e3) return c.rows;
-    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc,verified_at.asc&limit=50&select=user_id,display_name,score,dist,time_s');
+    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('board ' + r.status);
-    const rows = r.data.slice(0, 50).map((x) => ({ uid: String(x.user_id || ''), name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
+    const rows = r.data.slice(0, 50).map((x) => ({ name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
     Online.boards[day] = { rows, at: Date.now() };
     return rows;
   },
@@ -5165,7 +5184,7 @@ const Input = {
     // a new touch is a new target at once, unless another finger already steers: then it is pending (pass BP1, two-thumb
     // play) and takes over only once it moves sideways (Input.TAKE) or stays down SWIPE_T s without a vertical stroke, so a
     // jump swipe by the second thumb never pulls the sphere toward it. A pending finger that has swiped stays a swipe finger.
-    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null; p.from = null;
+    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null; p.from = null; p.sn = T.seq = (T.seq || 0) + 1; // sn: a touch's own serial (browsers reuse identifiers: pass BX a-1)
     p.pend = T.dragId != null && T.pts.has(T.dragId) && T.dragId !== id;
     if (!p.pend) T.dragId = id;
   },
@@ -5173,7 +5192,7 @@ const Input = {
   // a finger taking the steering settles every finger that touched down before it: an older one resting never takes it
   // back from a newer one that slid (pass BQ3)
   _take(id) {
-    const T = Input.touch, p = T.pts.get(id); if (p) { p.pend = false; if (T.dragId !== id) p.from = T.dragId; } T.dragId = id; // from: whom it took it from (pass BU1)
+    const T = Input.touch, p = T.pts.get(id); if (p) { p.pend = false; if (T.dragId !== id) { const q = T.pts.get(T.dragId); p.from = q ? { id: T.dragId, sn: q.sn } : null; } } T.dragId = id; // from: whom it took it from (pass BU1)
     for (const k of T.order) { if (k === id) break; const q = T.pts.get(k); if (q) q.pend = false; }
   },
   // the steering finger's screen x (CSS px), or null when no finger steers
@@ -5246,7 +5265,7 @@ const Input = {
       p.fired = true; p.rx = null; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
       // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
       // only to the finger it took the steering from, if still down: never to a finger that has not steered (pass BU1)
-      if (T.dragId === id && t - p.t0 <= 2 * W && p.from != null && T.pts.has(p.from)) { T.dragId = p.from; p.pend = true; p.rx = null; } // it may take over again by a slide (pass BT2)
+      if (T.dragId === id && t - p.t0 <= 2 * W && p.from && T.pts.has(p.from.id) && T.pts.get(p.from.id).sn === p.from.sn) { T.dragId = p.from.id; p.pend = true; p.rx = null; } // it may take over again by a slide (pass BT2)
     };
     if (t >= p.lock && !p.blk && p.ban !== -1 && p.up && upY !== null) {
       p.up = false; p.top = y; p.drop = false; fired(-1, upY);
@@ -5397,7 +5416,7 @@ const UI = {
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
     if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      const main = name === 'results' && panel && panel.querySelector('.res-main');
+      const main = name === 'results' && panel && (panel.querySelector('.res-main + .online-line') || panel.querySelector('.res-main')); // the Daily online line stays next to Retry (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
@@ -6076,11 +6095,11 @@ const SCREENS = {
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force); const me = Online.st.session && Online.st.session.uid;
+        const rows = await Online.board(day, force); const me = Online.signedIn() && Online.st.name ? Online.st.name.toLowerCase() : null; // names are unique (any case); the board has no account ids (BX b-7)
         list.replaceChildren(rows.length ? el('table', null,
-          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h) => el('th', { text: h })))),
-          el('tbody', null, rows.map((r, i) => el('tr', { class: r.uid && r.uid === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', { text: r.name + (r.uid && r.uid === me ? ' (you)' : '') }),
-            el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }), el('td', { text: fmtTime(r.time) })))))
+          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
+          el('tbody', null, rows.map((r, i) => el('tr', { class: me && r.name.toLowerCase() === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', null, el('span', { class: 'bname', text: r.name }), me && r.name.toLowerCase() === me ? ' (you)' : ''),
+            el('td', { text: fmtNum(r.score) }), el('td', { class: 'opt', text: fmtNum(r.dist) + ' m' }), el('td', { class: 'opt', text: fmtTime(r.time) })))))
           : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
     };

@@ -65,26 +65,27 @@ create table public.submit_log (
 );
 create index submit_log_user_at on public.submit_log (user_id, at);
 
--- ---- the public board: display names and scores only
-create view public.daily_board with (security_invoker = true) as
-  select s.user_id, p.display_name, s.score, s.dist, s.time_s, s.day_key, s.verified_at
+-- ---- the public board: display names and scores only (pass BX b-7: no account ids, no review flags, no input hashes).
+-- It runs with its owner's rights (not security_invoker), because players have no read access to daily_scores and see
+-- only their own profile: this view is the one public window onto them, and it shows only these columns.
+create view public.daily_board as
+  select p.display_name, s.score, s.dist, s.time_s, s.day_key, s.verified_at
   from public.daily_scores s join public.profiles p on p.id = s.user_id;
 
 -- ---- row-level security
 alter table public.profiles enable row level security;
 alter table public.daily_scores enable row level security;
 alter table public.submit_log enable row level security;
-create policy "profiles are public" on public.profiles for select using (true);
+create policy "players read their own profile" on public.profiles for select to authenticated
+  using ((select auth.uid()) = id);
 create policy "players rename themselves" on public.profiles for update to authenticated
   using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
-create policy "scores are public" on public.daily_scores for select using (true);
 -- no insert / update / delete policies: only the Edge Functions (service role) write scores and the log
 -- start from nothing (Supabase's default privileges grant everything, TRUNCATE included, which ignores row-level
 -- security) and grant exactly what the game uses (pass BV5); the sign-up time stays private
 revoke all on public.profiles, public.daily_scores, public.submit_log, public.daily_board from public, anon, authenticated;
-grant select (id, display_name) on public.profiles to anon, authenticated;
+grant select (id, display_name) on public.profiles to authenticated;
 grant update (display_name) on public.profiles to authenticated;
-grant select on public.daily_scores to anon, authenticated;
 grant select on public.daily_board to anon, authenticated;
 
 -- ---- used by the submit-daily Edge Function (service role only)

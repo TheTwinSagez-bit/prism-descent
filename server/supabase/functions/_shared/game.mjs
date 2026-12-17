@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.13.2';
+const VERSION = '1.13.3';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2746,6 +2746,7 @@ function makeVerifier(G) {
     const run = G.createRun('daily', S, null, { day });
     const steps = G.RunRec.play(run, inputs);
     if (steps === null) return bad('bad inputs');
+    if (steps < 1) return bad('empty recording'); // the game never sends one; nothing to rank (pass BX b-8)
     // a run still going when the recording filled up was not recorded to the end (the game does not submit it either)
     if (steps >= G.RunRec.MAX && run.st.alive) return bad('too long');
     const score = G.Scoring.score(run);

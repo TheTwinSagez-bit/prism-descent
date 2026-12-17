@@ -62,6 +62,12 @@ test('BU1: three fingers: B takes from A by a slide and jumps quickly: back to A
   ev.down(1, 100, 600); ev.idle(0.1); ev.down(3, 250, 650); ev.glide(3, 250, 650, 251, 650, 0.05); ev.down(2, 300, 700); ev.glide(2, 300, 700, 340, 700, 0.05);
   eq(ev.drag(), 2, 'B took by the slide'); ev.glide(2, 340, 700, 341, 560, 0.08); eq(acts.filter((a) => a === 'jump').length, 1, 'jumps'); eq(ev.drag(), 1, 'back to A');
 });
+test('BX a-1: a new finger that reuses the id of the finger B took from never gets the hand-back', ({ ev, acts }) => {
+  // browsers (Android) reuse a lifted finger's identifier: A (id 1) steers, B slides to take over, A lifts, C lands with id 1
+  ev.down(1, 100, 600); ev.glide(1, 100, 600, 110, 600, 0.2); ev.down(2, 300, 700); ev.glide(2, 300, 700, 340, 700, 0.05);
+  eq(ev.drag(), 2, 'B took by the slide'); ev.up(1); ev.down(1, 40, 650);
+  ev.glide(2, 340, 700, 341, 560, 0.08); eq(acts.filter((a) => a === 'jump').length, 1, 'B jumps'); eq(ev.drag(), 2, 'B keeps steering, not C');
+});
 test('lifting the steering finger hands the steering to the other finger', ({ ev }) => {
   ev.down(1, 100, 600); ev.idle(0.3); ev.down(2, 300, 700); ev.idle(0.05); eq(ev.drag(), 1, 'A steers'); ev.up(1); eq(ev.drag(), 2, 'B steers after A lifts');
 });

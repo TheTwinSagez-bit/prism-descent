@@ -86,13 +86,13 @@ function createMock(opts = {}) {
     if (method === 'GET' && path === '/rest/v1/daily_board') {
       const day = eq(p.get('day_key')); if (!day) return err(400, 'day_key=eq. required');
       const lim = Math.min(LIMITS.board, Math.max(1, Number(p.get('limit')) || 50));
-      let rows = board(day);
-      const uid = eq(p.get('user_id')); if (uid) rows = rows.filter((r) => r.user_id === uid);
-      return res(200, rows.slice(0, lim));
+      // as the SQL view: names and scores only, no account ids (pass BX b-7)
+      return res(200, board(day).slice(0, lim).map(({ user_id, ...row }) => row));
     }
     if (path === '/rest/v1/profiles') {
       const id = eq(p.get('id')); const u = db.users.get(id);
-      if (method === 'GET') return res(200, u ? [{ id: u.id, display_name: u.display_name }] : []);
+      // a player reads only their own profile (row-level security; pass BX b-7)
+      if (method === 'GET') { const me = userOf(headers); return res(200, u && me && me.id === u.id ? [{ id: u.id, display_name: u.display_name }] : []); }
       if (method === 'PATCH') {
         const me = userOf(headers); if (!me) return err(401, 'not signed in');
         if (!u || me.id !== u.id) return err(403, 'row-level security');

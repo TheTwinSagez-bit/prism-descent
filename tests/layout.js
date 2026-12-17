@@ -202,6 +202,9 @@ function audit(o) {
       if (o.screen) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
       // let fade-ins finish (endless animations such as the new-best pulse are skipped)
       await page.waitForTimeout(60);
+      // notifications slide in over their first 0.32 s (20 px from the right): measure them where they settle, not mid-slide,
+      // which depended on machine load (seen once: 667x375 toast-pops-busy 'notification off screen', v1.13.3)
+      await page.evaluate(() => { for (const t of document.querySelectorAll('#toasts .toast')) for (const a of t.getAnimations()) if (a.currentTime < 400) a.currentTime = 400; });
       await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
       const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline });
       const id = `${V.name} ${label}`;

@@ -55,6 +55,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 const lastLink = () => M.mail[M.mail.length - 1].link.replace(/^file:\/\/\/game\/index\.html/, 'file:///g/index.html');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// time passes: the waits a failed send set are over (the client backs off after every failure: pass BX b-1)
+const due = (t) => { for (const x of t.O.st.queue) x.retryAt = 0; };
 const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: ['*D3', 'AA', 'AA'], full: false }, debugUsed: false });
 
 (async () => {
@@ -103,9 +105,9 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   ok(C.O.signedIn() && C.O.uid() === uid1, 'signed in from storage');
   failSubmits = 3; submits = [];
   C.O.submit(run(), 1200); await settle();
-  for (let i = 0; i < 2 && C.O.st.queue.length; i++) { await C.O.flush(); await settle(); }
+  for (let i = 0; i < 2 && C.O.st.queue.length; i++) { due(C); await C.O.flush(); await settle(); }
   ok(submits.length === 3 && C.O.st.queue.length === 1 && C.O.st.queue[0].fails === 3, 'three server errors: still queued: ' + JSON.stringify([submits.length, C.O.st.queue.map((x) => x.fails)]));
-  failSubmits = 100; await C.O.flush(); await settle();
+  failSubmits = 100; due(C); await C.O.flush(); await settle();
   ok(C.O.st.queue.length === 0 && C.O.results[today()].status === 'rejected' && /could not check/.test(C.O.results[today()].reason), 'the fourth gives the run up (BV6): ' + JSON.stringify(C.O.results[today()]));
   failSubmits = 100; submits = [];
   C.O.submit(run(), 1500); await settle();
@@ -149,7 +151,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   release(); await settle();
   const stored = () => JSON.parse(mem.get(G.O.KEY)).queue.map((x) => x.fails);
   ok(JSON.stringify(stored()) === '[1]', 'F3: first server error counted: ' + JSON.stringify(stored()));
-  const p2 = G.O.flush(); await settle(); release(); await p2; await settle();
+  due(G); const p2 = G.O.flush(); await settle(); release(); await p2; await settle();
   ok(JSON.stringify(stored()) === '[2]' && JSON.stringify(G.O.st.queue.map((x) => x.fails)) === '[2]', 'F3: counted again although another tab wrote during the request: ' + JSON.stringify(stored()));
   ok(!mem.get(G.O.LOCK), 'F2: the send lock is released');
   hook = null;
@@ -169,6 +171,26 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   await H.O.authed('GET', '/auth/v1/user'); await settle();
   ok(!H.O.signedIn() && !JSON.parse(mem.get(G.O.KEY)).session, 'a refused refresh of the stored session signs out');
   hook = null; deliver = true;
+
+  // ---- pass BX b-1: two tabs with real timers, the server answering 429 (then no network): no request loop
+  for (const mode of ['429', 'net']) {
+    tabs.length = 0; mem.clear(); deliver = true; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'tok', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }] }));
+    hook = async (u) => {
+      if (u.pathname === '/auth/v1/user') return resp(200, { id: 'u1' });
+      if (u.pathname === '/rest/v1/profiles') return resp(200, [{ display_name: 'x' }]);
+      if (u.pathname === '/functions/v1/submit-daily') { submits.push(1); if (mode === 'net') throw new TypeError('Failed to fetch'); return resp(429, { error: 'too many submissions' }); }
+      return null;
+    };
+    tab('file:///g/index.html?online=local', { timers: true }); tab('file:///g/index.html?online=local', { timers: true });
+    await new Promise((r) => setTimeout(r, 4000));
+    const q = JSON.parse(mem.get('prism-descent-online')).queue;
+    ok(submits.length >= 1 && submits.length <= 2 && q.length === 1 && Number(q[0].retryAt) > Date.now() + 20e3, `BX b-1 (${mode}): two tabs make ${submits.length} request(s) in 4 s, then wait: ` + JSON.stringify(q.map((x) => [x.tries, Math.round((x.retryAt - Date.now()) / 1000)])));
+    for (const t of tabs) { t.listeners = {}; } // the open tabs' storage listeners go quiet before the next case
+  }
+  hook = null;
+  ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
   finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);

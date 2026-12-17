@@ -24,7 +24,7 @@ What is in this folder:
    ```
    The Edge Functions get `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the platform automatically: no secret has
    to be set by hand, and the service-role key must never be put in the repository.
-3. In the Supabase dashboard → Project Settings → API, copy the **Project URL** and the **anon public** key into
+3. In the Supabase dashboard → Project Settings → API, copy the **Project URL** and the legacy **anon public** key (a JWT; the newer `sb_publishable_…` keys have not been tested with this client and the functions' JWT check) into
    `ONLINE_CONFIG` at the top of `src/online.js` (both values are designed to be public), run `node tools/build.js`,
    run the tests and push.
 4. **Before announcing the board, protect the sign-in e-mails (pass BW F8).** The anon key is public, so a script can

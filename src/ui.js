@@ -53,7 +53,7 @@ const UI = {
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
     if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      const main = name === 'results' && panel && panel.querySelector('.res-main');
+      const main = name === 'results' && panel && (panel.querySelector('.res-main + .online-line') || panel.querySelector('.res-main')); // the Daily online line stays next to Retry (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
@@ -732,11 +732,11 @@ const SCREENS = {
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force); const me = Online.st.session && Online.st.session.uid;
+        const rows = await Online.board(day, force); const me = Online.signedIn() && Online.st.name ? Online.st.name.toLowerCase() : null; // names are unique (any case); the board has no account ids (BX b-7)
         list.replaceChildren(rows.length ? el('table', null,
-          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h) => el('th', { text: h })))),
-          el('tbody', null, rows.map((r, i) => el('tr', { class: r.uid && r.uid === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', { text: r.name + (r.uid && r.uid === me ? ' (you)' : '') }),
-            el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }), el('td', { text: fmtTime(r.time) })))))
+          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
+          el('tbody', null, rows.map((r, i) => el('tr', { class: me && r.name.toLowerCase() === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', null, el('span', { class: 'bname', text: r.name }), me && r.name.toLowerCase() === me ? ' (you)' : ''),
+            el('td', { text: fmtNum(r.score) }), el('td', { class: 'opt', text: fmtNum(r.dist) + ' m' }), el('td', { class: 'opt', text: fmtTime(r.time) })))))
           : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
     };

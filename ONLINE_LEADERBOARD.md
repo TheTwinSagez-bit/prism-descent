@@ -27,7 +27,8 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - takes **its own** result as the score, never the client's.
 4. **Anti-cheat:**
    - the server computes the score;
-   - the day window is enforced from server time (plus a short grace period);
+   - the day window is enforced from server time: a day is open while it is that date anywhere on Earth (UTC−12 … UTC+14) plus a 2-hour grace period, about 52 hours in all, so players in every time zone get the whole of their own day;
+   - **fairness limit (stated, pass BX b-4):** every Daily course is generated from a public seed (`DAILY-<date>-<gen>`), so a player who sets the device clock ahead can practise, or let a bot work out, a course before its day opens. Re-simulation still requires the inputs to come from the real game rules; it cannot stop rehearsal. Hiding the seed would need the server to hand out each day's seed, which is not built;
    - inputs are bounded: step count at most the time cap, steering at most 1 per step;
    - a rate limit per account;
    - the course generation `gen` must be the server's own; the game `version` is stored for reference only (not checked);

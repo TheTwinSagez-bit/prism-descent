@@ -35,7 +35,6 @@ insert into r select 'sign-up creates a profile', (select count(*) = 2 and bool_
 set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 update public.profiles set display_name = 'Prism Ace' where id = '11111111-1111-1111-1111-111111111111';
 update public.profiles set display_name = 'Hijack' where id = '22222222-2222-2222-2222-222222222222';
-insert into r select 'rename own profile only', (select display_name = 'Prism Ace' from public.profiles where id = '11111111-1111-1111-1111-111111111111') and (select display_name like 'Player-%' from public.profiles where id = '22222222-2222-2222-2222-222222222222');
 do $$ begin begin update public.profiles set display_name = 'x' where id = auth.uid(); insert into r values ('short name refused', false); exception when check_violation then insert into r values ('short name refused', true); end; end $$;
 do $$ begin begin update public.profiles set created_at = now() - interval '1 year' where id = auth.uid(); insert into r values ('only display_name is writable', false); exception when insufficient_privilege then insert into r values ('only display_name is writable', true); end; end $$;
 do $$ begin begin insert into public.daily_scores (user_id, day_key, score, dist, time_s, gen, inputs_hash) values (auth.uid(), '2026-12-16', 999999, 1, 1, '1.9', 'x'); insert into r values ('players cannot write scores', false); exception when insufficient_privilege then insert into r values ('players cannot write scores', true); end; end $$;
@@ -44,7 +43,10 @@ do $$ begin begin update public.profiles set display_name = 'player-9abcdef0' wh
 do $$ begin begin truncate public.profiles; insert into r values ('no TRUNCATE for players (BV5)', false); exception when insufficient_privilege then insert into r values ('no TRUNCATE for players (BV5)', true); end; end $$;
 do $$ begin begin perform created_at from public.profiles; insert into r values ('sign-up time private (BV5)', false); exception when insufficient_privilege then insert into r values ('sign-up time private (BV5)', true); end; end $$;
 reset role;
+-- checked with full rights: a player cannot see another's profile any more (BX b-7)
+insert into r select 'rename own profile only', (select display_name = 'Prism Ace' from public.profiles where id = '11111111-1111-1111-1111-111111111111') and (select display_name like 'Player-%' from public.profiles where id = '22222222-2222-2222-2222-222222222222');
 set role authenticated; set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+insert into r select 'a player reads only their own profile (BX b-7)', (select count(*) = 1 and bool_and(id = auth.uid()) from public.profiles);
 do $$ begin begin update public.profiles set display_name = 'PRISM ACE' where id = auth.uid(); insert into r values ('duplicate name refused', false); exception when unique_violation then insert into r values ('duplicate name refused', true); end; end $$;
 reset role;
 -- the Edge Function (service role): best score kept, rank, rate limit
@@ -60,7 +62,10 @@ insert into r select 'refused calls are not logged (BV11)', (select bool_and(not
 reset role;
 -- the public board (anon): names and scores, no e-mail; nothing else is readable
 set role anon;
-insert into r select 'anon reads the board in order', (select string_agg(display_name || ':' || score, ',' order by score desc, verified_at) = 'Prism Ace:700,' || (select display_name from public.profiles where id = '22222222-2222-2222-2222-222222222222') || ':600' from public.daily_board where day_key = '2026-12-16');
+insert into r select 'anon reads the board in order', (select string_agg(display_name || ':' || score, ',' order by score desc, verified_at) ~ '^Prism Ace:700,Player-22222222:600$' from public.daily_board where day_key = '2026-12-16');
+do $$ begin begin perform * from public.daily_scores; insert into r values ('scores table not readable: no ids, flags or hashes (BX b-7)', false); exception when insufficient_privilege then insert into r values ('scores table not readable: no ids, flags or hashes (BX b-7)', true); end; end $$;
+do $$ begin begin perform id from public.profiles; insert into r values ('profiles not readable by anon (BX b-7)', false); exception when insufficient_privilege then insert into r values ('profiles not readable by anon (BX b-7)', true); end; end $$;
+insert into r select 'the board view has no account id column (BX b-7)', not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'daily_board' and column_name in ('user_id', 'flagged', 'inputs_hash'));
 do $$ begin begin perform * from public.submit_log; insert into r values ('submit log is private', false); exception when insufficient_privilege then insert into r values ('submit log is private', true); end; end $$;
 insert into r select 'board view only readable (BV5)', not has_table_privilege('anon', 'public.daily_board', 'INSERT, UPDATE, DELETE, TRUNCATE') and not has_table_privilege('authenticated', 'public.daily_board', 'INSERT, UPDATE, DELETE, TRUNCATE');
 do $$ begin begin perform * from auth.users; insert into r values ('no e-mail exposed', false); exception when insufficient_privilege then insert into r values ('no e-mail exposed', true); end; end $$;
@@ -72,8 +77,9 @@ insert into r select 'sign-up survives a default-name clash (BV4)', (select disp
 -- deleting the account removes its profile, scores and log
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
 insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');
+-- a check that comes out NULL (e.g. a row the role cannot see) is a failure, not a pass that is left uncounted
 select (case when ok then 'ok   ' else 'FAIL ' end) || name from r;
-select 'supabase-sql: ' || count(*) filter (where ok) || ' passed, ' || count(*) filter (where not ok) || ' failed' from r;
+select 'supabase-sql: ' || count(*) filter (where ok) || ' passed, ' || count(*) filter (where ok is not true) || ' failed' from r;
 SQL
 chmod a+r "$DIR/t.sql"
 OUTPUT=$("${PSQL[@]}" -f "$DIR/t.sql")

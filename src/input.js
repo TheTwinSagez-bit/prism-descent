@@ -154,7 +154,7 @@ const Input = {
     // a new touch is a new target at once, unless another finger already steers: then it is pending (pass BP1, two-thumb
     // play) and takes over only once it moves sideways (Input.TAKE) or stays down SWIPE_T s without a vertical stroke, so a
     // jump swipe by the second thumb never pulls the sphere toward it. A pending finger that has swiped stays a swipe finger.
-    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null; p.from = null;
+    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null; p.from = null; p.sn = T.seq = (T.seq || 0) + 1; // sn: a touch's own serial (browsers reuse identifiers: pass BX a-1)
     p.pend = T.dragId != null && T.pts.has(T.dragId) && T.dragId !== id;
     if (!p.pend) T.dragId = id;
   },
@@ -162,7 +162,7 @@ const Input = {
   // a finger taking the steering settles every finger that touched down before it: an older one resting never takes it
   // back from a newer one that slid (pass BQ3)
   _take(id) {
-    const T = Input.touch, p = T.pts.get(id); if (p) { p.pend = false; if (T.dragId !== id) p.from = T.dragId; } T.dragId = id; // from: whom it took it from (pass BU1)
+    const T = Input.touch, p = T.pts.get(id); if (p) { p.pend = false; if (T.dragId !== id) { const q = T.pts.get(T.dragId); p.from = q ? { id: T.dragId, sn: q.sn } : null; } } T.dragId = id; // from: whom it took it from (pass BU1)
     for (const k of T.order) { if (k === id) break; const q = T.pts.get(k); if (q) q.pend = false; }
   },
   // the steering finger's screen x (CSS px), or null when no finger steers
@@ -235,7 +235,7 @@ const Input = {
       p.fired = true; p.rx = null; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
       // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
       // only to the finger it took the steering from, if still down: never to a finger that has not steered (pass BU1)
-      if (T.dragId === id && t - p.t0 <= 2 * W && p.from != null && T.pts.has(p.from)) { T.dragId = p.from; p.pend = true; p.rx = null; } // it may take over again by a slide (pass BT2)
+      if (T.dragId === id && t - p.t0 <= 2 * W && p.from && T.pts.has(p.from.id) && T.pts.get(p.from.id).sn === p.from.sn) { T.dragId = p.from.id; p.pend = true; p.rx = null; } // it may take over again by a slide (pass BT2)
     };
     if (t >= p.lock && !p.blk && p.ban !== -1 && p.up && upY !== null) {
       p.up = false; p.top = y; p.drop = false; fired(-1, upY);
