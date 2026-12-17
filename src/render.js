@@ -234,12 +234,16 @@ const Render = {
     const flatMat = (vtx, frag, extra = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: U, vertexShader: vtx, fragmentShader: frag }, extra));
     const flatV = `attribute vec4 iData; varying vec4 vD; varying vec3 vL; varying float vDist; void main(){ vD = iData; vL = position; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(position,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`;
     const oct = new THREE.OctahedronGeometry(1, 0);
-    // warning diamonds: drawn in Themes.warnColor (cWarn is set from it in applyTheme: the theme's warning colour, or a
-    // hazard colour that contrasts clearly better against fog, skyline and track; pass BY P2-1); facets shaded so the shape reads (D1)
+    // warning diamonds: two-tone, in the theme's own warning colour with every other facet in a contrasting tone of it (dark
+    // for a light warning colour, pale for a dark one), so a diamond reads against the sky and the pale track alike (D1;
+    // passes BY P2-1, CA a-1: a single substitute colour helped against the sky and hurt against the track)
     T.warns = new THREE.InstancedMesh(mk(oct, 600, [['iData', 4]]), flatMat(flatV, `uniform vec3 cWarn,cFog; uniform float time, fogD, depthQ; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x);
         float f = 0.85 + 0.15 * sign(vL.y) * sign(vL.x + vL.z);
-        gl_FragColor = vec4(mix(cWarn * p * mix(1.0, f, depthQ), cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
+        float lum = dot(cWarn, vec3(0.2126, 0.7152, 0.0722));
+        vec3 tone = lum > 0.3 ? cWarn * 0.16 : mix(cWarn, vec3(1.0), 0.72);
+        vec3 c = vL.x * vL.y * vL.z > 0.0 ? cWarn * p * mix(1.0, f, depthQ) : tone * (0.85 + 0.15 * p);
+        gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
     T.shards = new THREE.InstancedMesh(mk(oct, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float s = 0.75 + 0.25 * sin(time * 9.0 + vD.x + vL.y * 3.0); gl_FragColor = vec4(mix(cBoost * s + 0.15, cFog, fogF(vDist, fogD) * 0.5), 1.0); }`), 300);
     T.pads = new THREE.InstancedMesh(mk(tileGeo, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog,cA; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
@@ -857,9 +861,7 @@ const Render = {
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
     set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
-    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); { // which colour is decided from the theme's own colours, not each rainbow-cycled frame (no flicker; pass BZ a-2)
-      const th = typeof Main !== 'undefined' && Main.theme, cycled = th && th.rainbow && th.rainbow.keys.includes('warning');
-      U.cWarn.value.set(c[cycled ? 'warning' : Themes.warnKey(th && th.colors ? Object.assign({}, c, th.colors) : c)]); } set(U.cFog, 'fog');
+    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
     U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();

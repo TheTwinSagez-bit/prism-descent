@@ -4,13 +4,15 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [1.14.1] — 2026-12-17 — Review fixes: warning colours, streaks, online robustness, touch targets
 
-The findings of regression passes BY (two left open in 1.14.0) and BZ. No change to courses, physics, scoring or ranked verification.
+The findings of regression passes BY (two left open in 1.14.0), BZ and CA. No change to courses, physics, scoring or ranked verification.
 
 ### Fixed
 - **BZ b-1 (latent P2, online only):** a run another account left waiting no longer wakes the tab every 250 ms; the retry timer counts only this account's runs, and only future waits.
 - **BZ b-2/b-3/b-4/b-5/b-6 (P3, online only):** a token refresh adopts only the stored session (it no longer brings back runs this tab already sent); "too many requests" or a server error on refresh keeps the player signed in (only a refused token signs out) and the account look-up retries on 429; sign-out ends this device's session only (`scope=local`); a run is not sent if a refreshed session belongs to a different account; "run(s) waiting" counts only this account's runs.
 - **BZ a-1 (P3):** speed streaks spawn above and beside the view, never over the track the player is reading.
-- **BZ a-2 (P3):** a theme's own warning colour is kept unless it is faint against the sky (contrast below 2.5 with fog and skyline); then the plainer of its two hazard colours is used, decided once per theme (no flicker with rainbow cycling), and the Studio's warning swatch says so. 5 presets are affected.
+- **CA a-1 (P2) / BZ a-2: warning diamonds are two-tone.** Every theme keeps its own warning colour; every other facet is a contrasting tone of it (dark for a light colour, pale for a dark one), so a diamond reads against the sky and the pale track alike. The 1.14.0–1.14.1 candidates swapped in a substitute colour instead, which pass CA measured as harder to see against the track on 5 presets including the default. Measured on screen (emulated phone, software rendering, best-contrast pixel near the diamond's centre vs the background beside it), 8 themes × 3 sections: diamonds under 1.5:1 fell from 39 (flat theme colour) to 13, the median rose in 19 of 24 cases. A browser test now measures this on screen (Prism, Lavender Dusk, Whiteout).
+- **CA b-1/b-2/b-3 (P3, online only):** a request that makes the tab adopt another account's stored session is not sent with it (a run waits for its own account; a name change says another account is signed in), and the adopted account's name comes with it; a 401 after a refresh that only failed sets a retry wait instead of waiting for a reload, and the account look-up keeps retrying; a 403 from the auth service is handled like 401; a sign-in link no longer inherits the previous account's id until the server answers. The local test server answers renames of other players' rows as PostgREST does (204, nothing changed).
+- **CA b (P4):** sliders no longer stick 2 px out of their rows; the local Daily table is headed "your top 10 Daily runs (all days)".
 - **BZ a-3 (P3):** the default for reduced motion follows the device's "reduce motion" setting for new saves.
 - **BZ a-4 (P3):** the shard chain window is timed on the run clock (pauses don't break or extend it).
 - **BZ b-7 (P3):** range sliders and the Studio hue bar are 44 px tall on touch screens (they were 28 and 36 px).

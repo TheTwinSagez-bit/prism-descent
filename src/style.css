@@ -123,7 +123,7 @@ label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
 label.f input[type=range] { grid-column: 1 / -1; }
-input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); height: 28px; }
 input[type=text], input[type=number], input[type=email], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: #0006; border: 1px solid #ffffff33; border-radius: 8px; padding: 8px 10px; min-height: 40px; }
 textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: calc(13px * var(--fs)); }
 .switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: #ffffff2a; position: relative; cursor: pointer; transition: background .15s; flex: none; }

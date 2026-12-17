@@ -338,6 +338,10 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | The new lighting and hazard looks were judged only from container screenshots | colours on an OLED phone may differ | 🟡 needs a real-device look |
 | Studio palette swatches (28 px), gradient-stop chips (30 px) and the hue slider (22 px tall) are below 44 px on phones (pass BY b-4); range sliders were 28 px (pass BZ b-7) | harder to hit on a phone | fixed in 1.14.1: swatches, chips, the hue bar and range sliders are all 44 px on touch screens, and `tests/layout.js` holds them to it |
 | Leaderboards → Daily "On this device" lists runs of every day under the online "today" heading; at 375 px the date column is scrolled out (pass BY b-8) | confusing labels | fixed in 1.14.1 (heading) |
+| Warning diamonds were judged by colour rules, not on screen; the 1.14.1 candidate's substitute colour read worse against the track on 5 presets (pass CA a-1, P2) | diamonds harder to see on the default theme | fixed in 1.14.1: two-tone diamonds, measured on screen by a browser test (software rendering; a real phone may differ) |
+| Online board names are capped at 12 characters at phone widths; long names with the same start look alike (pass CA b, P4) | cosmetic | open |
+| Online client: `save()` writes the whole queue; a tab that missed storage events could overwrite a run another tab queued (pass CA b, P4, latent) | only once the leaderboard is live; rare | open |
+| Online client: the real auth service's status codes (401 vs 403) are not verified against a live project (pass CA b) | latent | 403 from the auth service is now handled like 401; to confirm on go-live |
 
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |

@@ -134,7 +134,7 @@ label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
 label.f input[type=range] { grid-column: 1 / -1; }
-input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); height: 28px; }
 input[type=text], input[type=number], input[type=email], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: #0006; border: 1px solid #ffffff33; border-radius: 8px; padding: 8px 10px; min-height: 40px; }
 textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: calc(13px * var(--fs)); }
 .switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: #ffffff2a; position: relative; cursor: pointer; transition: background .15s; flex: none; }
@@ -857,19 +857,6 @@ const Themes = {
     c.speedo = Color.ensureContrast(c.speedo, c.fog, 2.0);
     return c;
   },
-  // the colour warning diamonds are drawn in (refinement D1, pass BY P2-1): the theme's warning colour unless the
-  // second hazard colour or the edge colour stands out clearly better against everything a diamond is seen against
-  // (fog/sky, skyline, track). Chosen by luminance contrast, so a lift can never lower readability.
-  // Diamonds float above their obstacle, so they are seen against the fog / sky and the skyline, not the track (pass BZ
-  // a-2: judging them against a pale track replaced well-contrasting picks). A colour that already reads (2.5:1) is kept.
-  warnKey(c) {
-    const score = (x) => Math.min(Color.contrast(x, c.fog), Color.contrast(x, c.skyline));
-    const s0 = score(c.warning); if (s0 >= 2.5) return 'warning';
-    let best = 'warning', bs = s0;
-    for (const k of ['hazard2', 'hazardEdge']) { const s = score(c[k]); if (s > bs) { best = k; bs = s; } }
-    return bs >= s0 * 1.25 ? best : 'warning';
-  },
-  warnColor(c) { return c[Themes.warnKey(c)]; },
   warnings(t) {
     const c = t.colors, w = [];
     const surf = Color.mix(c.trackPrimary, c.trackSecondary, 0.5);
@@ -3170,12 +3157,16 @@ const Render = {
     const flatMat = (vtx, frag, extra = {}) => new THREE.ShaderMaterial(Object.assign({ uniforms: U, vertexShader: vtx, fragmentShader: frag }, extra));
     const flatV = `attribute vec4 iData; varying vec4 vD; varying vec3 vL; varying float vDist; void main(){ vD = iData; vL = position; vec4 mv = viewMatrix * modelMatrix * instanceMatrix * vec4(position,1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`;
     const oct = new THREE.OctahedronGeometry(1, 0);
-    // warning diamonds: drawn in Themes.warnColor (cWarn is set from it in applyTheme: the theme's warning colour, or a
-    // hazard colour that contrasts clearly better against fog, skyline and track; pass BY P2-1); facets shaded so the shape reads (D1)
+    // warning diamonds: two-tone, in the theme's own warning colour with every other facet in a contrasting tone of it (dark
+    // for a light warning colour, pale for a dark one), so a diamond reads against the sky and the pale track alike (D1;
+    // passes BY P2-1, CA a-1: a single substitute colour helped against the sky and hurt against the track)
     T.warns = new THREE.InstancedMesh(mk(oct, 600, [['iData', 4]]), flatMat(flatV, `uniform vec3 cWarn,cFog; uniform float time, fogD, depthQ; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x);
         float f = 0.85 + 0.15 * sign(vL.y) * sign(vL.x + vL.z);
-        gl_FragColor = vec4(mix(cWarn * p * mix(1.0, f, depthQ), cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
+        float lum = dot(cWarn, vec3(0.2126, 0.7152, 0.0722));
+        vec3 tone = lum > 0.3 ? cWarn * 0.16 : mix(cWarn, vec3(1.0), 0.72);
+        vec3 c = vL.x * vL.y * vL.z > 0.0 ? cWarn * p * mix(1.0, f, depthQ) : tone * (0.85 + 0.15 * p);
+        gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
     T.shards = new THREE.InstancedMesh(mk(oct, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ float s = 0.75 + 0.25 * sin(time * 9.0 + vD.x + vL.y * 3.0); gl_FragColor = vec4(mix(cBoost * s + 0.15, cFog, fogF(vDist, fogD) * 0.5), 1.0); }`), 300);
     T.pads = new THREE.InstancedMesh(mk(tileGeo, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog,cA; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
@@ -3793,9 +3784,7 @@ const Render = {
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
     set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
-    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); { // which colour is decided from the theme's own colours, not each rainbow-cycled frame (no flicker; pass BZ a-2)
-      const th = typeof Main !== 'undefined' && Main.theme, cycled = th && th.rainbow && th.rainbow.keys.includes('warning');
-      U.cWarn.value.set(c[cycled ? 'warning' : Themes.warnKey(th && th.colors ? Object.assign({}, c, th.colors) : c)]); } set(U.cFog, 'fog');
+    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); set(U.cWarn, 'warning'); set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
     U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();
@@ -5001,14 +4990,19 @@ const Online = {
   },
   // a request as the signed-in player: refreshes an expired session once; a session the server refuses signs out
   // locally, but a refresh that only failed (timeout, server error) keeps it for later (BW F5)
+  // A refresh can adopt another tab's session for a different account: the request is then not sent with it (status
+  // -1, 'switched'; pass CA b-1). A 401 after a refresh that only failed is marked refreshFailed so callers retry
+  // later instead of waiting for a reload (pass CA b-2). Auth endpoints may refuse an expired token with 403.
   async authed(method, path, body) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
-    if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
+    const uid0 = Online.uid(), switched = () => uid0 && Online.uid() !== uid0;
+    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
     let r = await Online.req(method, path, body, true);
-    if (r.status === 401) {
+    if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
       const f = await Online.refresh();
+      if (switched()) return { status: -1, data: null, switched: true };
       if (f === 'ok') r = await Online.req(method, path, body, true);
-      if (r.status === 401 && f !== 'failed') Online.dropSession(Online.st.session);
+      if (r.status === 401 || r.status === 403) { if (f === 'failed') r = Object.assign({}, r, { status: 401, refreshFailed: true }); else if (r.status === 401) Online.dropSession(Online.st.session); }
     }
     return r;
   },
@@ -5019,7 +5013,7 @@ const Online = {
     // session instead of presenting a used token, which the auth server may treat as reuse (pass BY b-5)
     // only the stored session is taken: reloading the whole state would bring back runs this tab just sent (pass BZ b-2)
     const s0 = Online.st.session, stored = Online.read().session;
-    if (stored && s0 && stored.refresh !== s0.refresh) { Online.st.session = stored; Online.seen = JSON.stringify(stored); }
+    if (stored && s0 && stored.refresh !== s0.refresh) { const d = Online.read(); Online.st.session = stored; Online.st.name = d.name; Online.seen = JSON.stringify(stored); }
     const s = Online.st.session; if (!s || !s.refresh) return 'none';
     if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
@@ -5057,6 +5051,7 @@ const Online = {
     if (!(Online.st.pending && Date.now() - Online.st.pending < 864e5)) { Online.notice = 'Sign-in link ignored: ask for a link in Settings → Online on this device, then open it here.'; return false; }
     Online.st.pending = 0;
     Online.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') });
+    Online.st.session.uid = ''; Online.st.name = ''; Online.save(); // the link's account is unknown until the server says (pass CA b-5)
     Online.notice = 'Signed in for online leaderboards.';
     Online.whoami();
     return true;
@@ -5069,7 +5064,8 @@ const Online = {
     const retry = () => { if (Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt] || 120e3); return false; };
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
-      if (r.status >= 500 || r.status === 429) return retry();
+      if (r.status >= 500 || r.status === 429 || r.refreshFailed) return retry(); // a refresh that only failed: try again (pass CA b-3)
+      if (r.switched) return Online.whoami();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
       const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
@@ -5086,6 +5082,7 @@ const Online = {
     try {
       const r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.st.session.uid), { display_name: name });
       if (r.status === 204 || r.status === 200) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
       return { ok: false, msg: r.status === 409 ? 'That name is taken.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
@@ -5151,6 +5148,8 @@ const Online = {
           if (Online.results[e.day]) Online.results[e.day].status = 'queued';
           break;
         }
+        if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
+        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
         if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
@@ -6328,7 +6327,7 @@ const SCREENS = {
       el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
       cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
-      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device — your best Daily runs of every day' }) : null, // not only today's (pass BY b-8)
+      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device — your top 10 Daily runs (all days)' }) : null, // not only today's (passes BY b-8, CA b-P4)
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
@@ -6751,9 +6750,7 @@ const Studio = {
         onclick: (e) => { if (e.target.closest('.lockbtn')) return; Studio.select({ kind: 'color', key: k }); Studio.render(); },
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Studio.select({ kind: 'color', key: k }); Studio.render(); } } },
         el('span', { class: 'chip', style: { background: t.colors[k] }, 'data-chip': k }),
-        el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') }),
-          // the diamonds borrow a hazard colour when this one would vanish against the sky (pass BZ a-2): say so
-          k === 'warning' && !rb && Themes.warnKey(t.colors) !== 'warning' ? el('div', { class: 'small muted', 'data-warnnote': '1', text: 'Too faint against the sky: diamonds use ' + (THEME_COLORS.find((c) => c[0] === Themes.warnKey(t.colors)) || [0, 'a hazard colour'])[1] }) : null),
+        el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') })),
         el('button', { class: 'lockbtn' + (locked ? ' on' : ''), 'aria-label': (locked ? 'Unlock ' : 'Lock ') + label, title: 'Lock during randomise', 'aria-pressed': String(locked),
           onclick: () => { const i = locks.indexOf(k); if (i >= 0) locks.splice(i, 1); else locks.push(k); Save.touch(); Studio.render(); } }, locked ? '🔒︎' : '🔓︎'));
     }));

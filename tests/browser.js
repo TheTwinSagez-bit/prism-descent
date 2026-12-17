@@ -2235,6 +2235,45 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('warning diamonds on screen: two-tone reads at least as well as the flat theme colour (pass CA a-1)', async () => {
+    for (const [theme, seg] of [['prism', 'slalom'], ['lavender-dusk', 'hurdles'], ['whiteout', 'hurdles']]) {
+      const r = await page.evaluate(async ([theme, seg]) => {
+        Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Main.setTheme(PRESET_BY_ID[theme], false);
+        Object.assign(Save.data.settings.practice, { segments: [seg], startSpeed: 30, accel: 0, checkpoints: false, invincible: true });
+        Main.startRun('practice', { instant: true, skipTutorial: true }); Main.autopilot = true;
+        const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+        const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const con = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        const mat = Render.T.warns.material, two = mat.fragmentShader, flat = two.replace('vL.x * vL.y * vL.z > 0.0', 'true');
+        const acc = { two: [], flat: [] };
+        for (let shot = 0; shot < 6; shot++) {
+          await wait(600); 
+          const st = Main.run.st, O = Render.origin, cam = Render.camera, cv = Render.canvas, pts = [];
+          for (let i = Math.floor(st.s / 2) + 4; i < Math.floor((st.s + 45) / 2); i++) { const row = Track.row(i); if (!row) continue;
+            for (const o of row.obs) { if (o.hit) continue; const w = Track.world(row.s0 + o.so, Physics._obsX(o, st.t), o.hb + o.ht + 0.65, [0, 0, 0]);
+              const v = new THREE.Vector3(w[0] - O[0], w[1] - O[1], w[2] - O[2]).project(cam); if (Math.abs(v.x) > 0.9 || Math.abs(v.y) > 0.9 || v.z > 1) continue;
+              pts.push([(v.x + 1) / 2 * cv.width, (1 - v.y) / 2 * cv.height, Math.hypot(w[0] - O[0] - cam.position.x, w[1] - O[1] - cam.position.y, w[2] - O[2] - cam.position.z)]); } }
+          for (const key of ['two', 'flat']) {
+            mat.fragmentShader = key === 'two' ? two : flat; mat.needsUpdate = true;
+            const img = new Image(); img.src = Render.screenshot(); await img.decode();
+            const c2 = document.createElement('canvas'); c2.width = img.width; c2.height = img.height; const g = c2.getContext('2d'); g.drawImage(img, 0, 0);
+            const px = (xx, yy) => { const a = g.getImageData(Math.round(xx), Math.round(yy), 1, 1).data; return lum(a[0], a[1], a[2]); };
+            for (const [x, y, d] of pts) {
+              const rpx = 0.22 * cv.height / (2 * Math.tan(cam.fov * Math.PI / 360) * d), off = Math.max(8, rpx * 3), rr = Math.max(1, Math.floor(rpx * 0.6));
+              const bg = (px(x - off, y) + px(x + off, y)) / 2; let best = 0;
+              for (let k = -rr; k <= rr; k++) best = Math.max(best, con(px(x + k, y), bg), con(px(x, y + k), bg));
+              acc[key].push(best);
+            }
+          }
+          mat.fragmentShader = two; mat.needsUpdate = true;
+        }
+        Main.autopilot = false; Main.quitToMenu();
+        const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+        return { n: acc.two.length, two: med(acc.two), flat: med(acc.flat), lo2: acc.two.filter((v) => v < 1.5).length, loF: acc.flat.filter((v) => v < 1.5).length };
+      }, [theme, seg]);
+      ok(r.n >= 8 && r.two >= r.flat * 0.85 && r.two >= 2 && r.lo2 <= r.loF + 1, `${theme}/${seg}: two-tone median ${r.two.toFixed(2)} vs flat ${r.flat.toFixed(2)}, under 1.5:1 ${r.lo2} vs ${r.loF} (n ${r.n})`);
+    }
+  });
   await t('speed streaks start above the eye line or far to the side, never over the track ahead (pass BZ a-1)', async () => {
     const bad = await page.evaluate(() => { const q = [0, 0, 0]; let n = 0; for (let i = 0; i < 4000; i++) { Render._streakSpawn(q, i % 2 === 0); if (!(q[1] >= 1.5 || Math.abs(q[0]) >= 14) || q[2] > -2) n++; } return n; });
     ok(bad === 0, bad + ' of 4000 streaks start over the track');

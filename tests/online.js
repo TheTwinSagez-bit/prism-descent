@@ -63,7 +63,8 @@ ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, null, { display_name: 'Alice
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: 'A' }).status === 400 && call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: '<b>x</b>' }).status === 400, 'name rules');
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: 'Alice' }).status === 204, 'rename');
 const B = signIn('b@example.com'), uidB = call('GET', '/auth/v1/user', B.access).data.id;
-ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, B.access, { display_name: 'Bob' }).status === 403, 'cannot rename someone else');
+{ const nameA = () => JSON.stringify(call('GET', '/rest/v1/profiles?id=eq.' + uidA, A.access).data); const before = nameA(); call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, B.access, { display_name: 'Bob' });
+  ok(before.includes('display_name') && !before.includes('Bob') && nameA() === before, 'cannot rename someone else (no row changes, as PostgREST answers 204)'); }
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidB, B.access, { display_name: 'alice' }).status === 409, 'names are unique (any case)');
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidB, B.access, { display_name: 'Bob' }).status === 204, 'second player renamed');
 

@@ -108,14 +108,19 @@ const Online = {
   },
   // a request as the signed-in player: refreshes an expired session once; a session the server refuses signs out
   // locally, but a refresh that only failed (timeout, server error) keeps it for later (BW F5)
+  // A refresh can adopt another tab's session for a different account: the request is then not sent with it (status
+  // -1, 'switched'; pass CA b-1). A 401 after a refresh that only failed is marked refreshFailed so callers retry
+  // later instead of waiting for a reload (pass CA b-2). Auth endpoints may refuse an expired token with 403.
   async authed(method, path, body) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
-    if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
+    const uid0 = Online.uid(), switched = () => uid0 && Online.uid() !== uid0;
+    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
     let r = await Online.req(method, path, body, true);
-    if (r.status === 401) {
+    if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
       const f = await Online.refresh();
+      if (switched()) return { status: -1, data: null, switched: true };
       if (f === 'ok') r = await Online.req(method, path, body, true);
-      if (r.status === 401 && f !== 'failed') Online.dropSession(Online.st.session);
+      if (r.status === 401 || r.status === 403) { if (f === 'failed') r = Object.assign({}, r, { status: 401, refreshFailed: true }); else if (r.status === 401) Online.dropSession(Online.st.session); }
     }
     return r;
   },
@@ -126,7 +131,7 @@ const Online = {
     // session instead of presenting a used token, which the auth server may treat as reuse (pass BY b-5)
     // only the stored session is taken: reloading the whole state would bring back runs this tab just sent (pass BZ b-2)
     const s0 = Online.st.session, stored = Online.read().session;
-    if (stored && s0 && stored.refresh !== s0.refresh) { Online.st.session = stored; Online.seen = JSON.stringify(stored); }
+    if (stored && s0 && stored.refresh !== s0.refresh) { const d = Online.read(); Online.st.session = stored; Online.st.name = d.name; Online.seen = JSON.stringify(stored); }
     const s = Online.st.session; if (!s || !s.refresh) return 'none';
     if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
@@ -164,6 +169,7 @@ const Online = {
     if (!(Online.st.pending && Date.now() - Online.st.pending < 864e5)) { Online.notice = 'Sign-in link ignored: ask for a link in Settings → Online on this device, then open it here.'; return false; }
     Online.st.pending = 0;
     Online.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') });
+    Online.st.session.uid = ''; Online.st.name = ''; Online.save(); // the link's account is unknown until the server says (pass CA b-5)
     Online.notice = 'Signed in for online leaderboards.';
     Online.whoami();
     return true;
@@ -176,7 +182,8 @@ const Online = {
     const retry = () => { if (Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt] || 120e3); return false; };
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
-      if (r.status >= 500 || r.status === 429) return retry();
+      if (r.status >= 500 || r.status === 429 || r.refreshFailed) return retry(); // a refresh that only failed: try again (pass CA b-3)
+      if (r.switched) return Online.whoami();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
       const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
@@ -193,6 +200,7 @@ const Online = {
     try {
       const r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.st.session.uid), { display_name: name });
       if (r.status === 204 || r.status === 200) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
       return { ok: false, msg: r.status === 409 ? 'That name is taken.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
@@ -258,6 +266,8 @@ const Online = {
           if (Online.results[e.day]) Online.results[e.day].status = 'queued';
           break;
         }
+        if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
+        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
         if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }

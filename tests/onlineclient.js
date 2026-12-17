@@ -237,6 +237,40 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok((await R.O.refresh()) === 'refused' && !R.O.signedIn(), 'a refused refresh still signs out');
     hook = null; deliver = true; for (const t of tabs) { t.listeners = {}; }
   }
+  // ---- pass CA b-1/b-2/b-3: a 401 that makes the tab adopt another account's stored session never sends the run with
+  // it; a 401 after a refresh that only failed backs off (a timer, not a reload) and the account look-up keeps trying
+  {
+    tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    const runA = { day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'uA', fails: 0 };
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'refA', exp: Date.now() + 3e6, uid: 'uA' }, name: 'A', pending: 0, queue: [runA] }));
+    const R = tab('file:///g/index.html?online=local');
+    const d = JSON.parse(mem.get('prism-descent-online')); d.session = { access: 'accB', refresh: 'refB', exp: Date.now() + 3e6, uid: 'uB' }; d.name = 'B'; mem.set('prism-descent-online', JSON.stringify(d));
+    const auths = [];
+    hook = async (u, o, h) => { if (u.pathname === '/functions/v1/submit-daily') { auths.push(h.authorization); return resp(h.authorization === 'Bearer accA' ? 401 : 200, { ok: true, score: 5 }); } return null; };
+    await R.O.flush(); await settle();
+    ok(!auths.includes('Bearer accB') && R.O.st.queue.some((x) => x.uid === 'uA'), 'CA b-1: the run is never sent with the adopted account: ' + JSON.stringify(auths));
+    ok(R.O.st.name === 'B', 'CA b-1: the adopted account brings its name: ' + R.O.st.name);
+    const nm = await R.O.setName('Someone');
+    ok(nm.ok === false || R.O.uid() === 'uB', 'CA b-1: naming does not claim success for the wrong account');
+    for (const t of tabs) { t.listeners = {}; }
+  }
+  {
+    tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'old', refresh: 'ref', exp: Date.now() - 1000, uid: 'u1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }] }));
+    let users = 0;
+    hook = async (u) => (u.pathname === '/auth/v1/token' ? resp(429, { error: 'rate' }) : u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(401, {})) : u.pathname === '/auth/v1/user' ? (users++, resp(401, {})) : null);
+    const R = tab('file:///g/index.html?online=local');
+    await R.O.flush(); await settle();
+    const q = R.O.st.queue;
+    ok(R.O.signedIn() && q.length === 1 && Number(q[0].retryAt) > Date.now(), 'CA b-2: a 401 after a failed refresh waits with a timer: ' + JSON.stringify(q.map((x) => x.retryAt)));
+    users = 0; let later = 0; const R2 = tab('file:///g/index.html?online=local', { timers: true }); R2.O.st.session.uid = '';
+    const origT = setTimeout; const r0 = await R2.O.whoami(); // first try fails: a retry is scheduled (not given up)
+    await new Promise((r) => origT(r, 2600));
+    ok(r0 === false && users >= 2, 'CA b-3: the account look-up keeps trying after a failed refresh: ' + users + ' look-ups');
+    hook = null; for (const t of tabs) { t.listeners = {}; } R2.O.st.session = null; // ends its retries
+  }
+  deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
   finished = true;

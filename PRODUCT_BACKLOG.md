@@ -30,6 +30,7 @@ Measured in the container (headless Chromium, SwiftShader software GL). JS cost 
 | # | Item | Acceptance criteria | Status |
 |---|---|---|---|
 | A1 | [V] Track material and lighting depth: per-tile bevel shading, a light pool from the ball on the track and nearby obstacles, emissive edges that cut through fog, obstacle rim light; off on Ultra Low | Before/after shots at 600 m and 5000 m show tile definition and readable edges; abbench B/A ≤ 1.05; replay/score goldens unchanged; Ultra Low track lighting unchanged | ✅ v1.14.0 — abbench B/A 1.089 / 1.040 / 1.040 (median within); goldens unchanged; browser test for the per-preset switch. 🟡 real-device look |
+| B2 | [V] Mid-ground towers: course-anchored scenery rising from the void beside the track, tops below the track, kept clear of every part of it, so the world streams past at speed (depth + speed cue) | Never within 14 m of any track row ±320 m; never drawn through the sphere/ghost; off on Ultra Low; one draw call; abbench ≤ 1.05; goldens unchanged | prototype built in this session (about 10 towers drawn at a time); held back until 1.14.1 ships; needs tests |
 | A2 | [V] Restrained glow on Medium (cheap emissive halo, not full-screen bloom) | Only if A1 leaves the scene flat; no extra full-screen pass on Low/Medium | proposed |
 | B1 | [V] Presentation-only sectors earlier and more often (first change by ~800 m); the existing sector-name pop-up announces each | Same seed → same sectors; ranked replays and scores bit-identical; transitions blend; first change before 1,000 m on every seed tested | ✅ v1.14.0 — unit test on 60 seeds (0.7–0.95 km, then 1.1–1.8 km); blend test unchanged; goldens unchanged |
 | C1 | [V/A] Pickup feedback: ring pulse from the ball + chain-pitched shard chime + chain count in the pop-up | Exactly once per pickup (test); scoring unchanged; respects sound, reduced-motion and particle settings; cleared on restart/quit | ✅ v1.14.0 — browser test (effects = pop-ups = sounds = rings = shards taken); first ring version was too large and was left behind for the camera to fly through, so rings now follow the ball |
@@ -46,7 +47,7 @@ Drawn track = max(preset distance, min(220 m, 1.2 s × speed)); fog reaches abou
 | Medium | 120 / 200 / 280 | 160 | 4.8 / 2.9 / 2.1 | 7 / 18 / 33 % | 4 / 10 / 18 % |
 | High | 120 / 200 / 280 | 220 | 6.6 / 4.0 / 2.8 | 4 / 10 / 19 % | 2 / 6 / 11 % |
 | Ultra | 120 / 200 / 280 | 300 | 9.0 / 5.4 / 3.9 | 2 / 6 / 11 % | 1 / 3 / 6 % |
-Every preset shows at least 1.2 s of track (the existing speed-based preview). Warning diamonds sit above their obstacle; on dark-sky themes with dark warning colours they were close to invisible against the skyline and take a hazard colour when the theme's own warning colour contrasts below 2.5 with fog and skyline and the hazard colour is clearly plainer (1.14.1: 5 presets). Limit of this audit: it measures fog by distance only; themes with dense fog (fog colour close to the track) read shorter than the table suggests, and the owner's eye on a phone is the real check.
+Every preset shows at least 1.2 s of track (the existing speed-based preview). Warning diamonds sit above their obstacle; on dark-sky themes with dark warning colours they were close to invisible against the skyline and are two-tone from 1.14.1 (the theme's warning colour plus a contrasting tone of it on alternate facets), measured on screen against the flat colour (browser test); a substitute colour chosen against fog and skyline was tried and dropped after pass CA measured it worse against the track. Limit of this audit: it measures fog by distance only; themes with dense fog (fog colour close to the track) read shorter than the table suggests, and the owner's eye on a phone is the real check.
 
 ### Owner checks on real devices (not possible here)
 1. iPhone Safari: open the site, Settings → Data → Offline & install shows the Add to Home Screen hint; add it; the home-screen app opens full screen with the status bar over the dark sky, HUD clear of the notch and home indicator; it says "Running as an installed app"; it plays in flight mode.
@@ -60,7 +61,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 |---|---|---|
 | 2026-12-17 | v1.13.3 / 2b4504c | Baseline recorded; A1 started |
 | 2026-12-17 | v1.14.0 | A1, B1, C1, C2, D1 (diamonds, fog), E1 shipped; next: regression pass BY, then A2 / D1 moving-platform cues / new items from review |
-| 2026-12-17 | v1.14.1 | Pass BY and BZ findings fixed (warning colour criterion, streak placement, online retry/refresh robustness, 44 px touch sliders); next: regression pass CA, then A2 / D1 moving-platform cues |
+| 2026-12-17 | v1.14.1 | Pass BY, BZ and CA findings fixed (two-tone diamonds, streak placement, online retry/refresh/account robustness, 44 px touch sliders); next: regression pass CB, then B2 mid-ground towers (prototype saved, not shipped) / A2 |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)

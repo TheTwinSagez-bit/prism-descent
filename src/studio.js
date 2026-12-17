@@ -154,9 +154,7 @@ const Studio = {
         onclick: (e) => { if (e.target.closest('.lockbtn')) return; Studio.select({ kind: 'color', key: k }); Studio.render(); },
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Studio.select({ kind: 'color', key: k }); Studio.render(); } } },
         el('span', { class: 'chip', style: { background: t.colors[k] }, 'data-chip': k }),
-        el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') }),
-          // the diamonds borrow a hazard colour when this one would vanish against the sky (pass BZ a-2): say so
-          k === 'warning' && !rb && Themes.warnKey(t.colors) !== 'warning' ? el('div', { class: 'small muted', 'data-warnnote': '1', text: 'Too faint against the sky: diamonds use ' + (THEME_COLORS.find((c) => c[0] === Themes.warnKey(t.colors)) || [0, 'a hazard colour'])[1] }) : null),
+        el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') })),
         el('button', { class: 'lockbtn' + (locked ? ' on' : ''), 'aria-label': (locked ? 'Unlock ' : 'Lock ') + label, title: 'Lock during randomise', 'aria-pressed': String(locked),
           onclick: () => { const i = locks.indexOf(k); if (i >= 0) locks.splice(i, 1); else locks.push(k); Save.touch(); Studio.render(); } }, locked ? '🔒︎' : '🔓︎'));
     }));

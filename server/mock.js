@@ -95,7 +95,7 @@ function createMock(opts = {}) {
       if (method === 'GET') { const me = userOf(headers); return res(200, u && me && me.id === u.id ? [{ id: u.id, display_name: u.display_name }] : []); }
       if (method === 'PATCH') {
         const me = userOf(headers); if (!me) return err(401, 'not signed in');
-        if (!u || me.id !== u.id) return err(403, 'row-level security');
+        if (!u || me.id !== u.id) return res(204); // as PostgREST with row-level security: no row matches, nothing changes (pass CA b)
         const name = String(body.display_name == null ? '' : body.display_name).trim();
         if (name.length < LIMITS.nameMin || name.length > LIMITS.nameMax || !NAME_RE.test(name)) return err(400, 'invalid display name');
         for (const o of db.users.values()) if (o.id !== me.id && o.display_name.toLowerCase() === name.toLowerCase()) return err(409, 'name taken');
