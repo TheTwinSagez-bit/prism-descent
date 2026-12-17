@@ -133,11 +133,18 @@ function audit(o) {
   // (passes BQ7, BR5, BR6; on phones the results and pause screens put them inside the panel instead)
   for (const tt of [...document.querySelectorAll('#toasts .toast')].filter(shown)) {
     const a = tt.getBoundingClientRect();
-    for (const e of [...document.querySelectorAll('#hud .hud-score, #ui h2, #ui .big-score, #ui .btn, #ui .count, #ui .touch-hint, #hud .hud-pause, #hud .pop')].filter(shown)) {
+    for (const e of [...document.querySelectorAll('#hud .hud-score, #ui h2, #ui .big-score, #ui .btn, #ui .count, #ui .touch-hint, #ui .logo, #hud .hud-pause, #hud .pop')].filter(shown)) {
       const b = e.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (w > 2 && h > 2) probs.push('notification over ' + name(e) + ` (${Math.round(w)}×${Math.round(h)}px)`);
     }
     if (a.right > innerWidth + 0.5 || a.left < -0.5) probs.push('notification off screen');
+  }
+  // the results screen's main action is on screen without scrolling, notifications included (pass BS1)
+  if (UI.current === 'results') {
+    const sc = document.querySelector('#ui .screen'), y0 = sc ? sc.scrollTop : 0; if (sc) sc.scrollTop = 0;
+    const pr = document.querySelector('#ui .res-main .btn.primary'), r = pr && pr.getBoundingClientRect();
+    if (!r || r.bottom > innerHeight + 0.5 || r.top < -0.5) probs.push('Retry is not on screen at the top of the results: ' + (r ? Math.round(r.top) + '-' + Math.round(r.bottom) : 'missing'));
+    if (sc) sc.scrollTop = y0;
   }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
@@ -220,6 +227,7 @@ function audit(o) {
     const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI.pop('Go!', true); UI.pop('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
     await check('toast-hud-daily-large', new Function(hudRun('daily', 1.6, 1.5) + toastJs), { hud: true });
     await check('toast-results', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs), { keys: true, screen: 'results' });
+    await check('toast-menu', new Function("Main.quitToMenu();" + toastJs.replace(/UI\.pop\([^)]*\); /g, '')), { keys: true });
     await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);

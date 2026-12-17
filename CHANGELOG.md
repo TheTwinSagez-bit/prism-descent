@@ -2,6 +2,24 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.55] — 2026-12-17 — Retry above the fold, notifications on the phone menu (pass BS)
+
+Fixes from independent regression pass BS (on v1.12.54). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BS1 (P2, mobile; a v1.12.54 regression): on landscape phones the notifications inside the results panel pushed Retry below the fold** (every first run adds two). On the results screen they now sit under Retry / Same seed / Menu.
+- **BS2 (P3, mobile): a notification on the phone main menu covered the logo, Play and Game modes:** on a phone's main menu notifications go inside the menu panel, under Play and the stats.
+- **BS3 (P3): a notification arriving after a pop-up could cover it:** pop-ups are placed again when a notification arrives.
+- Test: the BR2 reload check waits for the history traversal instead of a fixed 500 ms (it failed under load in the pass BS fresh-clone suite).
+
+### Known (design, not changed)
+- **BS4:** in a run on a phone only the newest notification shows; notifications shown in the pause panel are not shown again after Resume; turning the phone while results or pause are open does not move notifications between the panel and the floating stack.
+
+### Tests
+- Layout: on the results screen Retry is on screen without scrolling (with three notifications); notifications on the main menu never cover the logo or a button (640 checks).
+- Mutation check: v1.12.54 ui.js fails both (Retry at 515–589 px on 844×390, 682–755 px on 375×667; notifications over the logo and Play).
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.54] — 2026-12-17 — Back during a crash, notifications in phone panels (pass BR)
 
 Fixes from independent regression pass BR (on v1.12.53). Desktop controls, physics, scoring and ranked-run verification are unchanged.

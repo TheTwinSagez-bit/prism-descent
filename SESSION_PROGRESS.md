@@ -570,6 +570,10 @@
 - **Pass BR (on v1.12.53):** fresh-clone suite: all green except one layout check (countdown-daily 390×844: a new countdown digit zooming in over the hint, timing); holding the countdown in the checks then showed real landscape countdown overlaps at large HUD scales, fixed in v1.12.54. Review: no P0/P1; BR1 (P2, a back during the crash animation loses the run, a v1.12.53 regression) plus six P3s. **Not clean; clean-pass count stays 0.**
 - **v1.12.54, "Back during a crash, notifications in phone panels (pass BR)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 625, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.54 CI:** success on main (Deploy success); the leaderboard-branch merge failed one browser check, the BR2 reload-timing flake fixed in this release.
+- **Pass BS (on v1.12.54):** fresh-clone suite: all green except one browser check (the BR2 reload check waited a fixed 500 ms for a history traversal; made condition-based). Review: no P0/P1; BS1 (P2, notifications push Retry below the fold in landscape, a v1.12.54 regression) plus three P3s. **Not clean; clean-pass count stays 0.**
+- **v1.12.55, "Retry above the fold, notifications on the phone menu (pass BS)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 640, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

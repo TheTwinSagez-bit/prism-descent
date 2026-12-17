@@ -45,9 +45,12 @@ const UI = {
     UI.root.append(node);
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
-    if ((name === 'results' || name === 'pause') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
+    // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu at the
+    // end of its first panel, under Play and the stats, pass BS2; on pause at the top)
+    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); panel.prepend(UI._inl); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+      const main = name === 'results' && panel && panel.querySelector('.res-main');
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu') panel.append(UI._inl); else panel.prepend(UI._inl); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
@@ -90,6 +93,7 @@ const UI = {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
     box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
+    if (box.id === 'toasts' && UI._hud && UI._hud.pops.children.length) UI._placePops(); // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
   },
   toast(msg, title) {
@@ -365,10 +369,13 @@ const UI = {
     const S2 = box(H.sbox), V2 = box(H.speedo), C2 = H.combo.textContent ? box(H.combo) : { height: 0 };
     return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
   },
-  pop(text, big) {
-    // below any notification showing in a run (pop-ups rise 24 px as they fade; pass BR6)
+  // pop-ups go below any notification showing in a run (they rise 24 px as they fade; pass BR6)
+  _placePops() {
     const T = $('#toasts'), vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => c.offsetParent !== null) : [];
     UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - UI.hudEl.getBoundingClientRect().top + 30)}px)` : '';
+  },
+  pop(text, big) {
+    UI._placePops();
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
