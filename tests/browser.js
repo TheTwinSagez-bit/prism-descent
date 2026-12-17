@@ -1816,14 +1816,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(link.startsWith(url + '?online=local#access_token='), 'the link returns to the game: ' + link.slice(0, 90));
       // the link opens the game in a new tab, which takes the session from the fragment and removes it from the address
       const p2 = await m.newPage(); wp(p2); await p.close();
+      const cons2 = []; p2.on('console', (c) => cons2.push(c.type() + ': ' + c.text().slice(0, 160)));
       const seen2 = []; p2.on('response', (r) => { if (!/^file:/.test(r.url())) seen2.push(r.request().method() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80) + ' ' + r.status()); });
       p2.on('requestfailed', (r) => seen2.push('FAILED ' + r.method() + ' ' + r.url().slice(0, 80) + ' ' + (r.failure() || {}).errorText));
       await p2.goto(link);
       try { await p2.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && Online.signedIn() && /^Player-/.test(Online.st.name), null, { timeout: 45000 }); }
       catch (e) { // say why (seen only on CI so far)
         const why = await p2.evaluate(() => ({ main: typeof Main !== 'undefined' ? Main.state : 'no Main', signed: typeof Online !== 'undefined' && Online.signedIn(), name: typeof Online !== 'undefined' ? Online.st.name : null,
-          uid: typeof Online !== 'undefined' && Online.st.session ? Online.st.session.uid || null : null, notice: typeof Online !== 'undefined' ? Online.notice : null, href: location.href.replace(/access_token=[^&]+/, 'access_token=…'), errs: typeof Log !== 'undefined' ? Log.errors : null })).catch((x) => String(x));
-        throw new Error('the sign-in link did not sign the new tab in: ' + JSON.stringify({ why, seen2 }));
+          uid: typeof Online !== 'undefined' && Online.st.session ? Online.st.session.uid || null : null, notice: typeof Online !== 'undefined' ? Online.notice : null, lastError: typeof Online !== 'undefined' ? Online.lastError || null : null, href: location.href.replace(/access_token=[^&]+/, 'access_token=…'), errs: typeof Log !== 'undefined' ? Log.errors : null })).catch((x) => String(x));
+        const retry = await p2.evaluate(async () => { // repeat the steps by hand to see which one fails
+          const o = {}; try { const r = await Online.req('GET', '/auth/v1/user', undefined, true); o.user = [r.status, r.data]; } catch (x) { o.userErr = String(x); }
+          try { o.again = await Online.whoami(); o.name = Online.st.name; } catch (x) { o.againErr = String(x); } return o; }).catch((x) => String(x));
+        throw new Error('the sign-in link did not sign the new tab in: ' + JSON.stringify({ why, seen2, retry, cons: cons2.slice(-8) }));
       }
       const b = await p2.evaluate(async () => {
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

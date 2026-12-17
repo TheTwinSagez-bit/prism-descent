@@ -4782,7 +4782,7 @@ const Online = {
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       Online.save(); Online.emit(); Online.flush();
       return true;
-    } catch (e) { return false; }
+    } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return false; } // kept for diagnostics
   },
   async setName(name) {
     name = String(name || '').trim();
