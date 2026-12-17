@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.52] — 2026-12-17 — Two-thumb jumps, back gesture, countdown layout (pass BP)
+
+Fixes from independent regression pass BP (on v1.12.51). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BP1 (P2, touch): a jump swipe with a second thumb pulled the sphere 1.8–3.4 m toward that thumb.** A finger that touches down while another finger steers is now *pending*: it takes the steering only once it slides sideways or rests for 0.16 s without a vertical stroke, and a pending finger that swipes stays a swipe finger. One thumb steers while the other swipes to jump, and the sphere stays on the steering thumb's line. One-finger play is unchanged (a new touch is a new target at once).
+- **BP2 (P2 risk, touch): system back gestures could leave the page mid-run.** On touch-only devices a run adds one history entry (the URL is unchanged); a back gesture (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving. Not in embeds, not on computers. The iOS home gesture cannot be intercepted by a page (the run pauses when the page is hidden, as before).
+- **BP3 (P3): the countdown and its touch hint overlapped the score lines on short landscape phones,** and at large HUD scales the pop-ups ("Go!", bonuses) overlapped the score block: the countdown now sits between the HUD's measured top bar and the speedometer, and pop-ups start below the top bar.
+- **BP4 (P3): the mode line's ellipsis cut off the ghost gap** ("Ghost: 31 m ah…"): the gap comes first and never shrinks; the mode name after it is cut short instead, and where even the gap is wider than the line (320 px at 160 % HUD) it wraps.
+- **BP5 (P3, touch): coming down from a high jump, the sphere could be steered into a raised lane's side face:** in the air the touch window judges a tile beside the sphere from the height the sphere will have when it gets there.
+- **BP6 (P3): a phone or tablet reporting hover was treated as a computer** (buttons and the On-screen buttons option could appear): touch-only now also means a coarse pointer with no fine pointer at all; a tablet with a trackpad keeps the computer options.
+
+### Tests
+- Browser: two thumbs (B swipes up while A holds) jump with the aim never leaving thumb A; touch-only detection for four pointer profiles; a back gesture during a run pauses it and stays on the page. The steer-and-jump check (which failed on the v1.12.50/51 CI runners) now runs on a flat Practice straight, aims at the far side and allows for slow frames.
+- Layout: the countdown is checked with the HUD filled in, plus Daily countdowns at default and 160 % HUD and pop-ups over a large Time Trial HUD; the ghost gap must be fully visible on every HUD view (595 checks).
+- touchsim: terraces with hops at 55/80 u/s, 60/30 fps (v1.12.51 crashed 5 of 32 runs into side faces; now 0).
+- Mutation checks: v1.12.51 input.js fails the two-thumb check (the aim left thumb A on 1–3 frames, 0.37–1.07 m sideways); v1.12.51 ui.js/style.css fail the ghost-gap and pop-up layout checks at several phone sizes; v1.12.51 render.js fails the new touchsim test.
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
+### Known (not changed)
+- BP7: on phones the speedometer and combo sit in the bottom corners, where a steering thumb may rest (design choice since the buttons were removed in 1.12.51).
+
 ## [1.12.51] — 2026-12-17 — Mobile controls: touch only, no on-screen buttons
 
 Owner request: phones and tablets play by touch alone. Desktop keyboard, mouse arrows, gamepad, physics, scoring and ranked-run verification are unchanged.

@@ -886,16 +886,26 @@ const Render = {
     // is already above the sphere's lane never widens the window (with no floor under it there, the sphere fell)
     // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
     // back over the track instead of falling back to ±TOUCH_L
+    const G = PHYS.GRAV * ((typeof Main !== 'undefined' && Main.run && Main.run.st === st && Main.run.P && Main.run.P.gravity) || 1);
     for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
       let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity; const bans = [];
+      // in the air, a tile beside the sphere is judged from the height the sphere will have by the time it has moved over
+      // to it (pass BP5: coming down from a high flight, a raised lane that was below the sphere is a wall by the time the
+      // sphere gets there), never from higher than now
+      const hAt = (t, d) => {
+        if (st.grounded || !isFinite(h0)) return h0;
+        const dx = Math.max(0, t.x0 + d - st.x, st.x - (t.x1 + d)); if (dx <= 0) return h0;
+        const tau = dx / Math.max(3, Math.abs(st.vx)); return Math.min(h0, h0 + st.vh * tau - 0.5 * G * tau * tau);
+      };
       for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + ahead) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
         const tm = st.t + (s - st.s) / v, f = first ? clamp((st.s - r.s0) / ROW, 0, 1) : 0;
         let a = Infinity, b = -Infinity, top = -Infinity;
         for (const t of r.tiles) {
-          if (t.h0 + (t.h1 - t.h0) * f > ref + PHYS.STEP + 1e-6) continue;
-          const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
+          const d = t.mv ? Track.tileX(t, tm) : 0;
+          if (t.h0 + (t.h1 - t.h0) * f > (ref === h0 ? hAt(t, d) : ref) + PHYS.STEP + 1e-6) continue;
+          if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
           if (t.h1 > top) top = t.h1;
         }
         first = false;
@@ -905,8 +915,8 @@ const Render = {
           // more than a step above the sphere is a wall beside it: the target stays on the sphere's side (pass BN: a raised
           // terrace lane ending within the lead distance let the target cross its side face)
           for (const t of r.tiles) {
-            if (t.h0 + (t.h1 - t.h0) * f <= h0 + PHYS.STEP + 1e-6) continue;
             const d = t.mv ? Track.tileX(t, tm) : 0;
+            if (t.h0 + (t.h1 - t.h0) * f <= hAt(t, d) + PHYS.STEP + 1e-6) continue;
             if (t.x1 + d <= st.x) wl = Math.max(wl, t.x1 + d); else if (t.x0 + d >= st.x) wr = Math.min(wr, t.x0 + d);
             else { // a raised block across the sphere's own line (pass BO: an elevated lane shorter than the lead distance at
               // 72+ u/s): if it rises more than a step above the row before and its slab reaches the sphere, keep the target off it

@@ -93,8 +93,8 @@ function audit(o) {
   }
   // 5. overlaps between boxes that are not nested (scroll positions: compare everything at the screen's top, then in
   //    each box's own scrolled-into-view position, so content below the fold is checked too)
-  const BOX = CTRL + ', .card, .panel, .stat, .kv > div, .logo, h2, .hud-score, .hud-left, .hud-right, .speedo, .combo, .count, .touch-hint, .menu-cards';
-  const boxes = [...scope.querySelectorAll(BOX)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')) && !(e.matches('.combo') && !e.textContent.trim()));
+  const BOX = CTRL + ', .card, .panel, .stat, .kv > div, .logo, h2, .hud-score, .hud-left, .hud-right, .speedo, .combo, .count, .touch-hint, .pop, .menu-cards';
+  const boxes = [...scope.querySelectorAll(BOX)].filter(shown).filter((e) => !(o.hud && e.closest('#ui') && !e.matches('.count, .touch-hint')) /* the countdown is drawn over the HUD (pass BP3) */ && !(e.matches('.combo') && !e.textContent.trim()));
   const seen = new Set();
   const overlapPass = () => {
     const rs = boxes.map((e) => [e, vis(e)]).filter((x) => x[1]);
@@ -118,6 +118,17 @@ function audit(o) {
   }
   if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
   // phones and tablets play by touch alone: no on-screen gameplay buttons (owner request 2026-12-17)
+  // the ghost gap on the mode line is never cut by its ellipsis (pass BP4)
+  if (o.hud) for (const e of [...document.querySelectorAll('#hud .hl-text, #hud .mode')].filter(shown)) {
+    // (the gap's own text, wherever it sits in the line: a text node or a span)
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let tn = null, m = null;
+    while (w.nextNode()) { m = /Ghost: [^·]*?(ahead|behind|level)/.exec(w.currentNode.textContent); if (m) { tn = w.currentNode; break; } }
+    if (!m) continue; const rg = document.createRange(); rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length);
+    const clip = tn.parentNode === e ? e : tn.parentNode; // the box whose ellipsis could cut it
+    const cut = clip.scrollWidth > clip.clientWidth + 0.5 ? 14 : 0; // an ellipsis takes the end of the box
+    const lim = Math.min(e.getBoundingClientRect().right, clip.getBoundingClientRect().right - cut);
+    if (rg.getBoundingClientRect().right > lim + 0.5) probs.push('ghost gap cut short: ' + JSON.stringify(e.textContent));
+  }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
@@ -169,7 +180,8 @@ function audit(o) {
     await check('menu-lastrun', () => { Save.data.lastRun = { mode: 'classic', score: 123456, dist: 4321, time: 95 }; UI.show('menu'); }, { keys: true });
     await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
     // a run: HUD while playing, the countdown, pause, results
-    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); });
+    // (the HUD laid out as it is a frame later: its line under the score filled in; pass BP3)
+    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); UI.updateHud(Main.run, 60); });
     await check('countdown', null, { hud: true });
     await page.evaluate(() => { for (let i = 0; i < 600 && Main.state !== 'playing'; i++) Main.update(1 / 60); for (let i = 0; i < 30; i++) Main.update(1 / 60); });
     await check('hud', null, { hud: true });
@@ -187,6 +199,12 @@ function audit(o) {
       Main.run.combo = 5; Main.run.mult = 2.5; Render.ghost = ${mode === 'weekly' ? 'null' : '[Main.run.st.s - 23, 0, 0]'}; UI.updateHud(Main.run, 60);`;
     for (const mode of ['daily', 'weekly', 'practice', 'timetrial']) await check('hud-' + mode, new Function(hudRun(mode, 1, 1)), { hud: true });
     for (const mode of ['daily', 'timetrial']) await check('hud-' + mode + '-large', new Function(hudRun(mode, 1.6, 1.5)), { hud: true });
+    // the countdown and a 'Go!' pop-up over a daily HUD at the largest scales (pass BP3, BP7)
+    const cdRun = (hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
+      Main.startRun('daily'); Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [Main.run.st.s - 23, 0, 0]; UI.updateHud(Main.run, 60);`;
+    await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
+    await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
+    await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
       Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });

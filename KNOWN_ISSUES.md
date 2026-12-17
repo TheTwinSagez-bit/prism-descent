@@ -257,6 +257,17 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Found by regression pass BP (independent full review of `src/` on v1.12.51)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BP1 | P2 (touch) | A jump swipe by a second thumb pulls the sphere 1.8–3.4 m toward it (the newest finger took the steering at once) | ✅ fixed in 1.12.52 |
+| BP2 | P2 risk (touch) | System back gestures (Android gesture navigation, iOS edge swipe) can leave the page mid-run | ✅ fixed in 1.12.52 (back pauses the run; the iOS home gesture cannot be intercepted) — needs a real-device check |
+| BP3 | P3 (mobile) | Countdown hint over the score lines on short landscape phones; pop-ups over the score at 160 % HUD | ✅ fixed in 1.12.52 |
+| BP4 | P3 (mobile) | The mode line's ellipsis cuts off the ghost gap | ✅ fixed in 1.12.52 |
+| BP5 | P3 (touch) | Coming down from a high flight, the sphere can be steered into a raised lane's side face (2 of 36 terrace runs with hops) | ✅ fixed in 1.12.52 |
+| BP6 | P3 | Touch-only detection rests on `(hover: none)`; a phone reporting hover shows buttons and the button option | ✅ fixed in 1.12.52 (not reproducible in Chromium; logic tested with stubbed media queries) |
+| BP7 | P3 (design) | On phones the speedometer and combo sit in the bottom corners, where a thumb may rest | open — design choice, kept |
+
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |
 |---|---|---|---|

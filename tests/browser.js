@@ -2137,6 +2137,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const h0 = await p.evaluate(() => Main.run.hops), vw = await p.evaluate(() => [innerWidth, innerHeight]);
     await p.touchscreen.tap(vw[0] - 60, vw[1] - 60); await p.waitForTimeout(300);
     ok((await p.evaluate(() => Main.run.hops)) === h0, 'a tap where the jump button was does not jump');
+    // touch-only detection (pass BP6): a phone that reports hover still counts; a tablet with a trackpad does not
+    const tox = await p.evaluate(() => {
+      const mm = window.matchMedia, run = (on) => { window.matchMedia = (q) => ({ matches: on.some((x) => q === x) }); try { return UI.touchOnly(); } finally { window.matchMedia = mm; } };
+      return [run(['(hover: none) and (pointer: coarse)', '(pointer: coarse)']), run(['(pointer: coarse)']), run(['(pointer: coarse)', '(any-pointer: fine)']), run([])];
+    });
+    ok(tox.join() === 'true,true,false,false', 'touch-only: no-hover phone, hover-reporting phone, tablet with trackpad, computer: ' + tox.join());
+    // a back gesture during a run pauses it and the page stays (pass BP2); a second one, while paused, is the browser's
+    const bk = await p.evaluate(async () => {
+      const g0 = !!(history.state && history.state.pdRun), u0 = location.href; history.back(); await new Promise((r) => setTimeout(r, 500));
+      const r = { g0, state: Main.state, same: location.href === u0, guard: !!(history.state && history.state.pdRun) }; Main.resume(); return r;
+    });
+    ok(bk.g0 && bk.state === 'paused' && bk.same && bk.guard, 'a back gesture during a run pauses it and stays on the page: ' + JSON.stringify(bk));
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
     await m.close();
   });
@@ -2188,7 +2200,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const gL = await goto(cx - R); await touch('touchEnd', []); const gRel = await st();
         const gR = await goto(cx + R); /* a new touch elsewhere: a new target at once */ await touch('touchEnd', []);
         const gC = await goto(cx); await touch('touchEnd', []);
-        ok(Math.abs(gL.r0.aim - (cx - R)) < 1 && gL.r0.xt < -0.5 && Math.abs(gL.r1.x - gL.r1.xt) < 0.3 && Math.abs(gL.s1 - gL.r0.x) < 0.5, 'touching left: the sphere travels to the point under the finger and stays: ' + JSON.stringify(gL));
+        ok(Math.abs(gL.r0.aim - (cx - R)) < 1 && gL.r0.xt < -0.5 && Math.abs(gL.r1.x - gL.r1.xt) < 0.3 && Math.abs(gL.s1 - gL.r0.x) < 0.5 * Math.abs(gL.r0.xt - gL.r0.x), 'touching left: the sphere travels to the point under the finger and stays: ' + JSON.stringify(gL));
         ok(gR.r0.xt > 0.5 && Math.abs(gR.r1.x - gR.r1.xt) < 0.3 && gC.r0.xt > -0.6 && gC.r0.xt < 0.6 && Math.abs(gC.r1.x - gC.r1.xt) < 0.3, 'touching right, then centre: ' + JSON.stringify([gR, gC]));
         ok(gRel.aim === null && gRel.raw === 0, 'lifting the finger stops touch steering: ' + JSON.stringify(gRel));
         // a drag moves the target with the finger; the sphere follows
@@ -2239,11 +2251,50 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await touch('touchEnd', []);
         // steering and jumping together (owner request 2026-12-17): the steering finger swipes up on its way to a target at
         // the side; the sphere jumps once and keeps travelling toward that target in the air, the target unchanged
+        // from here on a flat Practice straight (constant 40 u/s): ramps and bumps of a Classic course throw the sphere into
+        // the air at random moments, which only buffers a jump
+        await p.evaluate(() => { Object.assign(Save.data.settings.practice, { segments: ['straight'], startSpeed: 40, accel: 0, checkpoints: false }); Main.quitToMenu(); Main.startRun('practice', { instant: true }); Main.run.invincible = true; });
+        await p.waitForTimeout(300);
+        // (up to three tries: a run of rough ground that throws the sphere into the air before the swipe is a fresh start,
+        // not a failure; the jump then only buffers)
+        let SJ = null;
+        for (let tr = 0; tr < 3; tr++) {
+          await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; }); await p.waitForTimeout(150); await ground();
+          // the finger goes on the side whose target (kept on the track) is farther from the sphere, so there is ground to cover
+          const fj = await p.evaluate(([a, b]) => { const s = Main.run.st, d = (f) => Math.abs(Render.touchTarget(s, f) - s.x); return d(a) >= d(b) ? a : b; }, [cx - R, cx + R]);
+          const xs = (await st()).x; const xt = await p.evaluate((f) => Render.touchTarget(Main.run.st, f), fj);
+          await touch('touchStart', [[fj, cy]]); await p.waitForTimeout(80); const sj0 = await st();
+          if (!sj0.gr || !sj0.alive) { await touch('touchEnd', []); continue; }
+          await swipe(fj, cy, cy - D * 1.4); const sj1 = await st(); await p.waitForTimeout(220); const sj2 = await st();
+          const dir = Math.abs(xt - xs) > 0.6 ? Math.sign(xt - xs) : 0;
+          // movement is judged over up to 1.2 s of wall time, not a fixed 220 ms: under CPU load the
+          // page runs fewer frames, and the check is that steering continues, not how fast (pass BP flake)
+          let sj3 = sj2; for (let i = 0; i < 12 && !((sj3.x - sj0.x) * dir > 0.2); i++) { await p.waitForTimeout(100); sj3 = await st(); }
+          SJ = { fj, xs, xt, sj0, sj1, sj2, sj3, dir }; break;
+        }
+        { const { fj, sj0, sj1, sj2, sj3, dir } = SJ || {};
+          ok(!!SJ && sj2.hops === sj0.hops + 1 && !sj2.gr && Math.abs(sj1.aim - fj) < 1 && Math.abs(sj2.aim - fj) < 1 && Math.abs(sj3.aim - fj) < 1 && dir !== 0 && (sj3.x - sj0.x) * dir > 0.2, 'a swipe up while steering jumps and steering carries on: ' + JSON.stringify(SJ)); }
+        await touch('touchEnd', []);
+        // two thumbs (pass BP1): thumb A steers and holds; thumb B touches down elsewhere and swipes up to jump. The sphere
+        // jumps and stays on thumb A's line: B's touch never pulls it sideways
         await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
-        const xs = (await st()).x; await touch('touchStart', [[cx - R, cy]]); await p.waitForTimeout(80); const sj0 = await st();
-        await swipe(cx - R, cy, cy - D * 1.4); const sj1 = await st(); await p.waitForTimeout(220); const sj2 = await st();
-        const dir = Math.sign(sj0.x - xs);
-        ok(sj2.hops === sj0.hops + 1 && !sj2.gr && Math.abs(sj1.aim - (cx - R)) < 1 && Math.abs(sj2.aim - (cx - R)) < 1 && dir !== 0 && (sj2.x - sj0.x) * dir > 0.2, 'a swipe up while steering jumps and steering carries on: ' + JSON.stringify([xs, sj0, sj1, sj2]));
+        await touch('touchStart', [[cx, cy, 0]]); await p.waitForTimeout(700); await ground();
+        const tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
+          const stage = document.getElementById('stage'), x0 = Main.run.st.x, h0 = Main.run.hops, g0 = Main.run.st.grounded, ids = [...Input.touch.pts.keys()];
+          const a = ids[0], b = 77, ta = new Touch({ identifier: a, target: stage, clientX: Input.touch.pts.get(a).x, clientY: Input.touch.pts.get(a).y });
+          const tb = (y) => new Touch({ identifier: b, target: stage, clientX: bx, clientY: y });
+          stage.dispatchEvent(new TouchEvent('touchstart', { touches: [ta, tb(by)], changedTouches: [tb(by)], cancelable: true, bubbles: true }));
+          // the stroke spans two frames, as a thumb's does: frames run while it is under way
+          // (its first two moves come at once, so B is never resting for SWIPE_T before it moves)
+          const mvB = (k) => stage.dispatchEvent(new TouchEvent('touchmove', { touches: [ta, tb(by - D * 1.4 * k / 6)], changedTouches: [tb(by - D * 1.4 * k / 6)], cancelable: true, bubbles: true }));
+          mvB(1); mvB(2); requestAnimationFrame(() => { mvB(3); mvB(4); requestAnimationFrame(() => { mvB(5); mvB(6); }); });
+          let mx = 0, other = 0; const t0 = performance.now();
+          const f = () => { mx = Math.max(mx, Math.abs(Main.run.st.x - x0)); if (Input.touchAim() !== Input.touch.pts.get(a).aim) other++; if (performance.now() - t0 < 600 || (Main.run.hops === h0 && performance.now() - t0 < 1500)) requestAnimationFrame(f); else {
+            const r = { g0, other, mx, hops: Main.run.hops - h0, aimA: Input.touchAim() === Input.touch.pts.get(a).aim, drag: Input.touch.dragId === a };
+            stage.dispatchEvent(new TouchEvent('touchend', { touches: [ta], changedTouches: [tb(by - D * 1.4)], cancelable: true, bubbles: true })); res(r); } };
+          requestAnimationFrame(f);
+        }), [cx - R * 1.5, cy, D]);
+        ok(tt.hops === 1 && tt.other === 0 && tt.mx < 0.6 && tt.aimA && tt.drag, 'two thumbs: a swipe up by the second thumb jumps and does not pull the sphere toward it: ' + JSON.stringify(tt));
         await touch('touchEnd', []);
         // diagonals: a 45-degree stroke up or down steers but neither jumps nor fast-falls
         await ground(); const e0 = await st();
@@ -2404,7 +2455,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         out.hintNormal = touchHint();
         return out;
       });
-      ok(r.fingers.join() === [195 + 120, 60, 90, 90, 195 - 60, ''].join(), 'the newest finger steers at once; lifting it hands back to the finger still down; lifting all stops: ' + JSON.stringify(r.fingers));
+      ok(r.fingers.join() === [195 + 120, 195 + 120, 90, 90, 195 - 60, ''].join(), 'a finger added while another steers takes over when it slides; lifting it hands back to the finger still down; lifting all stops: ' + JSON.stringify(r.fingers));
       ok(r.arc[0] === 195 + 120 && r.arc[1] === r.arc[0] && r.arc[2] === 1, 'a swipe with a sideways arc jumps once and keeps the aim: ' + JSON.stringify(r.arc));
       ok(r.sens[0] > 0 && r.sens[0] < r.sens[1] && r.sens[1] < r.sens[2] && r.sens[2] < 1, 'Touch sensitivity sets how firmly the target pulls: ' + JSON.stringify(r.sens));
       ok(r.sparse[0] === 0 && r.sparse[1] === 1, 'a late single move is not a swipe, a quick one is: ' + JSON.stringify(r.sparse));

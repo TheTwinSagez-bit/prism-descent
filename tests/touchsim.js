@@ -121,5 +121,16 @@ t('hops on zigzags: a finger following the corridor reaches each turn by the lan
   ok(!bad.length, 'falls: ' + JSON.stringify(bad));
 });
 
+t('terraces with hops: coming down from a jump, the sphere is never steered into a raised lane\'s side face (lethal Practice, 55-80 u/s; pass BP5)', () => {
+  const bad = [];
+  for (const v of [55, 80]) for (const fps of [60, 30]) for (let k = 0; k < 8; k++) {
+    const S = settings(); Object.assign(S.practice, { segments: ['terrace'], tunnel: '', startSpeed: v, accel: 0, invincible: false, checkpoints: false });
+    let f = 0; const per = Math.round(fps * 0.9);
+    const r = ride('practice', S, 'TH' + v + fps + k, 40, (time, st) => { if (f++ % per === 7 && st.grounded) G.Physics.requestJump(st); return Math.floor(time / 1.1) % 2 ? -12 : 12; }, { lethal: true, fps });
+    if (!r.alive && r.cause === 'wall') bad.push([v, fps, k, r.s]);
+  }
+  ok(!bad.length, 'side-face crashes: ' + JSON.stringify(bad));
+});
+
 console.log(`touchsim: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

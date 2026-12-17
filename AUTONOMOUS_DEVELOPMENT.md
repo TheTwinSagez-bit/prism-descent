@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.12.51, "Mobile controls: touch only, no on-screen buttons" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.12.52, "Two-thumb jumps, back gesture, countdown layout (pass BP)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.12.51 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.12.52 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -87,7 +87,7 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
 - **Active tasks:**
   - regression pass BP on v1.12.51 (fresh-clone suite + new independent full review of the whole `src/`);
   - v1.13.0, the online Daily Challenge leaderboard (see *Online leaderboard* below), built against a mock backend until the owner sets up hosting. Phases 1–2 (shared scoring `RunSim`, Daily input recording, Node verifier) shipped in v1.12.41; phase 3 (client online layer + mock backend) is next.
-- **Exact next action:** regression pass BP on v1.12.51 (fresh-clone suite + new independent review of all of `src/`, including `tests/layout.js` at phone sizes). Leaderboard phases 3–4 are on branch `wip/leaderboard-phase3` (merged with main up to v1.12.44, tested); release them once the passes allow. Then merge branch `wip/leaderboard-phase3` (leaderboard phase 3, tested, unreleased) and release it. Count clean passes by the 2026-12-16 rule: a P0–P2 finding restarts the count, P3 findings are fixed in a patch without restarting it. In parallel, leaderboard phase 3 per ONLINE_LEADERBOARD.md: the lazy, offline-safe client layer and a mock backend with the planned API, then browser tests (sign-in, submit, offline queue, board display, unreachable service).
+- **Exact next action:** regression pass BQ on v1.12.52 (pass BP found BP1/BP2 at P2, so the clean-pass count is 0) (fresh-clone suite + new independent review of all of `src/`, including `tests/layout.js` at phone sizes). Leaderboard phases 3–4 are on branch `wip/leaderboard-phase3` (merged with main up to v1.12.44, tested); release them once the passes allow. Then merge branch `wip/leaderboard-phase3` (leaderboard phase 3, tested, unreleased) and release it. Count clean passes by the 2026-12-16 rule: a P0–P2 finding restarts the count, P3 findings are fixed in a patch without restarting it. In parallel, leaderboard phase 3 per ONLINE_LEADERBOARD.md: the lazy, offline-safe client layer and a mock backend with the planned API, then browser tests (sign-in, submit, offline queue, board display, unreachable service).
 - **Parallel sessions:** two sessions released v1.12.37 independently on 2026-12-16. Before starting work, `git fetch` and check `main`; before releasing, fetch again and rebase.
 
 ## Plan toward v2.0.0 (owner direction, 2026-12-15)
@@ -119,6 +119,7 @@ The owner authorised an exception to the no-server / no-account / no-network rul
 Out of scope unless stability allows: engine-level changes (loops, gravity flips) and large new systems.
 
 ## Previous releases
+- v1.12.52, "Two-thumb jumps, back gesture, countdown layout (pass BP)" ✅: pass BP fixes.
 - v1.12.51, "Mobile controls: touch only, no on-screen buttons" ✅: owner request, touch-only controls on phones.
 - v1.12.50, "Phone HUD layout, touch steering at speed and in the air (pass BO)" ✅: three P2s and two P3s from pass BO.
 - v1.12.49, "Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)" ✅: two P2s and three P3s from pass BN.

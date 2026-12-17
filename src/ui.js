@@ -170,7 +170,9 @@ const UI = {
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
-  touchOnly() { return !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); },
+  // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
+  // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
+  touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
   fullscreen() {
     try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -245,6 +247,12 @@ const UI = {
     $('#app').classList.toggle('theater', !!Save.data.settings.theater);
   },
   _set(k, node, v) { const c = UI._hud.cache || (UI._hud.cache = {}); if (c[k] !== v) { c[k] = v; node.textContent = v; } },
+  // the mode / ghost line: the ghost gap in a span of its own that never shrinks, the mode name after it, cut short with
+  // an ellipsis if the line is too long (pass BP4)
+  _setLine(k, node, gap, rest) {
+    const c = UI._hud.cache || (UI._hud.cache = {}), v = gap + '|' + rest; if (c[k] === v) return; c[k] = v;
+    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? ' · ' : '') + rest)] : []));
+  },
   updateHud(run, fps) {
     if (UI.hudEl.hidden) return;
     const H = UI._hud, st = run.st;
@@ -258,9 +266,10 @@ const UI = {
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
     let gap = '';
     if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
-    const ml = [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · ');
+    // the ghost gap first: where the line is cut short with an ellipsis, it is the mode name that loses letters (pass BP4)
+    const mn = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '';
     // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
-    UI._set('left', H.left, ml); UI._set('mode', H.mode, ml);
+    UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
@@ -305,6 +314,10 @@ const UI = {
     hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox);
     if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
     if (S.width > avail) { hud.style.setProperty('--scfit', String(Math.max(0.45, 1 - (S.width - avail) / box(H.score).width).toFixed(3))); S = box(H.sbox); }
+    // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
+    // than being cut (pass BP4); the mode name after it stays one line, cut short
+    hud.classList.remove('gwrap');
+    if (hud.classList.contains('stack')) { const g = H.mode.querySelector('.g'); if (g && g.scrollWidth > H.mode.clientWidth + 0.5) { hud.classList.add('gwrap'); S = box(H.sbox); } }
     // with touch controls the speedometer and combo sit at the top, each below whatever of the top bar is above it (only
     // what it shares columns with, so in landscape the speedometer stays beside the score); the combo goes under the
     // speedometer if the two would meet (narrow screens at large HUD scales)
@@ -334,6 +347,11 @@ const UI = {
       const C = box(H.combo), V = box(H.speedo);
       if (C.right > V.left - gap && C.bottom > V.top - gap && C.top < V.bottom) hud.style.setProperty('--combobot', Math.ceil(R0.bottom - V.top + gap) + 'px');
     }
+    // the countdown and its touch hint (in #ui) keep clear of the top bar and of the speedometer / combo at the bottom
+    // (pass BP3): the space between them, as variables on #app
+    { const lowR = [box(H.speedo), H.combo.textContent ? box(H.combo) : null].filter((r) => r && r.height && r.top > R0.top + R0.height / 2);
+      app.style.setProperty('--hudbot', below({ left: R0.left, right: R0.right }) + 'px');
+      app.style.setProperty('--hudlow', Math.ceil(Math.max(0, ...lowR.map((r) => R0.bottom - r.top + gap))) + 'px'); }
     const meet = (a, b) => a.height && b.height && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
     const S2 = box(H.sbox), V2 = box(H.speedo), C2 = H.combo.textContent ? box(H.combo) : { height: 0 };
     return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
@@ -822,7 +840,7 @@ const SCREENS = {
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
-  countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   results(d) {
     const { run, sum } = d;
     const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
