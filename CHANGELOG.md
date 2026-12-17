@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.59] — 2026-12-17 — Long pop-ups wrap; pop-ups avoid the combo counter
+
+Fixes found through CI (v1.12.58 and the v1.13.0 branch). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **(P3, mobile) A long pop-up ran off a narrow phone's screen with large text** (320×568, 150 % text: 346 px wide). Pop-ups now wrap within the screen.
+- **(P3, mobile) Pop-ups could reach the combo counter** at 320×568 with a large HUD (CI's fonts; 138×17 px overlap). The combo counter is now among what pop-ups keep clear of, with the speedometer and notifications.
+
+### Tests
+- Layout (730 checks): longer pop-ups with a large HUD (v1.12.58 fails it at 320×568: two pop-ups off screen).
+- Browser: the keyboard fast-fall check retries a flight that has not landed after 15 s of game time and logs diagnostics (distance moved, height, errors). It failed on the v1.13.0 branch's CI with the sphere airborne at h 1.99. Not reproduced: 9,238 headless jumps in invincible Classic runs with varied timing and fast fall all landed within 171 steps (1.4 s), so it is being watched rather than called fixed.
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.58] — 2026-12-17 — Results fit short landscape phones with large text
 
 A layout fix found through a CI failure on the leaderboard branch (the same layout is on `main`). Desktop controls, physics, scoring and ranked-run verification are unchanged.

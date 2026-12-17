@@ -389,14 +389,15 @@ const UI = {
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
     UI._placePops(); UI._popFit();
   },
-  // Pop-ups never cover the speedometer or a notification and never run off the screen (passes BT, BU2; seen on CI in a
+  // Pop-ups never cover the speedometer, the combo counter or a notification and never run off the screen (passes BT, BU2; seen on CI in a
   // short landscape view with a large HUD). Measured at their final size (layout boxes: the scale-in starts at 80 %), with
   // their 24 px rise. Tried in turn: where they are, below the speedometer, the usual place; then with fewer pop-ups (the
   // oldest go); with no room at all (a 320 px tall view, large HUD and text, while a notification shows) none shows.
   _popFit() {
     const P = UI._hud.pops; if (!P.children.length) return;
     const RISE = 24, S = UI._hud.speedo, room = innerHeight - 8 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
-    const block = [...(S && S.offsetParent !== null ? [S] : []), ...[...$('#toasts').children].filter((c) => c.offsetParent !== null)].map((e) => e.getBoundingClientRect());
+    const C = UI._hud.combo; // the combo counter too (bottom left on phones; pass BU2, seen on CI at 320×568)
+    const block = [...[S, C].filter((e) => e && e.offsetParent !== null && e.textContent), ...[...$('#toasts').children].filter((c) => c.offsetParent !== null)].map((e) => e.getBoundingClientRect());
     const bad = () => { const pr = P.getBoundingClientRect(); return [...P.children].some((c) => { const l = pr.left + c.offsetLeft, t = pr.top + c.offsetTop, r = l + c.offsetWidth, b = t + c.offsetHeight;
       return b > room || t - RISE < 0 || block.some((s) => r > s.left - 4 && l < s.right + 4 && b > s.top - 4 && t - RISE < s.bottom + 4); }); };
     if (!bad()) return;

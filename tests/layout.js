@@ -246,6 +246,7 @@ function audit(o) {
     await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI._pop0('Go!', true); UI._pop0('+500 near miss');"), { hud: true });
     // wide pop-ups, as a run makes them (shard, perfect landing), never under the speedometer (pass BT; seen on CI)
     await check('pop-wide-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI._pop0('Go!', true); UI._pop0('Shard +63'); UI._pop0('Perfect landing +1,250'); UI._pop0('Rooftop landing +2,400');"), { hud: true });
+    await check('pop-longer-large', new Function(hudRun('classic', 1.6, 1.5) + " UI._pop0('Go!', true); UI._pop0('Rooftop landing +2,400 · combo ×3'); UI._pop0('Perfect landing +1,250 · combo ×4'); UI._pop0('Hurdle x3 combo bonus +3,600');"), { hud: true });
     // notifications (an achievement and a new best) during a run at the largest scales and on the results screen (pass BQ7);
     // the slide-in is skipped to its resting place
     const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI._pop0('Go!', true); UI._pop0('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";

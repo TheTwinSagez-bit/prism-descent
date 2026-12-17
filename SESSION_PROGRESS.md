@@ -585,6 +585,9 @@
 - **v1.12.57 CI:** failed one browser check (the fast-fall jump on the keyboard made no jump: hops 4, grounded; Deploy success). Not reproduced locally; most likely a headless focus change pausing the run as the key arrived. The check now resumes before pressing and presses once more if no jump was made (a regression where jumps never fire still fails; an occasional lost press would be hidden, so this stays listed under test notes).
 - **v1.12.58, "Results fit short landscape phones with large text":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, browser 96, layout 715, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.58 CI:** failed one layout check (a pop-up touching the combo counter at 320×568 with a large HUD; fixed in v1.12.59); Deploy success.
+- **v1.12.59, "Long pop-ups wrap; pop-ups avoid the combo counter":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, browser 96, layout 730, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

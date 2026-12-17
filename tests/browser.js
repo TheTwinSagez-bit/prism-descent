@@ -229,7 +229,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await page.keyboard.press('ArrowUp');
         if (hold) await page.keyboard.down('KeyS');
         if (!(await stepUntil(`Main.run.hops > ${h0}`, 30))) continue;
+        const s0 = await ev(() => Main.run.st.s);
         done = await stepUntil('window.__lands.length > 0', 900); // up to 15 s of game time
+        // diagnostics for a CI-only failure (a jump that never landed, v1.13.0 branch): did the run advance, any errors?
+        if (!done) console.log('note: no landing after a jump: ' + await ev((a) => JSON.stringify({ ds: Math.round(Main.run.st.s - a), h: Main.run.st.h, vh: Main.run.st.vh, g: Main.run.st.grounded, alive: Main.run.st.alive, err: Log.errors.slice(-5) }), s0));
       }
       if (hold) await page.keyboard.up('KeyS');
       ok(done, 'landed after the jump: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.grounded, Main.run.st.h, Main.run.hops])));
