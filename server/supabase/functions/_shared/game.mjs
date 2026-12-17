@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.46';
+const VERSION = '1.12.48';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2073,7 +2073,9 @@ const Physics = {
     const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
     const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
-    return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
+    // velocity feedback ×1.5 damps the loop: large retargets (edge to edge) overshot by up to 14 % at sensitivity 1 with
+    // ×0.3; now ≈1 %, reaching the target as fast (pass BM)
+    return clamp((desired + (desired - st.vx) * 1.5) / vxMax, -1, 1);
   },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
@@ -2429,7 +2431,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
