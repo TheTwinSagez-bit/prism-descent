@@ -763,7 +763,7 @@ const SCREENS = {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
     const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
     let name = null, queued = null; // updated in place (a name found after sign-in, the queue count) without a rebuild
-    const queueText = () => { const n = Online.st.queue.filter((x) => !x.uid || x.uid === Online.uid()).length; return n ? `${n} run(s) waiting to be sent.` : ''; }; // this account's only (pass BZ b-6)
+    const queueText = () => { const n = Online.st.queue.filter(Online.mine).length; return n ? `${n} run(s) waiting to be sent.` : ''; }; // this account's only (pass BZ b-6)
     const fill = () => {
       name = null; queued = null;
       const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];

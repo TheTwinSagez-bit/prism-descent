@@ -250,8 +250,6 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     await R.O.flush(); await settle();
     ok(!auths.includes('Bearer accB') && R.O.st.queue.some((x) => x.uid === 'uA'), 'CA b-1: the run is never sent with the adopted account: ' + JSON.stringify(auths));
     ok(R.O.st.name === 'B', 'CA b-1: the adopted account brings its name: ' + R.O.st.name);
-    const nm = await R.O.setName('Someone');
-    ok(nm.ok === false || R.O.uid() === 'uB', 'CA b-1: naming does not claim success for the wrong account');
     for (const t of tabs) { t.listeners = {}; }
   }
   {
@@ -269,6 +267,67 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     await new Promise((r) => origT(r, 2600));
     ok(r0 === false && users >= 2, 'CA b-3: the account look-up keeps trying after a failed refresh: ' + users + ' look-ups');
     hook = null; for (const t of tabs) { t.listeners = {}; } R2.O.st.session = null; // ends its retries
+  }
+  deliver = true;
+  // ---- pass CB b: L1 a reload with a run waiting and the account unknown looks the account up and sends; L2 a look-up's
+  // answer is not applied to a different sign-in; L3 a send lock held by another tab is looked at again when it ends;
+  // L4 a rename that changed no row is not reported as saved; L6 a run played before the account was known is kept for it
+  {
+    tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'refA', exp: Date.now() + 3e6, uid: '', sid: 's1' }, name: '', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'uA', fails: 0 }] }));
+    hook = async (u, o, h) => (u.pathname === '/auth/v1/user' ? resp(200, { id: 'uA' }) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'A' }]) : u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true, score: 5, best: 5, rank: 1 })) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: true });
+    await new Promise((r) => setTimeout(r, 2500));
+    ok(R.O.uid() === 'uA' && submits.length === 1 && R.O.st.queue.length === 0, `CB L1: looked up and sent after a reload: uid ${R.O.uid()}, ${submits.length} send(s), queue ${R.O.st.queue.length}`);
+    clearTimeout(R.O._wakeT); for (const t of tabs) { t.listeners = {}; }
+  }
+  {
+    tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'refA', exp: Date.now() + 3e6, uid: '', sid: 's1' }, name: '', pending: 0, queue: [] }));
+    const R = tab('file:///g/index.html?online=local');
+    let swapped = false;
+    hook = async (u, o, h) => {
+      if (u.pathname === '/auth/v1/user') { if (!swapped) { swapped = true; R.O.st.session = { access: 'accB', refresh: 'refB', exp: Date.now() + 3e6, uid: '', sid: 's2' }; } return resp(200, { id: h.authorization === 'Bearer accB' ? 'uB' : 'uA' }); }
+      if (u.pathname === '/rest/v1/profiles') return resp(200, [{ display_name: h.authorization === 'Bearer accB' ? 'B' : 'A' }]);
+      return null;
+    };
+    await R.O.whoami(); await settle();
+    ok(R.O.st.session.access === 'accB' && R.O.uid() === 'uB' && R.O.st.name === 'B', `CB L2: another sign-in during the look-up keeps its own account: ${R.O.uid()} / ${R.O.st.name}`);
+    // L4: the server matched no row
+    hook = async (u) => (u.pathname === '/rest/v1/profiles' ? resp(200, []) : null);
+    const nm = await R.O.setName('Someone');
+    ok(!nm.ok && R.O.st.name === 'B', 'CB L4: a rename that changed no row is not reported as saved: ' + nm.msg);
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  {
+    tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }] }));
+    mem.set('prism-descent-online-lock', JSON.stringify({ id: 'another-tab', until: Date.now() + 2300 }));
+    hook = async (u) => (u.pathname === '/auth/v1/user' ? resp(200, { id: 'u1' }) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'x' }]) : u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true, score: 5, best: 5, rank: 1 })) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: true });
+    await R.O.flush();
+    ok(submits.length === 0, 'CB L3: not sent while another tab holds the send lock');
+    await new Promise((r) => setTimeout(r, 3300));
+    ok(submits.length === 1 && R.O.st.queue.length === 0, `CB L3: sent once the other tab's lock ended: ${submits.length} send(s)`);
+    clearTimeout(R.O._wakeT); for (const t of tabs) { t.listeners = {}; }
+  }
+  {
+    tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: '', sid: 's9' }, name: '', pending: 0, queue: [] }));
+    let answer = false;
+    hook = async (u) => (u.pathname === '/auth/v1/user' ? (answer ? resp(200, { id: 'u9' }) : resp(503, {})) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'n' }]) : u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true, score: 5 })) : null);
+    const R = tab('file:///g/index.html?online=local');
+    R.O.submit(run(), 5); await settle();
+    const e = R.O.st.queue[0];
+    ok(e && e.uid === '' && e.sid === 's9', 'CB L6: a run played before the account is known is marked with its sign-in: ' + JSON.stringify(e));
+    R.O.st.session = { access: 'acc2', refresh: 'ref2', exp: Date.now() + 3e6, uid: 'other', sid: 's10' };
+    ok(!R.O.mine(e), 'CB L6: another sign-in does not take it');
+    R.O.st.session = { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: '', sid: 's9' }; R.O._who = false; answer = true;
+    await R.O.whoami(); await settle();
+    ok(submits.length === 1 && R.O.st.queue.length === 0, 'CB L6: sent for its own account once known: ' + submits.length);
+    hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');

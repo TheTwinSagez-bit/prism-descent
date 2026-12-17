@@ -199,7 +199,7 @@ const Studio = {
       const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); };
       node.addEventListener('pointerdown', (e) => { Studio.record(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
-      node.addEventListener('pointerup', () => Studio.commit());
+      node.addEventListener('pointerup', () => { if (Studio.get() !== Studio.base) Studio.commit(); }); // a tap that changes nothing is no edit (pass CB b-S1)
     };
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });

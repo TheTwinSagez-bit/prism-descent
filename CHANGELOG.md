@@ -8,12 +8,18 @@ Refinement item B2 (the review's "more detailed environments" and "stronger sens
 
 ### Added
 - **Towers in the void beside the track:** dark monoliths with lit edges, anchored to the course, so they stream past at speed and give the world depth. They take the biome's shape (spires, slender monoliths…) and the theme's colours, and fade with the track's fog.
-- **Fair by construction:** every tower stays at least 14 m clear of every part of the track within 320 m either way (rows generated later are checked as they appear), its top stays below the track (taller biomes extend towers downward), and one the sphere or ghost comes near is hidden. Placed with their own hash, never the course's random numbers, so a seed always shows the same towers.
+- **Fair by construction:** every tower stays at least 14 m clear of every part of the track within 320 m either way, and is drawn only once that whole stretch has been checked (the track is generated far enough ahead while towers are on), so a tower never vanishes in view. Its top stays below any track within 80 m of it, so it cannot stand between the camera and track seen across a curve; taller biomes extend towers downward. One the sphere or ghost comes near is hidden (compared in the world, banked rows included). Placed with their own hash mixed with the course seed, never the course's random numbers: a seed always shows the same towers, and different courses open differently.
 - Off on Ultra Low; at most 24 / 44 / 64 on Low / Medium / High+ (about 10 are drawn at a time). One extra draw call.
 
+### Fixed (regression pass CB)
+- **Towers (P3, found in review before release):** a tower could vanish in view when track generated later turned toward it, and towers could hide distant track across a curve, mostly at Ultra's 300 m draw distance; every course opened with the same towers (P4). Fixed as above; a Node probe over 196 km (Classic, Hardcore, Precision, Rooftop, menu demo; 160 and 300 m draw distances) now finds 0 vanishing towers and 0 track samples hidden (before: up to 17 and 1,571).
+- **Studio (P4):** a tap on the colour square or hue bar that changes nothing no longer counts as a colour edit (it could earn "Colour Theorist").
+- **Online, latent while the leaderboard is off:** after a reload with a run waiting and the account not yet known, the account is looked up and the run sent (before: never, until the player did something; P2 when live); an account look-up's answer is applied only to the sign-in it was asked for; a tab that finds another tab sending looks again when that tab's lock ends; a rename is reported as saved only if the server returns the changed row; a run finished before the account was known stays with that sign-in; sign-out refreshes an expired token first so the server revokes it; coming back online clears only this account's network waits; the Edge Functions turn away callers without a signed-in token before reading a body; online names show up to 20 characters on wider screens.
+
 ### Tests
-- Browser test: over seeded Classic runs on Medium and High, no tower comes within 12 m of any tile edge and none near the track rises above it; the same seed places the same towers; none on Ultra Low (mutation-checked: fails with the clearance reduced or the tops raised).
-- Interleaved A/B (`tests/abbench.js`, software rendering) against 1.14.1: B/A 1.027. A version with lit windows measured 1.055–1.062 and was not shipped.
+- Browser tests: seeded runs on Medium (Classic), High (Hardcore) and Ultra (Precision): no tower within 12 m of any tile edge, none near the track above it, none changing or vanishing after it was drawn; the same seed places the same towers, different seeds open differently, none on Ultra Low, and the course is identical with towers on and off (mutation-checked: fails with the clearance reduced or the tops raised).
+- Online client: 7 new cases for the pass CB fixes (all fail on 1.14.1's client).
+- Interleaved A/B (`tests/abbench.js`, software rendering) against 1.14.1: B/A 1.027 before the review fixes, 1.037 after (the track is generated 320 m further ahead while towers are on). A version with lit windows measured 1.055–1.062 and was not shipped.
 
 ## [1.14.1] — 2026-12-17 — Review fixes: warning colours, streaks, online robustness, touch targets
 

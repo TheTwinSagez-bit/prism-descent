@@ -66,11 +66,25 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
   return new TextDecoder().decode(all);
 }
 
+// the role claim of the caller's JWT, read without checking the signature: the gateway has already verified it
+// (verify_jwt), and the handler still checks the user with the auth server. Only a cheap filter: the public anon key
+// (role 'anon') is turned away before a large body is read (pass CB b-L5)
+function roleOf(req: Request): string {
+  const m = /^Bearer\s+[^.\s]+\.([^.\s]+)\./.exec(req.headers.get('authorization') || '');
+  if (!m) return '';
+  try {
+    const b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(b + '='.repeat((4 - (b.length % 4)) % 4)));
+    return typeof claims?.role === 'string' ? claims.role : '';
+  } catch (_e) { return ''; }
+}
+
 export function serve(run: (req: Request, body: string) => Promise<{ status: number; body: unknown }>) {
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
     if (req.method !== 'POST') return json(405, { error: 'POST only', message: 'POST only' });
+    if (roleOf(req) !== 'authenticated') return json(401, { error: 'not signed in', message: 'sign in first' });
     try {
       const len = Number(req.headers.get('content-length') || 0);
       if (len > 600000) return json(413, { error: 'body too large', message: 'body too large' });

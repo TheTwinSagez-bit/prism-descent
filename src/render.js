@@ -320,11 +320,14 @@ const Render = {
   // the spheres a decoration must not cut through: the player's (Render._ball, set by frame) and the ghost's
   // (Render.ghost, [s, x, h]); each as [s, x, centre height]. Shared buffers: no garbage per frame
   // ---- mid-ground towers (refinement B2) ----
-  MID_EVERY: 12, MID_CLEAR: 14, MID_LOOK: 160,
+  MID_EVERY: 12, MID_CLEAR: 14, MID_LOOK: 160, MID_SIGHT: 80, midPops: 0,
+  midAhead() { return Render.ok && Render.mid && Render.mid.visible && Render.midMax ? Render.MID_LOOK * ROW : 0; },
   _rowHW(r) { if (r._hw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); if (r.tubes) for (const tb of r.tubes) m = Math.max(m, Math.abs(tb[0]), Math.abs(tb[1])); r._hw = m + TUN.WT; } return r._hw; },
   _midPlan(i, r) {
     if (r._mid) return r._mid;
-    const hs = (k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    // seeded per course, so courses do not all open with the same towers (pass CB a-P4-1)
+    const sk = Render._midSeedK != null && Render._midSeed === Track.seed ? Render._midSeedK : (Render._midSeed = Track.seed, Render._midSeedK = (hashStr('mid|' + Track.seed) % 9973) / 9973 * 61.7);
+    const hs = (k) => { const x = Math.sin(i * 12.9898 + k * 78.233 + sk) * 43758.5453; return x - Math.floor(x); };
     let top = -1e9; for (const t of r.tiles) top = Math.max(top, t.h0, t.h1); if (top < -1e8) top = 0;
     const hw = Render._rowHW(r), s = r.s0 + ROW / 2, out = [];
     for (const sd of [-1, 1]) {
@@ -340,23 +343,33 @@ const Render = {
     return (r._mid = out);
   },
   // a tower stays only if no part of the track within MID_LOOK rows either way comes within MID_CLEAR m of it
-  // (horizontally); rows generated later are checked as they appear
+  // (horizontally), and its top is lowered below any track within MID_SIGHT m of it, so it cannot stand between the
+  // camera and track seen across a curve (pass CB a-P3-2). It is drawn only once that whole window has been checked
+  // (the game generates the track far enough ahead), so a tower never vanishes in view (pass CB a-P3-1)
   _midClear(p, i) {
     if (!p.ok) return false;
     const base = Track.base, last = base + Track.rows.length - 1, c = Render._cp || (Render._cp = [0, 0, 0]);
-    const chk = (k) => { const r = Track.row(k); if (!r) return true; Track.world(r.s0 + ROW / 2, 0, 0, c);
-      return Math.hypot(c[0] - p.wp[0], c[2] - p.wp[2]) >= Render._rowHW(r) + Render.MID_CLEAR + p.rho; };
-    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!chk(k)) return (p.ok = false); p.lo = k; }
-    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return (p.ok = false); p.hi = k; }
-    return true;
+    const chk = (k) => { const r = Track.row(k); if (!r) return true;
+      let lo = 1e9; for (const t of r.tiles) lo = Math.min(lo, t.h0, t.h1); if (lo > 1e8) lo = 0;
+      Track.world(r.s0 + ROW / 2, 0, lo, c);
+      const d = Math.hypot(c[0] - p.wp[0], c[2] - p.wp[2]), hw = Render._rowHW(r);
+      if (d < hw + Render.MID_SIGHT + p.rho && c[1] - 2 < p.wp[1]) { if (p.drawn) Render.midPops++; p.wp[1] = c[1] - 2; }
+      return d >= hw + Render.MID_CLEAR + p.rho; };
+    const fail = () => { if (p.drawn) Render.midPops++; return (p.ok = false); };
+    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!chk(k)) return fail(); p.lo = k; }
+    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return fail(); p.hi = k; }
+    return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
   _midRow(i, r, nm, MAXM) {
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
     for (const p of Render._midPlan(i, r)) {
       if (nm >= MAXM || !Render._midClear(p, i)) continue;
-      let near = false; // the sphere (or ghost) never passes through one: hidden meanwhile, like other decorations
-      for (const b of Render._bodies()) if (Math.abs(b[0] - p.s) < p.rho + 1.5 && Math.abs(b[1] - p.x) < p.rho + 1.5 && b[2] < p.top + 1) near = true;
+      // the sphere (or ghost) never passes through one: hidden meanwhile, like other decorations; compared in the world,
+      // so a banked row's tilt is included (pass CB a-P4-2)
+      let near = false; const q = Render._mq || (Render._mq = [0, 0, 0]);
+      for (const b of Render._bodies()) { Track.world(b[0], b[1], b[2], q); if (Math.hypot(q[0] - p.wp[0], q[2] - p.wp[2]) < p.rho + 1.5 && q[1] < p.wp[1] + 1) near = true; }
       if (near) continue;
+      p.drawn = true;
       const o = nm * 16, rx = p.rh[0], rz = p.rh[1];
       a[o] = rx * p.w; a[o + 1] = 0; a[o + 2] = rz * p.w; a[o + 3] = 0;
       a[o + 4] = 0; a[o + 5] = p.h; a[o + 6] = 0; a[o + 7] = 0;

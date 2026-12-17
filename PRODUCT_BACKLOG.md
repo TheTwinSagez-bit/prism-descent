@@ -62,7 +62,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 | 2026-12-17 | v1.13.3 / 2b4504c | Baseline recorded; A1 started |
 | 2026-12-17 | v1.14.0 | A1, B1, C1, C2, D1 (diamonds, fog), E1 shipped; next: regression pass BY, then A2 / D1 moving-platform cues / new items from review |
 | 2026-12-17 | v1.14.1 | Pass BY, BZ and CA findings fixed (two-tone diamonds, streak placement, online retry/refresh/account robustness, 44 px touch sliders); next: regression pass CB, then B2 mid-ground towers (prototype saved, not shipped) / A2 |
-| 2026-12-17 | v1.15.0 | B2 mid-ground towers; next: regression pass CB on v1.15.0, then A2 / D1 moving-platform cues / streak visibility on high-density screens |
+| 2026-12-17 | v1.15.0 | B2 mid-ground towers, then pass CB fixes (towers never vanish in view or hide far track; online look-up/lock/rename robustness); next: regression pass CC on v1.15.0, then A2 / D1 moving-platform cues / streak visibility on high-density screens |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)

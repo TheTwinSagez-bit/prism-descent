@@ -490,7 +490,7 @@ const Main = {
       // the menu demo rides the rooftop routes (and jumps where they need it) to show them off
       for (let i = 0; i < steps; i++) { if (Bot.wantJump(st, D.P)) Physics.requestJump(st); Physics.step(st, Bot.steer(st, D.P, true), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
       if (!st.alive) Physics.recover(st);
-      Track.ensure(st.s + (Main.gfx.dist || 160) + 20); Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * ROW));
+      Track.ensure(st.s + (Main.gfx.dist || 160) + 20 + Render.midAhead()); Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * ROW));
       Sound.update(0, false, false);
     } else {
       st = run.st;
@@ -559,7 +559,9 @@ const Main = {
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
         }
         // keep enough track behind for checkpoints in practice
-        Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40);
+        // further still while mid-ground towers are drawn: each is checked against the track this far beyond it before it is
+        // shown (pass CB a-P3-1). Course generation does not depend on how far ahead it runs (replay goldens)
+        Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40 + Render.midAhead());
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
         let keep = st.s - 30;
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);

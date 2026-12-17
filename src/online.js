@@ -41,18 +41,20 @@ const Online = {
     Online.load();
     const took = Online.takeRedirect();
     // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
-    window.addEventListener('online', () => { for (const x of Online.st.queue) x.retryAt = 0; Online.flush(); });
+    // only this account's runs that waited for the network (a server's refusal or error keeps its wait; pass CB b-L8)
+    window.addEventListener('online', () => { for (const x of Online.st.queue) if (x.net && Online.mine(x)) x.retryAt = 0; Online.flush(); });
     // another tab signed in or out, queued or sent a run: follow it (the sign-in link usually opens a new tab)
     // it sends only when that brought news (a sign-in, or a run it has not seen), never because another tab sent or failed
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
       const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
-      Online.load(); Online.emit();
+      Online.load(); Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
-    if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500); // (it then schedules any later retry itself)
-    else if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
+    // the account is looked up whenever it is unknown, queued runs or not: sending waits for it (pass CB b-L1)
+    if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
+    else if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500); // (it then schedules any later retry itself)
     return true;
   },
   enabled() { return !!Online.api; },
@@ -89,17 +91,21 @@ const Online = {
   },
   unlease() { const l = Store.get(Online.LOCK, null); if (l && l.id === Online.tab) Store.del(Online.LOCK); },
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
+  // a run belongs to this tab's player: played under this account, or under this very sign-in before its account was known
+  // (sid), or signed out (pass CB b-L6)
+  mine(x) { const s = Online.st.session; return x.uid ? x.uid === Online.uid() : x.sid ? !!(s && s.sid === x.sid) : true; },
   on(fn) { Online.listeners.add(fn); return () => Online.listeners.delete(fn); },
   emit() { for (const f of [...Online.listeners]) { try { f(); } catch (e) { Log.err(e, 'online listener'); } } },
   redirectUrl() { return pageUrl() + (Online.api.local ? '?online=local' : ''); },
 
   // one HTTP request; resolves { status, data } (data parsed when JSON), rejects on network failure or timeout
-  async req(method, path, body, auth) {
+  async req(method, path, body, auth, extra) {
     const A = Online.api, ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), Online.TIMEOUT) : 0;
     try {
       const h = { apikey: A.key, 'content-type': 'application/json' };
       h.authorization = 'Bearer ' + (auth && Online.signedIn() ? Online.st.session.access : A.key);
+      if (extra) Object.assign(h, extra);
       const r = await fetch(A.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', cache: 'no-store' });
       const txt = await r.text(); let data = null;
       try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
@@ -111,15 +117,15 @@ const Online = {
   // A refresh can adopt another tab's session for a different account: the request is then not sent with it (status
   // -1, 'switched'; pass CA b-1). A 401 after a refresh that only failed is marked refreshFailed so callers retry
   // later instead of waiting for a reload (pass CA b-2). Auth endpoints may refuse an expired token with 403.
-  async authed(method, path, body) {
+  async authed(method, path, body, extra) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
     const uid0 = Online.uid(), switched = () => uid0 && Online.uid() !== uid0;
     if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
-    let r = await Online.req(method, path, body, true);
+    let r = await Online.req(method, path, body, true, extra);
     if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
       const f = await Online.refresh();
       if (switched()) return { status: -1, data: null, switched: true };
-      if (f === 'ok') r = await Online.req(method, path, body, true);
+      if (f === 'ok') r = await Online.req(method, path, body, true, extra);
       if (r.status === 401 || r.status === 403) { if (f === 'failed') r = Object.assign({}, r, { status: 401, refreshFailed: true }); else if (r.status === 401) Online.dropSession(Online.st.session); }
     }
     return r;
@@ -140,9 +146,12 @@ const Online = {
     if (r.status === 400 || r.status === 401 || r.status === 403) return Online.dropSession(s) ? 'refused' : 'ok';
     return 'failed';
   },
-  setSession(d) {
-    const uid = (d.user && d.user.id) || (Online.st.session && Online.st.session.uid) || '';
-    Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid };
+  // fresh: a new sign-in (a new local sign-in id, sid); otherwise a refresh of the same sign-in, which keeps uid and sid
+  setSession(d, fresh) {
+    const prev = fresh ? null : Online.st.session;
+    const uid = (d.user && d.user.id) || (prev && prev.uid) || '';
+    const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
     Online.save();
   },
 
@@ -168,8 +177,8 @@ const Online = {
     // their account: BV8); the session is then checked with the server (whoami) before it is used for anything
     if (!(Online.st.pending && Date.now() - Online.st.pending < 864e5)) { Online.notice = 'Sign-in link ignored: ask for a link in Settings → Online on this device, then open it here.'; return false; }
     Online.st.pending = 0;
-    Online.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') });
-    Online.st.session.uid = ''; Online.st.name = ''; Online.save(); // the link's account is unknown until the server says (pass CA b-5)
+    Online.setSession({ access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), expires_in: p.get('expires_in') }, true);
+    Online.st.name = ''; Online.save(); // the link's account is unknown until the server says (pass CA b-5)
     Online.notice = 'Signed in for online leaderboards.';
     Online.whoami();
     return true;
@@ -178,17 +187,24 @@ const Online = {
   // up can outlast the request timeout) is retried a few times with growing delays; a refused session is not.
   async whoami(attempt = 0) {
     // after three quick tries it keeps trying every 2 minutes while signed in, so a long outage does not block sending
-    // and naming until a reload (pass BY b-6)
-    const retry = () => { if (Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt] || 120e3); return false; };
+    // and naming until a reload (pass BY b-6); one look-up at a time (pass CB b-L1)
+    if (Online._who && attempt === 0) return false;
+    clearTimeout(Online._whoT); Online._who = true;
+    const retry = () => { if (Online.signedIn()) { Online._whoT = setTimeout(() => { Online._who = false; Online.whoami(attempt + 1); }, [2000, 6000, 20000][attempt] || 120e3); } else Online._who = false; return false; };
+    // the answer belongs to the sign-in it was asked for: another tab may store a different account meanwhile (pass CB b-L2)
+    const s0 = Online.st.session, sid = s0 && s0.sid, same = () => !!(Online.st.session && Online.st.session.sid === sid);
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
       if (r.status >= 500 || r.status === 429 || r.refreshFailed) return retry(); // a refresh that only failed: try again (pass CA b-3)
-      if (r.switched) return Online.whoami();
-      if (r.status !== 200 || !r.data || !r.data.id) return false;
-      Online.st.session.uid = String(r.data.id);
-      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
+      if (r.switched || !same()) { Online._who = false; return Online.signedIn() && !Online.uid() ? Online.whoami() : false; }
+      if (r.status !== 200 || !r.data || !r.data.id) { Online._who = false; return false; }
+      const id = String(r.data.id);
+      const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(id) + '&select=display_name', undefined, true); // own row only
+      if (!same()) { Online._who = false; return Online.signedIn() && !Online.uid() ? Online.whoami() : false; }
+      Online.st.session.uid = id;
+      for (const x of Online.st.queue) if (!x.uid && x.sid && x.sid === sid) x.uid = id; // runs played before the account was known (pass CB b-L6)
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
-      Online.save(); Online.emit(); Online.flush();
+      Online._who = false; Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
   },
@@ -198,15 +214,19 @@ const Online = {
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     try {
-      const r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.st.session.uid), { display_name: name });
-      if (r.status === 204 || r.status === 200) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      // the changed row comes back, so a request that matched no row (PostgREST answers that with success too) is not
+      // reported as saved (pass CB b-L4)
+      const uid = Online.uid(), r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', { display_name: name }, { prefer: 'return=representation' });
+      if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      if (r.status === 200 || r.status === 204) return { ok: false, msg: 'The name was not saved: the account changed. Check Settings → Online.' };
       if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
       return { ok: false, msg: r.status === 409 ? 'That name is taken.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
   async signOut() {
     const s = Online.st.session;
-    if (s) { try { await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true) /* this device only (pass BZ b-4) */; } catch (e) { /* signing out locally is enough */ } }
+    // with a fresh token, so the server revokes the refresh token too (pass CB b-L7)
+    if (s) { try { if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh(); await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true) /* this device only (pass BZ b-4) */; } catch (e) { /* signing out locally is enough */ } }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
@@ -228,7 +248,7 @@ const Online = {
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
   submit(run, score) {
     if (!Online.eligible(run)) return false;
-    const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), fails: 0 };
+    const e = { day: run.dailyKey, gen: COURSE_GEN, version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     const same = (x) => x.day === e.day && (x.uid || '') === e.uid;
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
@@ -241,18 +261,18 @@ const Online = {
   },
   async flush() {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
-    if (!Online.lease()) return; // another tab is sending
+    if (!Online.lease()) { Online.wakeAt(Number((Store.get(Online.LOCK, null) || {}).until) || 0); return; } // another tab is sending: look again when its lock ends (pass CB b-L3)
     Online.busy = true;
     try {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
-      const mine = (x) => !x.uid || x.uid === Online.uid();
+      const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
       const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))); };
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
         const e = Online.st.queue.find((x) => mine(x) && !(Number(x.retryAt) > Date.now())); if (!e) break;
-        if (!Online.uid()) break; // the account is not known yet (whoami pending): wait for it
+        if (!Online.uid()) { Online.whoami(); break; } // the account is not known yet: look it up (once), sending follows it (pass CB b-L1)
         if (!Online.lease()) break;
         let r;
         // a refresh may adopt another tab's session for a different account: never send this run with it (pass BZ b-5)
@@ -262,7 +282,7 @@ const Online = {
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
         if (r && r.status >= 500) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
         if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { // retried later, after a wait
-          cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries);
+          cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
           if (Online.results[e.day]) Online.results[e.day].status = 'queued';
           break;
         }
@@ -286,9 +306,15 @@ const Online = {
     // only this account's runs, and only once the account is known (the look-up flushes by itself): a run another
     // account left waiting must not wake this tab every 250 ms (pass BZ b-1)
     if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return;
-    const now = Date.now(), t = Math.min(...Online.st.queue.filter((x) => !x.uid || x.uid === Online.uid()).map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
-    if (t === Infinity) return;
-    Online._wakeT = setTimeout(() => Online.flush(), clamp(t - Date.now() + 250, 250, 1800e3));
+    const now = Date.now(), t = Math.min(...Online.st.queue.filter(Online.mine).map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    if (t !== Infinity) Online.wakeAt(t);
+  },
+  // one timer: a flush at time t (the earliest asked for wins); used for waits and for another tab's send lock (pass CB b-L3)
+  wakeAt(t) {
+    if (!Online.enabled() || !Online.signedIn() || !(t > Date.now())) return;
+    if (Online._wakeT && Online._wakeAtT <= t) return;
+    clearTimeout(Online._wakeT); Online._wakeAtT = t;
+    Online._wakeT = setTimeout(() => { Online._wakeT = null; Online.flush(); }, clamp(t - Date.now() + 250, 250, 1800e3));
   },
   async board(day, force) {
     const c = Online.boards[day];
