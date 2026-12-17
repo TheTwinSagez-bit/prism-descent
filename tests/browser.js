@@ -2477,6 +2477,82 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     }
   });
 
+  await t('touch mapping (pass BI, emulated phones): the drawn sphere settles under the finger at 30 / 60 / 144 fps, a finger beside the track holds it at the edge through narrowings, ramps and tunnels without falling off, keys restore the desktop camera', async () => {
+    for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+      const p = await m.newPage(); watch(p);
+      try {
+        await p.goto(url);
+        await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        const r = await p.evaluate(() => {
+          Save.data.settings.tutorialDone = true; const C = Save.data.settings.controls; C.touchSens = 1; C.manualJump = true;
+          const ap = Main.autoPause; Main.autoPause = () => {};
+          const stage = document.getElementById('stage'), y = innerHeight * 0.75;
+          const ev = (type, x) => { const tt = new Touch({ identifier: 1, target: stage, clientX: x, clientY: y }); stage.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [tt], changedTouches: [tt], cancelable: true, bubbles: true })); };
+          const frames = (n, dt) => { for (let i = 0; i < n && !Main.run.over; i++) { Main.paused = false; Main.update(dt); } };
+          const V = new THREE.Vector3();
+          const scr = (st) => { const q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]), O = Render.origin; V.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(Render.camera); const rc = Render.renderer.domElement.getBoundingClientRect(); return rc.left + (V.x + 1) / 2 * rc.width; };
+          const out = { vis: [] };
+          // the real renderer runs (Render.frame is not stubbed): where is the sphere drawn once the finger is held?
+          for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (const f of [0.03, 0.3, 0.42, 0.5, 0.58, 0.7, 0.97]) {
+            Main.startRun('classic', { instant: true, seed: 'VIS' }); Main.run.invincible = true; frames(Math.round(0.5 / dt), dt);
+            const fx = innerWidth * f; ev('touchstart', fx); frames(Math.round(3 / dt), dt);
+            const st = Main.run.st, lo = Render.touchClamp(st, -99), hi = Render.touchClamp(st, 99), xt = Render.touchTarget(st, fx);
+            out.vis.push({ fps: Math.round(1 / dt), f, fx: Math.round(fx), sx: Math.round(scr(st)), x: +st.x.toFixed(2), xt: +xt.toFixed(2), lo: +lo.toFixed(2), hi: +hi.toFixed(2), k: +Render.camK.toFixed(2) });
+            ev('touchend', 0); Main.quitToMenu();
+          }
+          // keys after touch: the full follow camera returns (desktop / keyboard behaviour)
+          Main.startRun('classic', { instant: true, seed: 'KEY' }); Main.run.invincible = true; ev('touchstart', innerWidth * 0.3); frames(60, 1 / 60); ev('touchend', 0);
+          const k0 = [Render.touchCam, +Render.camK.toFixed(2)]; Input.down.add('ArrowLeft'); frames(10, 1 / 60); Input.down.delete('ArrowLeft'); frames(180, 1 / 60);
+          out.keys = [k0, [Render.touchCam, +Render.camK.toFixed(3)]]; Main.quitToMenu();
+          // an event time stamp on another time base (epoch milliseconds, as on some older mobile browsers) is replaced by
+          // performance.now(), so swipe and settle timing compare like with like (pass BI)
+          Main.startRun('classic', { instant: true, seed: 'CLK' }); Main.run.invincible = true;
+          { const tt = new Touch({ identifier: 7, target: stage, clientX: 100, clientY: y }), e = new TouchEvent('touchstart', { touches: [tt], changedTouches: [tt], cancelable: true, bubbles: true });
+            Object.defineProperty(e, 'timeStamp', { value: Date.now() }); stage.dispatchEvent(e);
+            const pt = Input.touch.pts.get(7); out.clock = pt ? +(pt.t0 - performance.now() / 1000).toFixed(3) : null;
+            const e2 = new TouchEvent('touchend', { touches: [], changedTouches: [tt], cancelable: true, bubbles: true }); stage.dispatchEvent(e2); }
+          Main.quitToMenu();
+          // the edge clamp on a synthetic stretch: a moving tile is taken where it will be when the sphere gets there,
+          // a narrowing ahead limits the target, a row too narrow for the sphere holds it at the row's middle
+          { Main.startRun('classic', { instant: true, seed: 'CLAMP' }); const st = Main.run.st, ra = Track.rowAt, m = PHYS.R + Render.TOUCH_MARGIN;
+            const mv = { x0: -2, x1: 2, mv: 1.2, mf: 2, mp: 0.3 }, at = (s) => st.t + (s - st.s) / Math.max(st.vs, 1);
+            const synth = (rows) => { Track.rowAt = (s) => { const i = Math.floor((s - st.s) / ROW); return i >= 0 && i < rows.length ? rows[i] : null; }; };
+            try {
+              synth([{ tiles: [mv] }]);
+              const want = 2 + Track.tileX(mv, at(st.s)) - m;
+              out.clampMv = [+Render.touchClamp(st, 99).toFixed(3), +want.toFixed(3)];
+              synth([{ tiles: [{ x0: -4, x1: 4 }] }, { tiles: [{ x0: -4, x1: 4 }] }, { tiles: [{ x0: -1, x1: 4 }] }]);
+              out.clampNarrow = [+Render.touchClamp(st, -99).toFixed(3), +(-1 + m).toFixed(3)];
+              synth([{ tiles: [{ x0: 1, x1: 1.6 }] }, { tiles: [{ x0: -4, x1: 4 }] }]);
+              out.clampMid = +Render.touchClamp(st, -99).toFixed(3);
+            } finally { Track.rowAt = ra; }
+            Main.quitToMenu(); }
+          // a finger held beyond either side in lethal modes (narrowings, moving tiles, ramps, tunnels): never a fall
+          const rf = Render.frame; Render.frame = () => {};
+          out.edge = [];
+          for (const mode of ['classic', 'precision', 'rooftop', 'hardcore']) for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
+            Main.startRun(mode, { instant: true, seed: 'EDGE' + k }); const run = Main.run, st = run.st; frames(10, 1 / 60);
+            ev('touchstart', side < 0 ? 1 : innerWidth - 1);
+            for (let i = 0; i < 20 * 60 && !run.over && Main.state === 'playing'; i++) { if (Bot.wantJump(st, run.P)) Main.onAction('jump'); frames(1, 1 / 60); }
+            ev('touchend', 0); out.edge.push([mode, side, k, Math.floor(st.s), st.alive ? 'alive' : st.cause]); Main.quitToMenu();
+          }
+          Render.frame = rf; Main.autoPause = ap;
+          return out;
+        });
+        const lbl = vp.width < vp.height ? 'portrait' : 'landscape';
+        const inside = r.vis.filter((o) => o.xt > o.lo + 0.05 && o.xt < o.hi - 0.05), held = r.vis.filter((o) => !inside.includes(o));
+        ok(inside.length >= 9 && inside.every((o) => Math.abs(o.sx - o.fx) <= 3 && Math.abs(o.k - 0.3) < 0.02), lbl + ': over the track the sphere is drawn under the finger (within 3 px) at 30 / 60 / 144 fps: ' + JSON.stringify(inside));
+        ok(held.every((o) => (o.f < 0.5 ? Math.abs(o.x - o.lo) : Math.abs(o.x - o.hi)) < 0.1 && (o.f < 0.5 ? o.sx >= o.fx - 1 : o.sx <= o.fx + 1)), lbl + ': beyond the track the sphere waits at the edge nearest the finger: ' + JSON.stringify(held));
+        ok(r.keys[0][0] === true && r.keys[0][1] < 0.5 && r.keys[1][0] === false && r.keys[1][1] > 0.99, lbl + ': steering with the keys after touching brings back the full follow camera: ' + JSON.stringify(r.keys));
+        ok(Math.abs(r.clampMv[0] - r.clampMv[1]) < 1e-3 && Math.abs(r.clampNarrow[0] - r.clampNarrow[1]) < 1e-3 && Math.abs(r.clampMid - 1.3) < 1e-3, lbl + ': the edge clamp follows a moving tile, a narrowing ahead, and holds a too-narrow row at its middle: ' + JSON.stringify([r.clampMv, r.clampNarrow, r.clampMid]));
+        ok(r.clock !== null && Math.abs(r.clock) < 0.5, lbl + ': touch times use one clock: ' + r.clock);
+        const falls = r.edge.filter((o) => o[4] === 'fall');
+        ok(!falls.length, lbl + ': a finger held beyond the track never steers the sphere off it (lethal Classic, Precision, Rooftop, Hardcore; other crashes are the obstacles\' doing): ' + JSON.stringify(r.edge));
+      } finally { await m.close(); }
+    }
+  });
+
   await t('desktop: clickable on-screen arrows (On-screen buttons: Always) still steer with the mouse; keyboard steering unchanged', async () => {
     await ev(() => { Save.data.settings.tutorialDone = true; Save.data.settings.controls.touchButtons = 'on'; Main.startRun('classic', { instant: true }); Main.run.invincible = true; UI.touchButtons(); });
     await wait(200);

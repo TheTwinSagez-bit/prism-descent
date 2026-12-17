@@ -849,5 +849,27 @@ t('review pass AY: a crashed ghost reaches its crash spot at the crash time; the
   Gh.begin(again); ok(again.ghost && Math.abs(again.ghost.endT - 26 / 120) < 1e-3, 'decoded with its crash time');
 });
 
+t('touch aim controller (pass BI): reaches the target without overshooting it, on the ground and in the air, at any steering sensitivity', () => {
+  const sf = G.Physics.sideForce; G.Physics.sideForce = () => 0; const res = [];
+  try {
+    for (const air of [false, true]) for (const sens of [0.3, 1, 2.5]) for (const ts of [1, 2.5]) for (const v of [20, 45]) for (const amp of [1, 3]) {
+      const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)); S.controls.sensitivity = sens;
+      const run = G.createRun('zen', S, 'AIM' + v), st = run.st, P = run.P; P.fixedSpeed = true; P.v0 = v; st.vs = v;
+      const opts = { lethal: false, invincible: true, sens };
+      for (let i = 0; i < 120; i++) G.Physics.step(st, G.Physics.aimSteer(st, P, 0, ts, sens), G.SIM_DT, P, opts, []);
+      if (air) { st.grounded = false; st.vh = 0; st.h = 200; st.tile = null; }
+      const xt = st.x + amp; let over = 0, reach = null;
+      for (let i = 0; i < 360; i++) {
+        if (air) { st.h = 200; st.vh = 0; st.grounded = false; }
+        G.Physics.step(st, G.Physics.aimSteer(st, P, xt, ts, sens), G.SIM_DT, P, opts, []);
+        over = Math.max(over, st.x - xt); if (reach === null && Math.abs(st.x - xt) < 0.1 * amp) reach = i * G.SIM_DT;
+      }
+      res.push({ air, sens, ts, v, amp, over: over / amp, reach, end: Math.abs(st.x - xt) });
+    }
+  } finally { G.Physics.sideForce = sf; }
+  const bad = res.filter((r) => r.over > (r.ts > 1 ? 0.12 : 0.05) || r.reach === null || r.reach > (r.air ? 1.2 : 0.6) || r.end > 0.02);
+  ok(!bad.length, JSON.stringify(bad.slice(0, 4)));
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

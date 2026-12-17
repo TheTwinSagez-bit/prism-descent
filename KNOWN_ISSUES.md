@@ -232,6 +232,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BI (independent full review of `src/` on v1.12.42)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BI1 | P1 (touch) | The sphere was not drawn under the finger: the camera follows the sphere sideways, so it stayed near the screen's middle | ✅ fixed in 1.12.43 (partial camera follow while touch steers; the mapping solves for the sphere under the finger, frame-rate aware) |
+| BI2 | P2 (touch) | A finger beside the track could steer the sphere off at narrowings, ramps and moving platforms | ✅ fixed in 1.12.43 (narrowest stretch ahead, moving tiles predicted, larger margin) |
+| BI3 | P3 (touch) | The touch controller overshot by 13–35 % in the air | ✅ fixed in 1.12.43 (gain follows the real air / sensitivity response) |
+| BI4 | P3 (touch) | Touch times could mix event time stamps and `performance.now()` | ✅ fixed in 1.12.43 (one clock) |
+| BI-n1 | note (touch) | In landscape the track covers the middle of the screen, so only that part steers precisely; a finger farther out holds the sphere at the edge | Accepted (that is where the track is drawn) |
+
 ## Found by regression pass BH (independent full review of `src/` on v1.12.41)
 | # | Sev | Issue | Status |
 |---|---|---|---|

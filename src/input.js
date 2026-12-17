@@ -236,7 +236,9 @@ const Input = {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
     const playing = () => (typeof Main !== 'undefined') && Main.playing();
-    const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // one clock for every touch time (landing / take-off times come from performance.now()): an event time stamp on a
+    // different time base (some older mobile browsers use epoch milliseconds) is replaced by performance.now() (pass BI)
+    const ts = (e) => { const n = performance.now(), s = e.timeStamp; return (s > 0 && Math.abs(s - n) < 5000 ? s : n) / 1000; };
     // a finger the browser no longer lists is gone, whatever happened to its events
     const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus

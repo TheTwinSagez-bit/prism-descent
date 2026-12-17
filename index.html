@@ -340,7 +340,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.42';
+const VERSION = '1.12.43';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2562,10 +2562,13 @@ const Physics = {
   // absolute touch steering: the steering input that takes the sphere to lateral position xt and holds it there, through
   // the normal momentum steering (no teleporting; curves, banks, collisions and edges all still apply). Evaluated every
   // physics step, so it behaves the same at any frame rate. gain = Touch sensitivity (0.3 to 2.5).
-  aimSteer(st, P, xt, gain = 1) {
+  aimSteer(st, P, xt, gain = 1, sens = 1) {
     const v = st.vs, lag = 1 / (8 + 0.1 * v), row = Track.rowAt(st.s);
-    const F = st.grounded && row ? Physics.sideForce(row, v) : 0; // lean against the outward push in curves / banks
-    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5));
+    const F = st.grounded && row ? Physics.sideForce(row, v) : 0;
+    // the gain follows the sphere's real lateral response (air control, steering sensitivity), so the loop keeps the
+    // same damping in the air and at any sensitivity instead of overshooting the finger (pass BI)
+    const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
+    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
     return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
   },
@@ -3675,27 +3678,35 @@ const Render = {
     return true; },
   // the FOV the camera eases towards: setting + speed zoom + boost kick, widened on portrait / narrow screens so at
   // least ~62° stays visible horizontally (capped at 108°). Shared by play and the paused-camera restore (pass AL)
-  // absolute touch steering: the lateral track position x under screen x px (CSS px), as seen by the follow camera in
-  // its settled pose with the sphere centred on the track (the camera follows the sphere sideways, so mapping through
-  // the live camera would run away from a held finger). The cross-section at the sphere (TOUCH_REF units ahead) is
-  // projected with the current field of view, aspect ratio and view offset, so every screen size and orientation maps
-  // the same way; outside the sampled range the mapping is extended linearly. Returns null without a 3D view.
-  TOUCH_REF: 0, TOUCH_L: 12,
+  // absolute touch steering: the lateral track position x at which the sphere is drawn under screen x px (CSS px).
+  // While touch steers, the follow camera tracks the sphere only partly sideways (anchor TOUCH_K × x, kept inside the
+  // tunnel tube the sphere is in), so a held finger has a fixed point: for each sampled x the camera is posed as it
+  // settles for a sphere at x, the sphere is projected with the current field of view, aspect ratio and view offset,
+  // and the x whose projection meets the finger is interpolated (every screen size and orientation maps the same way;
+  // outside the sampled range the mapping is extended linearly). Returns null without a 3D view. (passes BH, BI)
+  TOUCH_L: 12, TOUCH_K: 0.3, camK: 1, touchCam: false, _tube: null,
+  camKT() { return Render.touchCam ? Render.TOUCH_K : 1; },
+  camAnchor(x, K) { const a = K * x, t = Render._tube; return t ? clamp(a, t[0], t[1]) : a; },
   touchTarget(st, px) {
     const cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
     if (!cam || !cv || !st) return null;
     const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
-    const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], q: [0, 0, 0] });
-    const C = T.cam, O = Render.origin, back = 6.4, up = Render.camUp, h = st.h + PHYS.R;
+    const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], ab: [0, 0, 0, 0, 0, 0, 0, 0, 0], q: [0, 0, 0] });
+    const C = T.cam, O = Render.origin, up = Render.camUp, h = st.h + PHYS.R, K = Render.camKT();
+    // the eased camera trails a moving target: by v·g along the track, g being the steady-state lag of its per-frame
+    // exponential easing at the current frame time (so the mapping holds at any frame rate)
+    const dt = Render._camDt, lag = (r) => { if (!(dt > 0)) return 1 / r; const k = 1 - Math.exp(-r * dt); return dt * (1 - k) / k; };
+    const back = 6.4 + st.vs * lag(11), lb = st.vs * lag(9);
     C.copy(cam, false);
-    const p = Track.world(st.s, 0, h, T.p, T.b), b = T.b;
-    C.position.set(p[0] - b[0] * back + b[6] * up - O[0], p[1] - b[1] * back + b[7] * up + 0.4 - O[1], p[2] - b[2] * back + b[8] * up - O[2]);
-    const a = Track.world(st.s + 14, 0, 0.4 + Render.lookH * 0.85, T.a);
-    C.lookAt(a[0] - O[0], a[1] - O[1], a[2] - O[2]); C.updateMatrixWorld(true);
     const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
     let u0 = null, x0 = 0, u1 = null, x1 = 0;
     for (let i = 0; i < N; i++) {
-      const x = -L + 2 * L * i / (N - 1), q = Track.world(st.s + Render.TOUCH_REF, x, h, T.q);
+      const x = -L + 2 * L * i / (N - 1), xa = Render.camAnchor(x, K);
+      const p = Track.world(st.s, xa, h, T.p, T.b), b = T.b;
+      C.position.set(p[0] - b[0] * back + b[6] * up - O[0], p[1] - b[1] * back + b[7] * up + 0.4 - O[1], p[2] - b[2] * back + b[8] * up - O[2]);
+      const a = Track.world(st.s + 14, xa * 0.5, 0.4 + Render.lookH * 0.85, T.a, T.ab), fa = T.ab;
+      C.lookAt(a[0] - fa[0] * lb - O[0], a[1] - fa[1] * lb - O[1], a[2] - fa[2] * lb - O[2]); C.updateMatrixWorld(true);
+      const q = Track.world(st.s, x, h, T.q);
       const ux = T.v.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(C).x;
       if (i === 0) { u0 = ux; x0 = x; }
       if (u1 !== null && (u - u1) * (u - ux) <= 0 && ux !== u1) return Render.touchClamp(st, x1 + (x - x1) * (u - u1) / (ux - u1));
@@ -3706,16 +3717,28 @@ const Render = {
     const slope = (x1 - x0) / (u1 - u0);
     return Render.touchClamp(st, x0 + (u - u0) * slope);
   },
-  // a finger beside the track holds the sphere at the track's edge rather than steering it off: targets are kept within
-  // the pieces of the next stretch (moving tiles at either end of their travel; gaps skipped)
+  // a finger beside the track holds the sphere inside the track rather than steering it off: the target is kept within
+  // the narrowest stretch of the rows ahead (nearest rows first: the window stops at a row that would leave less than a
+  // sphere's width), moving tiles where they will be when the sphere gets there, gaps skipped, with a margin for the
+  // sphere's radius and its overshoot. A nearest row narrower than that holds the target at its middle; over a long
+  // gap the landing rows are used. (passes BH, BI)
+  TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3,
   touchClamp(st, x) {
-    let lo = Infinity, hi = -Infinity;
-    for (let s = st.s; s <= st.s + Render.TOUCH_REF + 12; s += ROW) {
-      const r = Track.rowAt(s); if (!r) continue;
-      for (const t of r.tiles) { const m = Math.abs(t.mv || 0); if (t.x0 - m < lo) lo = t.x0 - m; if (t.x1 + m > hi) hi = t.x1 + m; }
+    let lo = -Infinity, hi = Infinity, n = 0;
+    const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
+    for (let s = st.s; s <= st.s + 60; s += ROW) {
+      if (n && s > st.s + Render.TOUCH_AHEAD) break;
+      const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
+      const tm = st.t + (s - st.s) / v;
+      let a = Infinity, b = -Infinity;
+      for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+      if (!n && b - a < need) return (a + b) / 2;
+      const na = Math.max(lo, a), nb = Math.min(hi, b);
+      if (nb - na < need) break;
+      lo = na; hi = nb; n++;
     }
-    if (!(hi - lo > 2 * PHYS.R)) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
-    return clamp(x, lo + PHYS.R, hi - PHYS.R);
+    if (!n) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
+    return clamp(x, lo + m, hi - m);
   },
   fovTarget(st) {
     const g = Render.gfx || GFX_PRESETS.medium;
@@ -3846,6 +3869,17 @@ const Render = {
       Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5;
       if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
     }
+    // touch steering: partial sideways follow, eased; under a roof the camera stays inside the sphere's tube (pass BI)
+    {
+      const kT = Render.camMode === 'showcase' ? 1 : Render.camKT();
+      Render.camK = view.snap ? kT : Render.camK + (kT - Render.camK) * (1 - Math.exp(-dt * 2.5));
+      Render._tube = null;
+      const r = Track.rowAt(st.s);
+      if (kT < 1 && r && r.tubes && Track.ceiling(st.s, st.x, st.h + 2 * PHYS.R - 0.1) < Infinity) {
+        const tb = r.tubes.find((t) => st.x >= t[0] && st.x <= t[1]);
+        if (tb && tb[1] - tb[0] > 1) { const B = Render._tubeB || (Render._tubeB = [0, 0]); B[0] = tb[0] + 0.45; B[1] = tb[1] - 0.45; Render._tube = B; }
+      }
+    }
     // camera
     Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
     Render._frameView();
@@ -3930,7 +3964,7 @@ const Render = {
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
-    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
+    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; Render._camDt = dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
@@ -3943,9 +3977,12 @@ const Render = {
     } else {
       const back = 6.4, up = Render.camUp;
       // look ahead along the track so curves are visible early (at the height the sphere rides at)
-      const ahead = Track.world(st.s + 14, st.x * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
+      // sideways the camera follows an anchor: the sphere itself, or part of the way while touch steers (Render.camK)
+      const xa = Render.camK >= 0.999 && !Render._tube ? st.x : Render.camAnchor(st.x, Render.camK);
+      const pa = xa === st.x ? Render._p : Track.world(st.s, xa, st.h + PHYS.R, Render._pa || (Render._pa = [0, 0, 0]));
+      const ahead = Track.world(st.s + 14, xa * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
       if (st.alive || !view.dead) {
-        tx = bx - fx * back + ux * up; ty = by - fy * back + uy * up + 0.4; tz = bz - fz * back + uz * up;
+        tx = pa[0] - fx * back + ux * up; ty = pa[1] - fy * back + uy * up + 0.4; tz = pa[2] - fz * back + uz * up;
         lx = ahead[0]; ly = ahead[1]; lz = ahead[2];
       } else { // dead: hold position, watch the sphere
         tx = C[0]; ty = C[1]; tz = C[2]; lx = bx; ly = by; lz = bz;
@@ -4830,7 +4867,9 @@ const Input = {
     const T = Input.touch;
     const upd = () => { let l = false, r = false; for (const side of T.ids.values()) { if (side < 0) l = true; else r = true; } T.left = l; T.right = r; };
     const playing = () => (typeof Main !== 'undefined') && Main.playing();
-    const ts = (e) => (e.timeStamp || performance.now()) / 1000;
+    // one clock for every touch time (landing / take-off times come from performance.now()): an event time stamp on a
+    // different time base (some older mobile browsers use epoch milliseconds) is replaced by performance.now() (pass BI)
+    const ts = (e) => { const n = performance.now(), s = e.timeStamp; return (s > 0 && Math.abs(s - n) < 5000 ? s : n) / 1000; };
     // a finger the browser no longer lists is gone, whatever happened to its events
     const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus
@@ -6572,6 +6611,9 @@ const Main = {
         const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
         let xt = aim == null ? null : Render.touchTarget(st, aim);
         if (xt != null && Input.cfg.invert) xt = -xt; // Mirror World: the mirrored target
+        // the camera follows the sphere only partly sideways while touch steers (Render.camKT), so the sphere can sit under
+        // the finger; keys, arrows or a gamepad bring back the full follow camera (pass BI)
+        if (aim != null) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
@@ -6591,7 +6633,7 @@ const Main = {
           used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
-          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens) : steer;
+          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens, opts.sens) : steer;
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
           Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
           RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier

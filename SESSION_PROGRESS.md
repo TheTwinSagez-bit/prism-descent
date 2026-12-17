@@ -524,6 +524,10 @@
 - **Owner request: absolute touch steering.** Inspected the relative drag steering, the camera (it follows the sphere sideways, so a live screen-to-track mapping would run away from a held finger) and the physics. Design: the finger maps onto the track through the follow camera's settled, centred pose at the sphere's depth; a per-step controller steers there through the normal physics; targets stay on the track. Swipes kept.
 - **v1.12.42, "Absolute touch steering (owner request; pass BH)":** local: unit 82, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 91, deploy 10. Touch results are emulated in Chromium; no real phone tested.
 
+- **v1.12.42 CI** and Pages green.
+- **Regression pass BI** (v1.12.42): fresh-clone suite green; the review found BI1 (P1: the sphere was not drawn under the finger, because the camera follows it sideways), BI2 (P2: edge holds could roll off at narrowings), BI3 and BI4 (P3). The count stays at 0.
+- **v1.12.43, "The sphere under the finger (pass BI)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 92, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

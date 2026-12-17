@@ -463,6 +463,9 @@ const Main = {
         const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
         let xt = aim == null ? null : Render.touchTarget(st, aim);
         if (xt != null && Input.cfg.invert) xt = -xt; // Mirror World: the mirrored target
+        // the camera follows the sphere only partly sideways while touch steers (Render.camKT), so the sphere can sit under
+        // the finger; keys, arrows or a gamepad bring back the full follow camera (pass BI)
+        if (aim != null) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
@@ -482,7 +485,7 @@ const Main = {
           used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
-          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens) : steer;
+          let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens, opts.sens) : steer;
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
           Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
           RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier
