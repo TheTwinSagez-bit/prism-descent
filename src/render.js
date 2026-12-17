@@ -222,7 +222,7 @@ const Render = {
           float rim = 1.0 - abs(dot(vN, normalize(cameraPosition - vW)));
           col += cHazGlow * (rim * rim * 0.45 * depthQ);
           col = ballLight(col, vW);
-          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - depthQ * 0.35 * edge));
+          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - 0.35 * edge)); // hazard outlines carry through fog on every preset (D1)
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -238,7 +238,7 @@ const Render = {
     // a dark one is lifted toward the theme's second hazard colour (or the edge colour if that is dark too), and the facets are shaded so the shape reads (refinement D1)
     T.warns = new THREE.InstancedMesh(mk(oct, 600, [['iData', 4]]), flatMat(flatV, `uniform vec3 cWarn,cHaz2,cHazEdge,cFog; uniform float time, fogD, depthQ; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}
       void main(){ vec3 lw = vec3(0.299, 0.587, 0.114);
-        float k = depthQ * clamp((0.5 - dot(cWarn, lw)) * 2.0, 0.0, 0.85);
+        float k = clamp((0.5 - dot(cWarn, lw)) * 2.0, 0.0, 0.85); // every preset: readability, not decoration
         vec3 w = mix(cWarn, dot(cHaz2, lw) > 0.3 ? cHaz2 : cHazEdge, k) * (1.0 + 0.6 * k);
         float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x); p = mix(p, 0.85 + 0.15 * sin(time * 7.0 + vD.x), k);
         float f = 0.85 + 0.15 * sign(vL.y) * sign(vL.x + vL.z);

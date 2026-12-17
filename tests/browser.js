@@ -2212,7 +2212,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       let seenRing = false;
       for (let i = 0; i < 60 * 90 && items < 6; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); if (Render.rings.some((x) => x.t >= 0)) seenRing = true; }
       const shards = Main.run.shards || 0;
-      UI.pop = pop0; Sound.play = play0; Main.present = pr0; Render.ring = ring0;
+      UI.pop = pop0; Sound.play = play0; Main.present = pr0; Render.ring = ring0; Main.autopilot = false; // later tests steer by hand
       const out = { items, fx: (Main.shardFx || 0) - fx0, pops: pops.filter((t) => t.startsWith('Shard')).length, snd: snd.length, chain: Math.max(0, ...snd), rings, seenRing, shards };
       Render.ring(0, 0, 0, '#ffffff');
       Main.startRun('classic', { instant: true, seed: 'SHARDS-1' });
