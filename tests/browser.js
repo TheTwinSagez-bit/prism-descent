@@ -2256,8 +2256,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           for (const key of ['two', 'flat']) {
             mat.fragmentShader = key === 'two' ? two : flat; mat.needsUpdate = true;
             const img = new Image(); img.src = Render.screenshot(); await img.decode();
-            const c2 = document.createElement('canvas'); c2.width = img.width; c2.height = img.height; const g = c2.getContext('2d'); g.drawImage(img, 0, 0);
-            const px = (xx, yy) => { const a = g.getImageData(Math.round(xx), Math.round(yy), 1, 1).data; return lum(a[0], a[1], a[2]); };
+            const c2 = document.createElement('canvas'); c2.width = img.width; c2.height = img.height; const g = c2.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+            const D = g.getImageData(0, 0, c2.width, c2.height).data; // one read per picture (no console warning about repeated reads)
+            const px = (xx, yy) => { const o = (Math.min(c2.height - 1, Math.max(0, Math.round(yy))) * c2.width + Math.min(c2.width - 1, Math.max(0, Math.round(xx)))) * 4; return lum(D[o], D[o + 1], D[o + 2]); };
             for (const [x, y, d] of pts) {
               const rpx = 0.22 * cv.height / (2 * Math.tan(cam.fov * Math.PI / 360) * d), off = Math.max(8, rpx * 3), rr = Math.max(1, Math.floor(rpx * 0.6));
               const bg = (px(x - off, y) + px(x + off, y)) / 2; let best = 0;
