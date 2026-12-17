@@ -797,7 +797,7 @@ const SCREENS = {
       el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
       cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
-      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device' }) : null,
+      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device — your best Daily runs of every day' }) : null, // not only today's (pass BY b-8)
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),

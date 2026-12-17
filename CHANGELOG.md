@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.14.1] — 2026-12-17 — Studio touch targets, local Daily board label
+
+The two pass BY findings left open in 1.14.0.
+
+### Fixed
+- **BY b-4 (P3): Studio colour targets were small on phones:** palette swatches (28 px) and gradient-stop chips (30 px) are 44 px on touch screens, and the hue slider is 36 px tall. `tests/layout.js` now holds these to 44 px in height *and* width (it allowed 28 px and never checked width; it fails on 1.14.0).
+- **BY b-8 (P3):** Leaderboards → Daily: the local table under the online board is headed "On this device — your best Daily runs of every day" (it lists every day's runs, not only today's).
+
 ## [1.14.0] — 2026-12-17 — Depth & Feedback: lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home screen
 
 The first release of the owner's refinement directive, which follows a written review of the owner's iPhone play (graphics 6.5/10; suggestions: more lighting and detail, more variety with distance, more satisfying pickups, a stronger sense of speed, clearer hazards, a home-screen app). Everything here is presentation: courses, physics, scoring, replays, ranked verification and saves are unchanged (the replay and score goldens pass untouched). Baseline, acceptance criteria and evidence are in PRODUCT_BACKLOG.md.

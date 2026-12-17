@@ -334,6 +334,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], input[type=email], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .palette button, button.chip { width: 44px; height: 44px; } .hue { height: 36px; border-radius: 18px; } /* studio colour targets (pass BY b-4) */
   .switch { width: 52px; height: 32px; border-radius: 16px; }
   .switch::after { top: 4px; left: 4px; width: 24px; height: 24px; }
 }
@@ -394,7 +395,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.14.0';
+const VERSION = '1.14.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -6312,7 +6313,7 @@ const SCREENS = {
       el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
       cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
-      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device' }) : null,
+      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device — your best Daily runs of every day' }) : null, // not only today's (pass BY b-8)
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),

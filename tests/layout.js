@@ -61,7 +61,7 @@ function audit(o) {
   for (const s of document.querySelectorAll('.screen, .screen .body, .studio .side .body')) if (shown(s) && s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflowX !== 'hidden') probs.push(`${name(s)} scrolls sideways (${s.scrollWidth} > ${s.clientWidth})`);
   if (!o.hud && !root) { probs.push('no screen'); return probs; }
   const scope = o.hud ? document.getElementById('app') : root;
-  const CTRL = 'button, input:not([type=hidden]), select, textarea, summary, a[href]';
+  const CTRL = 'button, input:not([type=hidden]), select, textarea, summary, a[href], .hue';
   const ctrls = [...scope.querySelectorAll(CTRL)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')));
   // 2. reach: each control can be scrolled fully into the safe area and is the topmost thing there
   for (const e of ctrls) {
@@ -87,8 +87,10 @@ function audit(o) {
     if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) probs.push(`${name(e)} text overflows its button (${e.scrollWidth} > ${e.clientWidth})`);
     // 4. touch target size
     if (o.touch) {
-      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number], input[type=email]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
+      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number], input[type=email], .palette button, button.chip') ? 44 : e.matches('.hue') ? 36 : e.matches('input[type=range]') ? 28 : 28;
       if (r.height < min - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.height)}px tall (touch minimum ${min})`);
+      // square targets must be wide enough too (pass BY b-4: 28 px swatches passed on height rules alone)
+      if (e.matches('.palette button, button.chip, .lockbtn, .x, .hud-pause') && r.width < 44 - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.width)}px wide (touch minimum 44)`);
     }
   }
   // 5. overlaps between boxes that are not nested (scroll positions: compare everything at the screen's top, then in

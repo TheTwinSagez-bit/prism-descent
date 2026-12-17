@@ -323,6 +323,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], input[type=email], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  .palette button, button.chip { width: 44px; height: 44px; } .hue { height: 36px; border-radius: 18px; } /* studio colour targets (pass BY b-4) */
   .switch { width: 52px; height: 32px; border-radius: 16px; }
   .switch::after { top: 4px; left: 4px; width: 24px; height: 24px; }
 }
