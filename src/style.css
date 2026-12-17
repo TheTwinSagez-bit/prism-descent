@@ -311,7 +311,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; }
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -321,7 +321,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .scroll > table { min-width: max-content; }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
-#toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+#toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
+/* on the results and pause screens of a phone the notifications sit at the bottom, clear of the headline, the score and
+   Retry / Resume (pass BQ7; they never take taps) */
+@media (max-width: 560px), (max-height: 500px) { #toasts.at-results { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */

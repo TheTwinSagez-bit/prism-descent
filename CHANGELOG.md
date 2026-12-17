@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.53] — 2026-12-17 — Back gesture, multi-finger steering, notifications (pass BQ)
+
+Fixes from independent regression pass BQ (on v1.12.52). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BQ1 (P2, touch): after a back gesture on the pause screen, the next back in the resumed run left the page.** A back on the pause screen keeps the run paused and guarded, and Resume (or a checkpoint restore) guards the run again.
+- **BQ2 (P3): one back press did nothing after a run.** On the results screen back now goes to the main menu (as the app's own back); leaving a run for the menu takes its history entry back, so the next back leaves the page at once.
+- **BQ3 (P3, touch): with three fingers, an older resting finger took the steering from a newer one that slid.** A finger that takes the steering settles every finger that touched down before it.
+- **BQ4 (P3, touch): a second thumb that had swiped could never steer while the first stayed down.** Once its swipe and return are over, a clear sideways slide (twice the takeover distance) takes the steering. A resting finger sends no events, so a rest now ends a swipe's return at the next move.
+- **BQ5 (P3, touch): a pending finger whose last move was a slow drift never took over by resting:** a stroke is stale after 0.16 s without moves.
+- **BQ7 (P3, mobile): notifications covered the score during runs and the headline on the results screen:** in a run they sit below the HUD's measured top bar; on the results and pause screens of a phone they sit at the bottom. Small studio buttons (undo / redo) are at least 44 px wide on touch screens.
+
+### Known (not changed)
+- **BQ6 (owner decision pending): a second finger that touches down while another steers takes the steering after 0.16 s (or at once when it slides),** not instantly: this is what keeps a jump swipe by the other thumb from pulling the sphere (BP1). One-finger retargeting is immediate.
+- **BQ7-n:** on 320 × 568-class screens a notification on the results screen may sit over part of Retry for its 4 s (it takes no taps).
+
+### Tests
+- Browser: back on the pause screen, after Resume and on the results screen; three fingers, a swiped thumb sliding and a drift at rest; the two-thumb jump check no longer depends on CI frame timing (it failed on the v1.12.52 runners).
+- Layout: notifications during a run at 160 % HUD and on the results screen, and every in-game notification, never cover the score, a headline, the countdown, the main button or the pause button (625 checks).
+- Mutation checks: v1.12.52 input.js fails all three multi-finger checks; v1.12.52 main.js leaves the page in the back test; v1.12.52 ui.js / style.css fail the notification checks.
+- Emulated in Chromium only; no real iPhone or Android device tested; Chrome's history-manipulation intervention on real Android is unverified.
+
 ## [1.12.52] — 2026-12-17 — Two-thumb jumps, back gesture, countdown layout (pass BP)
 
 Fixes from independent regression pass BP (on v1.12.51). Desktop controls, physics, scoring and ranked-run verification are unchanged.

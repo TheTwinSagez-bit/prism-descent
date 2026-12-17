@@ -2150,6 +2150,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(bk.g0 && bk.state === 'paused' && bk.same && bk.guard, 'a back gesture during a run pauses it and stays on the page: ' + JSON.stringify(bk));
     await p.screenshot({ path: path.join(OUT, '16-mobile-play.png') });
+    // a back on the pause screen keeps the run paused and guarded; after Resume the next back pauses again (pass BQ1); on the
+    // results screen back goes to the menu and the run's entry is gone, so the next back leaves (pass BQ2)
+    const bk2 = await p.evaluate(async () => {
+      const wait = () => new Promise((r) => setTimeout(r, 400)), g = () => !!(history.state && history.state.pdRun), u0 = location.href, out = {};
+      Main.pause(); history.back(); await wait(); out.paused = [Main.state, g()];
+      Main.resume(); out.resumed = g(); history.back(); await wait(); out.again = [Main.state, g(), location.href === u0];
+      Main.resume(); Main.endRun('finish'); await wait(); history.back(); await wait(); out.results = [Main.state, UI.current, g(), location.href === u0];
+      return out;
+    });
+    ok(bk2.paused.join() === 'paused,true' && bk2.resumed && bk2.again.join() === 'paused,true,true' && bk2.results.join() === 'menu,menu,false,true', 'back on the pause screen, after Resume, and on the results screen: ' + JSON.stringify(bk2));
     await m.close();
   });
 
@@ -2284,10 +2294,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           const a = ids[0], b = 77, ta = new Touch({ identifier: a, target: stage, clientX: Input.touch.pts.get(a).x, clientY: Input.touch.pts.get(a).y });
           const tb = (y) => new Touch({ identifier: b, target: stage, clientX: bx, clientY: y });
           stage.dispatchEvent(new TouchEvent('touchstart', { touches: [ta, tb(by)], changedTouches: [tb(by)], cancelable: true, bubbles: true }));
-          // the stroke spans two frames, as a thumb's does: frames run while it is under way
+          // the stroke has a gap in the middle, as a thumb's does: the page runs meanwhile
           // (its first two moves come at once, so B is never resting for SWIPE_T before it moves)
           const mvB = (k) => stage.dispatchEvent(new TouchEvent('touchmove', { touches: [ta, tb(by - D * 1.4 * k / 6)], changedTouches: [tb(by - D * 1.4 * k / 6)], cancelable: true, bubbles: true }));
-          mvB(1); mvB(2); requestAnimationFrame(() => { mvB(3); mvB(4); requestAnimationFrame(() => { mvB(5); mvB(6); }); });
+          mvB(1); mvB(2); mvB(3); setTimeout(() => { mvB(4); mvB(5); mvB(6); }, 30); /* one 30 ms gap: CI's slow frames would stretch a frame-spaced stroke past SWIPE_T */
           let mx = 0, other = 0; const t0 = performance.now();
           const f = () => { mx = Math.max(mx, Math.abs(Main.run.st.x - x0)); if (Input.touchAim() !== Input.touch.pts.get(a).aim) other++; if (performance.now() - t0 < 600 || (Main.run.hops === h0 && performance.now() - t0 < 1500)) requestAnimationFrame(f); else {
             const r = { g0, other, mx, hops: Main.run.hops - h0, aimA: Input.touchAim() === Input.touch.pts.get(a).aim, drag: Input.touch.dragId === a };
@@ -2380,6 +2390,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           for (let k = 1; k <= 10; k++) mv(23, 315 + k * 2, 540, 0.03); const fl2 = [T.dragId, aim()]; up(23);
           dn(30, 300, 600); t += 0.1; mv(30, 300 + 20, 600 + 25); fl2.push(T.dragId, aim()); up(30);
           out.flick2 = [fl1, fl2, [T.dragId, aim()]];
+          // BQ3: three fingers: A steers, B rests, C touches and slides: C steers, and B (older) never takes it back by resting
+          const spin = (ms) => { const w = performance.now(); while (performance.now() - w < ms); };
+          I.clearTouch(); dn(50, cx, cy); stroke(50, cx, cy, cx + 20, cy); dn(51, 300, 600); dn(52, 100, 600); mv(52, 70, 600); const q3 = [T.dragId];
+          spin(220); aim(); q3.push(T.dragId); I.clearTouch();
+          // BQ4: a thumb that swiped (jumped) can still take the steering by a clear slide once its swipe is over (rest, no events)
+          acts.length = 0; dn(53, cx, cy); dn(54, 300, 600); stroke(54, 300, 600, 300, 540, 4); const q4 = [acts.join(), T.dragId];
+          t += 0.4; for (let k = 1; k <= 12; k++) mv(54, 300 + k * 8, 540, 0.03); q4.push(T.dragId, acts.join()); I.clearTouch();
+          // BQ5: a quick short upward drift that comes to rest is not a stroke for ever: after SWIPE_T at rest it takes over
+          acts.length = 0; dn(55, cx, cy); dn(56, 300, 600); for (let k = 1; k <= 4; k++) mv(56, 300, 600 - 6 * k); const q5 = [T.dragId, acts.length];
+          spin(400); aim(); q5.push(T.dragId); I.clearTouch();
+          out.multi = [q3, q4, q5];
           // BE3: a down swipe and a slower return never jump (ground or air); after a pause an up swipe jumps again
           const ret = (dist, secs, air) => { I.clearTouch(); acts.length = 0; st.grounded = !air; dn(24, cx, cy); stroke(24, cx, cy, cx, cy + dist, 3); const n = Math.round(secs / 0.016); stroke(24, cx, cy + dist, cx, cy, n); const a = acts.join(); up(24); return a; };
           out.ret = [ret(90, 0.3), ret(120, 0.3), ret(120, 0.4), ret(120, 0.5), ret(120, 0.4, true)];
@@ -2464,6 +2485,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.turn[0] === '' && r.turn[1] === true, 'a quick down stroke right after a small upward movement fast-falls: ' + JSON.stringify(r.turn));
       ok(r.prune[0] === 315 && r.prune[1] === 195 && !r.prune[2] && r.prune[3], 'a finger the browser no longer lists is released: ' + JSON.stringify(r.prune));
 
+      ok(JSON.stringify(r.multi) === JSON.stringify([[52, 52], ['jump', 53, 54, 'jump'], [55, 0, 56]]), 'three fingers, a swiped thumb sliding, a drift at rest (pass BQ3-BQ5): ' + JSON.stringify(r.multi));
       ok(r.flick2[0][0] === 'jump' && r.flick2[0][1] === 22 && r.flick2[0][2] === 315 && r.flick2[1].join() === [22, 315, 30, 320].join() && r.flick2[2].join() === [22, 315].join(), 'another finger\'s quick flick jumps and hands the steering back; a new touch without a swipe steers: ' + JSON.stringify(r.flick2));
       ok(r.ret6 === '|' && r.retSteer[0] === 315 && r.retSteer[1] === 315, 'a one-step return or a short move after a brief pause does not jump; the return keeps the aim: ' + JSON.stringify([r.ret6, r.retSteer]));
       ok(r.ret.slice(0, 5).every((a) => a === '') && r.ret[5] === 'jump', 'a down swipe and a slower return never jump; after a pause an up swipe does: ' + JSON.stringify(r.ret));

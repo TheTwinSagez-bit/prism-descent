@@ -322,7 +322,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; }
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } /* (pass BQ: the studio undo / redo were 38 px wide) */
   input[type=text], input[type=number], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -332,7 +332,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .scroll > table { min-width: max-content; }
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
-#toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+#toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
+/* on the results and pause screens of a phone the notifications sit at the bottom, clear of the headline, the score and
+   Retry / Resume (pass BQ7; they never take taps) */
+@media (max-width: 560px), (max-height: 500px) { #toasts.at-results { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
@@ -375,7 +378,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.52';
+const VERSION = '1.12.53';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4883,18 +4886,24 @@ const Input = {
     // a new touch is a new target at once, unless another finger already steers: then it is pending (pass BP1, two-thumb
     // play) and takes over only once it moves sideways (Input.TAKE) or stays down SWIPE_T s without a vertical stroke, so a
     // jump swipe by the second thumb never pulls the sphere toward it. A pending finger that has swiped stays a swipe finger.
-    const p = T.pts.get(id); p.x0 = x; p.w0 = performance.now() / 1000; p.fired = false; p.stroke = false;
+    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null;
     p.pend = T.dragId != null && T.pts.has(T.dragId) && T.dragId !== id;
     if (!p.pend) T.dragId = id;
   },
   TAKE() { return Math.max(12, 0.4 * Input.swipeD()); },
-  _take(id) { const T = Input.touch, p = T.pts.get(id); if (p) p.pend = false; T.dragId = id; },
+  // a finger taking the steering settles every finger that touched down before it: an older one resting never takes it
+  // back from a newer one that slid (pass BQ3)
+  _take(id) {
+    const T = Input.touch, p = T.pts.get(id); if (p) p.pend = false; T.dragId = id;
+    for (const k of T.order) { if (k === id) break; const q = T.pts.get(k); if (q) q.pend = false; }
+  },
   // the steering finger's screen x (CSS px), or null when no finger steers
   touchAim() {
     const T = Input.touch;
     if (T.pts.size > 1) { // a pending finger held still (no stroke, no swipe) for SWIPE_T s takes over
       const now = performance.now() / 1000;
-      for (let i = T.order.length - 1; i >= 0; i--) { const q = T.pts.get(T.order[i]); if (q && q.pend && !q.fired && !q.stroke && now - q.w0 >= Input.SWIPE_T) { Input._take(T.order[i]); break; } }
+      // (a stroke is stale once the finger has not moved for SWIPE_T s: a slow drift that came to rest; pass BQ5)
+      for (let i = T.order.length - 1; i >= 0; i--) { const q = T.pts.get(T.order[i]); if (q && q.pend && !q.fired && (!q.stroke || now - q.mw >= Input.SWIPE_T) && now - q.w0 >= Input.SWIPE_T) { Input._take(T.order[i]); break; } }
     }
     const p = T.dragId != null && T.pts.get(T.dragId); return p ? p.aim : null;
   },
@@ -4912,8 +4921,11 @@ const Input = {
     if (p.blk) {
       const r = p.blk * y;
       if (r < p.pk) { p.pk = r; p.rt = r; } else if (r > p.rt) p.rt = r; // still following through / returning
+      // (the rest is judged before this move restarts its clock: a resting finger sends no events, so the first move after
+      // a rest of SWIPE_HOLD s still ends the return; pass BQ4)
+      const rested = t - p.st >= Input.SWIPE_HOLD;
       if (Math.hypot(x - p.sx, y - p.sy) > 3) { p.sx = x; p.sy = y; p.st = t; }
-      if (r >= p.blk * p.ry || (p.rt - p.pk >= 0.15 * D && p.rt - r >= 0.15 * D) || t - p.st >= Input.SWIPE_HOLD) p.blk = 0;
+      if (r >= p.blk * p.ry || (p.rt - p.pk >= 0.15 * D && p.rt - r >= 0.15 * D) || rested) p.blk = 0;
       h.length = 0; // the next stroke starts here at the earliest
     }
     // the opposite of a swipe (ban, same sign convention) stays off for this finger until it is back past where the swipe
@@ -4944,12 +4956,15 @@ const Input = {
     // a vertical stroke or a swipe's return under way: the aim holds still meanwhile; otherwise it follows the finger
     const stroke = hold || (ret && Math.abs(my) >= Math.abs(mx));
     if (!stroke) p.aim = x;
-    p.stroke = stroke;
+    p.stroke = stroke; p.mw = performance.now() / 1000;
     if (p.pend && !p.fired && !stroke && Math.abs(x - p.x0) >= Input.TAKE()) Input._take(id); // a sideways move takes over
+    // a finger that has swiped can still take the steering by a clear sideways slide (twice TAKE), measured from where it
+    // was once its swipe and return were over (pass BQ4)
+    if (p.pend && p.fired && !p.blk && t >= p.lock && !stroke) { if (p.rx == null) p.rx = x; else if (Math.abs(x - p.rx) >= 2 * Input.TAKE()) Input._take(id); }
     // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
     const fired = (dir, from) => {
-      p.fired = true; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
+      p.fired = true; p.rx = null; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
       // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
       if (T.dragId === id && t - p.t0 <= 2 * W) { const o = T.order.filter((k) => k !== id && T.pts.has(k)); if (o.length) T.dragId = o[o.length - 1]; }
     };
@@ -5081,7 +5096,7 @@ const UI = {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
-    UI.current = name;
+    UI.current = name; $('#toasts').classList.toggle('at-results', name === 'results' || name === 'pause');
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -6395,7 +6410,12 @@ const Main = {
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
-    window.addEventListener('popstate', () => { if (Main.playing()) { Main.pause(); Main.guardBack(); } });
+    // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
+    // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
+    window.addEventListener('popstate', () => {
+      if (Main._bkSkip) { Main._bkSkip = false; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused') Main.guardBack(); else if (Main.state === 'over' || Main.state === 'dying') Main.quitToMenu();
+    });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
     if (Main.params.get('debug') === '1') Main.debug = true;
@@ -6504,8 +6524,11 @@ const Main = {
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
   // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
   guardBack() {
-    try { if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (Main._bkSkip) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
+  // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
+  // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
+  releaseBack() { try { if (!Main._bkSkip && history.state && history.state.pdRun) { Main._bkSkip = true; history.back(); } } catch (e) { /* nothing to release */ } },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
@@ -6557,6 +6580,7 @@ const Main = {
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
+    Main.guardBack();
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
@@ -6590,6 +6614,7 @@ const Main = {
   resume() {
     if (Main.state !== 'paused' || Main.graphicsLost()) return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
+    Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
@@ -6618,6 +6643,7 @@ const Main = {
   },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
+    Main.releaseBack();
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
     if (Render.T && Render.T.corr) Render.T.corr.visible = !!(Main.debug && Main.dbg.corridor); // the route button and the view agree again (pass AR)
     Main.startDemo(); UI.show('menu');

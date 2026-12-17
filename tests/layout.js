@@ -129,6 +129,19 @@ function audit(o) {
     const lim = Math.min(e.getBoundingClientRect().right, clip.getBoundingClientRect().right - cut);
     if (rg.getBoundingClientRect().right > lim + 0.5) probs.push('ghost gap cut short: ' + JSON.stringify(e.textContent));
   }
+  // a notification never covers the score, the headline, the countdown, the main button or the pause button (pass BQ7;
+  // notifications take no taps, and for their 4 s other buttons may sit under them)
+  for (const tt of [...document.querySelectorAll('#toasts .toast')].filter(shown)) {
+    const a = tt.getBoundingClientRect();
+    for (const e of [...document.querySelectorAll('#hud .hud-score, #ui h2, #ui .big-score, #ui .btn.primary, #ui .count, #ui .touch-hint, #hud .hud-pause')].filter(shown)) {
+      const b = e.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      // (accepted BQ7-n: on 320 × 568-class screens there is no free strip on the results screen, so a notification may sit
+      // over part of Retry for its 4 s; it takes no taps)
+      if (e.matches('.btn.primary') && Math.min(innerWidth, innerHeight) <= 320 && UI.current === 'results') continue;
+      if (w > 2 && h > 2) probs.push('notification over ' + name(e) + ` (${Math.round(w)}×${Math.round(h)}px)`);
+    }
+    if (a.right > innerWidth + 0.5 || a.left < -0.5) probs.push('notification off screen');
+  }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
@@ -155,7 +168,7 @@ function audit(o) {
     await page.goto('file://' + FILE);
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
     // the tutorial and toasts must not get in the way of the screens under test
-    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI._toast0 = UI.toast; UI.toast = () => {}; });
     const env = await page.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, hoverNone: matchMedia('(hover: none)').matches }));
     const touchOnly = env.coarse && env.hoverNone;
     const check = async (label, setup, o = {}) => {
@@ -163,7 +176,7 @@ function audit(o) {
       if (o.screen) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
       // let fade-ins finish (endless animations such as the new-best pulse are skipped)
       await page.waitForTimeout(60);
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity; }).map((x) => x.finished.catch(() => {}))));
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts')); /* notifications stay where the view put them */ }).map((x) => x.finished.catch(() => {}))));
       const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud });
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
@@ -205,6 +218,12 @@ function audit(o) {
     await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
     await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
     await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
+    // notifications (an achievement and a new best) during a run at the largest scales and on the results screen (pass BQ7);
+    // the slide-in is skipped to its resting place
+    const toastJs = "UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
+    await check('toast-hud-daily-large', new Function(hudRun('daily', 1.6, 1.5) + toastJs), { hud: true });
+    await check('toast-results', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs), { keys: true, screen: 'results' });
+    await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
       Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });
