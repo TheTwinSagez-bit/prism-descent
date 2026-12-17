@@ -2474,7 +2474,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await p.waitForTimeout(200);
         // layout: Automatic on a touch device has no steering arrows; the hint names the gestures
         const lay = await p.evaluate(() => ({ arrows: getComputedStyle(document.querySelector('#touchpad .tleft')).display, hint: touchHint() }));
-        ok(lay.arrows === 'none' && lay.hint === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down to fast-fall.', 'touch layout and hint: ' + JSON.stringify(lay));
+        ok(lay.arrows === 'none' && lay.hint === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down in the air to fast-fall.', 'touch layout and hint: ' + JSON.stringify(lay));
         // absolute steering: the sphere goes to the track position under the finger (left, centre, right) and stays there
         // while the finger is held; no teleport (it travels there through the physics); lifting stops touch steering
         const goto = async (fx) => {
@@ -2782,7 +2782,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.bf3.every((n) => n === 1), 'jittery swipes at 60, 120 and 240 Hz jump: ' + JSON.stringify(r.bf3));
       ok(r.jitter[0] === 1 && r.jitter[1] === 1, 'repeated samples or one stray step do not cancel a swipe: ' + JSON.stringify(r.jitter));
       ok(r.cancel[0] === 315 && r.cancel[1] === null && r.cancel[2] === 0, 'touchcancel releases everything: ' + JSON.stringify(r.cancel));
-      ok(r.hint === 'Slide a finger anywhere to steer • Swipe down to fast-fall.' && r.hintNormal === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));
+      ok(r.hint === 'Slide a finger anywhere to steer • Swipe down in the air to fast-fall.' && r.hintNormal === 'Slide a finger anywhere to steer • Swipe up to jump • Swipe down in the air to fast-fall.', 'No-Jump hint: ' + JSON.stringify([r.hint, r.hintNormal]));
       // a canvas swap mid-drag (Automatic dropping anti-aliasing): the finger still ends cleanly
       const cdp = await m.newCDPSession(p);
       const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });

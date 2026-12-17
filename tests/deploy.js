@@ -202,6 +202,35 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     }
   });
 
+  await t('iPhone hint only in Safari itself (pass BY b-2/b-3): not Chrome on iOS, an in-app browser, an embed, the one-file copy; fullscreen is not "installed"', async () => {
+    const CRIOS = IOS_UA.replace('Version/17.5 Mobile/15E148 Safari/604.1', 'CriOS/126.0 Mobile/15E148 Safari/604.1');
+    const INAPP = IOS_UA.replace('Safari/604.1', 'Safari/604.1 Instagram 300.0');
+    const cases = [['Chrome on iOS', CRIOS, SITE_URL], ['in-app browser', INAPP, SITE_URL], ['one-file copy', IOS_UA, SITE_URL + 'dist/PrismDescent.html']];
+    for (const [name, ua, url] of cases) {
+      const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: ua });
+      const p = await c.newPage(); watch(p, 'ios-' + name);
+      await p.goto(url); await p.waitForFunction(ready, null, { timeout: 20000 });
+      const r = await p.evaluate(() => ({ ios: UI.iosBrowser(), sa: UI.standalone() }));
+      ok(!r.ios && !r.sa, name + ': no hint ' + JSON.stringify(r));
+      await c.close();
+    }
+    // inside a cross-origin embed on an iPhone
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IOS_UA });
+    const p = await c.newPage(); watch(p, 'ios-embed');
+    await p.goto(HOST_URL + 'sites.html');
+    const f = await (await p.waitForSelector('#g')).contentFrame(); await f.waitForFunction(ready, null, { timeout: 20000 });
+    ok(!(await f.evaluate(() => UI.iosBrowser())), 'embed: no hint');
+    await c.close();
+    // element fullscreen in an ordinary desktop tab is not an installed app
+    const d = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const q = await d.newPage(); watch(q, 'fullscreen');
+    await q.goto(SITE_URL); await q.waitForFunction(ready, null, { timeout: 20000 });
+    await q.click('#menu-fullscreen').catch(() => {}); await q.waitForTimeout(300);
+    const fsr = await q.evaluate(() => ({ fs: !!document.fullscreenElement, sa: UI.standalone() }));
+    ok(!fsr.sa, 'fullscreen tab is not "installed" ' + JSON.stringify(fsr));
+    await d.close();
+  });
+
   await t('standalone download (dist/PrismDescent.html) runs from file:// with no network', async () => {
     const c = await browser.newContext({ viewport: { width: 1024, height: 600 } });
     await c.route('**/*', (r) => (r.request().url().startsWith('file:') || r.request().url().startsWith('data:') ? r.continue() : r.abort()));

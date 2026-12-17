@@ -184,15 +184,20 @@ const UI = {
     const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
-  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   // running as an installed / home-screen app (refinement E1)
-  standalone() { try { return navigator.standalone === true || (!!window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)); } catch (e) { return false; } },
+  // (display-mode: fullscreen) also matches an ordinary tab in element fullscreen, so it counts only outside that (pass BY b-3)
+  standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
   iosBrowser() {
+    // Safari itself only: not Chrome / Firefox / Edge / Opera / Google app / in-app browsers, not inside an embed (it would add
+    // the host page), not the one-file copy (no manifest or offline cache) (pass BY b-2)
     const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    return ios && !UI.standalone() && /^https?:$/.test(location.protocol);
+    let top = true; try { top = window.top === window; } catch (e) { top = false; }
+    return ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Twitter|DuckDuckGo/.test(ua)
+      && top && !window.PD_STANDALONE && !UI.standalone() && /^https?:$/.test(location.protocol);
   },
+  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
@@ -1054,5 +1059,5 @@ UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }

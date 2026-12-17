@@ -14,7 +14,7 @@ Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in 
 |---|---|---|
 | Accounts | Supabase Auth (email magic link; OAuth providers optional) | no passwords to store; works from GitHub Pages |
 | Data | Postgres with row-level security | players can read boards but never write scores directly |
-| Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | 2 s CPU per request on the free plan. A 5-minute run re-simulates in about 0.67 s in Node (measured 2026-12-16, with bot steering included) |
+| Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | The free plan's per-request CPU limit (documented as about 2 s; not yet checked on a live project). A 5-minute run re-simulates in about 0.67 s in Node (measured 2026-12-16, with bot steering included) |
 
 Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is too little to re-simulate a run. Firebase Cloud Functions need the paid Blaze plan.
 
@@ -46,7 +46,8 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 ## Data model (Postgres)
 - `profiles(id → auth.users, display_name unique, created_at)`
 - `daily_scores(user_id, day_key, score, dist, time_s, gen, version, inputs_hash, verified_at, flagged)`; one best row per user and day, upserted only by the Edge Function (service role)
-- RLS: everyone can `select` `daily_scores` (public board); only the owner can `update` their own `display_name`; no client `insert` or `update` on scores.
+- RLS: since v1.13.3 nobody can read `daily_scores` or other players' profiles directly; the public board is the owner-rights view `daily_board` (name, score, distance, time, day, verified time; no account ids). Players can `update` only their own `display_name`; no client `insert` or `update` on scores.
+- Browser storage: the session tokens and the save live in this site's localStorage. On GitHub Pages every project of the same account (`thetwinsagez-bit.github.io/…`) shares that origin, so another page published there could read them; publish nothing untrusted under the same account, or move the game to its own domain before going live.
 
 ## Owner steps (needed before going live; nothing is done without approval)
 1. Create a free Supabase account and project. Only the owner can do this.

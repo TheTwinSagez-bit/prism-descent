@@ -190,6 +190,24 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     for (const t of tabs) { t.listeners = {}; } // the open tabs' storage listeners go quiet before the next case
   }
   hook = null;
+  // ---- pass BY b-1: a run left waiting after a failed send is retried when its wait ends, with nothing else happening
+  for (const mode of ['net', '503', '429']) {
+    tabs.length = 0; mem.clear(); deliver = true; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'tok', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }] }));
+    hook = async (u) => {
+      if (u.pathname === '/auth/v1/user') return resp(200, { id: 'u1' });
+      if (u.pathname === '/rest/v1/profiles') return resp(200, [{ display_name: 'x' }]);
+      if (u.pathname === '/functions/v1/submit-daily') { submits.push(1); if (submits.length === 1) { if (mode === 'net') throw new TypeError('Failed to fetch'); return resp(Number(mode), { error: 'x' }); } return resp(200, { ok: true, score: 5, best: 5, rank: 1 }); }
+      return null;
+    };
+    const R = tab('file:///g/index.html?online=local', { timers: true }); R.O.backoff = () => 400;
+    await new Promise((r) => setTimeout(r, 3500));
+    const q = JSON.parse(mem.get('prism-descent-online')).queue;
+    ok(submits.length === 2 && q.length === 0 && R.O.results[today()] && R.O.results[today()].status === 'sent', `BY b-1 (${mode}): retried by itself after the wait: ${submits.length} request(s), queue ${q.length}, ` + JSON.stringify(R.O.results[today()]));
+    clearTimeout(R.O._wakeT); for (const t of tabs) { t.listeners = {}; }
+  }
+  hook = null;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
   finished = true;

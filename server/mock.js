@@ -59,7 +59,7 @@ function createMock(opts = {}) {
       let uid = db.byEmail.get(email);
       if (!uid) {
         uid = crypto.randomUUID(); db.byEmail.set(email, uid);
-        db.users.set(uid, { id: uid, email, display_name: 'Player-' + uid.slice(0, 4).toUpperCase(), created_at: now() });
+        db.users.set(uid, { id: uid, email, display_name: 'Player-' + uid.replace(/-/g, '').slice(0, 8), created_at: now() }); // the SQL default's form (pass BY)
       }
       const t = issue(uid), to = p.get('redirect_to') || 'http://localhost/';
       const link = `${to}#access_token=${t.access_token}&refresh_token=${t.refresh_token}&expires_in=${t.expires_in}&token_type=bearer&type=magiclink`;

@@ -7,6 +7,8 @@ owner can create the account and project (steps 1–2); nothing has been created
 What is in this folder:
 - `migrations/…_daily_leaderboard.sql`: tables (`profiles`, `daily_scores`, `submit_log`), the public `daily_board` view,
   row-level security and the two functions the Edge Function calls. Tested against PostgreSQL 16 by `tests/supabase-sql.sh`.
+  Supabase's database linter will flag `daily_board` as a security-definer view: that is intended (it is the only public
+  window and selects only public columns), so the warning can be acknowledged.
 - `functions/submit-daily`, `functions/delete-account`: Edge Functions (Deno). `functions/_shared/game.mjs` is generated
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).

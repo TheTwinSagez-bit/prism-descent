@@ -4936,7 +4936,7 @@ const Online = {
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
-    if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500);
+    if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500); // (it then schedules any later retry itself)
     else if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
     return true;
   },
@@ -5007,7 +5007,10 @@ const Online = {
   // 'ok' (this tab has a fresh session, its own or another tab's), 'refused' (the server rejected the refresh token: the
   // session is dropped), 'failed' (no answer, or a server error: kept), 'none' (nothing to refresh with)
   async refresh() {
-    const s = Online.st.session; if (!s || !s.refresh) return 'none';
+    // another tab may already have rotated the refresh token (this one was frozen or missed the event): adopt that
+    // session instead of presenting a used token, which the auth server may treat as reuse (pass BY b-5)
+    const s0 = Online.st.session; Online.load(); const s = Online.st.session; if (!s || !s.refresh) return 'none';
+    if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
     if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data); return 'ok'; }
     if (r.status >= 400 && r.status < 500) return Online.dropSession(s) ? 'refused' : 'ok';
@@ -5049,7 +5052,9 @@ const Online = {
   // who the session belongs to (and the profile name). A network failure or timeout (a slow device still busy starting
   // up can outlast the request timeout) is retried a few times with growing delays; a refused session is not.
   async whoami(attempt = 0) {
-    const retry = () => { if (attempt < 3 && Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt]); return false; };
+    // after three quick tries it keeps trying every 2 minutes while signed in, so a long outage does not block sending
+    // and naming until a reload (pass BY b-6)
+    const retry = () => { if (Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt] || 120e3); return false; };
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
       if (r.status >= 500) return retry();
@@ -5065,6 +5070,7 @@ const Online = {
     if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
+    if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     try {
       const r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.st.session.uid), { display_name: name });
       if (r.status === 204 || r.status === 200) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
@@ -5140,7 +5146,16 @@ const Online = {
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[e.day];
       }
-    } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); }
+    } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); Online.wake(); }
+  },
+  // a run waiting after a failed send is tried again when its wait ends, without needing a page load, another run or
+  // a tab event (pass BY b-1); one timer, at most every 30 min (the longest wait)
+  wake() {
+    clearTimeout(Online._wakeT); Online._wakeT = null;
+    if (!Online.enabled() || !Online.signedIn()) return;
+    const t = Math.min(...Online.st.queue.map((x) => Number(x.retryAt) || 0).filter((x) => x > 0), Infinity);
+    if (t === Infinity) return;
+    Online._wakeT = setTimeout(() => Online.flush(), clamp(t - Date.now() + 250, 250, 1800e3));
   },
   async board(day, force) {
     const c = Online.boards[day];
@@ -5684,15 +5699,20 @@ const UI = {
     const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
-  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   // running as an installed / home-screen app (refinement E1)
-  standalone() { try { return navigator.standalone === true || (!!window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)); } catch (e) { return false; } },
+  // (display-mode: fullscreen) also matches an ordinary tab in element fullscreen, so it counts only outside that (pass BY b-3)
+  standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
   iosBrowser() {
+    // Safari itself only: not Chrome / Firefox / Edge / Opera / Google app / in-app browsers, not inside an embed (it would add
+    // the host page), not the one-file copy (no manifest or offline cache) (pass BY b-2)
     const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-    return ios && !UI.standalone() && /^https?:$/.test(location.protocol);
+    let top = true; try { top = window.top === window; } catch (e) { top = false; }
+    return ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|FBAN|FBAV|Instagram|Line\/|Snapchat|Twitter|DuckDuckGo/.test(ua)
+      && top && !window.PD_STANDALONE && !UI.standalone() && /^https?:$/.test(location.protocol);
   },
+  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
@@ -6554,7 +6574,7 @@ UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'
 // the one-line touch hint (parts follow the Manual jump / Fast fall settings)
 function touchHint() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }
 
 ;PD_LOAD(91,"ui.js");</script>
