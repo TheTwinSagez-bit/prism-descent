@@ -257,6 +257,17 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Found by regression pass BQ (independent review of `src/` on v1.12.52)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BQ1 | P2 (touch) | A back on the pause screen uses up the guard; the next back in the resumed run leaves the page | ✅ fixed in 1.12.53 |
+| BQ2 | P3 | One dead back press after a run | ✅ fixed in 1.12.53 |
+| BQ3 | P3 (touch) | Three fingers: an older resting finger takes the steering from a newer one | ✅ fixed in 1.12.53 |
+| BQ4 | P3 (touch) | A thumb that swiped can never steer while the other stays down | ✅ fixed in 1.12.53 |
+| BQ5 | P3 (touch) | A slow drift that comes to rest never takes over | ✅ fixed in 1.12.53 |
+| BQ6 | P3 (touch) | A second finger retargets after 0.16 s, not at once | open — trade-off with BP1, owner decision |
+| BQ7 | P3 (mobile) | Notifications over the score (runs) and the headline (results); 38 px studio buttons | ✅ fixed in 1.12.53 (BQ7-n: 320 × 568 results, may cover part of Retry) |
+
 ## Found by regression pass BP (independent full review of `src/` on v1.12.51)
 | # | Sev | Issue | Status |
 |---|---|---|---|

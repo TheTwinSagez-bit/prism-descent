@@ -562,6 +562,10 @@
 - **Pass BP (on v1.12.51):** fresh-clone suite: everything passed except one browser check (the steer-and-jump check, timing-sensitive; fixed in the test). Review: no P0/P1; BP1 (P2, two-thumb jump pulls the sphere) and BP2 (P2 risk, back gestures) plus five P3s. **Not clean; clean-pass count stays 0.**
 - **v1.12.52, "Two-thumb jumps, back gesture, countdown layout (pass BP)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 595, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.52 CI:** failed: the new two-thumb check never jumped on the CI runner (its frame-spaced stroke outran SWIPE_T on slow frames; one profile on main, three on the leaderboard branch); re-timed in v1.12.53; deploy succeeded.
+- **Pass BQ (on v1.12.52):** fresh-clone suite all green (unit 84, touchsim 6, browser 96, layout 595, deploy 10). Review: no P0/P1; BQ1 (P2, the back guard is used up on the pause screen) plus six P3s. **Not clean; clean-pass count stays 0.**
+- **v1.12.53, "Back gesture, multi-finger steering, notifications (pass BQ)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 625, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

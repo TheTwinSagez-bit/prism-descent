@@ -33,7 +33,7 @@ const UI = {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
-    UI.current = name;
+    UI.current = name; $('#toasts').classList.toggle('at-results', name === 'results' || name === 'pause');
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];

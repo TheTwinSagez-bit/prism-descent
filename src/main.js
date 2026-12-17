@@ -34,7 +34,12 @@ const Main = {
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
-    window.addEventListener('popstate', () => { if (Main.playing()) { Main.pause(); Main.guardBack(); } });
+    // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
+    // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
+    window.addEventListener('popstate', () => {
+      if (Main._bkSkip) { Main._bkSkip = false; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused') Main.guardBack(); else if (Main.state === 'over' || Main.state === 'dying') Main.quitToMenu();
+    });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
     if (Main.params.get('debug') === '1') Main.debug = true;
@@ -144,8 +149,11 @@ const Main = {
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
   // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
   guardBack() {
-    try { if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (Main._bkSkip) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
+  // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
+  // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
+  releaseBack() { try { if (!Main._bkSkip && history.state && history.state.pdRun) { Main._bkSkip = true; history.back(); } } catch (e) { /* nothing to release */ } },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held
@@ -197,6 +205,7 @@ const Main = {
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
+    Main.guardBack();
     if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
     Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
@@ -230,6 +239,7 @@ const Main = {
   resume() {
     if (Main.state !== 'paused' || Main.graphicsLost()) return;
     Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
+    Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
@@ -258,6 +268,7 @@ const Main = {
   },
   autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
   quitToMenu() {
+    Main.releaseBack();
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
     if (Render.T && Render.T.corr) Render.T.corr.visible = !!(Main.debug && Main.dbg.corridor); // the route button and the view agree again (pass AR)
     Main.startDemo(); UI.show('menu');

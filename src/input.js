@@ -154,18 +154,24 @@ const Input = {
     // a new touch is a new target at once, unless another finger already steers: then it is pending (pass BP1, two-thumb
     // play) and takes over only once it moves sideways (Input.TAKE) or stays down SWIPE_T s without a vertical stroke, so a
     // jump swipe by the second thumb never pulls the sphere toward it. A pending finger that has swiped stays a swipe finger.
-    const p = T.pts.get(id); p.x0 = x; p.w0 = performance.now() / 1000; p.fired = false; p.stroke = false;
+    const p = T.pts.get(id); p.x0 = x; p.w0 = p.mw = performance.now() / 1000; p.fired = false; p.stroke = false; p.rx = null;
     p.pend = T.dragId != null && T.pts.has(T.dragId) && T.dragId !== id;
     if (!p.pend) T.dragId = id;
   },
   TAKE() { return Math.max(12, 0.4 * Input.swipeD()); },
-  _take(id) { const T = Input.touch, p = T.pts.get(id); if (p) p.pend = false; T.dragId = id; },
+  // a finger taking the steering settles every finger that touched down before it: an older one resting never takes it
+  // back from a newer one that slid (pass BQ3)
+  _take(id) {
+    const T = Input.touch, p = T.pts.get(id); if (p) p.pend = false; T.dragId = id;
+    for (const k of T.order) { if (k === id) break; const q = T.pts.get(k); if (q) q.pend = false; }
+  },
   // the steering finger's screen x (CSS px), or null when no finger steers
   touchAim() {
     const T = Input.touch;
     if (T.pts.size > 1) { // a pending finger held still (no stroke, no swipe) for SWIPE_T s takes over
       const now = performance.now() / 1000;
-      for (let i = T.order.length - 1; i >= 0; i--) { const q = T.pts.get(T.order[i]); if (q && q.pend && !q.fired && !q.stroke && now - q.w0 >= Input.SWIPE_T) { Input._take(T.order[i]); break; } }
+      // (a stroke is stale once the finger has not moved for SWIPE_T s: a slow drift that came to rest; pass BQ5)
+      for (let i = T.order.length - 1; i >= 0; i--) { const q = T.pts.get(T.order[i]); if (q && q.pend && !q.fired && (!q.stroke || now - q.mw >= Input.SWIPE_T) && now - q.w0 >= Input.SWIPE_T) { Input._take(T.order[i]); break; } }
     }
     const p = T.dragId != null && T.pts.get(T.dragId); return p ? p.aim : null;
   },
@@ -183,8 +189,11 @@ const Input = {
     if (p.blk) {
       const r = p.blk * y;
       if (r < p.pk) { p.pk = r; p.rt = r; } else if (r > p.rt) p.rt = r; // still following through / returning
+      // (the rest is judged before this move restarts its clock: a resting finger sends no events, so the first move after
+      // a rest of SWIPE_HOLD s still ends the return; pass BQ4)
+      const rested = t - p.st >= Input.SWIPE_HOLD;
       if (Math.hypot(x - p.sx, y - p.sy) > 3) { p.sx = x; p.sy = y; p.st = t; }
-      if (r >= p.blk * p.ry || (p.rt - p.pk >= 0.15 * D && p.rt - r >= 0.15 * D) || t - p.st >= Input.SWIPE_HOLD) p.blk = 0;
+      if (r >= p.blk * p.ry || (p.rt - p.pk >= 0.15 * D && p.rt - r >= 0.15 * D) || rested) p.blk = 0;
       h.length = 0; // the next stroke starts here at the earliest
     }
     // the opposite of a swipe (ban, same sign convention) stays off for this finger until it is back past where the swipe
@@ -215,12 +224,15 @@ const Input = {
     // a vertical stroke or a swipe's return under way: the aim holds still meanwhile; otherwise it follows the finger
     const stroke = hold || (ret && Math.abs(my) >= Math.abs(mx));
     if (!stroke) p.aim = x;
-    p.stroke = stroke;
+    p.stroke = stroke; p.mw = performance.now() / 1000;
     if (p.pend && !p.fired && !stroke && Math.abs(x - p.x0) >= Input.TAKE()) Input._take(id); // a sideways move takes over
+    // a finger that has swiped can still take the steering by a clear sideways slide (twice TAKE), measured from where it
+    // was once its swipe and return were over (pass BQ4)
+    if (p.pend && p.fired && !p.blk && t >= p.lock && !stroke) { if (p.rx == null) p.rx = x; else if (Math.abs(x - p.rx) >= 2 * Input.TAKE()) Input._take(id); }
     // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
     const fired = (dir, from) => {
-      p.fired = true; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
+      p.fired = true; p.rx = null; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
       // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
       if (T.dragId === id && t - p.t0 <= 2 * W) { const o = T.order.filter((k) => k !== id && T.pts.has(k)); if (o.length) T.dragId = o[o.length - 1]; }
     };
