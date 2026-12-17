@@ -235,9 +235,9 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 ## Found by regression pass BM (independent full review of `src/` on v1.12.46)
 | # | Sev | Issue | Status |
 |---|---|---|---|
-| BM1 | P2 (touch) | A finger beside the track can steer the sphere under a tunnel side ramp that has started to rise; with no floor there it falls (seen when the finger switches sides mid-run) | Open — next release (1.12.48) |
-| BM2 | P3 (touch) | Large retargets (≈5 m, edge to edge) overshoot by 6–13 % at touch sensitivity 1 | Open — next release |
-| BM3 | P3 | The share card stamps the day it is shared, not the run's day | Open — next release |
+| BM1 | P2 (touch) | A finger beside the track can steer the sphere under a tunnel side ramp that has started to rise; with no floor there it falls (seen when the finger switches sides mid-run) | ✅ fixed in 1.12.48 |
+| BM2 | P3 (touch) | Large retargets (≈5 m, edge to edge) overshoot by 6–13 % at touch sensitivity 1 | ✅ fixed in 1.12.48 |
+| BM3 | P3 | The share card stamps the day it is shared, not the run's day | ✅ fixed in 1.12.48 |
 
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |

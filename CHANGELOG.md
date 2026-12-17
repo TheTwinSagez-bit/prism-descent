@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.48] — 2026-12-17 — Touch steering beside tunnel ramps, smoother large moves (pass BM)
+
+Fixes what regression pass BM (an independent full review of `src/` on v1.12.46) found: one P2 and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BM)
+- **A finger beside the track could steer the sphere under a tunnel's side ramp and into the void (BM1, P2, lethal modes):** the edge clamp counted every tile in a row whatever its height, so once a side ramp (or a roof strip beside a tube) had risen above the sphere's lane, a target on that side lay under it with no floor. The clamp now only counts tiles the sphere can roll onto: each row's tiles must start at most a step above what the sphere could reach in the row before, starting from its own height. If the sphere is already below the track (falling beside it), the window still points back over the track instead of to the side. Finger switching sides every 1.7–2.5 s, 96 one-minute runs (Classic, Rooftop, Hardcore, Precision; invincible so every fall counts): 0 falls (12 before); the reported seed: no fall (fell after 1.2 s).
+- **Large touch retargets overshot (BM2, P3):** moving the finger edge to edge overshot by up to 14 % on the ground. Stronger velocity feedback in the aim controller damps it to ≈1 % at sensitivity 1 (6.8 % at 2.5, was 24 %) with the same time to reach the target.
+- **The share card showed the day it was shared, not the run's day (BM3, P3).**
+
+### Tests
+- Browser: a new touch-mapping part — the finger switches sides every 1.7 s in Classic (the reported seed) and six tunnel-only Practice courses, portrait and landscape: no falls.
+- Unit: the aim-controller test adds 5 m (edge-to-edge) moves and 90 u/s, with tighter limits (3 % overshoot at sensitivity 1, 8 % at 2.5).
+- Browser: the share card carries the run's own day.
+- Mutation check: 3 mutants caught (old clamp: 2 falls in the new side-switching test; old ×0.3 damping fails the extended unit test; share card with today's date fails the share check).
+- All touch results are emulated in Chromium; no real phone tested.
+
 ## [1.12.47] — 2026-12-17 — Mobile layout: iPhone menus, safe areas, touch-only labels
 
 Fixes the responsive layout reported from a physical iPhone (main menu title and Play button cut off under the browser bar, Daily Challenge and Tip cards overlapping the menu panel, keyboard labels on a phone), then audits every screen at phone sizes. Desktop layout, visuals, animations, customisation, gameplay and ranked-run verification are unchanged.

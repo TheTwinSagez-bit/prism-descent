@@ -359,7 +359,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.47';
+const VERSION = '1.12.48';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2589,7 +2589,9 @@ const Physics = {
     const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
     const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
-    return clamp((desired + (desired - st.vx) * 0.3) / vxMax, -1, 1);
+    // velocity feedback ×1.5 damps the loop: large retargets (edge to edge) overshot by up to 14 % at sensitivity 1 with
+    // ×0.3; now ≈1 %, reaching the target as fast (pass BM)
+    return clamp((desired + (desired - st.vx) * 1.5) / vxMax, -1, 1);
   },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;
@@ -3753,14 +3755,27 @@ const Render = {
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
     // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
     // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
-    for (const s0 of [st.s + st.vs * Render.TOUCH_LEAD, st.s]) {
-      let lo = -Infinity, hi = Infinity, n = 0;
-      for (let s = s0; s <= s0 + 60; s += ROW) {
+    // only tiles the sphere can roll onto count (pass BM): a tile is reachable when its near end is at most a step above
+    // the highest reachable tile end of the row before (from the sphere's own height), so a tunnel side ramp or roof that
+    // is already above the sphere's lane never widens the window (with no floor under it there, the sphere fell)
+    // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
+    // back over the track instead of falling back to ±TOUCH_L
+    for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true;
+      for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + Render.TOUCH_AHEAD) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
-        const tm = st.t + (s - st.s) / v;
-        let a = Infinity, b = -Infinity;
-        for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+        const tm = st.t + (s - st.s) / v, f = first ? clamp((st.s - r.s0) / ROW, 0, 1) : 0;
+        let a = Infinity, b = -Infinity, top = -Infinity;
+        for (const t of r.tiles) {
+          if (t.h0 + (t.h1 - t.h0) * f > ref + PHYS.STEP + 1e-6) continue;
+          const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
+          if (t.h1 > top) top = t.h1;
+        }
+        first = false;
+        if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
+        ref = top;
+        if (s < s0 - 1e-9) continue; // rows behind the lead point only carry the height forward
         if (!n && b - a < need) return (a + b) / 2;
         const na = Math.max(lo, a), nb = Math.min(hi, b);
         if (nb - na < need) break;
@@ -4145,7 +4160,7 @@ function createRun(mode, S, seed, opts = {}) {
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey,
+    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -5790,7 +5805,7 @@ UI.shareCard = function (run, sum) {
   g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
   g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   let ok = false;
   try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }

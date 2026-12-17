@@ -546,6 +546,9 @@
 - **Owner report from a physical iPhone:** main menu clipped and overlapping cards. Prioritised over BM1.
 - **v1.12.47, "Mobile layout: iPhone menus, safe areas, touch-only labels":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 95, layout 384 passed, deploy 10. Screenshots of every screen at every size were inspected. Browser emulation only (Chromium, emulated touch and safe areas); not re-checked on a physical iPhone.
 
+- **v1.12.47:** CI success (layout test without safe-area insets on CI's pinned Chromium, with them locally), Pages deploy success.
+- **v1.12.48, "Touch steering beside tunnel ramps, smoother large moves (pass BM)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 96, layout 384 passed, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

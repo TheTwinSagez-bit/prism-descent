@@ -878,14 +878,27 @@ const Render = {
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
     // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
     // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
-    for (const s0 of [st.s + st.vs * Render.TOUCH_LEAD, st.s]) {
-      let lo = -Infinity, hi = Infinity, n = 0;
-      for (let s = s0; s <= s0 + 60; s += ROW) {
+    // only tiles the sphere can roll onto count (pass BM): a tile is reachable when its near end is at most a step above
+    // the highest reachable tile end of the row before (from the sphere's own height), so a tunnel side ramp or roof that
+    // is already above the sphere's lane never widens the window (with no floor under it there, the sphere fell)
+    // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
+    // back over the track instead of falling back to ±TOUCH_L
+    for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true;
+      for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + Render.TOUCH_AHEAD) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
-        const tm = st.t + (s - st.s) / v;
-        let a = Infinity, b = -Infinity;
-        for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+        const tm = st.t + (s - st.s) / v, f = first ? clamp((st.s - r.s0) / ROW, 0, 1) : 0;
+        let a = Infinity, b = -Infinity, top = -Infinity;
+        for (const t of r.tiles) {
+          if (t.h0 + (t.h1 - t.h0) * f > ref + PHYS.STEP + 1e-6) continue;
+          const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
+          if (t.h1 > top) top = t.h1;
+        }
+        first = false;
+        if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
+        ref = top;
+        if (s < s0 - 1e-9) continue; // rows behind the lead point only carry the height forward
         if (!n && b - a < need) return (a + b) / 2;
         const na = Math.max(lo, a), nb = Math.min(hi, b);
         if (nb - na < need) break;
