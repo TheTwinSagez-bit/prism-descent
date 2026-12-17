@@ -2300,7 +2300,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(bk2.paused.join() === 'paused,true' && bk2.resumed && bk2.again.join() === 'paused,true,true' && bk2.results.join() === 'menu,menu,false,true', 'back on the pause screen, after Resume, and on the results screen: ' + JSON.stringify(bk2));
     // a reload mid-run: the run's history entry is taken back at start-up, so the first back on the menu leaves (pass BR2)
     const u1 = await p.evaluate(() => { Main.quitToMenu(); Main.startRun('classic', { instant: true }); return [!!(history.state && history.state.pdRun), history.length]; });
-    await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 }); await p.waitForTimeout(500);
+    await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+    await p.waitForFunction(() => !(history.state && history.state.pdRun), null, { timeout: 8000 }).catch(() => {}); // the release is a history traversal: slow under load
     const u2 = await p.evaluate(() => [!!(history.state && history.state.pdRun), Main.state]);
     ok(u1[0] && !u2[0] && u2[1] === 'menu', 'after a reload mid-run the run\'s history entry is released: ' + JSON.stringify([u1, u2]));
     await m.close();

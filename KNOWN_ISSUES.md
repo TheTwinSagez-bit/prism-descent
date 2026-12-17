@@ -257,6 +257,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Found by regression pass BS (independent review of `src/` on v1.12.54)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BS1 | P2 (mobile) | In-panel notifications push Retry below the fold on landscape phones (v1.12.54 regression) | ✅ fixed in 1.12.55 |
+| BS2 | P3 (mobile) | A notification on the phone menu covers the logo and Play | ✅ fixed in 1.12.55 |
+| BS3 | P3 | A notification arriving after a pop-up covers it | ✅ fixed in 1.12.55 |
+| BS4 | P3 (design) | Newest-only notifications in phone runs; pause-panel notifications not re-shown; no re-placement on rotation | open — design, kept |
+
 ## Found by regression pass BR (independent review of `src/` on v1.12.53)
 | # | Sev | Issue | Status |
 |---|---|---|---|
