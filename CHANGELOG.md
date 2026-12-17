@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.50] — 2026-12-17 — Phone HUD layout, touch steering at speed and in the air (pass BO)
+
+Fixes what regression pass BO (an independent full review of `src/` on v1.12.49) found: three P2s and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, ground physics and ranked-run verification are unchanged.
+
+### Fixed (pass BO)
+- **The in-run HUD text overlapped the score on portrait phones (BO3, P2):** the Daily / Weekly / Practice / Time Trial line ("Daily challenge · Ghost: 23 m behind") ran under the centred score. The HUD is now laid out from measurements whenever its text lengths, the screen, the HUD scale or the text size change: the mode / ghost line (and the Time Trial timer) moves under the score when it would meet it, long lines end with an ellipsis, the score shrinks to fit beside the pause button (off-centre if that is the only room), the speedometer and combo sit below whatever is above them (beside the score in landscape, smaller if needed), and on a screen too short for the chosen HUD scale above the touch buttons (a small phone in landscape at 160 %) the HUD steps down in size.
+- **A finger beside an elevated lane could still crash the sphere into its front face at 72 u/s and above (BO1, P2, completes BN1):** at those speeds the clamp's look-ahead is longer than the raised block, so the lane looked open beyond it. A raised block across the sphere's own line between the sphere and the look-ahead point now keeps the target to its nearer side. Lethal Practice on elevated / terrace courses at 25–90 u/s, 60 and 30 fps: no wall deaths.
+- **Touch steering was slow in the air (BO2, P2, since 1.12.43):** a retarget during a hop covered only about 73 % before landing, so hops on zigzags fell (185 falls in 539 hops at 60–90 u/s). The air gain now drops with the square root of the weaker air control, with extra damping: within 5 % in 0.85 s (1.54 s before), overshoot under 4 %; the same zigzag runs: 0 falls.
+- **Large HUD scale and text size (BO4, P3):** the speedometer and combo moved with the HUD scale's measurements (above); the pause button keeps a 44 px target at small HUD scales; menu buttons at 150 % text switch to one column in landscape instead of spilling out; the results buttons wrap their labels only when a whole row is too narrow.
+- **Developer panel on phones (BO5, P3):** it has its own close button, stays inside the safe area, has 44 px controls on touch screens, and no longer mentions the ` key there; the audio note says "first tap" on touch-only devices.
+
+### Tests
+- Touch sim: elevated / terrace lanes now at 25–90 u/s and at 30 fps; a new zigzag-hop run; falls into a hole between split lanes are now told apart by the geometry where the sphere left the surface, and tunnel courses count them too.
+- Unit: air response time (within 5 % in 0.9 s).
+- Layout: the HUD in Daily, Weekly, Practice and Time Trial with a ghost, a six-digit score and a combo; at 160 % HUD and 150 % text; the menu and results at 150 % text; the developer panel on a phone; the wording scan also catches "key press" and the ` key.
+- Mutation check: the v1.12.49 clamp fails the faster raised-lane runs (78 and 90 u/s), the v1.12.49 controller fails the zigzag-hop run (2–24 falls per run) and the air response-time unit test, and the v1.12.49 ui.js / style.css fail the new layout checks (HUD in four modes and at large scales, the developer panel).
+- CI: the job timeout is 45 minutes (the suite now takes about 25).
+- Browser: the diagonal-stroke check waits out the swipe window between its two strokes (within it, the corner-to-end line is a real down swipe; it failed once on a loaded machine).
+- All touch and phone results are emulated in Chromium; no real phone tested.
+
 ## [1.12.49] — 2026-12-17 — Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)
 
 Fixes what regression pass BN (an independent full review of `src/` on v1.12.48) found: two P2s and three P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.

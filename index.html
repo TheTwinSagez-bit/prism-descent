@@ -98,7 +98,7 @@ p { margin: 0 0 10px; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
+@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
 /* desktop menu: information column beside the menu */
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
@@ -146,10 +146,12 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px #000a; transform-origin: top center; }
 .hud-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 max(16px, env(safe-area-inset-left)); }
-.hud-score { text-align: center; position: absolute; left: 50%; transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
-.hud-score .sc { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; }
+.hud-score { text-align: center; position: absolute; left: var(--scx, 50%); transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
+.hud-score .sc { font-size: calc(46px * var(--scfit, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
 .hud-score .sub { font-size: 14px; opacity: .85; font-variant-numeric: tabular-nums; }
 .hud-score .pb { font-size: 13px; color: var(--hud); }
+.hud-score .sub, .hud-score .pb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, none); margin: 0 auto; }
+.hud-score .mode { display: none; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, calc((100vw - 32px) / var(--hs))); margin: 0 auto; }
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }
 .hud-left { transform-origin: top left; }
 .hud-right { transform-origin: top right; text-align: right; }
@@ -187,10 +189,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #touchpad.nojump .tjump { display: none; }
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
-#app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+#app.touchui .speedo { transform: scale(var(--vs, var(--hs))); bottom: auto; top: var(--speedotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top right; }
 /* the one-line touch hint above the countdown (one line on a phone in portrait) */
 .touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; max-width: 100%; text-align: center; text-wrap: balance; }
-#app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
+#app.touchui .combo { bottom: auto; top: var(--combotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top left; }
 
 /* toasts */
 #toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
@@ -267,8 +269,10 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .mats .btn small { font-weight: 400; opacity: .7; font-size: 11px; }
 
 /* debug */
-#debug { position: absolute; left: 8px; top: 80px; z-index: 30; width: 260px; max-height: calc(100% - 100px); overflow: auto; background: #000c; border: 1px solid #0f8; border-radius: 8px; padding: 10px; font: 12px/1.4 var(--mono); color: #cfe; pointer-events: auto; }
+#debug { position: absolute; left: max(8px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 68px); max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); z-index: 30; width: 260px; max-height: calc(100% - max(12px, env(safe-area-inset-top)) - 80px - env(safe-area-inset-bottom)); overflow: auto; background: #000c; border: 1px solid #0f8; border-radius: 8px; padding: 10px; font: 12px/1.4 var(--mono); color: #cfe; pointer-events: auto; }
 #debug .btn { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+#debug .dbg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #debug .dbg-x { min-width: 30px; font-size: 18px; line-height: 1; }
+@media (pointer: coarse) { #debug .btn, #app #debug select { min-height: 44px; } #debug .dbg-x { min-width: 44px; } }
 #debug select { min-height: 30px; font-size: 12px; padding: 2px; }
 
 /* dialogs */
@@ -291,7 +295,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
 @media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
 /* narrow portrait: speedometer sits below the centred score, compact */
-@media (max-width: 560px) { #app.touchui .speedo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); width: 128px; } #app.touchui .combo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); } }
+@media (max-width: 560px) { #app.touchui .speedo { width: 128px; } }
+/* the mode / ghost line moves under the score when it would run into it (UI.hudFit; pass BO) */
+.hud-score .t2 { display: none; }
+#hud.stack .hud-left .hl-text, #hud.stack-t .hud-left .timer { display: none; } #hud.stack .hud-score .mode:not(:empty), #hud.stack-t .hud-score .t2:not(:empty) { display: block; }
+/* the pause button keeps a 44 px touch target at small HUD scales */
+#app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
 /* studio header: the title never runs into the undo / redo / done buttons */
 .studio .head { gap: 8px; }
 .studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
@@ -322,7 +331,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
-.res-main .btn { white-space: nowrap; min-width: max-content; }
+.res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 </style>
 <script>
 window.PD_STANDALONE = false;
@@ -361,7 +370,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.49';
+const VERSION = '1.12.50';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2589,12 +2598,14 @@ const Physics = {
     // the gain follows the sphere's real lateral response (air control, steering sensitivity), so the loop keeps the
     // same damping in the air and at any sensitivity instead of overshooting the finger (pass BI)
     const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
-    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
+    // in the air the gain drops only with the square root of the weaker control, so a retarget during a hop is mostly done by
+    // the landing (×0.35 left a zigzag hop at 73 %, pass BO); the extra air damping below keeps it from overshooting
+    const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.sqrt(Math.min(1, rk));
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
     // velocity feedback damps the loop: ×1.5 from touch sensitivity 1 up (edge-to-edge moves overshot by up to 14 % with
     // ×0.3, pass BM); low sensitivities are already well damped and keep ×0.3, which crosses the gaps between split lanes
     // briskly instead of creeping over them (pass BN)
-    const c = 0.3 + 1.2 * clamp(((gain || 1) - 0.75) / 0.25, 0, 1);
+    const c = 0.3 + 1.2 * clamp(((gain || 1) - 0.75) / 0.25, 0, 1) + (st.grounded ? 0 : 1);
     return clamp((desired + (desired - st.vx) * c) / vxMax, -1, 1);
   },
   step(st, steerIn, dt, P, opts, ev) {
@@ -3768,7 +3779,7 @@ const Render = {
     // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
     // back over the track instead of falling back to ±TOUCH_L
     for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
-      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity;
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity; const bans = [];
       for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + ahead) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
@@ -3781,7 +3792,7 @@ const Render = {
         }
         first = false;
         if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
-        ref = top;
+        const pref = ref; ref = top;
         if (s < s0 - 1e-9) { // rows between the sphere and the lead point carry the height forward, and a tile there that is
           // more than a step above the sphere is a wall beside it: the target stays on the sphere's side (pass BN: a raised
           // terrace lane ending within the lead distance let the target cross its side face)
@@ -3789,6 +3800,11 @@ const Render = {
             if (t.h0 + (t.h1 - t.h0) * f <= h0 + PHYS.STEP + 1e-6) continue;
             const d = t.mv ? Track.tileX(t, tm) : 0;
             if (t.x1 + d <= st.x) wl = Math.max(wl, t.x1 + d); else if (t.x0 + d >= st.x) wr = Math.min(wr, t.x0 + d);
+            else { // a raised block across the sphere's own line (pass BO: an elevated lane shorter than the lead distance at
+              // 72+ u/s): if it rises more than a step above the row before and its slab reaches the sphere, keep the target off it
+              const ht = t.h0 + (t.h1 - t.h0) * f;
+              if (ht > pref + PHYS.STEP + 1e-6 && ht - (t.th || PHYS.THICK) < h0 + 2 * PHYS.R) bans.push([t.x0 + d, t.x1 + d]);
+            }
           }
           continue;
         }
@@ -3797,7 +3813,13 @@ const Render = {
         if (nb - na < need) break;
         lo = na; hi = nb; n++;
       }
-      if (n) return clamp(clamp(x, lo + m, hi - m), wl + m, wr - m);
+      if (n) {
+        let y = clamp(clamp(x, lo + m, hi - m), wl + m, wr - m);
+        for (const [a, b] of bans) if (y > a - m && y < b + m) { // move to the nearer side of the block that is still in the window
+          const L = a - m, R = b + m; y = (Math.abs(y - L) <= Math.abs(y - R) && L >= lo + m) || R > hi - m ? L : R;
+        }
+        return y;
+      }
     }
     return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
   },
@@ -5219,14 +5241,14 @@ const UI = {
   buildHud() {
     const H = UI._hud;
     H.score = el('div', { class: 'sc' }, '0'); H.sub = el('div', { class: 'sub' }); H.pb = el('div', { class: 'pb' });
-    H.left = el('div', { class: 'hud-left' }); H.timer = el('div', { class: 'timer' }); H.fps = el('div', { class: 'fps' });
+    H.left = el('div', { class: 'hl-text' }); H.mode = el('div', { class: 'mode' }); H.timer = el('div', { class: 'timer' }); H.timer2 = el('div', { class: 'timer t2' }); H.fps = el('div', { class: 'fps' });
     H.pause = el('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => Main.pause() }, 'II');
     H.v = el('span', { class: 'v' }, '0'); H.vbar = el('i');
     H.combo = el('div', { class: 'combo' });
     H.pops = el('div', { id: 'pops' });
     UI.hudEl.append(
-      el('div', { class: 'hud-top' }, el('div', { class: 'hud-left' }, H.timer, H.left, H.fps), el('div', { class: 'hud-score' }, H.score, H.sub, H.pb), el('div', { class: 'hud-right' }, H.pause)),
-      el('div', { class: 'speedo' }, el('div', null, H.v, el('span', { class: 'u' }, ' km/h')), el('div', { class: 'bar' }, H.vbar)),
+      el('div', { class: 'hud-top' }, H.lbox = el('div', { class: 'hud-left' }, H.timer, H.left, H.fps), H.sbox = el('div', { class: 'hud-score' }, H.timer2, H.score, H.sub, H.pb, H.mode), H.rbox = el('div', { class: 'hud-right' }, H.pause)),
+      H.speedo = el('div', { class: 'speedo' }, el('div', null, H.v, el('span', { class: 'u' }, ' km/h')), el('div', { class: 'bar' }, H.vbar)),
       H.combo, H.pops);
   },
   hud(on) {
@@ -5246,16 +5268,81 @@ const UI = {
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
-    if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
+    if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
+    if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
     let gap = '';
     if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
-    UI._set('left', H.left, [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · '));
+    const ml = [run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '', gap].filter(Boolean).join(' · ');
+    // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
+    UI._set('left', H.left, ml); UI._set('mode', H.mode, ml);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
     if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
     UI._set('combo', H.combo, run.combo > 1 ? `×${run.mult.toFixed(2)}` : '');
     UI._set('fps', H.fps, Save.data.settings.gfx.showFps ? `${Math.round(fps)} FPS` : '');
+    UI.hudFit(H);
+  },
+  // Lays the HUD out from measurements (pass BO: fixed offsets let the mode / ghost line, the timer, the score, the
+  // speedometer and the combo overlap on phones, at large HUD scales and with long scores). Runs only when something
+  // that changes the layout changes: text lengths, the viewport, the scales or the touch layout.
+  hudFit(H) {
+    const A = Save.data.settings.access, app = $('#app');
+    const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length,
+      H.combo.textContent ? 1 : 0, app.clientWidth, app.clientHeight, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
+    if (H._fit === key) return; H._fit = key;
+    const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
+    const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
+    const hit = (r) => r.height && btns.some((t) => r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom);
+    // a screen too short for the chosen HUD scale above the touch buttons (a small phone in landscape at 160 %): the HUD
+    // steps down in size (to 60 % at most) until nothing reaches the buttons
+    hud.style.removeProperty('--hs');
+    for (let hs = Number(A.hudScale) || 1, k = 0; ; k++) {
+      const clash = UI._hudFit(H, hs, box, gap, hit);
+      if (!clash || hs <= 0.6 || k > 8) break;
+      hs = Math.max(0.6, hs * 0.9); hud.style.setProperty('--hs', hs.toFixed(3));
+    }
+  },
+  _hudFit(H, hs, box, gap, hit) {
+    const app = $('#app'), hud = UI.hudEl;
+    hud.classList.remove('stack', 'stack-t'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
+    const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
+    // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
+    if (H.left.textContent && L.right > S.left - gap) { hud.classList.add('stack'); L = box(H.lbox); }
+    if (H.timer.textContent && L.right > S.left - gap) { hud.classList.add('stack', 'stack-t'); L = box(H.lbox); S = box(H.sbox); }
+    // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
+    // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
+    // centred if it fits; otherwise centred in the free space between the left column (or the screen edge) and the pause button
+    const side = Math.max(L.width ? L.right - R0.left : 0, R.width ? R0.right - R.left : 0) + gap;
+    const lo = L.width ? L.right + gap : R0.left + Math.max(gap, parseFloat(getComputedStyle(H.lbox.parentNode).paddingLeft) || 0), hi = R.width ? R.left - gap : R0.right - gap;
+    let avail = Math.max(60, R0.width - 2 * side);
+    hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox);
+    if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
+    if (S.width > avail) { hud.style.setProperty('--scfit', String(Math.max(0.45, 1 - (S.width - avail) / box(H.score).width).toFixed(3))); S = box(H.sbox); }
+    // with touch controls the speedometer and combo sit at the top, each below whatever of the top bar is above it (only
+    // what it shares columns with, so in landscape the speedometer stays beside the score); the combo goes under the
+    // speedometer if the two would meet (narrow screens at large HUD scales)
+    const top = [L, S, R].filter((r) => r.height);
+    const below = (E) => Math.ceil(Math.max(0, ...top.filter((r) => r.right > E.left - gap && r.left < E.right + gap).map((r) => r.bottom)) - R0.top + gap);
+    hud.style.setProperty('--hudtop', below({ left: R0.left, right: R0.right }) + 'px');
+    if (app.classList.contains('touchui')) {
+      let V = box(H.speedo), vt = below(V);
+      // no room below the score above the touch buttons (landscape at large HUD scales): beside the score, smaller
+      const tb = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height && r.right > V.left && r.left < V.right);
+      const floor = Math.min(R0.bottom, ...tb.map((r) => r.top)) - R0.top - gap;
+      if (vt + V.height > floor) {
+        const room = V.right - S.right - gap - 1; // from the score's right edge to the speedometer's right edge
+        hud.style.setProperty('--vs', String(Math.max(0.5, Math.min(hs, room / (V.width / hs))).toFixed(3)));
+        V = box(H.speedo); vt = below(V);
+      }
+      hud.style.setProperty('--speedotop', vt + 'px');
+      if (H.combo.textContent) {
+        const C = box(H.combo); let ct = below(C);
+        const V2 = box(H.speedo); if (C.right > V2.left - gap && ct < V2.bottom - R0.top + gap && ct + C.height > V2.top - R0.top) ct = Math.ceil(V2.bottom - R0.top + gap);
+        hud.style.setProperty('--combotop', ct + 'px');
+      }
+    }
+    return hit(box(H.sbox)) || hit(box(H.speedo)) || (!!H.combo.textContent && hit(box(H.combo)));
   },
   pop(text, big) {
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
@@ -5279,7 +5366,7 @@ const UI = {
     const tog = (k, label, fn) => el('button', { class: 'btn' + (D[k] ? ' on' : ''), onclick: (e) => { D[k] = !D[k]; e.currentTarget.classList.toggle('on', D[k]); if (fn) fn(D[k]); } }, label);
     const segSel = el('select', { 'aria-label': 'Spawn segment' }, SEGMENTS.map((s) => el('option', { value: s.id, text: s.name })));
     UI.dbgEl = el('div', { id: 'debug' },
-      el('b', null, 'Developer tools'), el('pre', { class: 'dbg-info', style: { margin: '6px 0', whiteSpace: 'pre-wrap' } }),
+      el('div', { class: 'dbg-head' }, el('b', null, 'Developer tools'), el('button', { class: 'btn sm dbg-x', 'aria-label': 'Close developer tools', onclick: () => Main.toggleDebug() }, '×')), el('pre', { class: 'dbg-info', style: { margin: '6px 0', whiteSpace: 'pre-wrap' } }),
       el('div', { class: 'row' },
         tog('corridor', 'Collision / route view', (v) => { Render.T.corr.visible = v && UI.dbgTouch(); }),
         tog('invincible', 'Invincible'), tog('slow', 'Slow motion'), tog('autopilot', 'Autopilot')),
@@ -5289,7 +5376,7 @@ const UI = {
         el('button', { class: 'btn', onclick: () => { if (Main.run && Main.run.mode === 'practice') Main.restartCheckpoint(); else UI.toast('Checkpoint teleport works in Practice'); } }, 'Last checkpoint')),
       el('div', { class: 'row', style: { marginTop: '6px' } }, segSel,
         el('button', { class: 'btn', onclick: () => { if (!UI.dbgTouch()) return; const s = SEG_BY_ID[segSel.value]; Track._forceSeg = s.id; UI.toast(`Next segment: ${s.name}`); } }, 'Spawn next')),
-      el('p', { class: 'small muted', style: { marginTop: '6px' } }, 'Press ` to close. Disabled during competitive runs.'));
+      el('p', { class: 'small muted', style: { marginTop: '6px' } }, UI.touchOnly() ? 'Disabled during competitive runs.' : 'Close with × or the ` key. Disabled during competitive runs.'));
     $('#app').append(UI.dbgEl);
   },
 };
@@ -5628,7 +5715,7 @@ const SCREENS = {
         W.toggle('Music', A.musicOn, (v) => { A.musicOn = v; sa(); }), W.toggle('Sound effects', A.sfxOn, (v) => { A.sfxOn = v; sa(); }),
         W.toggle('Interface sounds', A.uiOn, (v) => { A.uiOn = v; sa(); }), W.toggle('Rolling sound', A.rollOn, (v) => { A.rollOn = v; sa(); }),
         W.toggle('Wind sound', A.windOn, (v) => { A.windOn = v; sa(); }),
-        el('p', { class: 'small muted', text: 'All music and sound is generated live by your browser. Audio starts after your first click or key press.' }));
+        el('p', { class: 'small muted', text: 'All music and sound is generated live by your browser. ' + (UI.touchOnly() ? 'Audio starts after your first tap.' : 'Audio starts after your first click or key press.') }));
     } else if (tab === 'controls') {
       const C = S.controls, dup = Input.conflicts();
       const rows = ACTIONS.map(([a, label]) => {

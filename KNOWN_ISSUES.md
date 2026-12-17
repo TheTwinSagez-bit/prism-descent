@@ -248,6 +248,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BN4 | P3 (mobile) | Keyboard wording left on touch-only devices (checkpoint hint, jump/fast-fall settings, How-to, Data tab) | ✅ fixed in 1.12.49 |
 | BN5 | P3 (mobile) | Results buttons can wrap their labels at narrow widths | ✅ fixed in 1.12.49 |
 
+## Found by regression pass BO (independent full review of `src/` on v1.12.49)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BO1 | P2 (touch) | A finger beside an elevated lane drives the sphere into the block's front face at 72+ u/s (worse at 30 fps): BN1 was incomplete | ✅ fixed in 1.12.50 |
+| BO2 | P2 (touch) | Touch steering in the air reaches only ≈73 % of a retarget before a hop lands; hops on zigzags fall | ✅ fixed in 1.12.50 |
+| BO3 | P2 (mobile) | The in-run mode / ghost line overlaps the score on portrait phones (Daily, Weekly, Practice, Time Trial) | ✅ fixed in 1.12.50 |
+| BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
+| BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
+
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |
 |---|---|---|---|

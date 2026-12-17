@@ -18,7 +18,7 @@ function load() {
   if (a < 0 || b < a) throw new Error('touch clamp not found in render.js');
   const L = /TOUCH_L:\s*([\d.]+)/.exec(rs);
   code += `\n;const Render = { TOUCH_L: ${L ? L[1] : 12}, ${rs.slice(a, b)} };\n`;
-  code += ';globalThis.__x = { Track, PHYS, ROW, Physics, SIM_DT, DEFAULT_SAVE, createRun, RunSim, Render };';
+  code += ';globalThis.__x = { Track, PHYS, ROW, Physics, SIM_DT, DEFAULT_SAVE, createRun, RunSim, Render, Bot };';
   vm.runInContext(code, ctx, { filename: 'touchsim.js' });
   return ctx.__x;
 }
@@ -30,22 +30,29 @@ const settings = () => JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
 
 // one run: finger(t) gives the finger's lateral position (beyond the track = held at the edge); returns falls (counted
 // with invincibility, so the run goes on) and whether / how a lethal run ended
-function ride(mode, S, seed, secs, finger, { ts = 1, lethal = false } = {}) {
+function ride(mode, S, seed, secs, finger, { ts = 1, lethal = false, fps = 60 } = {}) {
   const run = G.createRun(mode, S, seed, {}), st = run.st, P = run.P, ev = [];
   const opts = { lethal: true, invincible: !lethal, sens: 1 };
-  let falls = 0, acc = 0, holes = 0, split = -1e9, rec = 0;
-  for (let f = 0; f < secs * 60 && st.alive; f++) {
-    // a fall that starts where the track is split into lanes with a hole between them is the accepted BJ-n2 case (the
-    // finger points across the hole and the sphere goes where it is told); everything else counts
-    if (st.grounded) { for (let q = st.s; q <= st.s + 10; q += G.ROW) { const r = G.Track.rowAt(q); if (r && r.tiles.length > 1) { split = f; break; } } }
-    if (run.recovers > rec) { rec = run.recovers; if (f - split < 90) holes++; }
-    const xt = G.Render.touchClamp(st, finger(f / 60, st));
-    acc += 1 / 60;
+  let acc = 0, holes = 0, rec = 0, was = true, leave = null;
+  for (let f = 0; f < secs * fps && st.alive; f++) {
+    // a fall that leaves the track between two tiles at its own height (a hole between split lanes) is the accepted BJ-n2
+    // case: the finger points across the hole and the sphere goes where it is told; every other fall counts (pass BO:
+    // decided by the geometry where the sphere left the surface, not by whether the row has more than one tile)
+    if (was && !st.grounded) leave = { s: st.s, x: st.x, h: st.h };
+    was = st.grounded;
+    if (run.recovers > rec) {
+      rec = run.recovers; const r = leave && G.Track.rowAt(leave.s);
+      if (r) {
+        const level = r.tiles.filter((t) => Math.abs(Math.max(t.h0, t.h1) - leave.h) < 1.5);
+        if (level.some((t) => t.x1 <= leave.x + G.PHYS.R) && level.some((t) => t.x0 >= leave.x - G.PHYS.R) && !level.some((t) => t.x0 < leave.x && t.x1 > leave.x)) holes++;
+      }
+    }
+    const xt = G.Render.touchClamp(st, finger(f / fps, st));
+    acc += 1 / fps;
     while (acc >= G.SIM_DT - 1e-9 && st.alive) { acc -= G.SIM_DT; G.RunSim.step(run, G.Physics.aimSteer(st, P, xt, ts, 1), opts, ev, []); ev.length = 0; }
     G.Track.ensure(st.s + 300); G.Track.trim(Math.min(st.s - 40, st.lastSafe.s - 6));
   }
-  falls = run.recovers - holes; // RunSim counts each fall it recovers from (invincible)
-  return { falls, holes, alive: st.alive, cause: st.cause, s: Math.floor(st.s) };
+  return { falls: run.recovers - holes, holes, alive: st.alive, cause: st.cause, s: Math.floor(st.s) }; // RunSim counts each fall it recovers from (invincible)
 }
 const sides = (period) => (time) => (Math.floor(time / period) % 2 ? -12 : 12);
 
@@ -59,18 +66,18 @@ t('a finger switching sides every 1.7-2.5 s never steers the sphere under a rise
   // tunnel-only Practice courses: side ramps and roof strips rise beside the lane all the time (about 50 falls before)
   for (const tv of ['standard', 'wide', 'ramps', 'curved', 'sloped', 'chain', 'split', 'roofobs', 'holes', 'bridge', 'narrow']) for (const v of [30, 60]) {
     const S = settings(); Object.assign(S.practice, { segments: ['tunnel'], tunnel: tv, startSpeed: v, accel: 0, invincible: false, checkpoints: false });
-    const r = ride('practice', S, 'TU' + tv + v, 30, sides(1.7)); if (r.falls) bad.push(['tunnel ' + tv, v, r.falls]);
+    const r = ride('practice', S, 'TU' + tv + v, 30, sides(1.7)); if (r.falls) bad.push(['tunnel ' + tv, v, r.falls]); holes += r.holes;
   }
   // a sweep across a lane hole may drop the sphere into it (accepted, KNOWN_ISSUES BJ-n2) but only rarely
   ok(!bad.length && holes <= 3, 'falls: ' + JSON.stringify(bad) + ', lane-hole falls ' + holes + ' (max 3)');
 });
 
-t('terraces and raised lanes: a finger moving to the raised side never drives the sphere into its side face (lethal Practice, 25-60 u/s; pass BN)', () => {
+t('terraces and raised lanes: a finger moving to the raised side never drives the sphere into its side face (lethal Practice, 25-90 u/s, 60 and 30 fps; passes BN, BO)', () => {
   const bad = [];
-  for (const seg of ['terrace', 'elevated']) for (const v of [25, 40, 60]) for (let k = 0; k < 4; k++) {
+  for (const seg of ['terrace', 'elevated']) for (const v of [25, 40, 60, 78, 90]) for (const fps of [60, 30]) for (let k = 0; k < 4; k++) {
     const S = settings(); Object.assign(S.practice, { segments: [seg], tunnel: '', startSpeed: v, accel: 0, invincible: false, checkpoints: false });
-    const r = ride('practice', S, 'TR' + seg + v + k, 40, sides(1.7), { lethal: true });
-    if (!r.alive && (r.cause === 'wall' || r.cause === 'fall')) bad.push([seg, v, k, r.s, r.cause]);
+    const r = ride('practice', S, 'TR' + seg + v + k, 40, sides(1.7), { lethal: true, fps });
+    if (!r.alive && (r.cause === 'wall' || r.cause === 'fall')) bad.push([seg, v, fps, k, r.s, r.cause]);
   }
   ok(!bad.length, 'crashes: ' + JSON.stringify(bad));
 });
@@ -102,6 +109,17 @@ t('a hop from the edge while the finger is held beside the track lands on track 
 });
 // a jump press as the game makes it (buffered, applied by the physics on the next grounded step)
 function RunSim_jump(run) { G.Physics.requestJump(run.st); }
+
+t('hops on zigzags: a finger following the corridor reaches each turn by the landing (lethal Practice, 60-90 u/s; pass BO)', () => {
+  const bad = [];
+  for (const v of [60, 75, 90]) for (let k = 0; k < 3; k++) {
+    const S = settings(); Object.assign(S.practice, { segments: ['zigzag'], tunnel: '', startSpeed: v, accel: 0, invincible: false, checkpoints: false });
+    let f = 0;
+    const r = ride('practice', S, 'ZZ' + v + k, 30, (time, st) => { if (f++ % 61 === 30 && st.grounded) G.Physics.requestJump(st); return G.Bot.corr(st.s + 0.15 * st.vs, false) ?? 0; });
+    if (r.falls || r.holes) bad.push([v, k, r.falls + r.holes]);
+  }
+  ok(!bad.length, 'falls: ' + JSON.stringify(bad));
+});
 
 console.log(`touchsim: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

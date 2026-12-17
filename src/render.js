@@ -887,7 +887,7 @@ const Render = {
     // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
     // back over the track instead of falling back to ±TOUCH_L
     for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
-      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity;
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity; const bans = [];
       for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
         if (n && s > s0 + ahead) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
@@ -900,7 +900,7 @@ const Render = {
         }
         first = false;
         if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
-        ref = top;
+        const pref = ref; ref = top;
         if (s < s0 - 1e-9) { // rows between the sphere and the lead point carry the height forward, and a tile there that is
           // more than a step above the sphere is a wall beside it: the target stays on the sphere's side (pass BN: a raised
           // terrace lane ending within the lead distance let the target cross its side face)
@@ -908,6 +908,11 @@ const Render = {
             if (t.h0 + (t.h1 - t.h0) * f <= h0 + PHYS.STEP + 1e-6) continue;
             const d = t.mv ? Track.tileX(t, tm) : 0;
             if (t.x1 + d <= st.x) wl = Math.max(wl, t.x1 + d); else if (t.x0 + d >= st.x) wr = Math.min(wr, t.x0 + d);
+            else { // a raised block across the sphere's own line (pass BO: an elevated lane shorter than the lead distance at
+              // 72+ u/s): if it rises more than a step above the row before and its slab reaches the sphere, keep the target off it
+              const ht = t.h0 + (t.h1 - t.h0) * f;
+              if (ht > pref + PHYS.STEP + 1e-6 && ht - (t.th || PHYS.THICK) < h0 + 2 * PHYS.R) bans.push([t.x0 + d, t.x1 + d]);
+            }
           }
           continue;
         }
@@ -916,7 +921,13 @@ const Render = {
         if (nb - na < need) break;
         lo = na; hi = nb; n++;
       }
-      if (n) return clamp(clamp(x, lo + m, hi - m), wl + m, wr - m);
+      if (n) {
+        let y = clamp(clamp(x, lo + m, hi - m), wl + m, wr - m);
+        for (const [a, b] of bans) if (y > a - m && y < b + m) { // move to the nearer side of the block that is still in the window
+          const L = a - m, R = b + m; y = (Math.abs(y - L) <= Math.abs(y - R) && L >= lo + m) || R > hi - m ? L : R;
+        }
+        return y;
+      }
     }
     return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
   },

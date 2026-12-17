@@ -113,7 +113,7 @@ function audit(o) {
   // and no keyboard wording in the visible text either (pass BN)
   if (o.touchOnly) {
     const txt = (o.hud ? document.getElementById('app') : scope).innerText || '';
-    const kw = txt.match(/(?<!Deep )\b(Space|Esc|Escape|Enter|Tab)\b|[↑↓←→] \/ [WASD]\b|\bpress [A-Z]\b|\bthe ` key|\bkey(board)? shortcut/g);
+    const kw = txt.match(/(?<!Deep )\b(Space|Esc|Escape|Enter|Tab)\b|[↑↓←→] \/ [WASD]\b|\bpress [A-Z]\b|`|\bkey ?press|\bkey(board)? shortcut/g); // and the developer panel's ` key (pass BO)
     if (kw) probs.push(`keyboard wording shown on a touch-only device: ${[...new Set(kw)].join(', ')}`);
   }
   if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
@@ -177,6 +177,18 @@ function audit(o) {
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
     await check('practice-pause', () => Main.pause());
     await check('practice-results', () => { Main.resume(); Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    // the HUD in every mode that adds text beside the score (ghost gap, Weekly twist, checkpoints, Time Trial timer), with a
+    // six-digit score and a combo; then at the largest HUD scale and text size (pass BO: these overlapped on phones)
+    const hudRun = (mode, hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
+      Main.startRun('${mode}', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Main.run.dist = 1500; Main.run.bonus = 998499; /* (moving the sphere could drop it into a gap: the run would end) */
+      Main.run.combo = 5; Main.run.mult = 2.5; Render.ghost = ${mode === 'weekly' ? 'null' : '[Main.run.st.s - 23, 0, 0]'}; UI.updateHud(Main.run, 60);`;
+    for (const mode of ['daily', 'weekly', 'practice', 'timetrial']) await check('hud-' + mode, new Function(hudRun(mode, 1, 1)), { hud: true });
+    for (const mode of ['daily', 'timetrial']) await check('hud-' + mode + '-large', new Function(hudRun(mode, 1.6, 1.5)), { hud: true });
+    await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
+    await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
     if (V.touch) {
@@ -227,6 +239,28 @@ function audit(o) {
     }
     await ctx.close();
     return probs;
+  });
+  // the developer panel on a phone: inside the safe area, closes with its own button, touch-sized, no key wording (pass BO)
+  await extra('developer-panel-390x844', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    const cdp = await ctx.newCDPSession(page); try { await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } }); } catch (e) { /* older Chromium */ }
+    await page.goto('file://' + FILE);
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(() => {
+      Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.toggleDebug();
+      const d = document.getElementById('debug'), b = d && d.getBoundingClientRect(), x = d && d.querySelector('.dbg-x');
+      const small = d ? [...d.querySelectorAll('button, select')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent || e.tagName) : [];
+      const out = { open: !!d, inside: !!b && b.left >= 0 && b.right <= innerWidth && b.top >= 47 && b.bottom <= innerHeight - 34, close: !!x, small, text: d ? d.innerText : '' };
+      if (x) x.click(); out.closed = !document.getElementById('debug') && !Main.debug; return out;
+    });
+    await ctx.close();
+    const p = [];
+    if (!r.open || !r.close || !r.closed) p.push('the panel must open and close with its own button: ' + JSON.stringify({ open: r.open, close: r.close, closed: r.closed }));
+    if (!r.inside) p.push('the panel is not inside the safe area');
+    if (r.small.length) p.push('controls under 44 px: ' + r.small.join(', '));
+    if (/`|\bkey\b/.test(r.text)) p.push('keyboard wording in the panel: ' + r.text.slice(-80));
+    return p;
   });
   await browser.close();
   for (const f of failures) console.log('FAIL ' + f);

@@ -2241,6 +2241,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await ground(); const e0 = await st();
         await touch('touchStart', [[cx, cy]]); await touch('touchMove', [[cx + D * 1.2, cy - D * 1.2]]); await touch('touchMove', [[cx, cy]]);
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 400 }).catch(() => {});
+        // the two strokes stay further apart than the swipe window: within it, the line from the first stroke's corner to
+        // the second's end is straight down, a real down swipe (seen on a loaded runner when the sphere left the ground at once)
+        await p.waitForTimeout(Math.round(await p.evaluate(() => Input.SWIPE_T) * 1000) + 30);
         await touch('touchMove', [[cx + D * 1.2, cy + D * 1.2]]); const e1 = await st(); await p.waitForTimeout(300); const e2 = await st();
         ok(e2.hops === e0.hops && !e1.drop && e1.buf <= 0, 'diagonal strokes neither jump nor fast-fall: ' + JSON.stringify([e0, e1, e2]));
         // a slow vertical drift is steering noise, not a swipe
