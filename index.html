@@ -215,7 +215,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 
 /* results */
 .results { width: min(560px, 100%); margin: auto; }
-.big-score { font-size: calc(64px * var(--fs)); font-weight: 900; line-height: 1; color: var(--accent); }
+.big-score { font-size: min(calc(64px * var(--fs)), 14vw); /* an 8-digit score with large text fits a phone's width */ overflow-wrap: anywhere; font-weight: 900; line-height: 1; color: var(--accent); }
 .newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: #0b0816; font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
@@ -346,6 +346,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* in a run on a phone only the newest notification shows, so the pop-ups below it stay clear (pass BR6) */
 @media (max-width: 560px), (max-height: 500px) { #toasts.below-hud .toast:not(:last-child) { display: none; } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
+/* a short landscape view: a smaller score, so Retry stays on screen with large text and a new-best tag (seen on CI) */
+@media (max-height: 460px) { .results .big-score { font-size: min(calc(64px * var(--fs)), 14vw, 14vh); } .results h2 { font-size: min(calc(28px * var(--fs)), 9vh); } .res-main .btn.big { font-size: min(calc(20px * var(--fs)), 6vh); padding: 8px 18px; } .results > .row { margin-top: 4px !important; margin-bottom: 4px !important; } }
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
@@ -387,7 +389,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.57';
+const VERSION = '1.12.58';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5124,7 +5126,8 @@ const UI = {
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
+    // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
+    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main');
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }

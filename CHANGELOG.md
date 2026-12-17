@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.58] — 2026-12-17 — Results fit short landscape phones with large text
+
+A layout fix found through a CI failure on the leaderboard branch (the same layout is on `main`). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **(P3, mobile) On a short landscape phone with large text, Retry could fall below the fold on the results screen, and a long score with a new-best tag scrolled sideways on portrait phones.** At 568×320 with 150 % text Retry ended 3 px from the bottom edge, so a wrapped line pushed it off (seen on CI); with an 8-digit score and the new-best tag the results were 590 px wide on a 375 px screen. The score now scales with the screen's width (and height in short views), and short views use a smaller title and a regular-size Retry. Worst case measured: Retry ends at 292 of 320 px.
+- **(P3) On a tablet (and windows up to 900 px wide), a notification over the results or pause screen could cover part of a long score with large text:** there notifications now also go inside the panel, under Retry on results and at the top of pause, as on phones (the main menu keeps them floating above 560 px).
+
+### Tests
+- Layout (715 checks): results with 150 % text, an 8-digit new best and a long previous-best line: Retry on screen without scrolling, no sideways scrolling. v1.12.57's style.css fails it (Retry at 262–336 px at 568×320; 590 px wide at 375×667).
+- Browser: the keyboard fast-fall check resumes the run before its jump press and presses once more if no jump was made (v1.12.57 CI failed it once; not reproduced locally, most likely a headless focus pause).
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.57] — 2026-12-17 — Two-thumb hand-back, pop-up placement, results notifications (pass BU, clean)
 
 **Regression pass BU (on v1.12.56) was clean**: its fresh-clone suite passed in full and its independent review found no P0–P2. Clean-pass count: 1 of the 2 needed before v2.0.0 (on code without the leaderboard, which is still on its branch; v2.0.0 needs both passes on code that includes it). Its P3 findings are fixed here. Desktop controls, physics, scoring and ranked-run verification are unchanged.

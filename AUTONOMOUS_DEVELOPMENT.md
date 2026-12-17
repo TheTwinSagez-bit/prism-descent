@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.12.57, "Two-thumb hand-back, pop-up placement, results notifications (pass BU, clean)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.12.58, "Results fit short landscape phones with large text" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.12.57 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.12.58 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -119,6 +119,7 @@ The owner authorised an exception to the no-server / no-account / no-network rul
 Out of scope unless stability allows: engine-level changes (loops, gravity flips) and large new systems.
 
 ## Previous releases
+- v1.12.58, "Results fit short landscape phones with large text" ✅: results layout on short landscape phones.
 - v1.12.57, "Two-thumb hand-back, pop-up placement, results notifications (pass BU, clean)" ✅: pass BU (clean) P3 fixes.
 - v1.12.56, "Phone menu notifications under Play, second-thumb steering after a jump (pass BT)" ✅: pass BT fixes.
 - v1.12.55, "Retry above the fold, notifications on the phone menu (pass BS)" ✅: pass BS fixes.

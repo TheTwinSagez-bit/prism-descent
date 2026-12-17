@@ -220,9 +220,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       await landed(); await ev(() => { window.__lands.length = 0; });
       // hold S from the jump press itself (it only acts in the air): waiting to see the ball airborne can take
       // most of a short hop on a slow runner
-      await page.keyboard.press('ArrowUp');
-      if (hold) await page.keyboard.down('KeyS');
-      const done = await stepUntil('window.__lands.length > 0', 900); // up to 15 s of game time
+      // a headless focus change can pause the run as the key arrives (the press is then not a jump): resume first, and press
+      // again if no jump was made (seen once on CI)
+      let done = false;
+      for (let attempt = 0; attempt < 2 && !done; attempt++) {
+        if (attempt) { if (hold) await page.keyboard.up('KeyS'); await landed(); }
+        const h0 = await ev(() => { if (Main.state === 'paused') Main.resume(); return Main.run.hops; });
+        await page.keyboard.press('ArrowUp');
+        if (hold) await page.keyboard.down('KeyS');
+        if (!(await stepUntil(`Main.run.hops > ${h0}`, 30))) continue;
+        done = await stepUntil('window.__lands.length > 0', 900); // up to 15 s of game time
+      }
       if (hold) await page.keyboard.up('KeyS');
       ok(done, 'landed after the jump: ' + await ev(() => JSON.stringify([Main.state, Main.run.st.grounded, Main.run.st.h, Main.run.hops])));
       return ev(() => window.__lands[0]);

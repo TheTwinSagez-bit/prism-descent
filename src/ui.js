@@ -50,7 +50,8 @@ const UI = {
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
+    // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
+    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main');
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
