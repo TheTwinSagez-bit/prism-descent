@@ -23,6 +23,8 @@
 | 1.12.0 | Weekly Challenge: one course per ISO week with a weekly rule twist | ✅ |
 | 1.13.0 | Online Daily leaderboard (owner decision 2026-12-16): optional accounts, server-verified Daily scores synced across devices; mock backend until the owner sets up free-tier hosting. Phases 1–2 (shared scoring, Daily recording, verifier) done in 1.12.41 | 🟡 |
 | 1.14.0 | Depth & Feedback (refinement directive): lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home-screen support | ✅ (unit + browser + deploy + goldens) · 🟡 real iPhone / Android look and frame rate |
+| 1.14.1 | Review fixes (passes BY, BZ, CA): two-tone warning diamonds, streak placement, online robustness, 44 px touch sliders | ✅ (fresh-clone run-all) |
+| 1.15.0 | Mid-ground towers (refinement B2) | ✅ (browser test, abbench) · 🟡 real-device look |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ⬜ |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

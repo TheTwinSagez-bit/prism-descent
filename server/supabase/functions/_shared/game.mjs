@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.14.1';
+const VERSION = '1.15.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

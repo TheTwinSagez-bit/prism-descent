@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.15.0] — 2026-12-17 — Mid-ground towers
+
+Refinement item B2 (the review's "more detailed environments" and "stronger sense of speed"): the skyline is painted far away and travels with the camera, so nothing beside the track went past the player. Presentation only: courses, physics, scoring, replays and ranked verification are unchanged (replay and score goldens pass untouched).
+
+### Added
+- **Towers in the void beside the track:** dark monoliths with lit edges, anchored to the course, so they stream past at speed and give the world depth. They take the biome's shape (spires, slender monoliths…) and the theme's colours, and fade with the track's fog.
+- **Fair by construction:** every tower stays at least 14 m clear of every part of the track within 320 m either way (rows generated later are checked as they appear), its top stays below the track (taller biomes extend towers downward), and one the sphere or ghost comes near is hidden. Placed with their own hash, never the course's random numbers, so a seed always shows the same towers.
+- Off on Ultra Low; at most 24 / 44 / 64 on Low / Medium / High+ (about 10 are drawn at a time). One extra draw call.
+
+### Tests
+- Browser test: over seeded Classic runs on Medium and High, no tower comes within 12 m of any tile edge and none near the track rises above it; the same seed places the same towers; none on Ultra Low (mutation-checked: fails with the clearance reduced or the tops raised).
+- Interleaved A/B (`tests/abbench.js`, software rendering) against 1.14.1: B/A 1.027. A version with lit windows measured 1.055–1.062 and was not shipped.
+
 ## [1.14.1] — 2026-12-17 — Review fixes: warning colours, streaks, online robustness, touch targets
 
 The findings of regression passes BY (two left open in 1.14.0), BZ and CA. No change to courses, physics, scoring or ranked verification.

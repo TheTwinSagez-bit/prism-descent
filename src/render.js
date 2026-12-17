@@ -319,6 +319,53 @@ const Render = {
   },
   // the spheres a decoration must not cut through: the player's (Render._ball, set by frame) and the ghost's
   // (Render.ghost, [s, x, h]); each as [s, x, centre height]. Shared buffers: no garbage per frame
+  // ---- mid-ground towers (refinement B2) ----
+  MID_EVERY: 12, MID_CLEAR: 14, MID_LOOK: 160,
+  _rowHW(r) { if (r._hw == null) { let m = 3; for (const t of r.tiles) m = Math.max(m, Math.abs(t.x0), Math.abs(t.x1)); if (r.tubes) for (const tb of r.tubes) m = Math.max(m, Math.abs(tb[0]), Math.abs(tb[1])); r._hw = m + TUN.WT; } return r._hw; },
+  _midPlan(i, r) {
+    if (r._mid) return r._mid;
+    const hs = (k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    let top = -1e9; for (const t of r.tiles) top = Math.max(top, t.h0, t.h1); if (top < -1e8) top = 0;
+    const hw = Render._rowHW(r), s = r.s0 + ROW / 2, out = [];
+    for (const sd of [-1, 1]) {
+      if (hs(sd + 3) < 0.3) continue; // irregular spacing
+      const w = 3 + hs(sd + 5) * 6, d = 3 + hs(sd + 7) * 6, rho = Math.hypot(w, d) * 0.5 * 1.45; // 1.45: the widest biome (wMul 1.4)
+      const x = sd * (hw + Render.MID_CLEAR + rho + hs(sd + 9) * 45);
+      const p = { s, x, top: top - 3 - hs(sd + 11) * 9, w, h: 70 + hs(sd + 13) * 90, d, seed: hs(sd + 15) * 100, rho, ok: true, lo: i + 1, hi: i - 1, wp: [0, 0, 0], rh: [0, 0] };
+      const b = Render._b2 || (Render._b2 = new Array(9).fill(0));
+      Track.world(s, 0, p.top, p.wp, b); const rl = Math.hypot(b[3], b[5]) || 1; p.rh[0] = b[3] / rl; p.rh[1] = b[5] / rl;
+      p.wp[0] += p.rh[0] * x; p.wp[2] += p.rh[1] * x;
+      out.push(p);
+    }
+    return (r._mid = out);
+  },
+  // a tower stays only if no part of the track within MID_LOOK rows either way comes within MID_CLEAR m of it
+  // (horizontally); rows generated later are checked as they appear
+  _midClear(p, i) {
+    if (!p.ok) return false;
+    const base = Track.base, last = base + Track.rows.length - 1, c = Render._cp || (Render._cp = [0, 0, 0]);
+    const chk = (k) => { const r = Track.row(k); if (!r) return true; Track.world(r.s0 + ROW / 2, 0, 0, c);
+      return Math.hypot(c[0] - p.wp[0], c[2] - p.wp[2]) >= Render._rowHW(r) + Render.MID_CLEAR + p.rho; };
+    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!chk(k)) return (p.ok = false); p.lo = k; }
+    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return (p.ok = false); p.hi = k; }
+    return true;
+  },
+  _midRow(i, r, nm, MAXM) {
+    const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
+    for (const p of Render._midPlan(i, r)) {
+      if (nm >= MAXM || !Render._midClear(p, i)) continue;
+      let near = false; // the sphere (or ghost) never passes through one: hidden meanwhile, like other decorations
+      for (const b of Render._bodies()) if (Math.abs(b[0] - p.s) < p.rho + 1.5 && Math.abs(b[1] - p.x) < p.rho + 1.5 && b[2] < p.top + 1) near = true;
+      if (near) continue;
+      const o = nm * 16, rx = p.rh[0], rz = p.rh[1];
+      a[o] = rx * p.w; a[o + 1] = 0; a[o + 2] = rz * p.w; a[o + 3] = 0;
+      a[o + 4] = 0; a[o + 5] = p.h; a[o + 6] = 0; a[o + 7] = 0;
+      a[o + 8] = -rz * p.d; a[o + 9] = 0; a[o + 10] = rx * p.d; a[o + 11] = 0;
+      a[o + 12] = p.wp[0] - O[0]; a[o + 13] = p.wp[1] - p.h - O[1]; a[o + 14] = p.wp[2] - O[2]; a[o + 15] = 1;
+      Render._attr(M, 'iData', nm, p.w, p.h, p.d, p.seed); nm++;
+    }
+    return nm;
+  },
   _bodies() {
     const out = Render._bod || (Render._bod = []), b = Render._ball, g = Render.ghost; out.length = 0;
     if (b) { const p = Render._bp || (Render._bp = [0, 0, 0]); p[0] = b.s; p[1] = b.x; p[2] = b.h + PHYS.R; out.push(p); }
@@ -343,7 +390,8 @@ const Render = {
   _ball: null,
   updateTrack(sFrom, sTo, time) {
     const T = Render.T;
-    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0;
+    let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0, nm = 0;
+    const MAXM = Render.mid && Render.mid.visible ? Render.midMax || 0 : 0;
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible && Render.routeOn !== false;
@@ -364,6 +412,7 @@ const Render = {
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
+      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM);
       for (const o of r.obs) {
         if (o.broken) continue;
         const os = r.s0 + o.so;
@@ -434,6 +483,7 @@ const Render = {
     const fin = (m, n, attrs) => { m.count = n; up(m.instanceMatrix, n); for (const a of attrs) up(m.geometry.attributes[a], n); };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
     fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
+    if (Render.mid) fin(Render.mid, nm, ['iData']);
     Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
   },
 
@@ -838,6 +888,18 @@ const Render = {
     }
     city.frustumCulled = false; city.renderOrder = 99; // after the track, before the sky (early-z saves fill)
     Render.city = city; Render.scene.add(city);
+    // mid-ground towers (refinement B2): anchored to the course beside it, rising out of the void with their tops below
+    // the track, so they stream past at speed; same biome shapes and theme colours as the skyline, faded like the track.
+    // Presentation only: placed with their own hash (never the course RNG) and kept clear of every part of the track.
+    // No lit windows or bands (dark monoliths with lit edges): window shading cost about 3 % of frame time in software GL
+    const MN = 64, mgeo = geo.clone(); mgeo.setAttribute('iData', new THREE.InstancedBufferAttribute(new Float32Array(MN * 4), 4));
+    const mmat = city.material.clone(); mmat.uniforms = Object.assign({}, Render.cityU, { fogD: Render.U.fogD, win: { value: 0 }, band: { value: 0 } });
+    // taller biomes extend these downward (into the void), so the tops stay below the track and never block the view ahead
+    mmat.vertexShader = mmat.vertexShader.replace('p.y *= hMul;', 'p.y = 1.0 - (1.0 - p.y) * hMul;');
+    mmat.fragmentShader = mmat.fragmentShader.replace('if (abs(vN.y) < 0.5) {', 'if (win > 0.001 && abs(vN.y) < 0.5) {').replace('uniform vec3 cBody', GLSL_FOG + '\n uniform vec3 cBody')
+      .replace('1.0 - exp(-fogD * fogD * vDist * vDist)', 'clamp(fogF(vDist, fogD) * 1.1 + 0.1, 0.0, 1.0)');
+    const mid = new THREE.InstancedMesh(mgeo, mmat, MN); mid.count = 0; mid.frustumCulled = false; mid.renderOrder = 98;
+    Render.mid = mid; Render.scene.add(mid);
     // ambient motes around the camera
     const M = 260, mp = new Float32Array(M * 3);
     for (let i = 0; i < M * 3; i++) mp[i] = (Math.random() - 0.5) * 60;
@@ -919,6 +981,7 @@ const Render = {
     Render.stars.visible = g.detail >= 1;
     Render.city.visible = g.detail >= 1;
     Render.city.count = [0, 60, 110, 160][g.detail];
+    Render.mid.visible = g.detail >= 1; Render.midMax = [0, 24, 44, 64][g.detail];
     Render.motes.visible = g.detail >= 2 && g.particles > 0;
     // rebuild GPU resources only when what they depend on changed: dragging the FOV, text-size or HUD sliders calls
     // this on every input event (pass V)

@@ -4,6 +4,9 @@ Target: a steady 60 fps on low-end Chromebooks with the Automatic preset, and no
 
 **Honesty note:** no measurement here comes from a physical Chromebook or phone. All numbers are from headless Chromium using SwiftShader, a software GPU running in a container. JS times are meaningful for comparison. GPU-side "frame" times under SwiftShader are CPU-emulated and wildly pessimistic for real GPUs, so treat them as relative only. Real-hardware checks are listed in DEVELOPMENT.md → *Needs real hardware*.
 
+## v1.15.0 check (mid-ground towers)
+Interleaved A/B (`tests/abbench.js`, SwiftShader, 1280×720, Medium, `Main.update` per frame) against v1.14.1: B/A **1.027**. The first version, with lit windows on the towers, measured 1.055 / 1.062 / 1.062 and was changed before release. Tower placement JS: about 0.008 ms per frame (measured in-page). About 10 towers are drawn at a time; one extra draw call. Software rendering only: no real-device frame rate is claimed.
+
 ## How to measure
 - `node tests/browser.js` reports the JS cost of `Main.update` per frame, the heap before and after a 60 s soak with 25 restarts, and GPU object counts.
 - **Comparing two builds:** `node tests/abbench.js <url A> <url B>` (build both first; use `git worktree` for the old one). It runs two browser sessions with the builds swapped between page slots, and reports each build's median `Main.update` time. **Why the swap matters:** an A/A check (the same build in both slots, v1.8.0 code) measured 18.1 ms in the first page and 14.1 ms in the second. That is a slot bias of about 4 ms, larger than most real differences.

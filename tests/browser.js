@@ -2275,6 +2275,41 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.n >= 8 && r.two >= r.flat * 0.85 && r.two >= 2 && r.lo2 <= r.loF + 1, `${theme}/${seg}: two-tone median ${r.two.toFixed(2)} vs flat ${r.flat.toFixed(2)}, under 1.5:1 ${r.lo2} vs ${r.loF} (n ${r.n})`);
     }
   });
+  await t('mid-ground towers: clear of every part of the track, below it, same per seed, off on Ultra Low (refinement B2)', async () => {
+    const r = await page.evaluate(() => {
+      const runOnce = (seed, preset) => {
+        Save.data.settings.gfx.preset = preset; Main.applySettings();
+        Main.startRun('classic', { instant: true, skipTutorial: true, seed }); Main.autopilot = true; Main.cdT = -1e6;
+        const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin, c = [0, 0, 0], seen = [];
+        let near = 1e9, above = -1e9, n = 0, frames = 0;
+        for (let f = 0; f < 30 * 30 && Main.run && Main.run.st.alive; f++) {
+          Main.paused = false; Main.update(1 / 30); if (f % 30) continue; frames++;
+          for (let k = 0; k < M.count; k++) {
+            const o = k * 16, x = a[o + 12] + O[0], yTop = a[o + 13] + a[o + 5] + O[1], z = a[o + 14] + O[2], w = Math.hypot(a[o], a[o + 2]), d = Math.hypot(a[o + 8], a[o + 10]);
+            const rho = Math.hypot(w, d) * 0.5 * 1.45; n++;
+            if (f % 150 === 0) seen.push([Math.round(x), Math.round(z)].join(','));
+            for (let i = Track.base; i < Track.base + Track.rows.length; i++) { const row = Track.row(i); if (!row) continue;
+              for (const tl of row.tiles) for (const tx of [tl.x0, tl.x1]) { Track.world(row.s0 + ROW / 2, tx, Math.max(tl.h0, tl.h1), c);
+                const hd = Math.hypot(c[0] - x, c[2] - z) - rho; if (hd < near) near = hd; if (hd < 20 && yTop - c[1] > above) above = yTop - c[1]; } }
+          }
+        }
+        const dist = Main.run ? Main.run.st.s : 0; Main.autopilot = false; Main.quitToMenu();
+        return { near, above, n, frames, seen: seen.join(' '), dist };
+      };
+      const A = runOnce('B2-TEST-1', 'medium'), B = runOnce('B2-TEST-1', 'medium'), C = runOnce('B2-TEST-2', 'high');
+      Save.data.settings.gfx.preset = 'ultralow'; Main.applySettings(); Main.startRun('classic', { instant: true, skipTutorial: true, seed: 'B2-TEST-1' });
+      for (let f = 0; f < 120; f++) { Main.paused = false; Main.update(1 / 60); }
+      const ul = Render.mid.visible ? Render.mid.count : 0; Main.quitToMenu(); Save.data.settings.gfx.preset = 'medium'; Main.applySettings();
+      return { A, B, C, ul };
+    });
+    for (const [k, x] of [['A', r.A], ['C', r.C]]) {
+      ok(x.n > x.frames * 3, `${k}: towers are drawn (${x.n} over ${x.frames} frames, ${Math.round(x.dist)} m)`);
+      ok(x.near >= 12, `${k}: a tower comes within ${x.near.toFixed(1)} m of the track's edge`);
+      ok(x.above <= 0, `${k}: a tower near the track rises ${x.above.toFixed(1)} m above it`);
+    }
+    ok(r.A.seen === r.B.seen && r.A.seen.length > 0, 'the same seed places the same towers');
+    ok(r.ul === 0, 'no towers on Ultra Low: ' + r.ul);
+  });
   await t('speed streaks start above the eye line or far to the side, never over the track ahead (pass BZ a-1)', async () => {
     const bad = await page.evaluate(() => { const q = [0, 0, 0]; let n = 0; for (let i = 0; i < 4000; i++) { Render._streakSpawn(q, i % 2 === 0); if (!(q[1] >= 1.5 || Math.abs(q[0]) >= 14) || q[2] > -2) n++; } return n; });
     ok(bad === 0, bad + ' of 4000 streaks start over the track');
