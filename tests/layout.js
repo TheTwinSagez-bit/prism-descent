@@ -87,7 +87,7 @@ function audit(o) {
     if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) probs.push(`${name(e)} text overflows its button (${e.scrollWidth} > ${e.clientWidth})`);
     // 4. touch target size
     if (o.touch) {
-      const min = e.matches('.btn, .x, .hud-pause, .tbtn, summary, select, input[type=text], input[type=number]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
+      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
       if (r.height < min - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.height)}px tall (touch minimum ${min})`);
     }
   }
@@ -129,15 +129,12 @@ function audit(o) {
     const lim = Math.min(e.getBoundingClientRect().right, clip.getBoundingClientRect().right - cut);
     if (rg.getBoundingClientRect().right > lim + 0.5) probs.push('ghost gap cut short: ' + JSON.stringify(e.textContent));
   }
-  // a notification never covers the score, the headline, the countdown, the main button or the pause button (pass BQ7;
-  // notifications take no taps, and for their 4 s other buttons may sit under them)
+  // a floating notification never covers the score, a headline, the countdown, a button, the pause button or a pop-up
+  // (passes BQ7, BR5, BR6; on phones the results and pause screens put them inside the panel instead)
   for (const tt of [...document.querySelectorAll('#toasts .toast')].filter(shown)) {
     const a = tt.getBoundingClientRect();
-    for (const e of [...document.querySelectorAll('#hud .hud-score, #ui h2, #ui .big-score, #ui .btn.primary, #ui .count, #ui .touch-hint, #hud .hud-pause')].filter(shown)) {
+    for (const e of [...document.querySelectorAll('#hud .hud-score, #ui h2, #ui .big-score, #ui .btn, #ui .count, #ui .touch-hint, #hud .hud-pause, #hud .pop')].filter(shown)) {
       const b = e.getBoundingClientRect(), w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-      // (accepted BQ7-n: on 320 × 568-class screens there is no free strip on the results screen, so a notification may sit
-      // over part of Retry for its 4 s; it takes no taps)
-      if (e.matches('.btn.primary') && Math.min(innerWidth, innerHeight) <= 320 && UI.current === 'results') continue;
       if (w > 2 && h > 2) probs.push('notification over ' + name(e) + ` (${Math.round(w)}×${Math.round(h)}px)`);
     }
     if (a.right > innerWidth + 0.5 || a.left < -0.5) probs.push('notification off screen');
@@ -194,7 +191,7 @@ function audit(o) {
     await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
     // a run: HUD while playing, the countdown, pause, results
     // (the HUD laid out as it is a frame later: its line under the score filled in; pass BP3)
-    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); UI.updateHud(Main.run, 60); });
+    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); Main.cdT = -1e6; /* the countdown holds its number: a new one zooms in from 1.6x (pass BR suite) */ UI.updateHud(Main.run, 60); });
     await check('countdown', null, { hud: true });
     await page.evaluate(() => { for (let i = 0; i < 600 && Main.state !== 'playing'; i++) Main.update(1 / 60); for (let i = 0; i < 30; i++) Main.update(1 / 60); });
     await check('hud', null, { hud: true });
@@ -214,13 +211,13 @@ function audit(o) {
     for (const mode of ['daily', 'timetrial']) await check('hud-' + mode + '-large', new Function(hudRun(mode, 1.6, 1.5)), { hud: true });
     // the countdown and a 'Go!' pop-up over a daily HUD at the largest scales (pass BP3, BP7)
     const cdRun = (hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
-      Main.startRun('daily'); Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [Main.run.st.s - 23, 0, 0]; UI.updateHud(Main.run, 60);`;
+      Main.startRun('daily'); Main.cdT = -1e6; Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [Main.run.st.s - 23, 0, 0]; UI.updateHud(Main.run, 60);`;
     await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
     await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
     await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
     // notifications (an achievement and a new best) during a run at the largest scales and on the results screen (pass BQ7);
     // the slide-in is skipped to its resting place
-    const toastJs = "UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
+    const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI.pop('Go!', true); UI.pop('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
     await check('toast-hud-daily-large', new Function(hudRun('daily', 1.6, 1.5) + toastJs), { hud: true });
     await check('toast-results', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs), { keys: true, screen: 'results' });
     await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));

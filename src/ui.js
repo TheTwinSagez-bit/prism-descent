@@ -33,7 +33,7 @@ const UI = {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
     UI.root.textContent = '';
-    UI.current = name; $('#toasts').classList.toggle('at-results', name === 'results' || name === 'pause');
+    UI.current = name; UI._inl = null;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -43,6 +43,12 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
+    // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
+    // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
+    if ((name === 'results' || name === 'pause') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
+      const panel = node.querySelector('.panel');
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); panel.prepend(UI._inl); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+    }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
@@ -79,12 +85,16 @@ const UI = {
       el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
   },
   wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
+  // a notification: floating for 4 s, or in the open phone results / pause panel until it closes (UI.show)
+  _putToast(t) {
+    const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
+    for (const o of box.children) if (o.textContent === t.textContent) o.remove();
+    box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
+    while (box.children.length > 3) box.firstChild.remove();
+  },
   toast(msg, title) {
     const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
-    for (const o of $('#toasts').children) if (o.textContent === t.textContent) o.remove();
-    $('#toasts').append(t);
-    setTimeout(() => t.remove(), 4200);
-    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+    UI._putToast(t);
   },
   // Custom → Course codes: name, per-course best, copy code / link, load a code
   coursePanel(C) {
@@ -120,8 +130,7 @@ const UI = {
     const rewards = UI.rewards(a[0]);
     const t = el('div', { class: 'toast' }, el('span', { html: Progress.icon(a, 34, true) }), el('div', null, el('b', { text: 'Achievement unlocked' }), el('span', { text: a[1] }),
       rewards.length ? el('small', { style: { display: 'block', opacity: 0.85 }, text: 'Reward: ' + rewards.join(', ') + ' (Studio)' }) : null));
-    $('#toasts').append(t); setTimeout(() => t.remove(), 4200);
-    while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+    UI._putToast(t);
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
@@ -357,6 +366,9 @@ const UI = {
     return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
   },
   pop(text, big) {
+    // below any notification showing in a run (pop-ups rise 24 px as they fade; pass BR6)
+    const T = $('#toasts'), vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => c.offsetParent !== null) : [];
+    UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - UI.hudEl.getBoundingClientRect().top + 30)}px)` : '';
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();

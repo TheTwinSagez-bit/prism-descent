@@ -250,7 +250,8 @@ const Input = {
   _touchUp(id) {
     const T = Input.touch; T.pts.delete(id); T.order = (T.order || []).filter((k) => k !== id && T.pts.has(k));
     // the steering finger lifted: a finger still down steers at its own position, otherwise touch steering stops
-    if (T.dragId === id) { T.dragId = T.order.length ? T.order[T.order.length - 1] : null; const q = T.dragId != null && T.pts.get(T.dragId); if (q) q.pend = false; }
+    // (through _take, so older pending fingers are settled too and never take it from the new one; pass BR3)
+    if (T.dragId === id) { if (T.order.length) Input._take(T.order[T.order.length - 1]); else T.dragId = null; }
   },
   _th: null,
   // a canvas replaced during a run (Automatic quality dropping anti-aliasing) still receives the events of fingers that
