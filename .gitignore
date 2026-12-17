@@ -3,3 +3,4 @@ node_modules/
 .DS_Store
 *.log
 _site/
+tests/out/

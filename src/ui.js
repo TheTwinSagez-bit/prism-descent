@@ -167,6 +167,10 @@ const UI = {
     const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
+  // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
+  canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
+  // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
+  touchOnly() { return !!(window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches); },
   fullscreen() {
     try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -361,7 +365,7 @@ function dailyCard() {
 }
 function menuCards() {
     const D = Save.data, lr = D.lastRun;
-    const tips = ['Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tips = [UI.touchOnly() ? 'Swipe down in the air to fast-fall onto a landing.' : 'Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
       dailyCard(),
@@ -407,7 +411,7 @@ const SCREENS = {
           el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
-            el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen')),
+            UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           el('div', { class: 'nav' }, nav.map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : ''), id: 'nav-' + id, onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
@@ -644,10 +648,11 @@ const SCREENS = {
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
       });
-      body.append(...[dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
+      // keyboard rebinding: hidden on touch-only devices (no keyboard to bind)
+      body.append(...[el('div', { class: 'kbd-only' }, dup.size ? el('p', { class: 'warn', text: `Duplicate bindings: ${[...dup].map(keyName).join(', ')} — the first action listed wins. Rebind one of them.` }) : null,
         el('p', { class: 'small muted', text: 'Click a key slot, then press the new key. Backspace clears a slot, Escape cancels.' }),
         el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Action' }), el('th', { text: 'Key 1' }), el('th', { text: 'Key 2' }))), el('tbody', null, rows))),
-        el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults')),
+        el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults'))),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
         W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
@@ -705,7 +710,7 @@ const SCREENS = {
     return UI.wide('How to play',
       el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
       el('h3', { text: 'Controls' }),
-      el('table', null, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
+      el('table', { class: 'kbd-only' }, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
       el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
@@ -739,7 +744,7 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
-        el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen'),
+        UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
   countdown(d) { return el('div', { class: 'center', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -769,7 +774,7 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
-      el('p', { class: 'small muted', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
+      el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };

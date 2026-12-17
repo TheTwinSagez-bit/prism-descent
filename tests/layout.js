@@ -1,0 +1,225 @@
+// Responsive-layout regression test (iPhone report, v1.12.47): every screen, menu, settings tab, results screen and the
+// in-run HUD at phone sizes in portrait and landscape, with emulated iOS safe-area insets, a changing browser
+// toolbar height and orientation changes, plus desktop sizes. Checks, per screen:
+//   - nothing is out of reach: every control and card can be scrolled fully into the safe area, and is not covered;
+//   - no overlaps between controls / cards / panels that are not nested in each other;
+//   - no sideways overflow, no text spilling out of its button;
+//   - touch targets are comfortably sized on touch devices;
+//   - no keyboard-shortcut labels on touch-only devices (they stay on desktop).
+// Browser emulation only (Chromium); it is not a substitute for a physical iPhone. SHOTS=1 saves screenshots.
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const { chromium } = require('playwright');
+const FILE = path.resolve(__dirname, '..', process.env.FILE || 'index.html');
+const OUT = path.join(__dirname, 'out', 'layout');
+const SHOTS = !!process.env.SHOTS;
+if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+
+// iPhone-like sizes (CSS px) with their safe areas; landscape puts the notch at the side
+const PHONES = [[375, 667, 20, 0], [390, 844, 47, 34], [393, 852, 59, 34], [402, 874, 62, 34], [430, 932, 59, 34], [320, 568, 20, 0]];
+const VIEWS = [];
+for (const [w, h, top, bot] of PHONES) {
+  VIEWS.push({ name: `${w}x${h}`, w, h, touch: true, inset: { top, bottom: bot, left: 0, right: 0 } });
+  VIEWS.push({ name: `${h}x${w}`, w: h, h: w, touch: true, inset: { top: 0, bottom: bot ? 21 : 0, left: top > 20 ? top : 0, right: top > 20 ? top : 0 } });
+}
+VIEWS.push({ name: 'desktop-1280x720', w: 1280, h: 720, touch: false, inset: null });
+VIEWS.push({ name: 'desktop-1920x1080', w: 1920, h: 1080, touch: false, inset: null });
+VIEWS.push({ name: 'tablet-820x1180', w: 820, h: 1180, touch: true, inset: { top: 24, bottom: 20, left: 0, right: 0 } });
+
+let pass = 0, fail = 0, noInsets = false;
+const failures = [];
+
+// runs in the page: audits the current screen; returns a list of problems
+function audit(o) {
+  const probs = [];
+  const W = innerWidth, H = innerHeight;
+  const cs = getComputedStyle(document.documentElement);
+  const px = (v) => parseFloat(v) || 0;
+  // the safe area the test asked for (env() is what the page sees; read it through a probe element)
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.append(probe);
+  const ps = getComputedStyle(probe), safe = { t: px(ps.paddingTop), r: px(ps.paddingRight), b: px(ps.paddingBottom), l: px(ps.paddingLeft) };
+  probe.remove();
+  const root = document.querySelector('#ui .screen');
+  const name = (e) => (e.id ? '#' + e.id : '') + '.' + [...e.classList].join('.') + ' "' + (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28) + '"';
+  const shown = (e) => { if (!e.isConnected || e.closest('[hidden]')) return false; for (let n = e; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; } const d = e.closest('details'); if (d && !d.open && !e.closest('summary') && e !== d) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // a rect clipped by every scrolling / clipping ancestor (what is actually visible)
+  const vis = (e) => {
+    const r = e.getBoundingClientRect(); let x0 = r.left, y0 = r.top, x1 = r.right, y1 = r.bottom;
+    for (let n = e.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') { const q = n.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); }
+    }
+    x0 = Math.max(x0, 0); y0 = Math.max(y0, 0); x1 = Math.min(x1, W); y1 = Math.min(y1, H);
+    return x1 - x0 > 0.5 && y1 - y0 > 0.5 ? { x0, y0, x1, y1 } : null;
+  };
+  // 1. sideways overflow
+  if (document.documentElement.scrollWidth > W + 1) probs.push(`page is ${document.documentElement.scrollWidth}px wide (viewport ${W})`);
+  for (const s of document.querySelectorAll('.screen, .screen .body, .studio .side .body')) if (shown(s) && s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflowX !== 'hidden') probs.push(`${name(s)} scrolls sideways (${s.scrollWidth} > ${s.clientWidth})`);
+  if (!o.hud && !root) { probs.push('no screen'); return probs; }
+  const scope = o.hud ? document.getElementById('app') : root;
+  const CTRL = 'button, input:not([type=hidden]), select, textarea, summary, a[href]';
+  const ctrls = [...scope.querySelectorAll(CTRL)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')));
+  // 2. reach: each control can be scrolled fully into the safe area and is the topmost thing there
+  for (const e of ctrls) {
+    if (o.hud && !e.closest('#hud, #touchpad')) continue;
+    const inScroll = e.closest('.scroll'); // wide tables scroll sideways inside their box: horizontal reach is by design
+    e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const r = e.getBoundingClientRect();
+    const fitsH = r.height <= H - safe.t - safe.b, fitsW = r.width <= W - safe.l - safe.r;
+    if (fitsH && (r.top < safe.t - 0.5 || r.bottom > H - safe.b + 0.5)) probs.push(`${name(e)} cannot be scrolled clear of the top/bottom edge or safe area (top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)}, safe ${safe.t}/${safe.b}, viewport ${H})`);
+    if (fitsW && !inScroll && (r.left < safe.l - 0.5 || r.right > W - safe.r + 0.5)) probs.push(`${name(e)} sits outside the left/right edge or safe area (${Math.round(r.left)}..${Math.round(r.right)}, safe ${safe.l}/${safe.r}, viewport ${W})`);
+    const v = vis(e);
+    if (!v) { probs.push(`${name(e)} is clipped away by its container`); continue; }
+    // topmost at five points inside the visible part
+    const pts = [[0.5, 0.5], [0.15, 0.25], [0.85, 0.25], [0.15, 0.75], [0.85, 0.75]];
+    let covered = null;
+    for (const [fx, fy] of pts) {
+      const x = v.x0 + (v.x1 - v.x0) * fx, y = v.y0 + (v.y1 - v.y0) * fy;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && hit !== e && !e.contains(hit) && !(e.tagName === 'INPUT' && hit.tagName === 'LABEL' && hit.contains(e))) { covered = hit; break; }
+    }
+    if (covered && !covered.closest('#toasts')) probs.push(`${name(e)} is covered by ${name(covered)}`);
+    // 3. text spilling out of its button
+    if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) probs.push(`${name(e)} text overflows its button (${e.scrollWidth} > ${e.clientWidth})`);
+    // 4. touch target size
+    if (o.touch) {
+      const min = e.matches('.btn, .x, .hud-pause, .tbtn, summary, select, input[type=text], input[type=number]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
+      if (r.height < min - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.height)}px tall (touch minimum ${min})`);
+    }
+  }
+  // 5. overlaps between boxes that are not nested (scroll positions: compare everything at the screen's top, then in
+  //    each box's own scrolled-into-view position, so content below the fold is checked too)
+  const BOX = CTRL + ', .card, .panel, .stat, .kv > div, .logo, h2, .hud-score, .hud-left, .hud-right, .speedo, .combo, .count, .touch-hint, .menu-cards';
+  const boxes = [...scope.querySelectorAll(BOX)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')) && !(e.matches('.combo') && !e.textContent.trim()));
+  const seen = new Set();
+  const overlapPass = () => {
+    const rs = boxes.map((e) => [e, vis(e)]).filter((x) => x[1]);
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+      const [a, A] = rs[i], [b, B] = rs[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const ox = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0), oy = Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0);
+      if (ox > 2 && oy > 2) { const k = name(a) + ' × ' + name(b); if (!seen.has(k)) { seen.add(k); probs.push(`overlap: ${k} (${Math.round(ox)}×${Math.round(oy)}px)`); } }
+    }
+  };
+  if (root) root.scrollTop = 0; overlapPass();
+  if (root && root.scrollHeight > root.clientHeight + 1) { root.scrollTop = root.scrollHeight; overlapPass(); root.scrollTop = 0; }
+  // 6. keyboard labels on touch-only devices (they stay for desktop: checked by the caller with o.wantKeys)
+  const keys = [...scope.querySelectorAll('.key, kbd, .kbd-only')].filter(shown);
+  if (o.touchOnly && keys.length) probs.push(`keyboard labels shown on a touch-only device: ${keys.slice(0, 4).map(name).join(', ')}`);
+  if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
+  // 7. every screen with more content than fits can scroll vertically
+  if (root && !o.hud) {
+    const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });
+    for (const n of sc) if (getComputedStyle(n).touchAction === 'none') probs.push(`${name(n)} overflows but blocks touch scrolling`);
+  }
+  return probs;
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const t0 = Date.now();
+  for (const V of VIEWS) {
+    if (ONLY && !ONLY.test(V.name)) continue;
+    const ctx = await browser.newContext({ viewport: { width: V.w, height: V.h }, isMobile: V.touch && V.w < 1000, hasTouch: V.touch, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    if (V.inset) {
+      // older Chromium (CI's pinned Playwright) has no safe-area override: the run continues without insets and says so
+      try { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: V.inset }); }
+      catch (e) { if (!noInsets) console.log('note: this Chromium cannot emulate safe-area insets; checking without them'); noInsets = true; }
+    }
+    await page.goto('file://' + FILE);
+    await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    // the tutorial and toasts must not get in the way of the screens under test
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; });
+    const env = await page.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, hoverNone: matchMedia('(hover: none)').matches }));
+    const touchOnly = env.coarse && env.hoverNone;
+    const check = async (label, setup, o = {}) => {
+      if (setup) await page.evaluate(setup);
+      if (o.screen) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
+      // let fade-ins finish (endless animations such as the new-best pulse are skipped)
+      await page.waitForTimeout(60);
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity; }).map((x) => x.finished.catch(() => {}))));
+      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud });
+      const id = `${V.name} ${label}`;
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
+      if (probs.length) { fail++; failures.push(id + ':\n    ' + probs.slice(0, 12).join('\n    ') + (probs.length > 12 ? `\n    … ${probs.length - 12} more` : '')); }
+      else pass++;
+    };
+    const screens = [['menu', "UI.show('menu')", { keys: true }], ['modes', "UI.show('modes')"], ['themes', "UI.show('themes')"], ['achievements', "UI.show('achievements')"],
+      ['stats', "UI.show('stats')"], ['boards', "UI.show('boards')"], ['settings-graphics', "UI.show('settings',{tab:'graphics'})"], ['settings-audio', "UI.show('settings',{tab:'audio'})"],
+      ['settings-controls', "UI.show('settings',{tab:'controls'})"], ['settings-access', "UI.show('settings',{tab:'access'})"], ['settings-data', "UI.show('settings',{tab:'data'})"],
+      ['howto', "UI.show('howto')"], ['credits', "UI.show('credits')"], ['tutorial', "UI.show('tutorial',{then:()=>UI.show('menu')})"], ['studio', "UI.show('studio')"],
+      ['error', "UI.show('error',{msg:'Test message'})"]];
+    for (const [label, js, o] of screens) await check(label, new Function(js), o);
+    // a menu with a last run (the Last run card) and open mode options
+    await check('menu-lastrun', () => { Save.data.lastRun = { mode: 'classic', score: 123456, dist: 4321, time: 95 }; UI.show('menu'); }, { keys: true });
+    await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
+    // a run: HUD while playing, the countdown, pause, results
+    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); });
+    await check('countdown', null, { hud: true });
+    await page.evaluate(() => { for (let i = 0; i < 600 && Main.state !== 'playing'; i++) Main.update(1 / 60); for (let i = 0; i < 30; i++) Main.update(1 / 60); });
+    await check('hud', null, { hud: true });
+    await check('pause', () => Main.pause());
+    await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    // practice with checkpoints adds a button to pause and results
+    await page.evaluate(() => Main.quitToMenu());
+    if (V.touch) {
+      // browser toolbar showing / hiding (height changes) and an orientation change, without a reload
+      await page.setViewportSize({ width: V.w, height: Math.round(V.h * 0.88) });
+      await check('menu-toolbar', () => UI.show('menu'));
+      await page.setViewportSize({ width: V.h, height: V.w });
+      await check('menu-rotated', null);
+      await page.evaluate(() => UI.show('settings', { tab: 'controls' }));
+      await check('settings-rotated', null);
+      await page.setViewportSize({ width: V.w, height: V.h });
+      await check('menu-rotated-back', () => UI.show('menu'));
+    }
+    if (errors.length) { fail++; failures.push(`${V.name}: page errors: ${errors.join(' | ')}`); }
+    await ctx.close();
+    console.log(`${V.name} done (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+  }
+  const extra = async (label, fn) => {
+    if (ONLY && !ONLY.test(label)) return;
+    try { const probs = await fn(); if (probs.length) { fail++; failures.push(label + ':\n    ' + probs.slice(0, 12).join('\n    ')); } else pass++; }
+    catch (e) { fail++; failures.push(label + ': ' + e.message); }
+  };
+  // iPhone Safari has no element fullscreen: no Fullscreen buttons that could only fail
+  await extra('no-fullscreen-api', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
+    await page.goto('file://' + FILE);
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; const m = !!document.getElementById('menu-fullscreen'); Main.startRun('classic'); Main.pause(); const p = [...document.querySelectorAll('#ui button')].some((b) => /Fullscreen/.test(b.textContent)); Main.quitToMenu(); return { m, p }; });
+    await ctx.close();
+    return r.m || r.p ? ['Fullscreen buttons shown without a Fullscreen API: ' + JSON.stringify(r)] : [];
+  });
+  // embedded in a page on a phone (an iframe that fills a mobile page, as an in-app browser or a site embed shows it)
+  await extra('embedded-390x844', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    const host = path.join(require('os').tmpdir(), 'pd-layout-host.html');
+    fs.writeFileSync(host, `<!DOCTYPE html><meta name=viewport content="width=device-width, initial-scale=1"><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:640px;display:block}</style><p style="height:120px;margin:0">Host page</p><iframe src="file://${FILE}"></iframe>`);
+    await page.goto('file://' + host);
+    const fr = await (await page.waitForSelector('iframe')).contentFrame();
+    await fr.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const probs = [];
+    for (const js of ["UI.show('menu')", "UI.show('settings',{tab:'controls'})", "UI.show('modes')"]) {
+      await fr.evaluate(new Function('Save.data.settings.tutorialDone = true; UI.toast = () => {};' + js));
+      await page.waitForTimeout(300);
+      probs.push(...(await fr.evaluate(audit, { touch: true, touchOnly: true })).map((x) => js + ': ' + x));
+    }
+    await ctx.close();
+    return probs;
+  });
+  await browser.close();
+  for (const f of failures) console.log('FAIL ' + f);
+  console.log(`\nlayout: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

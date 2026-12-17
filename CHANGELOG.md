@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.47] — 2026-12-17 — Mobile layout: iPhone menus, safe areas, touch-only labels
+
+Fixes the responsive layout reported from a physical iPhone (main menu title and Play button cut off under the browser bar, Daily Challenge and Tip cards overlapping the menu panel, keyboard labels on a phone), then audits every screen at phone sizes. Desktop layout, visuals, animations, customisation, gameplay and ranked-run verification are unchanged.
+
+### Fixed
+- **Main menu on phones:** the menu was centred inside a box shorter than itself, so its top (logo, version, Play) was pushed above the screen where it could not be scrolled to, and a later CSS rule overrode the phone rule that should have hidden the desktop side cards, which then overlapped the panel. The menu now grows with its content and the whole screen scrolls; on phones the Daily challenge, Last run and Tip cards sit in one centred column below the menu, in normal flow. Short landscape screens start at the top.
+- **iOS viewport:** no layout depends on `100vh` any more (on iOS it is taller than the visible area, which hid the bottom of the landscape menu behind the toolbar); the studio's preview row uses `dvh`.
+- **Safe areas:** the Customisation studio (which fills the screen edge to edge) keeps its panel and hint clear of the notch, rounded corners and home indicator; the jump button stays inside the safe area in landscape.
+- **Touch-only devices** (no mouse or trackpad): keyboard shortcut labels on the menu, the "Press Space or R" line on the results screen, the keyboard table in How to play and the key-rebinding table in Settings → Controls are hidden; the menu tip about fast fall uses touch wording. They all stay on desktop.
+- **Fullscreen buttons** are left out where the browser has no Fullscreen API (iPhone Safari), instead of showing a button that could only fail.
+- **Touch targets:** menu and pause buttons, text fields and drop-downs are at least 44 px tall on touch screens.
+- The touch hint above the countdown wraps instead of pushing the screen sideways on narrow phones.
+- Landscape phones: a wider results panel keeps its stat columns readable; the studio title fits beside its buttons.
+- Menus scroll vertically by touch without chaining into the page; double-tap zoom is off on buttons; gameplay still blocks page scrolling.
+
+### Tests
+- New `tests/layout.js` (in `run-all.sh` and CI): every screen, menu, settings tab, mode options, tutorial, studio, error, countdown, in-run HUD, pause and results at 375×667, 390×844, 393×852, 402×874, 430×932 and 320×568 in portrait and landscape with emulated iOS safe-area insets, plus desktop 1280×720 / 1920×1080 and an 820×1180 tablet; a browser toolbar height change, an orientation change and back without reload, an iframe embed on a phone page, and a browser without the Fullscreen API. Checks that every control can be scrolled fully into the safe area and is not covered, no overlaps, no sideways overflow, no text spilling out of buttons, touch-target sizes, no keyboard labels on touch-only devices (and that they remain on desktop). 384 passed.
+- Mutation check: 4 mutants caught (old stylesheet: 24 failures at 2 sizes; keyboard labels shown on touch; studio safe-area padding removed; Fullscreen button without the API).
+- All of this is browser emulation (Chromium with emulated touch and safe areas). It has not been re-checked on a physical iPhone; please confirm on yours.
+
 ## [1.12.46] — 2026-12-17 — Touch edge holds at low gravity (pass BL)
 
 Fixes what regression pass BL (an independent full review of `src/` on v1.12.45) found: one P2 in touch steering, a regression from the 1.12.45 BK1 fix (KNOWN_ISSUES BL1), plus two of its notes. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.

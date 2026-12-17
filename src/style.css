@@ -4,14 +4,14 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --r: 12px; color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
 #app { position: fixed; inset: 0; overflow: hidden; }
 /* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
 #stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-button { font: inherit; color: inherit; cursor: pointer; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 a { color: var(--accent); }
@@ -26,7 +26,7 @@ a { color: var(--accent); }
 
 /* ---------- screens ---------- */
 #ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
-.screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; }
+.screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
 .screen.center { align-items: center; justify-content: center; }
 /* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
 .screen.center > .panel { margin: auto; flex-shrink: 0; }
@@ -65,9 +65,11 @@ p { margin: 0 0 10px; }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: #0004; font-size: 20px; }
 
 /* main menu */
-#menu { align-items: stretch; }
-.menu-wrap { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 20px; width: 100%; align-items: center; }
-.menu-left { display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 32px); overflow: auto; }
+/* the menu grows with its content and the whole screen scrolls (iPhone report, v1.12.47): it never sits centred in a
+   box shorter than itself, which cut off the title and let the side cards overlap the panel */
+#menu { align-items: flex-start; }
+.menu-wrap { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 20px; width: 100%; min-height: 100%; align-items: center; }
+.menu-left { display: flex; flex-direction: column; gap: 12px; }
 .logo { display: flex; align-items: center; gap: 14px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
@@ -85,7 +87,6 @@ p { margin: 0 0 10px; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-@media (max-width: 760px) { .menu-wrap { grid-template-columns: 1fr; } .menu-right { display: none; } .logo .word { font-size: calc(34px * var(--fs)); } }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
 /* desktop menu: information column beside the menu */
@@ -94,7 +95,16 @@ p { margin: 0 0 10px; }
 .menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
 .menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
-@media (max-height: 600px) { .menu-cards .tip { display: none; } }
+@media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
+/* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
+@media (max-width: 760px) {
+  .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
+  .menu-right { display: block; align-self: start; }
+  .menu-cards { width: 100%; }
+  .logo .word { font-size: calc(34px * var(--fs)); }
+}
+/* short landscape screens: everything starts at the top (the screen scrolls) */
+@media (max-height: 560px) and (min-width: 761px) { .menu-wrap { align-items: start; } .menu-right { align-self: start; } }
 
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -161,14 +171,14 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
 .tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
-#touchpad.zones .tjump { bottom: var(--tb); }
+#touchpad.zones .tjump { bottom: var(--tb); margin-right: 0; }
 #touchpad.zones .tdrop { bottom: calc(var(--tb) + 14px); }
 #touchpad.nojump .tjump { display: none; }
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
 #app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
 /* the one-line touch hint above the countdown (one line on a phone in portrait) */
-.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; white-space: nowrap; }
+.touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; max-width: 100%; text-align: center; text-wrap: balance; }
 #app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
 
 /* toasts */
@@ -215,7 +225,11 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .studio .side .body { flex: 1; overflow: auto; padding-right: 4px; }
 .studio .view { position: relative; pointer-events: none; }
 .studio .view .hint { position: absolute; left: 14px; bottom: 14px; pointer-events: auto; }
-@media (max-width: 760px) { .studio { grid-template-columns: 1fr; grid-template-rows: 34vh 1fr; } .studio .side { border-width: 1px 0 0; } }
+@media (max-width: 760px) { .studio { grid-template-columns: 1fr; grid-template-rows: 34vh 1fr; grid-template-rows: 34dvh 1fr; } .studio .side { border-width: 1px 0 0; } }
+/* the studio fills the screen edge to edge: its panel and hint keep clear of the notch, the rounded corners and the home indicator */
+.studio .side { padding-top: max(14px, env(safe-area-inset-top)); padding-right: max(14px, env(safe-area-inset-right)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.studio .view .hint { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
+@media (max-width: 760px) { .studio .side { padding-top: 14px; padding-left: max(14px, env(safe-area-inset-left)); } .studio .view .hint { top: max(10px, env(safe-area-inset-top)); bottom: auto; } }
 .swatches { display: grid; gap: 6px; }
 .sw { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: #0003; border: 1px solid transparent; text-align: left; min-height: 44px; }
 .sw.sel { border-color: var(--accent); }
@@ -279,9 +293,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* a mode card with its options open gets two columns (wide screens) */
 @media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }
 
+/* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
+@media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
-  .btn.sm, .tabs .btn, .seg .btn { min-height: 44px; }
+  .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; }
+  input[type=text], input[type=number], select { min-height: 44px; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   .switch { width: 52px; height: 32px; border-radius: 16px; }
   .switch::after { top: 4px; left: 4px; width: 24px; height: 24px; }
@@ -291,3 +308,5 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
+/* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
+@media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }

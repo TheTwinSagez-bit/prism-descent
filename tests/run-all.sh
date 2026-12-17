@@ -14,5 +14,6 @@ node tests/replay.js
 node tests/score.js
 node tests/verify.js
 node tests/browser.js
+node tests/layout.js
 node tests/deploy.js
 echo "all tests passed"
