@@ -3,7 +3,7 @@
 const Main = {
   state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
   deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
-  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [],
+  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [], fxq: [],
   params: new URLSearchParams(location.search),
 
   boot() {
@@ -281,7 +281,7 @@ const Main = {
       // Space / Enter keep starting and restarting everywhere else; during a run they jump
       if (st === 'playing' && Main.run) {
         if (Save.data.settings.controls.manualJump === false) return true; // still swallow the key: no page scrolling
-        Physics.requestJump(Main.run.st); Main.run.lastInput = Main.run.time; return true;
+        Physics.requestJump(Main.run.st); Main.run.lastInput = Main.run.time; if (Main.run.rec) Main.run.rec.jump = true; return true;
       }
       if (st === 'countdown') return true; // swallow (no page scroll), nothing to jump yet
       if (a === 'jump') return false;
@@ -297,89 +297,56 @@ const Main = {
   },
 
   // ------------------------------------------------------------ events from physics
-  handle(run, e) {
+  // one recorded step of a ranked run (RunRec): a settings token when the controls changed, then the quantised step
+  record(run, steer, opts) {
+    const R = run.rec, sq = RunRec.sensQ(opts.sens), cf = (run.P.jump !== false ? 1 : 0) | (run.P.fastFall !== false ? 2 : 0);
+    opts.sens = sq / 20;
+    const q = RunRec.quant(steer);
+    if (R.inputs.length < RunRec.MAX) {
+      if (sq !== R.sq || cf !== R.cf) { R.sq = sq; R.cf = cf; R.inputs.push('*' + String.fromCharCode(0x30 + sq, 0x30 + cf)); }
+      R.inputs.push(RunRec.enc(q, (R.jump ? 1 : 0) | (run.st.drop ? 2 : 0)));
+    } else R.full = true;
+    R.jump = false;
+    return q / 20;
+  },
+  // plays a RunSim presentation item: sound, pop-ups, effects (scoring already happened in RunSim)
+  present(run, it) {
     const st = run.st, c = Main.colors, g = Main.gfx;
     const wp = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]);
-    switch (e[0]) {
+    switch (it[0]) {
+      case 'roof': UI.pop(it[2] ? `Rooftop shortcut +${it[1]}` : it[3] > 1 ? `Rooftop chain ×${it[3]} +${it[1]}` : `Rooftop landing +${it[1]}`); Sound.play('roof', it[3]); break;
+      case 'gap': UI.pop(`Gap jump +${it[1]}`); Sound.play('perfect'); break;
       case 'land': {
-        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
-        if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
-        else run.airTime += air; // air time counts flights that land: a fall into the void never does (pass AW)
-        if (dropped) run.fastFalls++;
-        // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
-        // Hopping in place on the same roof earns nothing extra (it still scores double distance).
-        if (!caught && tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
-          run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
-          const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
-          if (up) run.shortcuts++;
-          const pts = Scoring.bonus(run, (up ? Scoring.SHORTCUT : Scoring.ROOF) * Math.min(4, run.roofChain), 'roof');
-          UI.pop(up ? `Rooftop shortcut +${pts}` : run.roofChain > 1 ? `Rooftop chain ×${run.roofChain} +${pts}` : `Rooftop landing +${pts}`);
-          Sound.play('roof', run.roofChain);
-        }
-        if (!caught && manual && overGap) {
-          run.gapJumps++;
-          const pts = Scoring.bonus(run, Scoring.GAP, 'gap');
-          UI.pop(`Gap jump +${pts}`); Sound.play('perfect');
-        }
-        if (air > 0.25) {
-          run.landings++;
-          Sound.play(manual ? 'hop' : 'land', impact);
-          if (air > 0.5 && !caught) Haptics.pulse(Math.round(clamp(impact, 8, 24)));
-          if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * (manual ? 0.008 : 0.02));
-          Main.fx('landFx', wp[0], wp[1] - PHYS.R, wp[2], 1 + impact / 20);
-          const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
-          const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
-          // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
-          if (!caught && !manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) {
-            run.perfects++;
-            const pts = Scoring.bonus(run, Scoring.PERFECT, 'perfect');
-            UI.pop(`Perfect landing +${pts}`); Sound.play('perfect');
-          }
-        }
+        const air = it[1], impact = it[2], manual = it[3], caught = it[4];
+        Sound.play(manual ? 'hop' : 'land', impact);
+        if (air > 0.5 && !caught) Haptics.pulse(Math.round(clamp(impact, 8, 24)));
+        if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + impact * (manual ? 0.008 : 0.02));
+        Main.fx('landFx', wp[0], wp[1] - PHYS.R, wp[2], 1 + impact / 20);
         break;
       }
-      case 'launch': run.jumps++; Sound.play('launch'); break;
+      case 'perfect': UI.pop(`Perfect landing +${it[1]}`); Sound.play('perfect'); break;
+      case 'launch': Sound.play('launch'); break;
       case 'drop': Sound.play('drop'); break;
-      case 'ceiling': run.ceilings++; Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
-      case 'jump': run.hops++; Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
-      case 'hurdle': {
-        run.hurdles++;
-        const pts = Scoring.bonus(run, Scoring.HURDLE, 'hurdle');
-        UI.pop(`Hurdle +${pts}`); Sound.play('hurdle');
-        break;
-      }
-      case 'nearmiss': {
-        run.nearMisses++;
-        const pts = Scoring.bonus(run, Scoring.NEAR, 'near');
-        UI.pop(`Near miss +${pts}`); Sound.play('nearmiss');
+      case 'ceiling': Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.15); break;
+      case 'jump': Sound.play('jump'); Main.fx('jumpFx', wp[0], wp[1] - PHYS.R, wp[2], 1); break;
+      case 'hurdle': UI.pop(`Hurdle +${it[1]}`); Sound.play('hurdle'); break;
+      case 'near':
+        UI.pop(`Near miss +${it[1]}`); Sound.play('nearmiss');
         Render.emit(8, wp[0], wp[1], wp[2], c.particles, { spread: 5, up: 2, life: 0.4, size: 0.12 });
         break;
-      }
-      case 'boost': {
-        run.boosts++; Scoring.bonus(run, Scoring.BOOST, 'boost');
+      case 'boost':
         UI.pop('Boost!'); Sound.play('boost'); if (!g.reducedMotion) Render.fovKick = 8;
         Render.emit(16, wp[0], wp[1] - 0.3, wp[2], c.boost, { spread: 4, up: 3, life: 0.5, size: 0.15 });
         break;
-      }
-      case 'shard': {
-        run.shards++;
-        const pts = Scoring.bonus(run, Scoring.SHARD, 'shard', true);
-        UI.pop(`Shard +${pts}`); Sound.play('shard');
+      case 'shard':
+        UI.pop(`Shard +${it[1]}`); Sound.play('shard');
         Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
         break;
-      }
       case 'bump': Sound.play('bump'); if (!g.reducedMotion) Render.shake = Math.min(1, Render.shake + 0.3); break;
-      case 'recover': run.recovers++; Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
-      case 'die': Main.die(run, e[1], wp); break;
+      case 'recover': Sound.play('recover'); UI.pop('Caught!'); Render.resetTrail(); break;
+      case 'die': Main.die(run, it[1], wp); break;
+      case 'roofSeen': UI.pop(it[1] === 2 ? 'Rooftop: double distance points' : `Rooftop: ${it[1]}× distance points`); break;
     }
-  },
-  // rooftops: distance there scores double; touching anything else ends a rooftop chain
-  roofTick(run, st, ds) {
-    if (!st.grounded || !st.tile) return;
-    if (st.tile.roof) {
-      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
-      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; { const f = 1 + Scoring.ROOF_DIST * (run.M.roofMul || 1); UI.pop(f === 2 ? 'Rooftop: double distance points' : `Rooftop: ${f}× distance points`); } } }
-    } else { run.onRoof = false; run.roofChain = 0; }
   },
   // jump / landing particles in the player's chosen style and theme colour
   fx(key, x, y, z, k = 1) {
@@ -510,21 +477,20 @@ const Main = {
         while (Main.acc >= SIM_DT && n++ < 40 && used + SIM_DT <= left + 1e-9) {
           used += SIM_DT;
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
-          if (roofBot && Bot.wantJump(st, run.P)) Physics.requestJump(st);
-          Physics.step(st, auto ? Bot.steer(st, run.P, roofBot) : steer, SIM_DT, run.P, opts, Main.ev);
+          if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
+          let sv = auto ? Bot.steer(st, run.P, roofBot) : steer;
+          if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
+          RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier
           Main.acc -= SIM_DT;
-          Scoring.tick(run, SIM_DT); // the combo window, step by step: the same at any frame rate (pass AY)
-          for (const e of Main.ev) Main.handle(run, e);
-          Main.ev.length = 0;
-          Main.roofTick(run, st, st.s - s0);
+          for (const it of Main.fxq) Main.present(run, it);
+          Main.fxq.length = 0;
           if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
         // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
-        run.time = Math.round(st.t * 1e6) / 1e6;
-        run.dist = Math.max(0, st.s - 4);
+        RunSim.clock(run);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {

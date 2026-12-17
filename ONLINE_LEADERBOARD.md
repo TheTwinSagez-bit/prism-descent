@@ -1,6 +1,6 @@
 # Online leaderboard — design (v1.13.0, Daily Challenge first)
 
-Status: **design, not implemented.** Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing here ships until it is built, tested and released.
+Status: **phases 1–2 shipped in v1.12.41** (shared scoring `RunSim`, Daily input recording, the Node verifier `server/verify.js`); phases 3–5 not started. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
 
 ## Goals and non-negotiables
 - Solo play stays account-free and fully offline. The online code loads lazily, is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
@@ -54,8 +54,8 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 4. Set the Auth redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/`.
 
 ## Phases
-1. Headless scoring refactor + golden score test (no visible change). **Next.**
-2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs).
+1. Headless scoring refactor + golden score test (no visible change). ✅ v1.12.41 (`RunSim`, `tests/score.js`).
+2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs). ✅ v1.12.41 (`RunRec`, `Main.record`, `server/verify.js`, `tests/verify.js`, browser end-to-end check). Recording format: one character per 1/120 s step, `chr(0x30 + (steer+20) + 41*flags)` with steer in −20..20 and flags 1 = jump, 2 = fast fall; a token `'*' + chr(0x30+sens*20) + chr(0x30+cf)` (cf 1 = Manual jump on, 2 = Fast fall on) starts the recording and follows every settings change. About 7 KB a minute before compression. **Next: phase 3.**
 3. Client online layer (lazy, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service).
 4. Supabase SQL and Edge Function packaged; owner setup; live verification.
 5. Website and documentation update: the Google Site's "No accounts, no servers" statement changes to "No account needed to play; optional sign-in for online leaderboards".

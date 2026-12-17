@@ -215,7 +215,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { Save.data.settings.controls.manualJump = true; });
     await shot('07b-jump');
     // fast fall: hold S in the air -> shorter flight, flagged on landing; the key never scrolls the page
-    await ev(() => { window.__lands = []; const h = Main.handle; window.__realHandle = h; Main.handle = (run, e) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e); }; });
+    await ev(() => { window.__lands = []; const h = RunSim.event; window.__realHandle = h; RunSim.event = (run, e, out) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e, out); }; });
     const flight = async (hold) => {
       await landed(); await ev(() => { window.__lands.length = 0; });
       // hold S from the jump press itself (it only acts in the air): waiting to see the ball airborne can take
@@ -234,7 +234,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok((await ev(() => window.scrollY)) === 0 && (await state()) === 'playing', 'no scroll, still playing');
    } finally {
     await holdFocus(false);
-    await ev(() => { if (window.__realHandle) { Main.handle = window.__realHandle; window.__realHandle = null; } window.__lands = []; });
+    await ev(() => { if (window.__realHandle) { RunSim.event = window.__realHandle; window.__realHandle = null; } window.__lands = []; });
    }
   });
 
@@ -507,9 +507,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Save.data.settings.tutorialDone = true; Main.debug = false; const C = Save.data.settings.controls;
       Main.startRun('zen', { instant: true }); const run = Main.run; run.roofChain = 2;
       const roof = { roof: true, x0: -3, x1: 3, h0: 3 }; const before = [run.roofLandings, run.gapJumps, run.perfects, run.bonus];
-      Main.handle(run, ['land', 0.6, 8, roof, 0, true, true, false, false, true]); // a catch landing flagged by Physics.recover
+      RunSim.event(run, ['land', 0.6, 8, roof, 0, true, true, false, false, true], []); // a catch landing flagged by Physics.recover
       const caught = { chain: run.roofChain, same: JSON.stringify(before) === JSON.stringify([run.roofLandings, run.gapJumps, run.perfects, run.bonus]) };
-      Main.handle(run, ['land', 0.6, 8, roof, 0, true, true, false, false, false]); const normal = run.roofLandings - before[0];
+      RunSim.event(run, ['land', 0.6, 8, roof, 0, true, true, false, false, false], []); const normal = run.roofLandings - before[0];
       C.manualJump = false; Main.startRun('classic', { instant: true }); const off = Main.run.P.jump;
       Main.pause(); UI.show('settings', { tab: 'controls' });
       const inp = document.querySelector('input[aria-label="Manual jump"]'); if (inp) inp.click();
@@ -1765,6 +1765,55 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.cmp[0] && r.cmp[1] && r.cmp[2], 'Practice runs are never compared; Classic still is: ' + JSON.stringify(r.cmp));
   });
 
+  await t('leaderboard phase 2: a Daily run played in the game verifies to the same score and statistics headlessly', async () => {
+    const { verify } = require('../server/verify');
+    const runs = [];
+    for (const [seedTag, endBy] of [['a', 'crash'], ['b', 'quit']]) {
+      const r = await ev(([tag, endBy]) => {
+        Save.data.settings.tutorialDone = true; const C = Save.data.settings.controls; C.manualJump = true; C.fastFall = true; C.sensitivity = 1;
+        const ap = Main.autoPause, rf = Render.frame, idr = Input.drop, isr = Input.steer; Main.autoPause = () => {}; Render.frame = () => {};
+        let drop = false; Input.drop = () => drop;
+        const rng = RNG('lb-' + tag); Main.startRun('daily', { instant: true }); const run = Main.run;
+        // a player-like controller: the bot's steering through the normal input path (so fast fall stays live), with noise
+        let steerOn = true; Input.steer = () => steerOn ? clamp(Bot.steer(run.st, run.P, true) + (rng.next() - 0.5) * 0.3, -1, 1) : 1;
+        // uneven frames (0 to 5 physics steps each), jumps, fast falls and a mid-run settings change from the pause menu
+        for (let f = 0; f < 2400 && Main.state === 'playing'; f++) {
+          Main.paused = false;
+          if (Bot.wantJump(run.st, run.P) || rng.next() < 0.01) Main.onAction('jump');
+          drop = !run.st.grounded && rng.next() < 0.3 ? true : rng.next() < 0.7 ? drop : false;
+          if (f === 900) { C.sensitivity = 1.65; C.fastFall = false; Main.run.P.fastFall = false; }
+          if (f === 1500) { C.fastFall = true; Main.run.P.fastFall = true; C.manualJump = false; Main.run.P.jump = false; }
+          if (f === 1800) { C.manualJump = true; Main.run.P.jump = true; }
+          Main.update([1 / 60, 1 / 30, 1 / 144, 1 / 24, 1 / 90][f % 5]);
+        }
+        if (endBy === 'crash' && Main.state === 'playing') { steerOn = false; for (let i = 0; i < 1200 && Main.state === 'playing'; i++) Main.update(1 / 60); }
+        else if (Main.state === 'playing') Main.endRun('quit');
+        for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+        const k = ['hops', 'jumps', 'landings', 'perfects', 'nearMisses', 'hurdles', 'gapJumps', 'boosts', 'shards', 'roofLandings', 'bestRoofChain', 'shortcuts', 'fastFalls', 'bestCombo'];
+        const out = { day: run.dailyKey, gen: COURSE_GEN, inputs: run.rec.inputs.join(''), score: Scoring.score(run), dist: Math.floor(run.dist), time: run.time, alive: run.st.alive, state: Main.state, stats: k.map((x) => run[x]) };
+        Main.autoPause = ap; Render.frame = rf; Input.drop = idr; Input.steer = isr; C.sensitivity = 1; C.fastFall = true; C.manualJump = true; Main.quitToMenu();
+        return out;
+      }, [seedTag, endBy]);
+      const v = verify({ day: r.day, gen: r.gen, inputs: r.inputs, clientScore: r.score });
+      runs.push({ r, v });
+    }
+    for (const { r, v } of runs) {
+      const stats = ['hops', 'jumps', 'landings', 'perfects', 'nearMisses', 'hurdles', 'gapJumps', 'boosts', 'shards', 'roofLandings', 'bestRoofChain', 'shortcuts', 'fastFalls', 'bestCombo'].map((k) => v[k]);
+      ok(v.ok && v.score === r.score && v.dist === r.dist && v.time === r.time && !v.flagged && JSON.stringify(stats) === JSON.stringify(r.stats), 'verified = played: ' + JSON.stringify({ client: [r.score, r.dist, r.time, r.alive, r.stats], server: v }));
+      ok(r.score > 500 && r.stats[0] > 0 && r.stats[12] > 0 && (r.inputs.match(/\*/g) || []).length >= 3, 'the run exercised jumps, fast falls and settings changes: ' + JSON.stringify([r.score, r.stats, (r.inputs.match(/\*/g) || []).length]));
+    }
+    ok(!runs[0].r.alive && runs[1].r.alive && runs[0].v.ended !== 'quit' && runs[1].v.ended === 'quit', 'a crash and a quit both verify: ' + JSON.stringify(runs.map((x) => [x.r.alive, x.v.ended])));
+    // tampering: a changed step, a step after the crash, a forged score claim and another day's course are not accepted as-is
+    const R0 = runs[0].r, i = R0.inputs.length >> 1;
+    const flip = R0.inputs.slice(0, i) + (R0.inputs[i] === 'D' ? 'E' : 'D') + R0.inputs.slice(i + 1);
+    const t1 = verify({ day: R0.day, gen: R0.gen, inputs: flip, clientScore: R0.score });
+    const t2 = verify({ day: R0.day, gen: R0.gen, inputs: R0.inputs + 'D', clientScore: R0.score });
+    const t3 = verify({ day: R0.day, gen: R0.gen, inputs: R0.inputs, clientScore: R0.score * 2 });
+    const other = new Date(Date.parse(R0.day + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10);
+    const t4 = verify({ day: other, gen: R0.gen, inputs: R0.inputs, clientScore: R0.score });
+    ok((!t1.ok || t1.score !== R0.score || t1.flagged) && !t2.ok && t3.ok && t3.flagged && t3.score === R0.score && (!t4.ok || t4.score !== R0.score), 'tampering is caught: ' + JSON.stringify([t1.ok && [t1.score, t1.flagged], t2, [t3.score, t3.flagged], t4.ok && t4.score]));
+  });
+
   await t('v1.11 feel: vibration setting gates pulses; preview distance grows with speed and fits the fog', async () => {
     const r = await ev(() => {
       const C = Save.data.settings.controls, saved = C.haptics, calls = [];
@@ -2294,6 +2343,23 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           out.bf1b = [again(() => { for (let k = 1; k <= 20; k++) mv(42, cx, cy - 60 + (k % 2), 0.016); stroke(42, cx, cy - 60, cx, cy - 10, 3); }),
             again(() => { stroke(42, cx, cy - 60, cx, cy - 40, 3, 0.05); stroke(42, cx, cy - 40, cx, cy - 50, 2, 0.05); stroke(42, cx, cy - 50, cx, cy, 3); }),
             again(() => stroke(42, cx, cy - 60, cx, cy + 60, 6, 0.04))];
+          // BG1: a fast-fall swipe held until landing and then returned (accelerating, after a still or jittery hold, with a
+          // slight overshoot) never jumps; nor does a rebound at the turn; a jump swipe's return after a pause never
+          // fast-falls in the air; going on a full swipe past the start still swipes
+          const acc = (id, x0, y0, y1, secs, hz) => { const n = Math.round(secs * hz); for (let k = 1; k <= n; k++) { const u = k / n; mv(id, x0, y0 + (y1 - y0) * u * u, 1 / hz); } };
+          const bg = (hold, back, hz, jit, over) => { I.clearTouch(); acts.length = 0; st.grounded = false; dn(50, cx, cy); stroke(50, cx, cy, cx, cy + 80, 4); const d0 = I.touchSwipeDrop();
+            for (let k = 1; k <= Math.round(hold * hz); k++) { if (jit) mv(50, cx + (k % 2), cy + 80, 1 / hz); else t += 1 / hz; }
+            st.grounded = true; I.touchLanded(); acc(50, cx, cy + 80, cy - over, back, hz); const a = acts.join(); up(50); return d0 + ':' + a; };
+          out.bg1 = [bg(0.2, 0.34, 60, false, 0), bg(0.3, 0.2, 60, true, 0), bg(0.4, 0.6, 120, false, 0), bg(0.3, 0.3, 120, true, 10), bg(0.25, 0.25, 30, false, 5)];
+          /* a rebound at the turn of a down flick on the ground, then the return */
+          I.clearTouch(); acts.length = 0; st.grounded = true; dn(51, cx, cy); stroke(51, cx, cy, cx, cy + 70, 3); stroke(51, cx, cy + 70, cx, cy + 62, 2, 0.02); stroke(51, cx, cy + 62, cx, cy + 70, 2, 0.02);
+          stroke(51, cx, cy + 70, cx, cy, 4); out.bg1.push('reb:' + acts.join()); up(51);
+          /* a jump swipe, a pause, and an accelerating return in the air */
+          const bj = (pause, hz) => { I.clearTouch(); acts.length = 0; st.grounded = false; dn(52, cx, cy); stroke(52, cx, cy, cx, cy - 80, 4); t += pause; acc(52, cx, cy - 80, cy + 5, 0.3, hz); const r2 = acts.join() + ':' + I.touchSwipeDrop(); up(52); return r2; };
+          out.bg1.push(bj(0.2, 60), bj(0.4, 120));
+          /* a full swipe on past the start still works: jump after a fast fall, fast fall after a jump */
+          I.clearTouch(); acts.length = 0; st.grounded = false; dn(53, cx, cy); stroke(53, cx, cy, cx, cy + 80, 4); t += 0.3; st.grounded = true; I.touchLanded(); stroke(53, cx, cy + 80, cx, cy - 60, 8); out.bg1b = [acts.join()]; up(53);
+          I.clearTouch(); acts.length = 0; st.grounded = false; dn(54, cx, cy); stroke(54, cx, cy, cx, cy - 80, 4); t += 0.3; stroke(54, cx, cy - 80, cx, cy + 60, 8); out.bg1b.push(acts.join() + ':' + I.touchSwipeDrop()); up(54); st.grounded = true;
           // BF2: at high sensitivity a landing slip never takes over; a deliberate move still does
           const slip = (sens, px) => { C.touchSens = sens; I.clearTouch(); dn(43, cx, cy); stroke(43, cx, cy, cx + 3 * I.dragR(), cy); dn(44, 300, 650); stroke(44, 300, 650, 300 - px, 650, 5); mv(44, 299 - px, 650, 0.02); mv(44, 298 - px, 650, 0.02); const o = [T.dragId, T.steer]; /* the slip, then a slow drift */ up(44); up(43); return o; };
           out.bf2 = [slip(2.5, 8), slip(2, 8), slip(1.5, 12)];
@@ -2336,7 +2402,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.rot[0] === 1 && r.rot[1] === 0 && r.rot[2] === 0, 'turning the device releases held fingers: ' + JSON.stringify(r.rot));
       ok(/up to jump/.test(r.setHint[0]) && !/jump/.test(r.setHint[1]) && /up to jump/.test(r.setHint[2]), 'the settings touch line follows the Manual jump toggle: ' + JSON.stringify(r.setHint));
       ok(r.bf1.slice(0, 5).every((a) => a === '') && r.bf1[5] === 'jump:false', 'a swipe\'s return never swipes, whatever the timing (dwell, slow frame, jitter, 10 Hz, air): ' + JSON.stringify(r.bf1));
-      ok(r.bf1b.every((v) => v === true), 'after a hold, a turn back, or past the start, the same finger fast-falls: ' + JSON.stringify(r.bf1b));
+      ok(r.bf1b[0] === false && r.bf1b[1] === false && r.bf1b[2] === true, 'after a jump swipe the same finger fast-falls only past where the jump began (a hold or a turn back is not enough, pass BG1): ' + JSON.stringify(r.bf1b));
+      ok(r.bg1.slice(0, 5).every((a) => a === 'true:') && r.bg1[5] === 'reb:' && r.bg1[6] === 'jump:false' && r.bg1[7] === 'jump:false', 'a fast fall held to landing and returned never jumps; a rebound never swipes; a jump\'s return after a pause never fast-falls: ' + JSON.stringify(r.bg1));
+      ok(r.bg1b[0] === 'jump' && r.bg1b[1] === 'jump:true', 'a full swipe on past the start still swipes the other way: ' + JSON.stringify(r.bg1b));
       ok(r.bf2.slice(0, 3).every((o) => o[0] === 43 && o[1] === 1) && r.bf2[3][0] === 48 && r.bf2[3][1] === 1 && r.bf2[4][0] === 46 && r.bf2[4][1], 'a landing slip never takes over at high sensitivity; a deliberate move does: ' + JSON.stringify(r.bf2));
       ok(r.bf4 <= 0.25, 'full lock within reach at the lowest sensitivity: ' + r.bf4);
       ok(r.bf3.every((n) => n === 1), 'jittery swipes at 60, 120 and 240 Hz jump: ' + JSON.stringify(r.bf3));

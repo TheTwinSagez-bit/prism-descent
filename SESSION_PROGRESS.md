@@ -511,6 +511,13 @@
   - Decision: the touch rules were redesigned to depend on finger positions instead of event timing, since each timing-based fix had left a gap.
 - **v1.12.40, "Timing-independent touch gestures (pass BF)":** local: unit 82, replay 56, reach 156/0, tunnels 192/0, stress 0, browser 89, deploy 10. Touch results remain emulated in Chromium; no real phone tested.
 
+- **Regression pass BG** (v1.12.40):
+  - the fresh-clone suite was green (unit 82, reach 156/0, tunnels 192/0, stress 0, replay 56, browser 89, deploy 10); CI and Pages for v1.12.40 green;
+  - the independent review found one P1 and two P3 in the touch gestures (BG1–BG3); generator probes (192 corridor-bot runs, 88 rooftop runs, random-hop runs) found only the documented G8 case;
+  - the count stays at 0 (P1 found). Fixed in v1.12.41 with the leaderboard groundwork rather than shipping a release with a known P1.
+- **Leaderboard phases 1–2** (owner confirmed the leaderboard requirement): scoring moved into `RunSim` (autopilot runs in six modes score identically before and after), Daily runs record their inputs, and `server/verify.js` re-simulates them. Verified end to end: a Daily run played in the page through `Main.update` verifies in Node to the same score and statistics.
+- **v1.12.41, "Leaderboard groundwork and swipe-return fix (pass BG)":** local: unit 82, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 90, deploy 10.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -3,13 +3,13 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.12.40, "Timing-independent touch gestures (pass BF)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.12.41, "Leaderboard groundwork and swipe-return fix (pass BG)" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.
 
 ## Checkpoint (update at every stable step)
-- **Last stable commit:** the v1.12.40 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
+- **Last stable commit:** the v1.12.41 release commit on `main`. CI and Pages results are in SESSION_PROGRESS.md.
 - **Regression status:**
   - pass 1 (on v1.9.0) found six defects, fixed in v1.9.1;
   - pass A (on v1.9.1) found eight more, fixed in v1.9.2;
@@ -72,13 +72,14 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
   - pass BD-b (a second review of v1.12.36, run in parallel by another session) found the same second-finger P1 (already fixed by v1.12.37) and two P3 not covered by it, fixed in v1.12.38;
   - pass BE (on v1.12.37) found one P1, one P2 and two P3 in the touch gestures, fixed in v1.12.39 (merged on top of the parallel v1.12.38);
   - pass BF (on v1.12.39) found two P2 and two P3 in the touch gestures, fixed in v1.12.40;
+  - pass BG (on v1.12.40) found one P1 and two P3 in the touch gestures, fixed in v1.12.41;
   - two consecutive clean passes are still required before v2.0.0. **Owner decision 2026-12-16 (confirmed by the owner in both sessions):** a pass is *clean* when it finds no P0–P2 defects and none are outstanding. P3 findings are still fixed in a patch but do not reset the count. Passes BD and BD-b found a P1, so the count is 0.
   - Since pass E, the reviews have found only P2/P3 items; since pass F, only P3. Each pass is a new reviewer with no memory of earlier passes, so every pass will probably find a few cosmetic items.
 - **Jump task (owner request):** done in v1.9.12 (buffer 100 ms, coyote 50 ms, tested).
 - **Active tasks:**
-  - regression pass BG on v1.12.40 (fresh-clone suite + new independent full review of the whole `src/`);
-  - v1.13.0, the online Daily Challenge leaderboard (see *Online leaderboard* below), built against a mock backend until the owner sets up hosting.
-- **Exact next action:** pass BE. Count clean passes by the 2026-12-16 rule: a P0–P2 finding restarts the count, P3 findings are fixed in a patch without restarting it. In parallel, build the leaderboard per ONLINE_LEADERBOARD.md (design written 2026-12-16; phase 1 next): a headless run simulator shared by client and server (scoring is currently inside `Main.update`), recorded quantised inputs for ranked Daily runs, the server verifier, the mock backend, and the owner's setup steps.
+  - regression pass BH on v1.12.41 (fresh-clone suite + new independent full review of the whole `src/`);
+  - v1.13.0, the online Daily Challenge leaderboard (see *Online leaderboard* below), built against a mock backend until the owner sets up hosting. Phases 1–2 (shared scoring `RunSim`, Daily input recording, Node verifier) shipped in v1.12.41; phase 3 (client online layer + mock backend) is next.
+- **Exact next action:** regression pass BH on v1.12.41 (fresh-clone suite + new independent review of all of `src/`, including the new `RunSim` / `RunRec` / `Main.record` code and `server/verify.js`). Count clean passes by the 2026-12-16 rule: a P0–P2 finding restarts the count, P3 findings are fixed in a patch without restarting it. In parallel, leaderboard phase 3 per ONLINE_LEADERBOARD.md: the lazy, offline-safe client layer and a mock backend with the planned API, then browser tests (sign-in, submit, offline queue, board display, unreachable service).
 - **Parallel sessions:** two sessions released v1.12.37 independently on 2026-12-16. Before starting work, `git fetch` and check `main`; before releasing, fetch again and rebase.
 
 ## Plan toward v2.0.0 (owner direction, 2026-12-15)
@@ -110,6 +111,7 @@ The owner authorised an exception to the no-server / no-account / no-network rul
 Out of scope unless stability allows: engine-level changes (loops, gravity flips) and large new systems.
 
 ## Previous releases
+- v1.12.41, "Leaderboard groundwork and swipe-return fix (pass BG)" ✅: leaderboard phases 1–2; one P1, two P3 from pass BG.
 - v1.12.40, "Timing-independent touch gestures (pass BF)" ✅: two P2, two P3 from pass BF.
 - v1.12.39, "Touch takeover and return fixes (pass BE)" ✅: one P1, one P2, two P3 from pass BE.
 - v1.12.38, "Review fixes (pass BD-b)" ✅: Never hides every touch button; Practice never compared.

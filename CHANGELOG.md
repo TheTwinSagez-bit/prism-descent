@@ -2,6 +2,30 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.41] — 2026-12-17 — Leaderboard groundwork and swipe-return fix (pass BG)
+
+Phases 1 and 2 of the online Daily leaderboard (ONLINE_LEADERBOARD.md), and the fix for what regression pass BG (an independent full review of `src/` on v1.12.40) found in the touch gestures: one P1 and two P3 (KNOWN_ISSUES BG1–BG3). Nothing online is added yet: no network code, no accounts, no new screens. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.
+
+### Fixed (pass BG)
+- **Moving the thumb back after a fast-fall swipe could jump (BG1, P1):** swipe down in the air, hold until landing, re-centre the thumb, and the return was taken as a jump swipe; a jump swipe's return after a short pause could likewise fast-fall in mid-air. After a swipe, the opposite direction now stays off for that finger until it is back past where the swipe began (or lifts), whatever pauses or turns there were, and from there it needs a full swipe of its own. To jump right after a fast fall with the same thumb, swipe up past where the fast-fall swipe began (or lift and swipe); the same for a fast fall after a jump, as before.
+- **A rebound at the turn of a flick could end the return block (BG2, P3)** and **pause detection depended on event rate and stroke shape (BG3, P3):** both no longer matter for the opposite direction, which waits for position only.
+
+### Changed
+- **Scoring moved out of the game loop (phase 1):** a run's per-step rules (physics step, score ticks, event scoring and statistics, rooftop timing, the run clock) are now one function, `RunSim.step`, used by the game, the tests and the verifier alike. Presentation (sounds, pop-ups, effects) follows from items it returns. Autopilot runs in every mode score identically before and after (checked on seven runs across Classic, Rooftop, Hardcore, Zen, Daily and Precision).
+- **Daily Challenge runs are recorded (phase 2):** each physics step is stored as one character (steering in 1/20 steps, jump, fast fall), plus a short token whenever Touch/steering sensitivity, Manual jump or Fast fall is changed from the pause menu. **Daily steering and sensitivity are rounded to 1/20 steps** so the recorded run is exactly the run that was played; the difference is far below what a player can feel. Other modes are not affected. Runs longer than 30 minutes are not recorded to the end (they will not be rankable). The recording stays in memory; nothing is uploaded or saved yet.
+- The Daily course can be built for a given date (`createRun(..., { day })`), which the verifier uses.
+
+### Added
+- **`server/verify.js`:** re-simulates a submitted Daily recording in Node with the game's own logic and returns the score, distance, time and statistics it reaches. The client's score claim is never used, only flagged when it differs. Rejected: malformed submissions, days that are not open anywhere in the world (UTC-12 to UTC+14 plus two hours' grace), another course-generator version, unknown characters or settings tokens, steps after the run ended, and recordings over the length cap. Phase 4 wraps it in the hosted function.
+
+### Tests
+- `tests/score.js` (new): the 28 recorded replays are scored headlessly through `RunSim`, twice, and must match committed goldens (score, bonus, distance, time, statistics, presentation items, bonus log).
+- `tests/verify.js` (new, 29 checks): recorded runs verify to their own score, deterministically; forged claims are flagged; every rejection case; the open-day window at its edges.
+- Browser: a Daily run played in the page (uneven frame times, jumps, fast falls, settings changed mid-run, a crash and a quit) verifies in Node to the page's own score and statistics; a changed step, an extra step after the crash and another day's course are caught.
+- Mutation checks: a near-miss worth 51 instead of 50, an uncounted fast fall, and a recording without the fast-fall bit each fail a test.
+- Both new Node suites run in `tests/run-all.sh` and CI.
+- Touch (BG1–BG3): fast-fall swipes held to landing and returned with accelerating strokes (still or jittery holds, 30–120 Hz, with overshoot) never jump; a rebound at the turn never swipes; a jump's return after a pause never fast-falls; a full swipe past the start still swipes the other way. The BF1b check now expects a hold or a turn back after a jump not to allow a fast fall. The BG tests fail on v1.12.40, and with the up block, the down block or the history reset removed. The reviewer's real-TouchEvent reproduction in Chromium (390×844) now gives no extra hop (two on v1.12.40).
+
 ## [1.12.40] — 2026-12-16 — Timing-independent touch gestures (pass BF)
 
 Fixes what regression pass BF (an independent full review of `src/` on v1.12.39) found in the touch gestures: two P2 (both showing that earlier fixes were incomplete) and two P3 (KNOWN_ISSUES BF1–BF4). Rather than tuning more time limits, the swipe and takeover rules now depend on finger positions, not on event timing. Desktop controls, keyboard and physics are unchanged. Touch results remain emulated (Chromium); no real phone was available.

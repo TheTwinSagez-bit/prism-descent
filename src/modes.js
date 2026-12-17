@@ -60,7 +60,8 @@ function createRun(mode, S, seed, opts = {}) {
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
   let dailyKey = null;
-  if (mode === 'daily') { const now = new Date(); seed = Modes.dailySeed(now); dailyKey = localDateKey(now); } // one clock read: course and credit are the same day (pass AF)
+  // one clock read: course and credit are the same day (pass AF); the leaderboard verifier passes the day it checks
+  if (mode === 'daily') { dailyKey = opts.day || localDateKey(new Date()); seed = 'DAILY-' + dailyKey + '-' + COURSE_GEN; }
   if (mode === 'weekly') seed = Modes.weeklySeed(weekKey);
   const givenSeed = seed; // a seed from a link or a replay (as opposed to a random one)
   if (!seed) seed = mode === 'custom' && S.custom.seed ? S.custom.seed : randomSeed();
@@ -79,6 +80,7 @@ function createRun(mode, S, seed, opts = {}) {
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
+    rec: mode === 'daily' ? { inputs: [], jump: false, sq: -1, cf: -1, full: false } : null, // ranked recording (RunRec)
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
   // per-course best: the rules plus the seed actually raced (none when the seed was random)
@@ -111,6 +113,106 @@ const Scoring = {
     const base = 10 * Math.min(1, (run.time || 0) / 10) + run.dist / 20 + run.bonus / 40;
     const mul = run.mode === 'practice' ? 0.25 : run.mode === 'zen' ? 0.5 : run.mode === 'hardcore' ? 1.5 : 1;
     return Math.max(1, Math.round(base * mul));
+  },
+};
+
+// Headless run simulation: one fixed physics step and everything in it that changes the score or the run's statistics,
+// with no sound, picture or DOM. The game (Main.update) and the online leaderboard's verifier run the same code, so a
+// verified score is the score the player saw. Presentation is returned as items [kind, ...] in event order; the game
+// plays them (Main.present) and the verifier ignores them.
+const RunSim = {
+  step(run, steer, opts, ev, out) {
+    const st = run.st, s0 = st.s;
+    Physics.step(st, steer, SIM_DT, run.P, opts, ev);
+    Scoring.tick(run, SIM_DT); // the combo window, step by step: the same at any frame rate (pass AY)
+    for (const e of ev) RunSim.event(run, e, out);
+    ev.length = 0;
+    RunSim.roofTick(run, st, st.s - s0, out);
+  },
+  event(run, e, out) {
+    const st = run.st;
+    switch (e[0]) {
+      case 'land': {
+        const air = e[1], impact = e[2], tile = e[3], manual = e[5], overGap = e[6], fromRoof = e[7], dropped = e[8], caught = e[9];
+        if (caught) run.roofChain = 0; // a Zen / practice catch is not a rooftop landing
+        else run.airTime += air; // air time counts flights that land: a fall into the void never does (pass AW)
+        if (dropped) run.fastFalls++;
+        // rooftop rewards: jumping up onto a roof (shortcut), or crossing a gap onto a roof (chain).
+        // Hopping in place on the same roof earns nothing extra (it still scores double distance).
+        if (!caught && tile && tile.roof && air > 0.15 && (!fromRoof || overGap)) {
+          run.roofLandings++; run.roofChain++; run.bestRoofChain = Math.max(run.bestRoofChain, run.roofChain);
+          const up = manual && !fromRoof; // jumped up onto the roof: a rooftop shortcut
+          if (up) run.shortcuts++;
+          out.push(['roof', Scoring.bonus(run, (up ? Scoring.SHORTCUT : Scoring.ROOF) * Math.min(4, run.roofChain), 'roof'), up, run.roofChain]);
+        }
+        if (!caught && manual && overGap) { run.gapJumps++; out.push(['gap', Scoring.bonus(run, Scoring.GAP, 'gap')]); }
+        if (air > 0.25) {
+          run.landings++;
+          out.push(['land', air, impact, manual, caught]);
+          const off = tile && tile.mv ? Track.tileX(tile, st.t) : 0;
+          const margin = tile ? Math.min(st.x - (tile.x0 + off), (tile.x1 + off) - st.x) : 0;
+          // perfect landings reward launches (ramps, drops); manual hops score through hurdles / gaps instead
+          if (!caught && !manual && air > 0.5 && margin > 0.7 && Math.abs(st.vx) < 8) { run.perfects++; out.push(['perfect', Scoring.bonus(run, Scoring.PERFECT, 'perfect')]); }
+        }
+        break;
+      }
+      case 'launch': run.jumps++; out.push(['launch']); break;
+      case 'drop': out.push(['drop']); break;
+      case 'ceiling': run.ceilings++; out.push(['ceiling']); break;
+      case 'jump': run.hops++; out.push(['jump']); break;
+      case 'hurdle': run.hurdles++; out.push(['hurdle', Scoring.bonus(run, Scoring.HURDLE, 'hurdle')]); break;
+      case 'nearmiss': run.nearMisses++; out.push(['near', Scoring.bonus(run, Scoring.NEAR, 'near')]); break;
+      case 'boost': run.boosts++; Scoring.bonus(run, Scoring.BOOST, 'boost'); out.push(['boost']); break;
+      case 'shard': run.shards++; out.push(['shard', Scoring.bonus(run, Scoring.SHARD, 'shard', true)]); break;
+      case 'bump': out.push(['bump']); break;
+      case 'recover': run.recovers++; out.push(['recover']); break;
+      case 'die': out.push(['die', e[1]]); break;
+    }
+  },
+  // rooftops: distance there scores double; touching anything else ends a rooftop chain
+  roofTick(run, st, ds, out) {
+    if (!st.grounded || !st.tile) return;
+    if (st.tile.roof) {
+      run.roofDist += ds; run.bonus += ds * Scoring.ROOF_DIST * run.M.mul * (run.M.roofMul || 1);
+      if (!run.onRoof) { run.onRoof = true; if (!run.roofSeen) { run.roofSeen = true; out.push(['roofSeen', 1 + Scoring.ROOF_DIST * (run.M.roofMul || 1)]); } }
+    } else { run.onRoof = false; run.roofChain = 0; }
+  },
+  // the run clock is the physics clock, rounded to a microsecond (pass AV); distance from the start line
+  clock(run) { run.time = Math.round(run.st.t * 1e6) / 1e6; run.dist = Math.max(0, run.st.s - 4); },
+};
+
+// Ranked-run recording (Daily Challenge; the online leaderboard verifies it by replaying it through RunSim).
+// One character per physics step: steering in 1/20 steps (-20..20) and two flags (1 = jump pressed, 2 = fast fall held),
+// as in tests/replay.js. The physics of a recorded run receives exactly the recorded (quantised) values. Whenever the
+// control settings that reach the physics change (steering sensitivity in 1/20 steps, Manual jump, Fast fall: they can
+// be changed from the pause menu), a three-character token '*' + sensitivity + flags precedes the next step.
+const RunRec = {
+  MAX: 120 * 60 * 30, // 30 minutes of steps; a longer run is not recorded to the end (and cannot be ranked)
+  enc(q, f) { return String.fromCharCode(0x30 + (q + 20) + 41 * f); },
+  quant(steer) { return Math.round(clamp(steer, -1, 1) * 20); },
+  sensQ(sens) { return clamp(Math.round((sens || 1) * 20), 6, 50); }, // the slider's range, 0.3 to 2.5
+  // replays a recording headlessly on a fresh run; returns the number of steps, or null if the recording is malformed
+  // (unknown characters, bad tokens, or steps after the run ended)
+  play(run, inputs) {
+    const st = run.st, ev = [], fx = [], opts = { lethal: run.lethal, invincible: false, sens: 1 };
+    let steps = 0;
+    for (let i = 0; i < inputs.length; i++) {
+      const n = inputs.charCodeAt(i) - 0x30;
+      if (inputs[i] === '*') {
+        const sq = inputs.charCodeAt(i + 1) - 0x30, cf = inputs.charCodeAt(i + 2) - 0x30;
+        if (!(sq >= 6 && sq <= 50 && cf >= 0 && cf <= 3)) return null;
+        opts.sens = sq / 20; if (!run.P.forceNoJump) run.P.jump = !!(cf & 1); run.P.fastFall = !!(cf & 2);
+        i += 2; continue;
+      }
+      if (!(n >= 0 && n < 164) || !st.alive || steps >= RunRec.MAX) return null;
+      if (Math.floor(n / 41) & 1) Physics.requestJump(st);
+      st.drop = !!(Math.floor(n / 41) & 2);
+      RunSim.step(run, ((n % 41) - 20) / 20, opts, ev, fx); fx.length = 0;
+      Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * ROW));
+      steps++;
+    }
+    RunSim.clock(run);
+    return steps;
   },
 };
 

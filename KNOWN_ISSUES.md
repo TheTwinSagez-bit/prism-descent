@@ -232,6 +232,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BG (independent full review of `src/` on v1.12.40; touch gestures)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BG1 | P1 (touch) | Re-centring the thumb after a fast-fall swipe held to landing jumped; a jump swipe's return after a ~0.2 s pause fast-fell in the air (the hold / turn-back exits of the BF1 return block re-enabled the opposite direction) | ✅ fixed in 1.12.41 (opposite direction off until back past the swipe's start) |
+| BG2 | P3 (touch) | A rebound of 0.15 swipe lengths at a flick's turn ended the return block | ✅ fixed in 1.12.41 (same change) |
+| BG3 | P3 (touch feel) | Whether a pause counted as a hold depended on the event rate and the next stroke's shape | ✅ fixed in 1.12.41 (holds no longer re-enable the opposite direction) |
+| BG-n | note | A resting second finger drifting slower than ~73 px/s never takes over after the steering finger lifts; "vs previous run" compares Zen runs at different Zen speeds | Accepted: by design |
+
 ## Found by regression pass BF (independent full review of `src/` on v1.12.39; touch gestures)
 | # | Sev | Issue | Status |
 |---|---|---|---|

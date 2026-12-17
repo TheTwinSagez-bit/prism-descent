@@ -150,7 +150,7 @@ const Input = {
   touchLanded() { for (const p of Input.touch.pts.values()) p.drop = false; },
   _touchDown(id, x, y, t) {
     const T = Input.touch;
-    T.pts.set(id, { x, y, ax: x, t0: t, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0 });
+    T.pts.set(id, { x, y, ax: x, t0: t, hist: [[t, x, y]], up: true, dn: true, top: y, bot: y, drop: false, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0, ban: 0 });
     if (T.dragId == null) T.dragId = id;
     Input._touchSteer();
   },
@@ -168,6 +168,11 @@ const Input = {
       if (r >= p.blk * p.ry || (p.rt - p.pk >= 0.15 * D && p.rt - r >= 0.15 * D) || t - p.st >= Input.SWIPE_HOLD) p.blk = 0;
       h.length = 0; // the next stroke starts here at the earliest
     }
+    // the opposite of a swipe (ban, same sign convention) stays off for this finger until it is back past where the swipe
+    // began (or lifts), whatever pauses or turns there were: a fast fall's return never jumps, a jump's return never
+    // fast-falls (pass BG1). A hold or turn back above only re-enables the same direction. From there the opposite swipe
+    // needs a full stroke of its own.
+    if (p.ban && p.ban * y >= p.ban * p.ry) { p.ban = 0; h.length = 0; }
     h.push([t, x, y]);
     while (h.length > 2 && t - h[1][0] >= W) h.shift();
     // where the finger was at time u (interpolated between samples; the oldest sample if u is before it)
@@ -201,11 +206,11 @@ const Input = {
     }
     // swipes
     p.top = Math.min(p.top, y); p.bot = Math.max(p.bot, y);
-    const fired = (dir, from) => { p.lock = t + Input.SWIPE_LOCK; p.blk = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; h.length = 0; h.push([t, x, y]); };
-    if (t >= p.lock && !p.blk && p.up && upY !== null) {
+    const fired = (dir, from) => { p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; h.length = 0; h.push([t, x, y]); };
+    if (t >= p.lock && !p.blk && p.ban !== -1 && p.up && upY !== null) {
       p.up = false; p.top = y; p.drop = false; fired(-1, upY);
       if (Input.onAction) Input.onAction('jump');
-    } else if (t >= p.lock && !p.blk && p.dn && dnY !== null) {
+    } else if (t >= p.lock && !p.blk && p.ban !== 1 && p.dn && dnY !== null) {
       p.dn = false; p.bot = y; fired(1, dnY);
       const st = (typeof Main !== 'undefined') && Main.run && Main.run.st;
       p.drop = !!(st && st.alive && !st.grounded); // fast fall in the air only; on the ground a down swipe does nothing
