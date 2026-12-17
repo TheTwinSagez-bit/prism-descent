@@ -2,6 +2,27 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.13.0] — 2026-12-17 — Online Daily leaderboard, built in and off until set up
+
+The optional online Daily Challenge leaderboard (ONLINE_LEADERBOARD.md, phases 3–4) is now part of the game. **It is off**: it stays hidden and makes no network request until the owner creates the free Supabase project and fills in its two public values (`server/supabase/README.md`). Nothing has been created, bought or activated. With it off, the game is exactly as before: no account, no server, fully offline.
+
+### Added (inactive until the owner's setup)
+- **Client** (`src/online.js`): sign-in by an e-mail link, a display name, submission of a finished ranked Daily run's recorded inputs, an offline queue in localStorage (that day's board only), the online board on the Daily card, a status line on the Daily results, an Online tab in Settings (sign out, delete account). Every failure falls back silently to offline. Playing never needs an account.
+- **Server** (`server/`): the verifier re-plays each recording with the game's own code and keeps **its own** score; request handlers with a body-size cap and a rate limit (30 submissions an hour per account); a local mock backend (`server/mock.js`) with the same API for tests.
+- **Supabase package** (`server/supabase/`): SQL migration (profiles, daily scores, submission log, public board view, row-level security: players can read boards and rename themselves, never write scores), Edge Functions `submit-daily` and `delete-account`, generated `game.mjs` (the game's logic, built from `src/` by `tools/build-server.js`), CLI config, and the owner's steps.
+
+### Anti-cheat as implemented
+- The server computes the score from the inputs; the client's claim is only compared (a mismatch is kept but flagged).
+- The day must be open somewhere on Earth (UTC−12 … UTC+14, plus a 2-hour grace period); the course generation must match; the recording's size and format are bounded; a run still going when the recording filled up is refused.
+- **Not implemented:** the "bot-perfect corridor" plausibility check from the design. Re-simulation stops forged scores; it cannot tell a perfect bot's inputs from a player's (stated in ONLINE_LEADERBOARD.md).
+
+### Tests
+- `tests/online.js` (33 checks): the client against the mock (sign-in link, name, submit, queue and flush, board, unreachable service, sign-out, account deletion).
+- `tests/supabase.js` (26 (24 without Deno) checks): the packaged Edge Function logic (Node; Deno when available).
+- `tests/supabase-sql.sh` (17 checks): the migration and its security rules against a local PostgreSQL 16.
+- Browser: the online flow end to end against the mock (sign in, a Daily run submitted and ranked, offline queue).
+- Not verified: a live Supabase project (none exists), its Edge Function CPU limit, its e-mail delivery, and real phones.
+
 ## [1.12.58] — 2026-12-17 — Results fit short landscape phones with large text
 
 A layout fix found through a CI failure on the leaderboard branch (the same layout is on `main`). Desktop controls, physics, scoring and ranked-run verification are unchanged.
