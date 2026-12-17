@@ -2,6 +2,86 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.52] — 2026-12-17 — Two-thumb jumps, back gesture, countdown layout (pass BP)
+
+Fixes from independent regression pass BP (on v1.12.51). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BP1 (P2, touch): a jump swipe with a second thumb pulled the sphere 1.8–3.4 m toward that thumb.** A finger that touches down while another finger steers is now *pending*: it takes the steering only once it slides sideways or rests for 0.16 s without a vertical stroke, and a pending finger that swipes stays a swipe finger. One thumb steers while the other swipes to jump, and the sphere stays on the steering thumb's line. One-finger play is unchanged (a new touch is a new target at once).
+- **BP2 (P2 risk, touch): system back gestures could leave the page mid-run.** On touch-only devices a run adds one history entry (the URL is unchanged); a back gesture (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving. Not in embeds, not on computers. The iOS home gesture cannot be intercepted by a page (the run pauses when the page is hidden, as before).
+- **BP3 (P3): the countdown and its touch hint overlapped the score lines on short landscape phones,** and at large HUD scales the pop-ups ("Go!", bonuses) overlapped the score block: the countdown now sits between the HUD's measured top bar and the speedometer, and pop-ups start below the top bar.
+- **BP4 (P3): the mode line's ellipsis cut off the ghost gap** ("Ghost: 31 m ah…"): the gap comes first and never shrinks; the mode name after it is cut short instead, and where even the gap is wider than the line (320 px at 160 % HUD) it wraps.
+- **BP5 (P3, touch): coming down from a high jump, the sphere could be steered into a raised lane's side face:** in the air the touch window judges a tile beside the sphere from the height the sphere will have when it gets there.
+- **BP6 (P3): a phone or tablet reporting hover was treated as a computer** (buttons and the On-screen buttons option could appear): touch-only now also means a coarse pointer with no fine pointer at all; a tablet with a trackpad keeps the computer options.
+
+### Tests
+- Browser: two thumbs (B swipes up while A holds) jump with the aim never leaving thumb A; touch-only detection for four pointer profiles; a back gesture during a run pauses it and stays on the page. The steer-and-jump check (which failed on the v1.12.50/51 CI runners) now runs on a flat Practice straight, aims at the far side and allows for slow frames.
+- Layout: the countdown is checked with the HUD filled in, plus Daily countdowns at default and 160 % HUD and pop-ups over a large Time Trial HUD; the ghost gap must be fully visible on every HUD view (595 checks).
+- touchsim: terraces with hops at 55/80 u/s, 60/30 fps (v1.12.51 crashed 5 of 32 runs into side faces; now 0).
+- Mutation checks: v1.12.51 input.js fails the two-thumb check (the aim left thumb A on 1–3 frames, 0.37–1.07 m sideways); v1.12.51 ui.js/style.css fail the ghost-gap and pop-up layout checks at several phone sizes; v1.12.51 render.js fails the new touchsim test.
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
+### Known (not changed)
+- BP7: on phones the speedometer and combo sit in the bottom corners, where a steering thumb may rest (design choice since the buttons were removed in 1.12.51).
+
+## [1.12.51] — 2026-12-17 — Mobile controls: touch only, no on-screen buttons
+
+Owner request: phones and tablets play by touch alone. Desktop keyboard, mouse arrows, gamepad, physics, scoring and ranked-run verification are unchanged.
+
+### Changed
+- **No on-screen gameplay buttons on touch-only devices (phones and tablets):** the ◀ ▶ steering arrows and the ▲ jump / ▼ fast-fall buttons never appear there, whatever was saved; the **On-screen buttons** setting is not offered there (the saved choice is kept and still applies on computers, including touchscreen laptops). Pause and the menus' buttons stay.
+- **Touch only:** put a finger anywhere on the playfield and slide it — the sphere follows the finger's horizontal position; swipe up anywhere to jump while steering carries on (the steering target is held during the swipe, and a second finger can steer while another swipes); swipe down in the air to fast-fall. Browser scrolling, zooming and text selection stay blocked during play (as before).
+- **Screen space:** with the buttons gone, the speedometer and combo return to the bottom corners on phones, so nothing sits under the score; on narrow screens the combo moves above the speedometer if they would meet, and on a very short screen at a large HUD scale the HUD steps down in size.
+- **Instructions:** the tutorial, the countdown hint, Settings → Controls (Manual jump, Fast fall) and How to play describe finger-following and swipes only on touch-only devices.
+
+### Fixed
+- **The main menu could scroll sideways on a 320 px phone at 150 % text size** (the logo word was wider than its column with CI's fonts; v1.12.50's CI layout run failed on it): the phone logo is capped by the screen width, and the stat tiles and version line wrap.
+
+### Tests
+- Browser: on an emulated phone no gameplay button appears for any saved button choice or jump setting (also after a settings change while paused), the setting is not offered, the pause button stays at least 44 px, a tap where the jump button was does not jump; in all three phone profiles a swipe up by the steering finger jumps once while the sphere keeps travelling to the finger's target in the air.
+- Layout: no gameplay buttons on touch-only devices in every HUD view.
+- Mutation check: the v1.12.50 ui.js fails the new layout check (jump and fast-fall buttons shown in every phone HUD view).
+- Emulated in Chromium (iPhone and Android profiles, portrait and landscape); no real iPhone or Android device tested.
+
+## [1.12.50] — 2026-12-17 — Phone HUD layout, touch steering at speed and in the air (pass BO)
+
+Fixes what regression pass BO (an independent full review of `src/` on v1.12.49) found: three P2s and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, ground physics and ranked-run verification are unchanged.
+
+### Fixed (pass BO)
+- **The in-run HUD text overlapped the score on portrait phones (BO3, P2):** the Daily / Weekly / Practice / Time Trial line ("Daily challenge · Ghost: 23 m behind") ran under the centred score. The HUD is now laid out from measurements whenever its text lengths, the screen, the HUD scale or the text size change: the mode / ghost line (and the Time Trial timer) moves under the score when it would meet it, long lines end with an ellipsis, the score shrinks to fit beside the pause button (off-centre if that is the only room), the speedometer and combo sit below whatever is above them (beside the score in landscape, smaller if needed), and on a screen too short for the chosen HUD scale above the touch buttons (a small phone in landscape at 160 %) the HUD steps down in size.
+- **A finger beside an elevated lane could still crash the sphere into its front face at 72 u/s and above (BO1, P2, completes BN1):** at those speeds the clamp's look-ahead is longer than the raised block, so the lane looked open beyond it. A raised block across the sphere's own line between the sphere and the look-ahead point now keeps the target to its nearer side. Lethal Practice on elevated / terrace courses at 25–90 u/s, 60 and 30 fps: no wall deaths.
+- **Touch steering was slow in the air (BO2, P2, since 1.12.43):** a retarget during a hop covered only about 73 % before landing, so hops on zigzags fell (185 falls in 539 hops at 60–90 u/s). The air gain now drops with the square root of the weaker air control, with extra damping: within 5 % in 0.85 s (1.54 s before), overshoot under 4 %; the same zigzag runs: 0 falls.
+- **Large HUD scale and text size (BO4, P3):** the speedometer and combo moved with the HUD scale's measurements (above); the pause button keeps a 44 px target at small HUD scales; menu buttons at 150 % text switch to one column in landscape instead of spilling out; the results buttons wrap their labels only when a whole row is too narrow.
+- **Developer panel on phones (BO5, P3):** it has its own close button, stays inside the safe area, has 44 px controls on touch screens, and no longer mentions the ` key there; the audio note says "first tap" on touch-only devices.
+
+### Tests
+- Touch sim: elevated / terrace lanes now at 25–90 u/s and at 30 fps; a new zigzag-hop run; falls into a hole between split lanes are now told apart by the geometry where the sphere left the surface, and tunnel courses count them too.
+- Unit: air response time (within 5 % in 0.9 s).
+- Layout: the HUD in Daily, Weekly, Practice and Time Trial with a ghost, a six-digit score and a combo; at 160 % HUD and 150 % text; the menu and results at 150 % text; the developer panel on a phone; the wording scan also catches "key press" and the ` key.
+- Mutation check: the v1.12.49 clamp fails the faster raised-lane runs (78 and 90 u/s), the v1.12.49 controller fails the zigzag-hop run (2–24 falls per run) and the air response-time unit test, and the v1.12.49 ui.js / style.css fail the new layout checks (HUD in four modes and at large scales, the developer panel).
+- CI: the job timeout is 45 minutes (the suite now takes about 25).
+- Browser: the diagonal-stroke check waits out the swipe window between its two strokes (within it, the corner-to-end line is a real down swipe; it failed once on a loaded machine).
+- All touch and phone results are emulated in Chromium; no real phone tested.
+
+## [1.12.49] — 2026-12-17 — Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)
+
+Fixes what regression pass BN (an independent full review of `src/` on v1.12.48) found: two P2s and three P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BN)
+- **A finger on the raised side of a terrace or elevated lane could drive the sphere into the step's side face (BN1, P2, lethal modes, older than 1.12.48):** the edge clamp looks a little ahead of the sphere, so a lane that is raised beside it now but reachable further on counted as open floor. Raised tiles between the sphere and the look-ahead point are now treated as walls: the target stops at the step until the sphere can climb onto it. Lethal Practice on terrace and elevated courses at 25–60 u/s: no wall deaths (132 before over 33 configurations).
+- **Low touch sensitivities responded more slowly after 1.12.48 (BN2, P2, regression from BM2):** the stronger damping now applies from touch sensitivity 1 up and fades out below it; 0.5 and 0.75 settle about 15 % sooner again (time to within 5 %: ≤0.59 s and ≤0.52 s), and edge-to-edge moves at 1 and above keep the 1.12.48 damping.
+- **A hop started at the edge while the finger was held beside the track could land off a narrowing (BN3, P3):** in the air the clamp now looks ahead as far as the landing (about 0.8 s of travel, up to 40 m). Hopping every 0.8 s with the finger switching sides: 2–5 falls in 30 one-minute runs (8 before).
+- **Keyboard wording on touch-only devices (BN4, P3):** the Practice checkpoint hint, the Manual jump and Fast fall setting descriptions, the How-to fast-fall line and the Data tab no longer mention keys on a phone or tablet.
+- **The results screen's buttons could wrap their labels at narrow widths (BN5, P3).**
+
+### Tests
+- New `tests/touchsim.js` (logic only, about 10 s, in `run-all.sh` and CI): a finger switching sides in four modes and eleven tunnel-only courses, raised lanes in lethal Practice, low touch sensitivities across split lanes, and hops from the edge.
+- Unit: low-sensitivity response time.
+- Browser: the touch-mapping part adds raised lanes at 40 u/s and low touch sensitivity.
+- Layout: a scan for keyboard wording on touch-only devices, the Practice pause and results screens, and the confirm dialog; the audit now checks the topmost screen.
+- Mutation check: the v1.12.47 and v1.12.48 clamps and a clamp without the air look-ahead each fail touchsim (raised lanes and/or edge hops: 8–11 falls against a limit of 6), the old clamp fails the browser raised-lane run (4 wall deaths), constant ×1.5 damping fails the new unit test, and the old ui.js fails the layout wording scan (5 failures).
+- All touch results are emulated in Chromium; no real phone tested.
+
 ## [1.12.48] — 2026-12-17 — Touch steering beside tunnel ramps, smoother large moves (pass BM)
 
 Fixes what regression pass BM (an independent full review of `src/` on v1.12.46) found: one P2 and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.

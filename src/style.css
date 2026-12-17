@@ -74,20 +74,21 @@ p { margin: 0 0 10px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
 .logo .word span { display: block; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ver { font-size: calc(12px * var(--fs)); opacity: .6; }
+.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; }
+.logo > * { min-width: 0; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
 .nav .btn { justify-content: flex-start; font-size: calc(17px * var(--fs)); padding-left: 16px; }
 .nav .btn.play { font-size: calc(22px * var(--fs)); min-height: 58px; }
 .nav .key { margin-left: auto; font-size: calc(12px * var(--fs)); opacity: .6; font-weight: 500; }
 .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.stat { background: #0003; border-radius: 10px; padding: 8px 10px; }
+.stat { background: #0003; border-radius: 10px; padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; }
 .stat span { font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: 1fr 1fr; } .nav .btn.play { grid-column: span 2; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
+@media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
 /* desktop menu: information column beside the menu */
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
@@ -101,7 +102,7 @@ p { margin: 0 0 10px; }
   .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
   .menu-right { display: block; align-self: start; }
   .menu-cards { width: 100%; }
-  .logo .word { font-size: calc(34px * var(--fs)); }
+  .logo .word { font-size: min(calc(34px * var(--fs)), 11vw); } /* large text on a 320 px phone: the word still fits (pass BO, CI fonts) */
 }
 /* short landscape screens: everything starts at the top (the screen scrolls) */
 @media (max-height: 560px) and (min-width: 761px) { .menu-wrap { align-items: start; } .menu-right { align-self: start; } }
@@ -135,10 +136,12 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px #000a; transform-origin: top center; }
 .hud-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 max(16px, env(safe-area-inset-left)); }
-.hud-score { text-align: center; position: absolute; left: 50%; transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
-.hud-score .sc { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; }
+.hud-score { text-align: center; position: absolute; left: var(--scx, 50%); transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
+.hud-score .sc { font-size: calc(46px * var(--scfit, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
 .hud-score .sub { font-size: 14px; opacity: .85; font-variant-numeric: tabular-nums; }
 .hud-score .pb { font-size: 13px; color: var(--hud); }
+.hud-score .sub, .hud-score .pb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, none); margin: 0 auto; }
+.hud-score .mode { display: none; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, calc((100vw - 32px) / var(--hs))); margin: 0 auto; }
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }
 .hud-left { transform-origin: top left; }
 .hud-right { transform-origin: top right; text-align: right; }
@@ -147,11 +150,11 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .speedo .v { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--speedo); }
 .speedo .u { font-size: 13px; opacity: .8; }
 .speedo .bar > i { background: var(--speedo); transition: width .1s; }
-.combo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: bottom left; font-size: 28px; color: var(--hud); }
+.combo { position: absolute; bottom: var(--combobot, max(16px, env(safe-area-inset-bottom))); left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: bottom left; font-size: 28px; color: var(--hud); }
 .combo small { display: block; font-size: 13px; color: var(--score); opacity: .8; }
 .timer { font-size: 26px; color: var(--hud); }
 .timer.low { color: #ff5a6a; }
-#pops { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; }
+#pops { position: absolute; left: 50%; top: max(32%, calc(var(--hudtop, 0px) + 30px)); /* the pop-ups rise 24 px as they fade */ transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; }
 .pop { font-size: 20px; color: var(--hud); animation: pop 1.1s ease-out forwards; white-space: nowrap; }
 .pop.big { font-size: 30px; }
 @keyframes pop { 0% { opacity: 0; transform: translateY(10px) scale(.8); } 15% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-24px); } }
@@ -176,10 +179,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #touchpad.nojump .tjump { display: none; }
 #touchpad.nodrop .tdrop { display: none; }
 /* with touch controls on screen, the speedometer and combo move up out of the thumbs' way */
-#app.touchui .speedo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top right; }
+#app.touchui .speedo { transform: scale(var(--vs, var(--hs))); bottom: auto; top: var(--speedotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top right; }
 /* the one-line touch hint above the countdown (one line on a phone in portrait) */
 .touch-hint { margin-bottom: 10px; font-size: min(16px, 3.1vw); font-weight: 600; color: #fff; text-shadow: 0 2px 6px #000a; max-width: 100%; text-align: center; text-wrap: balance; }
-#app.touchui .combo { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 54px); transform-origin: top left; }
+#app.touchui .combo { bottom: auto; top: var(--combotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top left; }
 
 /* toasts */
 #toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
@@ -188,6 +191,9 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @keyframes toast { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
 
 /* countdown */
+/* the countdown sits between the HUD's top bar and the speedometer (pass BP3; variables set by UI._hudFit) */
+.screen.cd { padding: max(var(--hudbot, 0px), 16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(var(--hudlow, 0px), 16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.cd .count { font-size: min(120px, 20vh); }
 .count { font-size: 120px; font-weight: 900; color: var(--hud); text-shadow: 0 6px 30px #000c; animation: cnt .45s ease-out; }
 @keyframes cnt { from { transform: scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -256,8 +262,10 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .mats .btn small { font-weight: 400; opacity: .7; font-size: 11px; }
 
 /* debug */
-#debug { position: absolute; left: 8px; top: 80px; z-index: 30; width: 260px; max-height: calc(100% - 100px); overflow: auto; background: #000c; border: 1px solid #0f8; border-radius: 8px; padding: 10px; font: 12px/1.4 var(--mono); color: #cfe; pointer-events: auto; }
+#debug { position: absolute; left: max(8px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 68px); max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)); z-index: 30; width: 260px; max-height: calc(100% - max(12px, env(safe-area-inset-top)) - 80px - env(safe-area-inset-bottom)); overflow: auto; background: #000c; border: 1px solid #0f8; border-radius: 8px; padding: 10px; font: 12px/1.4 var(--mono); color: #cfe; pointer-events: auto; }
 #debug .btn { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+#debug .dbg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #debug .dbg-x { min-width: 30px; font-size: 18px; line-height: 1; }
+@media (pointer: coarse) { #debug .btn, #app #debug select { min-height: 44px; } #debug .dbg-x { min-width: 44px; } }
 #debug select { min-height: 30px; font-size: 12px; padding: 2px; }
 
 /* dialogs */
@@ -280,7 +288,13 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
 @media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
 /* narrow portrait: speedometer sits below the centred score, compact */
-@media (max-width: 560px) { #app.touchui .speedo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); width: 128px; } #app.touchui .combo { top: calc(max(12px, env(safe-area-inset-top)) + 96px); } }
+@media (max-width: 560px) { .speedo { width: 128px; } }
+/* the mode / ghost line moves under the score when it would run into it (UI.hudFit; pass BO) */
+.hud-score .t2 { display: none; }
+#hud.stack .hud-left .hl-text, #hud.stack-t .hud-left .timer { display: none; } #hud.stack .hud-score .mode:not(:empty) { display: flex; justify-content: center; } #hud.stack-t .hud-score .t2:not(:empty) { display: block; }
+.hud-score .mode .g, .hl-text .g { flex: none; white-space: nowrap; } #hud.gwrap .hud-score .mode { flex-wrap: wrap; } #hud.gwrap .hud-score .mode .g { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; } #hud.gwrap .hud-score .mode .m { flex-basis: 100%; text-align: center; } .hud-score .mode .m, .hl-text .m { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the pause button keeps a 44 px touch target at small HUD scales */
+@media (pointer: coarse) { .hud-right { transform: scale(max(var(--hs), 1)); } } #app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
 /* studio header: the title never runs into the undo / redo / done buttons */
 .studio .head { gap: 8px; }
 .studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
@@ -310,3 +324,5 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
+/* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
+.res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */

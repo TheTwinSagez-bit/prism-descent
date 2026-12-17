@@ -549,6 +549,19 @@
 - **v1.12.47:** CI success (layout test without safe-area insets on CI's pinned Chromium, with them locally), Pages deploy success.
 - **v1.12.48, "Touch steering beside tunnel ramps, smoother large moves (pass BM)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 96, layout 384 passed, deploy 10. Touch results are emulated in Chromium; no real phone tested.
 
+- **v1.12.48:** CI and Pages deploy success. Regression pass BN on it: fresh-clone suite all passed; the review found two P2s (BN1 raised lanes, BN2 low-sensitivity response) and three P3s, so it is not clean (count 0).
+- **v1.12.49, "Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 4, browser 96, layout 429, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
+- **v1.12.49:** CI and Pages deploy success. Regression pass BO on it: fresh-clone suite all passed; the review found three P2s (BO1 elevated lanes at speed, BO2 air steering, BO3 phone HUD overlap) and two P3s, so it is not clean (count 0).
+- **v1.12.50, "Phone HUD layout, touch steering at speed and in the air (pass BO)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 5, browser 96, layout 550, deploy 10. Touch and phone results are emulated in Chromium; no real phone tested.
+
+- **v1.12.50:** Pages deploy success; CI failed one layout check (the menu scrolled 12 px sideways at 320 px with 150 % text under CI's fonts), fixed in v1.12.51.
+- **v1.12.51, "Mobile controls: touch only, no on-screen buttons" (owner request):** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 5, browser 96, layout 550, deploy 10. Emulated phones only; no real device tested.
+
+- **v1.12.51 CI:** failed on one flaky browser check (steer-and-jump under the CI runner's slow frames, two phone profiles); the check was reworked in v1.12.52; deploy succeeded.
+- **Pass BP (on v1.12.51):** fresh-clone suite: everything passed except one browser check (the steer-and-jump check, timing-sensitive; fixed in the test). Review: no P0/P1; BP1 (P2, two-thumb jump pulls the sphere) and BP2 (P2 risk, back gestures) plus five P3s. **Not clean; clean-pass count stays 0.**
+- **v1.12.52, "Two-thumb jumps, back gesture, countdown layout (pass BP)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 595, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

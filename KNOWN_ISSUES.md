@@ -239,6 +239,35 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BM2 | P3 (touch) | Large retargets (≈5 m, edge to edge) overshoot by 6–13 % at touch sensitivity 1 | ✅ fixed in 1.12.48 |
 | BM3 | P3 | The share card stamps the day it is shared, not the run's day | ✅ fixed in 1.12.48 |
 
+## Found by regression pass BN (independent full review of `src/` on v1.12.48)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BN1 | P2 (touch) | On terrace / elevated lanes, a finger on the raised side drives the sphere into the step's side face (lethal modes; the clamp's look-ahead counted the raised lane as open) | ✅ fixed in 1.12.49 |
+| BN2 | P2 (touch) | The 1.12.48 aim damping slowed the response at low touch sensitivities (0.5–0.75) | ✅ fixed in 1.12.49 |
+| BN3 | P3 (touch) | A hop from the edge with the finger held beside the track can land off a narrowing | ✅ fixed in 1.12.49 (rarer; a few falls remain in deliberate edge-hopping tests) |
+| BN4 | P3 (mobile) | Keyboard wording left on touch-only devices (checkpoint hint, jump/fast-fall settings, How-to, Data tab) | ✅ fixed in 1.12.49 |
+| BN5 | P3 (mobile) | Results buttons can wrap their labels at narrow widths | ✅ fixed in 1.12.49 |
+
+## Found by regression pass BO (independent full review of `src/` on v1.12.49)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BO1 | P2 (touch) | A finger beside an elevated lane drives the sphere into the block's front face at 72+ u/s (worse at 30 fps): BN1 was incomplete | ✅ fixed in 1.12.50 |
+| BO2 | P2 (touch) | Touch steering in the air reaches only ≈73 % of a retarget before a hop lands; hops on zigzags fall | ✅ fixed in 1.12.50 |
+| BO3 | P2 (mobile) | The in-run mode / ghost line overlaps the score on portrait phones (Daily, Weekly, Practice, Time Trial) | ✅ fixed in 1.12.50 |
+| BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
+| BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
+
+## Found by regression pass BP (independent full review of `src/` on v1.12.51)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BP1 | P2 (touch) | A jump swipe by a second thumb pulls the sphere 1.8–3.4 m toward it (the newest finger took the steering at once) | ✅ fixed in 1.12.52 |
+| BP2 | P2 risk (touch) | System back gestures (Android gesture navigation, iOS edge swipe) can leave the page mid-run | ✅ fixed in 1.12.52 (back pauses the run; the iOS home gesture cannot be intercepted) — needs a real-device check |
+| BP3 | P3 (mobile) | Countdown hint over the score lines on short landscape phones; pop-ups over the score at 160 % HUD | ✅ fixed in 1.12.52 |
+| BP4 | P3 (mobile) | The mode line's ellipsis cuts off the ghost gap | ✅ fixed in 1.12.52 |
+| BP5 | P3 (touch) | Coming down from a high flight, the sphere can be steered into a raised lane's side face (2 of 36 terrace runs with hops) | ✅ fixed in 1.12.52 |
+| BP6 | P3 | Touch-only detection rests on `(hover: none)`; a phone reporting hover shows buttons and the button option | ✅ fixed in 1.12.52 (not reproducible in Chromium; logic tested with stubbed media queries) |
+| BP7 | P3 (design) | On phones the speedometer and combo sit in the bottom corners, where a thumb may rest | open — design choice, kept |
+
 ## Reported from a physical iPhone (2026-12-17)
 | # | Sev | Issue | Status |
 |---|---|---|---|

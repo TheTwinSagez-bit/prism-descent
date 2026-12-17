@@ -43,7 +43,7 @@ function audit(o) {
   document.body.append(probe);
   const ps = getComputedStyle(probe), safe = { t: px(ps.paddingTop), r: px(ps.paddingRight), b: px(ps.paddingBottom), l: px(ps.paddingLeft) };
   probe.remove();
-  const root = document.querySelector('#ui .screen');
+  const all = document.querySelectorAll('#ui .screen, #app > .screen'), root = all[all.length - 1] || null; // the topmost screen (a dialog sits over its screen)
   const name = (e) => (e.id ? '#' + e.id : '') + '.' + [...e.classList].join('.') + ' "' + (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28) + '"';
   const shown = (e) => { if (!e.isConnected || e.closest('[hidden]')) return false; for (let n = e; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; } const d = e.closest('details'); if (d && !d.open && !e.closest('summary') && e !== d) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   // a rect clipped by every scrolling / clipping ancestor (what is actually visible)
@@ -93,8 +93,8 @@ function audit(o) {
   }
   // 5. overlaps between boxes that are not nested (scroll positions: compare everything at the screen's top, then in
   //    each box's own scrolled-into-view position, so content below the fold is checked too)
-  const BOX = CTRL + ', .card, .panel, .stat, .kv > div, .logo, h2, .hud-score, .hud-left, .hud-right, .speedo, .combo, .count, .touch-hint, .menu-cards';
-  const boxes = [...scope.querySelectorAll(BOX)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')) && !(e.matches('.combo') && !e.textContent.trim()));
+  const BOX = CTRL + ', .card, .panel, .stat, .kv > div, .logo, h2, .hud-score, .hud-left, .hud-right, .speedo, .combo, .count, .touch-hint, .pop, .menu-cards';
+  const boxes = [...scope.querySelectorAll(BOX)].filter(shown).filter((e) => !(o.hud && e.closest('#ui') && !e.matches('.count, .touch-hint')) /* the countdown is drawn over the HUD (pass BP3) */ && !(e.matches('.combo') && !e.textContent.trim()));
   const seen = new Set();
   const overlapPass = () => {
     const rs = boxes.map((e) => [e, vis(e)]).filter((x) => x[1]);
@@ -110,7 +110,26 @@ function audit(o) {
   // 6. keyboard labels on touch-only devices (they stay for desktop: checked by the caller with o.wantKeys)
   const keys = [...scope.querySelectorAll('.key, kbd, .kbd-only')].filter(shown);
   if (o.touchOnly && keys.length) probs.push(`keyboard labels shown on a touch-only device: ${keys.slice(0, 4).map(name).join(', ')}`);
+  // and no keyboard wording in the visible text either (pass BN)
+  if (o.touchOnly) {
+    const txt = (o.hud ? document.getElementById('app') : scope).innerText || '';
+    const kw = txt.match(/(?<!Deep )\b(Space|Esc|Escape|Enter|Tab)\b|[↑↓←→] \/ [WASD]\b|\bpress [A-Z]\b|`|\bkey ?press|\bkey(board)? shortcut/g); // and the developer panel's ` key (pass BO)
+    if (kw) probs.push(`keyboard wording shown on a touch-only device: ${[...new Set(kw)].join(', ')}`);
+  }
   if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
+  // phones and tablets play by touch alone: no on-screen gameplay buttons (owner request 2026-12-17)
+  // the ghost gap on the mode line is never cut by its ellipsis (pass BP4)
+  if (o.hud) for (const e of [...document.querySelectorAll('#hud .hl-text, #hud .mode')].filter(shown)) {
+    // (the gap's own text, wherever it sits in the line: a text node or a span)
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let tn = null, m = null;
+    while (w.nextNode()) { m = /Ghost: [^·]*?(ahead|behind|level)/.exec(w.currentNode.textContent); if (m) { tn = w.currentNode; break; } }
+    if (!m) continue; const rg = document.createRange(); rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length);
+    const clip = tn.parentNode === e ? e : tn.parentNode; // the box whose ellipsis could cut it
+    const cut = clip.scrollWidth > clip.clientWidth + 0.5 ? 14 : 0; // an ellipsis takes the end of the box
+    const lim = Math.min(e.getBoundingClientRect().right, clip.getBoundingClientRect().right - cut);
+    if (rg.getBoundingClientRect().right > lim + 0.5) probs.push('ghost gap cut short: ' + JSON.stringify(e.textContent));
+  }
+  if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
     const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });
@@ -161,14 +180,37 @@ function audit(o) {
     await check('menu-lastrun', () => { Save.data.lastRun = { mode: 'classic', score: 123456, dist: 4321, time: 95 }; UI.show('menu'); }, { keys: true });
     await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
     // a run: HUD while playing, the countdown, pause, results
-    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); });
+    // (the HUD laid out as it is a frame later: its line under the score filled in; pass BP3)
+    await page.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic'); UI.updateHud(Main.run, 60); });
     await check('countdown', null, { hud: true });
     await page.evaluate(() => { for (let i = 0; i < 600 && Main.state !== 'playing'; i++) Main.update(1 / 60); for (let i = 0; i < 30; i++) Main.update(1 / 60); });
     await check('hud', null, { hud: true });
     await check('pause', () => Main.pause());
     await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
-    // practice with checkpoints adds a button to pause and results
-    await page.evaluate(() => Main.quitToMenu());
+    // practice with checkpoints adds a button to pause and results; the confirmation dialog
+    await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
+    await check('practice-pause', () => Main.pause());
+    await check('practice-results', () => { Main.resume(); Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    // the HUD in every mode that adds text beside the score (ghost gap, Weekly twist, checkpoints, Time Trial timer), with a
+    // six-digit score and a combo; then at the largest HUD scale and text size (pass BO: these overlapped on phones)
+    const hudRun = (mode, hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
+      Main.startRun('${mode}', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Main.run.dist = 1500; Main.run.bonus = 998499; /* (moving the sphere could drop it into a gap: the run would end) */
+      Main.run.combo = 5; Main.run.mult = 2.5; Render.ghost = ${mode === 'weekly' ? 'null' : '[Main.run.st.s - 23, 0, 0]'}; UI.updateHud(Main.run, 60);`;
+    for (const mode of ['daily', 'weekly', 'practice', 'timetrial']) await check('hud-' + mode, new Function(hudRun(mode, 1, 1)), { hud: true });
+    for (const mode of ['daily', 'timetrial']) await check('hud-' + mode + '-large', new Function(hudRun(mode, 1.6, 1.5)), { hud: true });
+    // the countdown and a 'Go!' pop-up over a daily HUD at the largest scales (pass BP3, BP7)
+    const cdRun = (hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
+      Main.startRun('daily'); Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [Main.run.st.s - 23, 0, 0]; UI.updateHud(Main.run, 60);`;
+    await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
+    await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
+    await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
+    await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
+    await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
+      Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
+    await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
+    await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
     if (V.touch) {
       // browser toolbar showing / hiding (height changes) and an orientation change, without a reload
       await page.setViewportSize({ width: V.w, height: Math.round(V.h * 0.88) });
@@ -232,6 +274,28 @@ function audit(o) {
     }
     await ctx.close();
     return probs;
+  });
+  // the developer panel on a phone: inside the safe area, closes with its own button, touch-sized, no key wording (pass BO)
+  await extra('developer-panel-390x844', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    const cdp = await ctx.newCDPSession(page); try { await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } }); } catch (e) { /* older Chromium */ }
+    await page.goto('file://' + FILE);
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(() => {
+      Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.toggleDebug();
+      const d = document.getElementById('debug'), b = d && d.getBoundingClientRect(), x = d && d.querySelector('.dbg-x');
+      const small = d ? [...d.querySelectorAll('button, select')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent || e.tagName) : [];
+      const out = { open: !!d, inside: !!b && b.left >= 0 && b.right <= innerWidth && b.top >= 47 && b.bottom <= innerHeight - 34, close: !!x, small, text: d ? d.innerText : '' };
+      if (x) x.click(); out.closed = !document.getElementById('debug') && !Main.debug; return out;
+    });
+    await ctx.close();
+    const p = [];
+    if (!r.open || !r.close || !r.closed) p.push('the panel must open and close with its own button: ' + JSON.stringify({ open: r.open, close: r.close, closed: r.closed }));
+    if (!r.inside) p.push('the panel is not inside the safe area');
+    if (r.small.length) p.push('controls under 44 px: ' + r.small.join(', '));
+    if (/`|\bkey\b/.test(r.text)) p.push('keyboard wording in the panel: ' + r.text.slice(-80));
+    return p;
   });
   await browser.close();
   for (const f of failures) console.log('FAIL ' + f);

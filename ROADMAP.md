@@ -30,7 +30,7 @@
 |---|---|
 | Physics, steering, jumps, falls, crashes | ✅ (unit + reach) |
 | 39 segment types with guaranteed route, generation director | ✅ (unit + reach + stress) |
-| Manual jump (keyboard, touch button, gamepad A, toggle, remap, coyote/buffer) | ✅ (unit + browser + deploy; gamepad mocked) · 🟡 real controller / touchscreen feel |
+| Manual jump (keyboard, touch swipe, on-screen button on computers, gamepad A, toggle, remap, coyote/buffer) | ✅ (unit + browser + deploy; gamepad mocked) · 🟡 real controller / touchscreen feel |
 | Fast fall (↓ / S, touch ▼, gamepad d-pad ↓, toggle, remap) | ✅ (unit + browser) · 🟡 feel on real devices |
 | Rideable tunnels: 12 variants, solid roofs, rooftop routes, scoring, camera, colours | ✅ (unit + tunnels.js + browser) · 🟡 visual review of camera fade |
 | Customisation studio, 29 themes (all pass the readability check), codes / JSON | ✅ (unit + browser) |

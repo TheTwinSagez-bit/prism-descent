@@ -876,6 +876,9 @@ const Render = {
   TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3, TOUCH_LEAD: 0.15,
   touchClamp(st, x) {
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
+    // in the air the window reaches about as far as the flight, so a hop from the edge lands on track that is still
+    // there (air steering is too weak to correct late; pass BN)
+    const ahead = st.grounded ? Render.TOUCH_AHEAD : Math.max(Render.TOUCH_AHEAD, Math.min(40, v * 0.8));
     // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
     // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
     // only tiles the sphere can roll onto count (pass BM): a tile is reachable when its near end is at most a step above
@@ -883,28 +886,58 @@ const Render = {
     // is already above the sphere's lane never widens the window (with no floor under it there, the sphere fell)
     // a last pass ignores heights: with the sphere already below the track (falling beside it), the window still points
     // back over the track instead of falling back to ±TOUCH_L
+    const G = PHYS.GRAV * ((typeof Main !== 'undefined' && Main.run && Main.run.st === st && Main.run.P && Main.run.P.gravity) || 1);
     for (const [s0, h0] of [[st.s + st.vs * Render.TOUCH_LEAD, st.h], [st.s, st.h], [st.s, Infinity]]) {
-      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true;
+      let lo = -Infinity, hi = Infinity, n = 0, ref = h0, first = true, wl = -Infinity, wr = Infinity; const bans = [];
+      // in the air, a tile beside the sphere is judged from the height the sphere will have by the time it has moved over
+      // to it (pass BP5: coming down from a high flight, a raised lane that was below the sphere is a wall by the time the
+      // sphere gets there), never from higher than now
+      const hAt = (t, d) => {
+        if (st.grounded || !isFinite(h0)) return h0;
+        const dx = Math.max(0, t.x0 + d - st.x, st.x - (t.x1 + d)); if (dx <= 0) return h0;
+        const tau = dx / Math.max(3, Math.abs(st.vx)); return Math.min(h0, h0 + st.vh * tau - 0.5 * G * tau * tau);
+      };
       for (let s = s0 - ROW * Math.ceil((s0 - st.s) / ROW - 1e-9); s <= s0 + 60; s += ROW) { // steps land exactly on s0
-        if (n && s > s0 + Render.TOUCH_AHEAD) break;
+        if (n && s > s0 + ahead) break;
         const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
         const tm = st.t + (s - st.s) / v, f = first ? clamp((st.s - r.s0) / ROW, 0, 1) : 0;
         let a = Infinity, b = -Infinity, top = -Infinity;
         for (const t of r.tiles) {
-          if (t.h0 + (t.h1 - t.h0) * f > ref + PHYS.STEP + 1e-6) continue;
-          const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
+          const d = t.mv ? Track.tileX(t, tm) : 0;
+          if (t.h0 + (t.h1 - t.h0) * f > (ref === h0 ? hAt(t, d) : ref) + PHYS.STEP + 1e-6) continue;
+          if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d;
           if (t.h1 > top) top = t.h1;
         }
         first = false;
         if (top === -Infinity) continue; // nothing reachable in this row (a drop or gap): keep the last height
-        ref = top;
-        if (s < s0 - 1e-9) continue; // rows behind the lead point only carry the height forward
+        const pref = ref; ref = top;
+        if (s < s0 - 1e-9) { // rows between the sphere and the lead point carry the height forward, and a tile there that is
+          // more than a step above the sphere is a wall beside it: the target stays on the sphere's side (pass BN: a raised
+          // terrace lane ending within the lead distance let the target cross its side face)
+          for (const t of r.tiles) {
+            const d = t.mv ? Track.tileX(t, tm) : 0;
+            if (t.h0 + (t.h1 - t.h0) * f <= hAt(t, d) + PHYS.STEP + 1e-6) continue;
+            if (t.x1 + d <= st.x) wl = Math.max(wl, t.x1 + d); else if (t.x0 + d >= st.x) wr = Math.min(wr, t.x0 + d);
+            else { // a raised block across the sphere's own line (pass BO: an elevated lane shorter than the lead distance at
+              // 72+ u/s): if it rises more than a step above the row before and its slab reaches the sphere, keep the target off it
+              const ht = t.h0 + (t.h1 - t.h0) * f;
+              if (ht > pref + PHYS.STEP + 1e-6 && ht - (t.th || PHYS.THICK) < h0 + 2 * PHYS.R) bans.push([t.x0 + d, t.x1 + d]);
+            }
+          }
+          continue;
+        }
         if (!n && b - a < need) return (a + b) / 2;
         const na = Math.max(lo, a), nb = Math.min(hi, b);
         if (nb - na < need) break;
         lo = na; hi = nb; n++;
       }
-      if (n) return clamp(x, lo + m, hi - m);
+      if (n) {
+        let y = clamp(clamp(x, lo + m, hi - m), wl + m, wr - m);
+        for (const [a, b] of bans) if (y > a - m && y < b + m) { // move to the nearer side of the block that is still in the window
+          const L = a - m, R = b + m; y = (Math.abs(y - L) <= Math.abs(y - R) && L >= lo + m) || R > hi - m ? L : R;
+        }
+        return y;
+      }
     }
     return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
   },
