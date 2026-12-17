@@ -1793,7 +1793,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     try {
       const p = await m.newPage(); wp(p);
       await p.goto(url + '?online=local');
-      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      try { await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 }); }
+      catch (e) { // say why (seen only on CI so far)
+        const why = await p.evaluate(() => ({ main: typeof Main !== 'undefined' ? Main.state : 'no Main', ui: typeof UI !== 'undefined' ? UI.current : null, errs: typeof Log !== 'undefined' ? Log.errors : null, title: document.title, body: document.body.innerText.slice(0, 300) })).catch((x) => 'evaluate failed: ' + x.message);
+        throw new Error('the game did not reach the menu with ?online=local: ' + JSON.stringify({ why, perr, seen }));
+      }
       const a = await p.evaluate(async () => {
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         Save.data.settings.tutorialDone = true; UI.show('settings', { tab: 'online' });
