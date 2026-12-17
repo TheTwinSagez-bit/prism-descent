@@ -2569,6 +2569,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
             for (let i = 0; i < 120 * 60 && !run.over && Main.state === 'playing'; i++) { if (Bot.wantJump(st, run.P)) Main.onAction('jump'); frames(1, 1 / 60); }
             ev('touchend', 0); out.fast.push([seed, side, Math.floor(st.s), Math.round(st.maxSpeed), run.recovers]); Main.quitToMenu();
           }
+          // low gravity at high speed (Practice, gravity 0.4-0.5): the lead must not skip the whole track across a long gap
+          // and send the target to the side (pass BL; 60 falls in 8 such runs before)
+          { const P0 = Save.data.settings.practice; out.lowG = [];
+            for (const g of [0.4, 0.5]) for (const side of [-1, 1]) {
+              Save.data.settings.practice = Object.assign({}, P0, { gravity: g, accel: 3 });
+              Main.startRun('practice', { instant: true, seed: 'LG' + g }); const run = Main.run, st = run.st; run.invincible = true; frames(10, 1 / 60);
+              ev('touchstart', side < 0 ? 2 : innerWidth - 2);
+              for (let i = 0; i < 90 * 60 && !run.over && Main.state === 'playing'; i++) { if (Bot.wantJump(st, run.P)) Main.onAction('jump'); Main.run.lastInput = Main.run.time; frames(1, 1 / 60); }
+              ev('touchend', 0); out.lowG.push([g, side, Math.floor(st.s), Math.round(st.maxSpeed), run.recovers]); Main.quitToMenu();
+            }
+            Save.data.settings.practice = P0; }
           // Zen: a finger held perfectly still is idle like a held key, so Zen pauses itself (pass BK)
           Main.startRun('zen', { instant: true, seed: 'ZI' }); ev('touchstart', innerWidth * 0.4);
           for (let i = 0; i < 40 * 60 && Main.state === 'playing'; i++) { Main.update(1 / 60); }
@@ -2596,6 +2607,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         }, part);
         const lbl = vp.width < vp.height ? 'portrait' : 'landscape';
         if (part === 'b') ok(r.fast.every((o) => o[4] === 0 && o[3] >= 65 && o[2] > 6000), lbl + ': at full Hardcore speed a finger held beside the track never throws the sphere off (seed, side, m, top speed, falls): ' + JSON.stringify(r.fast));
+        if (part === 'b') ok(r.lowG.every((o) => o[4] === 0 && o[3] >= 75), lbl + ': low gravity at high speed: a finger held beside the track never steers the sphere off (gravity, side, m, top speed, falls): ' + JSON.stringify(r.lowG));
         if (part === 'b') ok(r.zenIdle[0] === 'paused' && r.zenIdle[1] < 32, lbl + ': in Zen a still finger counts as idle (paused at ~30 s): ' + JSON.stringify(r.zenIdle));
         if (part === 'b') ok(r.mirrorX > 1, lbl + ': in Mirror World a finger on the left steers to the right: ' + r.mirrorX);
         if (part === 'a') ok(r.camReset[0][0] === true && r.camReset[1][0] === false && r.camReset[1][1] === 1 && r.camReset[2][0] === false && r.camReset[2][1] === 1, lbl + ': the touch camera is reset for the menu and the next run: ' + JSON.stringify(r.camReset));

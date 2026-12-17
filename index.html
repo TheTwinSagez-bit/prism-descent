@@ -3731,22 +3731,25 @@ const Render = {
   // time constant), so at high speed a zigzag's next rows are already in the window (pass BK)
   TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3, TOUCH_LEAD: 0.15,
   touchClamp(st, x) {
-    let lo = -Infinity, hi = Infinity, n = 0;
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
-    const s0 = st.s + st.vs * Render.TOUCH_LEAD;
-    for (let s = s0; s <= s0 + 60; s += ROW) {
-      if (n && s > s0 + Render.TOUCH_AHEAD) break;
-      const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
-      const tm = st.t + (s - st.s) / v;
-      let a = Infinity, b = -Infinity;
-      for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
-      if (!n && b - a < need) return (a + b) / 2;
-      const na = Math.max(lo, a), nb = Math.min(hi, b);
-      if (nb - na < need) break;
-      lo = na; hi = nb; n++;
+    // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
+    // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
+    for (const s0 of [st.s + st.vs * Render.TOUCH_LEAD, st.s]) {
+      let lo = -Infinity, hi = Infinity, n = 0;
+      for (let s = s0; s <= s0 + 60; s += ROW) {
+        if (n && s > s0 + Render.TOUCH_AHEAD) break;
+        const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
+        const tm = st.t + (s - st.s) / v;
+        let a = Infinity, b = -Infinity;
+        for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+        if (!n && b - a < need) return (a + b) / 2;
+        const na = Math.max(lo, a), nb = Math.min(hi, b);
+        if (nb - na < need) break;
+        lo = na; hi = nb; n++;
+      }
+      if (n) return clamp(x, lo + m, hi - m);
     }
-    if (!n) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
-    return clamp(x, lo + m, hi - m);
+    return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
   },
   fovTarget(st) {
     const g = Render.gfx || GFX_PRESETS.medium;
@@ -6349,6 +6352,7 @@ const Main = {
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
+    Input.clearTouch(); // a finger held through the crash does not steer the restored run (pass BL)
     const top = st.maxSpeed; // the run's top speed survives the restore (pass AP)
     Object.assign(st, Physics.create(run.P, cp.s)); st.maxSpeed = Math.max(top || 0, st.maxSpeed); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
@@ -6620,13 +6624,15 @@ const Main = {
         // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
         const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
         // Mirror World: the target is mirrored before it is kept on the track (pass BJ)
+        // the touch camera is switched on before the first touch is mapped, so that touch maps through it (pass BL)
+        if (aim != null && !(Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive))) Render.touchCam = true;
         const xt = aim == null ? null : Render.touchTarget(st, aim, Input.cfg.invert);
         // the camera follows the sphere only partly sideways while touch steers (Render.camKT), so the sphere can sit under
         // the finger; keys, arrows or a gamepad bring back the full follow camera (pass BI)
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
-        if (aim != null && !auto) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
+        if (aim == null && (raw !== 0 || Input.pad.steer !== 0)) Render.touchCam = false;
         if (st.grounded) Input.touchLanded(); else Input.touchAirborne(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
