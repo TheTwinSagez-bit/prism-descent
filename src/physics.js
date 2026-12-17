@@ -38,9 +38,11 @@ const Physics = {
     const rk = (st.grounded ? 1 : PHYS.AIR_STEER) * (0.75 + 0.25 * (sens || 1));
     const K = 6 * Math.sqrt(clamp(gain || 1, 0.3, 2.5)) * Math.min(1, rk);
     const desired = (xt - st.x) * K - F * lag, vxMax = 6 + 0.42 * v;
-    // velocity feedback ×1.5 damps the loop: large retargets (edge to edge) overshot by up to 14 % at sensitivity 1 with
-    // ×0.3; now ≈1 %, reaching the target as fast (pass BM)
-    return clamp((desired + (desired - st.vx) * 1.5) / vxMax, -1, 1);
+    // velocity feedback damps the loop: ×1.5 from touch sensitivity 1 up (edge-to-edge moves overshot by up to 14 % with
+    // ×0.3, pass BM); low sensitivities are already well damped and keep ×0.3, which crosses the gaps between split lanes
+    // briskly instead of creeping over them (pass BN)
+    const c = 0.3 + 1.2 * clamp(((gain || 1) - 0.75) / 0.25, 0, 1);
+    return clamp((desired + (desired - st.vx) * c) / vxMax, -1, 1);
   },
   step(st, steerIn, dt, P, opts, ev) {
     if (!st.alive) return;

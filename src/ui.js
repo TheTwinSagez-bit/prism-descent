@@ -460,7 +460,7 @@ const SCREENS = {
           W.slider('Gravity', P.gravity, 0.4, 2, 0.05, (v) => { P.gravity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
           W.slider('Jump height', P.jumpH, 0.8, 3, 0.05, (v) => { P.jumpH = v; Save.touch(); }, (v) => v.toFixed(2) + ' m'),
           W.toggle('Invincibility', P.invincible, (v) => { P.invincible = v; Save.touch(); }),
-          W.toggle('Checkpoints', P.checkpoints, (v) => { P.checkpoints = v; Save.touch(); }, 'Saved every 300 m; press R to return to the last one.'),
+          W.toggle('Checkpoints', P.checkpoints, (v) => { P.checkpoints = v; Save.touch(); }, UI.touchOnly() ? 'Saved every 300 m; Pause → Restart from checkpoint returns to the last one.' : 'Saved every 300 m; press R (or Pause → Restart from checkpoint) to return to the last one.'),
           W.field('Track segments', W.segPicker(P.segments, () => Save.touch())),
           W.field('Tunnel style', (() => {
             const sel = el('select', { 'aria-label': 'Tunnel style' }, el('option', { value: '', text: 'Any (random)' }),
@@ -655,8 +655,8 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults'))),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A). Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down). It never adds forward speed.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe up or tap the ▲ button to jump (gamepad: A).' : 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A).') + ' Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe down in the air or hold the ▼ button to drop faster and choose where you land (gamepad: d-pad or stick down).' : 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down).') + ' It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
@@ -700,7 +700,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         el('h3', { text: 'Developer tools' }),
-        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: 'Also toggled with the ` key. Unavailable during ranked runs.' })));
+        el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
     }
     return UI.wide('Settings', tabs, body);
   },
@@ -716,7 +716,7 @@ const SCREENS = {
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
-        `Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off an edge, and a press up to ${Math.round(PHYS.JUMP_BUF * 1000)} ms before landing still counts. Hold ↓ / S in the air to fast-fall and pick your landing spot.`,
+        `Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off an edge, and a press up to ${Math.round(PHYS.JUMP_BUF * 1000)} ms before landing still counts. ${UI.touchOnly() ? 'Swipe down in the air' : 'Hold ↓ / S in the air'} to fast-fall and pick your landing spot.`,
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),

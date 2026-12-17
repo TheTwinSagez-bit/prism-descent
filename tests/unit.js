@@ -871,5 +871,25 @@ t('touch aim controller (passes BI, BM): reaches the target without overshooting
   ok(!bad.length, JSON.stringify(bad.slice(0, 4)));
 });
 
+t('touch aim controller (pass BN): low touch sensitivities keep a quick response (the stronger damping applies from 1 up)', () => {
+  const sf = G.Physics.sideForce; G.Physics.sideForce = () => 0; const res = [];
+  try {
+    for (const ts of [0.5, 0.75]) for (const v of [20, 45, 90]) for (const amp of [1, 3, 5]) {
+      const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+      const run = G.createRun('zen', S, 'AIMLO' + v), st = run.st, P = run.P; P.fixedSpeed = true; P.v0 = v; st.vs = v;
+      const opts = { lethal: false, invincible: true, sens: 1 };
+      for (let i = 0; i < 120; i++) G.Physics.step(st, G.Physics.aimSteer(st, P, -amp / 2, ts, 1), G.SIM_DT, P, opts, []);
+      const xt = st.x + amp; let t95 = null;
+      for (let i = 0; i < 360; i++) {
+        G.Physics.step(st, G.Physics.aimSteer(st, P, xt, ts, 1), G.SIM_DT, P, opts, []);
+        if (Math.abs(st.x - xt) < 0.05 * amp) { if (t95 === null) t95 = i * G.SIM_DT; } else t95 = null;
+      }
+      res.push({ ts, v, amp, t95 });
+    }
+  } finally { G.Physics.sideForce = sf; }
+  const bad = res.filter((r) => r.t95 === null || r.t95 > (r.ts < 0.6 ? 0.61 : 0.53));
+  ok(!bad.length, JSON.stringify(bad.slice(0, 4)));
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

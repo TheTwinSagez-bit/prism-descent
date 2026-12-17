@@ -310,3 +310,5 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #toasts.below-hud { top: calc(max(12px, env(safe-area-inset-top)) + 60px); }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
+/* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
+.res-main .btn { white-space: nowrap; min-width: max-content; }

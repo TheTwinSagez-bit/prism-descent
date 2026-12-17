@@ -2,6 +2,25 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.49] — 2026-12-17 — Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)
+
+Fixes what regression pass BN (an independent full review of `src/` on v1.12.48) found: two P2s and three P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BN)
+- **A finger on the raised side of a terrace or elevated lane could drive the sphere into the step's side face (BN1, P2, lethal modes, older than 1.12.48):** the edge clamp looks a little ahead of the sphere, so a lane that is raised beside it now but reachable further on counted as open floor. Raised tiles between the sphere and the look-ahead point are now treated as walls: the target stops at the step until the sphere can climb onto it. Lethal Practice on terrace and elevated courses at 25–60 u/s: no wall deaths (132 before over 33 configurations).
+- **Low touch sensitivities responded more slowly after 1.12.48 (BN2, P2, regression from BM2):** the stronger damping now applies from touch sensitivity 1 up and fades out below it; 0.5 and 0.75 settle about 15 % sooner again (time to within 5 %: ≤0.59 s and ≤0.52 s), and edge-to-edge moves at 1 and above keep the 1.12.48 damping.
+- **A hop started at the edge while the finger was held beside the track could land off a narrowing (BN3, P3):** in the air the clamp now looks ahead as far as the landing (about 0.8 s of travel, up to 40 m). Hopping every 0.8 s with the finger switching sides: 2–5 falls in 30 one-minute runs (8 before).
+- **Keyboard wording on touch-only devices (BN4, P3):** the Practice checkpoint hint, the Manual jump and Fast fall setting descriptions, the How-to fast-fall line and the Data tab no longer mention keys on a phone or tablet.
+- **The results screen's buttons could wrap their labels at narrow widths (BN5, P3).**
+
+### Tests
+- New `tests/touchsim.js` (logic only, about 10 s, in `run-all.sh` and CI): a finger switching sides in four modes and eleven tunnel-only courses, raised lanes in lethal Practice, low touch sensitivities across split lanes, and hops from the edge.
+- Unit: low-sensitivity response time.
+- Browser: the touch-mapping part adds raised lanes at 40 u/s and low touch sensitivity.
+- Layout: a scan for keyboard wording on touch-only devices, the Practice pause and results screens, and the confirm dialog; the audit now checks the topmost screen.
+- Mutation check: the v1.12.47 and v1.12.48 clamps and a clamp without the air look-ahead each fail touchsim (raised lanes and/or edge hops: 8–11 falls against a limit of 6), the old clamp fails the browser raised-lane run (4 wall deaths), constant ×1.5 damping fails the new unit test, and the old ui.js fails the layout wording scan (5 failures).
+- All touch results are emulated in Chromium; no real phone tested.
+
 ## [1.12.48] — 2026-12-17 — Touch steering beside tunnel ramps, smoother large moves (pass BM)
 
 Fixes what regression pass BM (an independent full review of `src/` on v1.12.46) found: one P2 and two P3s. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.

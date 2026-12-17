@@ -2486,7 +2486,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ['a', 'touch mapping (pass BI, emulated phones): the drawn sphere settles under the finger at 30 / 60 / 144 fps, waits at the edge beyond the track; keys restore the desktop camera, the touch camera is reset per run; one clock; the edge clamp on synthetic rows'],
     ['b', 'touch mapping (passes BI, BJ, emulated phones): a finger held beyond the track never steers the sphere off it in lethal modes, Mirror World included'],
     ['c', 'touch mapping (pass BJ, emulated phones): during play the drawn sphere stays near a held finger'],
-    ['d', 'touch mapping (pass BM, emulated phones): a finger switching sides mid-run never steers the sphere under a rising tunnel ramp'],
+    ['d', 'touch mapping (passes BM, BN, emulated phones): a finger switching sides mid-run never steers the sphere under a rising tunnel ramp, into a raised lane or off split lanes'],
   ]) await t(title, async () => {
     for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -2610,6 +2610,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
             Save.data.settings.practice = Object.assign({}, P0, { segments: ['tunnel'], tunnel: tv, startSpeed: 30, accel: 1, invincible: false });
             Main.startRun('practice', { instant: true, seed: 'SW' + tv }); swRun('practice ' + tv, 30);
           }
+          // raised lanes (terraces, elevated blocks) at 40 u/s, lethal: the target never crosses a raised lane's side face while
+          // it is still beside the sphere (pass BN: wall crashes in 7-8 of 8 seeds before)
+          out.terr = [];
+          for (const seg of ['terrace', 'elevated']) for (let k = 0; k < 2; k++) {
+            Save.data.settings.practice = Object.assign({}, P0, { segments: [seg], tunnel: '', startSpeed: 40, accel: 0, invincible: false, checkpoints: false });
+            Main.startRun('practice', { instant: true, seed: 'TR' + seg + k }); const run = Main.run, st = run.st; frames(10, 1 / 60);
+            for (let i = 0; i < 30 * 60 && !run.over && Main.state === 'playing'; i++) {
+              if (i % 102 === 0) { if (i) ev('touchend', 0); ev('touchstart', (i / 102) % 2 ? 2 : innerWidth - 2); }
+              Main.run.lastInput = Main.run.time; frames(1, 1 / 60); }
+            ev('touchend', 0); out.terr.push([seg, k, Math.floor(st.s), st.alive ? 'alive' : st.cause]); Main.quitToMenu();
+          }
+          // low touch sensitivity: crossing between split lanes keeps the brisk response (pass BN: the stronger damping of
+          // 1.12.48 crept over the gaps at sensitivity below 1)
+          C.touchSens = 0.5; Input.cfg.touchSens = 0.5;
+          for (const seed of ['RSV6VWAA', 'N42F3H8L']) { Main.startRun('classic', { instant: true, seed }); swRun('classic ' + seed + ' touch 0.5', 60); }
+          C.touchSens = 1; Input.cfg.touchSens = 1;
           Save.data.settings.practice = P0; Render.frame = rf;
           }
           if (part === 'a') {
@@ -2635,7 +2651,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         if (part === 'b') ok(r.fast.every((o) => o[4] === 0 && o[3] >= 65 && o[2] > 6000), lbl + ': at full Hardcore speed a finger held beside the track never throws the sphere off (seed, side, m, top speed, falls): ' + JSON.stringify(r.fast));
         if (part === 'b') ok(r.lowG.every((o) => o[4] === 0 && o[3] >= 75), lbl + ': low gravity at high speed: a finger held beside the track never steers the sphere off (gravity, side, m, top speed, falls): ' + JSON.stringify(r.lowG));
         if (part === 'b') ok(r.zenIdle[0] === 'paused' && r.zenIdle[1] < 32, lbl + ': in Zen a still finger counts as idle (paused at ~30 s): ' + JSON.stringify(r.zenIdle));
-        if (part === 'd') ok(r.sw.length === 7 && r.sw.every((o) => o[2] === 0 && o[1] > 500), lbl + ': a finger switching sides mid-run never steers the sphere off (run, m, falls): ' + JSON.stringify(r.sw));
+        if (part === 'd') ok(r.terr.every((o) => o[3] === 'alive' || (o[3] !== 'wall' && o[3] !== 'fall')), lbl + ': a finger switching sides on terraces and raised lanes never drives the sphere into a lane\'s side or off (segment, run, m, end): ' + JSON.stringify(r.terr));
+        if (part === 'd') ok(r.sw.length === 9 && r.sw.every((o) => o[2] === 0 && o[1] > 500), lbl + ': a finger switching sides mid-run never steers the sphere off (run, m, falls): ' + JSON.stringify(r.sw));
         if (part === 'b') ok(r.mirrorX > 1, lbl + ': in Mirror World a finger on the left steers to the right: ' + r.mirrorX);
         if (part === 'a') ok(r.camReset[0][0] === true && r.camReset[1][0] === false && r.camReset[1][1] === 1 && r.camReset[2][0] === false && r.camReset[2][1] === 1, lbl + ': the touch camera is reset for the menu and the next run: ' + JSON.stringify(r.camReset));
         if (part === 'c') ok(r.drift.every((d) => d[0] > 100 && d[1] <= 6 && d[2] <= 30), lbl + ': during 20 s of play the drawn sphere stays near a held finger (count, median px, 95th percentile px): ' + JSON.stringify(r.drift));

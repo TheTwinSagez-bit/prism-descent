@@ -43,7 +43,7 @@ function audit(o) {
   document.body.append(probe);
   const ps = getComputedStyle(probe), safe = { t: px(ps.paddingTop), r: px(ps.paddingRight), b: px(ps.paddingBottom), l: px(ps.paddingLeft) };
   probe.remove();
-  const root = document.querySelector('#ui .screen');
+  const all = document.querySelectorAll('#ui .screen, #app > .screen'), root = all[all.length - 1] || null; // the topmost screen (a dialog sits over its screen)
   const name = (e) => (e.id ? '#' + e.id : '') + '.' + [...e.classList].join('.') + ' "' + (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28) + '"';
   const shown = (e) => { if (!e.isConnected || e.closest('[hidden]')) return false; for (let n = e; n && n !== document.body; n = n.parentElement) { const s = getComputedStyle(n); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false; } const d = e.closest('details'); if (d && !d.open && !e.closest('summary') && e !== d) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   // a rect clipped by every scrolling / clipping ancestor (what is actually visible)
@@ -110,6 +110,12 @@ function audit(o) {
   // 6. keyboard labels on touch-only devices (they stay for desktop: checked by the caller with o.wantKeys)
   const keys = [...scope.querySelectorAll('.key, kbd, .kbd-only')].filter(shown);
   if (o.touchOnly && keys.length) probs.push(`keyboard labels shown on a touch-only device: ${keys.slice(0, 4).map(name).join(', ')}`);
+  // and no keyboard wording in the visible text either (pass BN)
+  if (o.touchOnly) {
+    const txt = (o.hud ? document.getElementById('app') : scope).innerText || '';
+    const kw = txt.match(/(?<!Deep )\b(Space|Esc|Escape|Enter|Tab)\b|[↑↓←→] \/ [WASD]\b|\bpress [A-Z]\b|\bthe ` key|\bkey(board)? shortcut/g);
+    if (kw) probs.push(`keyboard wording shown on a touch-only device: ${[...new Set(kw)].join(', ')}`);
+  }
   if (o.wantKeys && !keys.length) probs.push('desktop keyboard labels are missing');
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
@@ -167,8 +173,12 @@ function audit(o) {
     await check('hud', null, { hud: true });
     await check('pause', () => Main.pause());
     await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
-    // practice with checkpoints adds a button to pause and results
-    await page.evaluate(() => Main.quitToMenu());
+    // practice with checkpoints adds a button to pause and results; the confirmation dialog
+    await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
+    await check('practice-pause', () => Main.pause());
+    await check('practice-results', () => { Main.resume(); Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
+    await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
     if (V.touch) {
       // browser toolbar showing / hiding (height changes) and an orientation change, without a reload
       await page.setViewportSize({ width: V.w, height: Math.round(V.h * 0.88) });

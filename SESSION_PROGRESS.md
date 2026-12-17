@@ -549,6 +549,9 @@
 - **v1.12.47:** CI success (layout test without safe-area insets on CI's pinned Chromium, with them locally), Pages deploy success.
 - **v1.12.48, "Touch steering beside tunnel ramps, smoother large moves (pass BM)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 96, layout 384 passed, deploy 10. Touch results are emulated in Chromium; no real phone tested.
 
+- **v1.12.48:** CI and Pages deploy success. Regression pass BN on it: fresh-clone suite all passed; the review found two P2s (BN1 raised lanes, BN2 low-sensitivity response) and three P3s, so it is not clean (count 0).
+- **v1.12.49, "Touch steering beside raised lanes, low-sensitivity response, touch wording (pass BN)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 4, browser 96, layout 429, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

@@ -10,6 +10,7 @@ node tests/unit.js
 node tests/reach.js "${REACH_SEEDS:-12}" "${REACH_DIST:-4000}"
 node tests/tunnels.js "${TUNNEL_SEEDS:-2}" 1400
 node tests/stress.js "${STRESS_SCALE:-1}"
+node tests/touchsim.js
 node tests/replay.js
 node tests/score.js
 node tests/verify.js
