@@ -1,4 +1,4 @@
-:root {
+:root { --sab: env(safe-area-inset-bottom, 0px);
   --accent: #36e2d0; --hud: #36e2d0; --btn: #2b2d55; --score: #fff; --speedo: #36e2d0; --text: #f5f3ff; --panel: #0d0a1f; --ui-alpha: .86;
   --fs: 1; --hs: 1; --font: "Avenir Next", "Segoe UI", "Trebuchet MS", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --r: 12px; color-scheme: dark;

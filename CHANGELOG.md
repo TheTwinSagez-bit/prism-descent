@@ -2,6 +2,24 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.57] — 2026-12-17 — Two-thumb hand-back, pop-up placement, results notifications (pass BU, clean)
+
+**Regression pass BU (on v1.12.56) was clean**: its fresh-clone suite passed in full and its independent review found no P0–P2. Clean-pass count: 1 of the 2 needed before v2.0.0 (on code without the leaderboard, which is still on its branch; v2.0.0 needs both passes on code that includes it). Its P3 findings are fixed here. Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BU1 (P3, touch): a quick jump by the older thumb could hand the steering to a newer thumb that never steered** (both thumbs down at "Go!", then an immediate jump pulled the sphere toward the resting thumb). A finger that jumps right after taking the steering now hands it back only to the finger it took it from, if that finger is still down.
+- **BU2 (P3, mobile landscape): pop-ups were pushed below any notification, even one beside them, and could leave the screen or meet the speedometer** (measured before their scale-in). They now move only for notifications they would meet, are measured at their final size with their rise, try their place / below the speedometer / the usual place in turn, drop the oldest when needed, and never run off the screen. In a 320 px tall view with a large HUD and text, while a notification shows, there can be no room at all: the pop-up is then not shown (its points still count).
+- **BU3 (P3, mobile): results notifications followed the player into the main menu and stayed there.** Notifications in a panel are kept only when the same screen is shown again.
+
+### Known (design, not changed)
+- **BU4:** a thumb that slides sideways right after its jump, without moving back down, takes the steering once its swipe's return has ended (after a 190 px slide in the reviewer's probe), not at once.
+
+### Tests
+- `tests/fingers.js`: 10 checks (was 6): the hand-back goes only to the previous steering finger (two and three fingers), lifting the steering finger hands over, swipe down only fast-falls in the air and ends on landing.
+- Layout (700 checks): the checks' pop-ups now stay, frozen at full size, until measured (they faded and were removed after 1.15 s, so pop-up checks measured nothing); every pop-up on screen and clear of the speedometer; a busy run (a notification and four pop-ups); results notifications not carried into the menu.
+- Mutation checks: v1.12.56 input.js fails 2 finger tests; v1.12.56 ui.js fails the results-to-menu check (3 notifications carried) and the 568×320 large-HUD check (a pop-up under the speedometer).
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.56] — 2026-12-17 — Phone menu notifications under Play, second-thumb steering after a jump (pass BT)
 
 Fixes from independent regression pass BT (on v1.12.55). Desktop controls, physics, scoring and ranked-run verification are unchanged.

@@ -155,6 +155,12 @@ function audit(o) {
     sl.forEach((e, i) => { e.scrollTop = ys[i]; }); void sc;
   }
   // notifications are never lost when a screen is shown again (pass BT1)
+  // every pop-up is on screen and clear of the speedometer at its final size (pass BU2; layout boxes, not the scale-in)
+  if (o.hud) { const P = document.querySelector('#pops'), S = document.querySelector('#hud .speedo'); if (P && P.children.length) { const pr = P.getBoundingClientRect(), s = S && S.offsetParent !== null ? S.getBoundingClientRect() : null;
+    for (const c of P.children) { const l = pr.left + c.offsetLeft, t = pr.top + c.offsetTop, rr = l + c.offsetWidth, b = t + c.offsetHeight;
+      if (b > innerHeight + 0.5 || t - 24 < -0.5 || l < -0.5 || rr > innerWidth + 0.5) probs.push(`pop-up "${c.textContent}" off screen (${Math.round(l)},${Math.round(t)}-${Math.round(rr)},${Math.round(b)})`);
+      if (s && rr > s.left + 2 && l < s.right - 2 && b > s.top + 2 && t - 24 < s.bottom - 2) probs.push(`pop-up "${c.textContent}" meets the speedometer`); } } }
+  if (o.maxInline != null) { const n = document.querySelectorAll('#ui .inline-toasts .toast').length; if (n > o.maxInline) probs.push(`${n} notifications carried into this screen`); }
   if (o.toasts) { const n = document.querySelectorAll('#toasts .toast, #ui .inline-toasts .toast').length; if (n < o.toasts) probs.push(`only ${n} of ${o.toasts} notifications left after the screen was shown again`); }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
@@ -182,16 +188,22 @@ function audit(o) {
     await page.goto('file://' + FILE);
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
     // the tutorial and toasts must not get in the way of the screens under test
-    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI._toast0 = UI.toast; UI.toast = () => {}; });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI._toast0 = UI.toast; UI.toast = () => {};
+      // pop-ups the checks make stay, frozen at full size, until the next check (they fade and go after 1.15 s: the checks
+      // measured nothing or a faded one, pass BU2); the game's own pop-ups are dropped, as its toasts are
+      const pop0 = UI.pop.bind(UI); UI._pop0 = (t, b) => { const st = window.setTimeout; window.setTimeout = (f, ms) => (ms === 1150 ? 0 : st(f, ms)); try { pop0(t, b); } finally { window.setTimeout = st; }
+        for (const c of UI._hud.pops.children) c.getAnimations().forEach((a) => { a.pause(); a.currentTime = 200; }); UI._popFit(); };
+      UI.pop = () => {}; });
     const env = await page.evaluate(() => ({ coarse: matchMedia('(pointer: coarse)').matches, hoverNone: matchMedia('(hover: none)').matches }));
     const touchOnly = env.coarse && env.hoverNone;
     const check = async (label, setup, o = {}) => {
+      await page.evaluate(() => { if (UI._hud) UI._hud.pops.textContent = ''; });
       if (setup) await page.evaluate(setup);
       if (o.screen) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
       // let fade-ins finish (endless animations such as the new-best pulse are skipped)
       await page.waitForTimeout(60);
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts')); /* notifications stay where the view put them */ }).map((x) => x.finished.catch(() => {}))));
-      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0 });
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
+      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline });
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
       if (probs.length) { fail++; failures.push(id + ':\n    ' + probs.slice(0, 12).join('\n    ') + (probs.length > 12 ? `\n    … ${probs.length - 12} more` : '')); }
@@ -223,7 +235,7 @@ function audit(o) {
     const hudRun = (mode, hs, fsz) => `Main.quitToMenu(); Save.data.settings.access.hudScale = ${hs}; Save.data.settings.access.textSize = ${fsz}; Main.applySettings();
       Main.startRun('${mode}', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
       Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Main.run.dist = 1500; Main.run.bonus = 998499; /* (moving the sphere could drop it into a gap: the run would end) */
-      Main.run.combo = 5; Main.run.mult = 2.5; Render.ghost = ${mode === 'weekly' ? 'null' : '[Main.run.st.s - 23, 0, 0]'}; UI.updateHud(Main.run, 60);`;
+      Main.run.combo = 5; Main.run.mult = 2.5; Main.run.invincible = true; /* the run goes on while a check measures */ Render.ghost = ${mode === 'weekly' ? 'null' : '[Main.run.st.s - 23, 0, 0]'}; UI.updateHud(Main.run, 60);`;
     for (const mode of ['daily', 'weekly', 'practice', 'timetrial']) await check('hud-' + mode, new Function(hudRun(mode, 1, 1)), { hud: true });
     for (const mode of ['daily', 'timetrial']) await check('hud-' + mode + '-large', new Function(hudRun(mode, 1.6, 1.5)), { hud: true });
     // the countdown and a 'Go!' pop-up over a daily HUD at the largest scales (pass BP3, BP7)
@@ -231,16 +243,20 @@ function audit(o) {
       Main.startRun('daily'); Main.cdT = -1e6; Main.run.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [Main.run.st.s - 23, 0, 0]; UI.updateHud(Main.run, 60);`;
     await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
     await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
-    await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
+    await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI._pop0('Go!', true); UI._pop0('+500 near miss');"), { hud: true });
     // wide pop-ups, as a run makes them (shard, perfect landing), never under the speedometer (pass BT; seen on CI)
-    await check('pop-wide-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('Shard +63'); UI.pop('Perfect landing +1,250'); UI.pop('Rooftop landing +2,400');"), { hud: true });
+    await check('pop-wide-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI._pop0('Go!', true); UI._pop0('Shard +63'); UI._pop0('Perfect landing +1,250'); UI._pop0('Rooftop landing +2,400');"), { hud: true });
     // notifications (an achievement and a new best) during a run at the largest scales and on the results screen (pass BQ7);
     // the slide-in is skipped to its resting place
-    const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI.pop('Go!', true); UI.pop('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
+    const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI._pop0('Go!', true); UI._pop0('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
     await check('toast-hud-daily-large', new Function(hudRun('daily', 1.6, 1.5) + toastJs), { hud: true });
     await check('toast-results', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs), { keys: true, screen: 'results' });
-    await check('toast-menu', new Function("Main.quitToMenu();" + toastJs.replace(/UI\.pop\([^)]*\); /g, '')), { keys: true });
-    await check('toast-menu-reshow', new Function("Main.quitToMenu();" + toastJs.replace(/UI\.pop\([^)]*\); /g, '') + " UI.show('menu');"), { keys: true, toasts: 3 });
+    // results notifications are not carried into the menu (pass BU3)
+    await check('toast-results-menu', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs.replace(/UI\._pop0\([^)]*\); /g, '') + " Main.quitToMenu();"), { keys: true, maxInline: 0 });
+    // a notification and four pop-ups, as a busy run makes them: every pop-up on screen (pass BU2)
+    await check('toast-pops-busy', new Function(hudRun('classic', 1, 1) + " UI._toast0('Level 2 reached', 'Level up'); UI._pop0('Go!', true); UI._pop0('+500 near miss'); UI._pop0('Perfect landing +1,250'); UI._pop0('Hurdle x3 combo bonus');"), { hud: true });
+    await check('toast-menu', new Function("Main.quitToMenu();" + toastJs.replace(/UI\._pop0\([^)]*\); /g, '')), { keys: true });
+    await check('toast-menu-reshow', new Function("Main.quitToMenu();" + toastJs.replace(/UI\._pop0\([^)]*\); /g, '') + " UI.show('menu');"), { keys: true, toasts: 3 });
     await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);

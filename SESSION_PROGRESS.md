@@ -578,6 +578,10 @@
 - **Pass BT (on v1.12.55):** fresh-clone suite: all passed. Review: no P0/P1; BT1 (P2, phone menu notifications below the fold and lost on a re-show, a v1.12.55 regression) plus three P3s and one unconfirmed P3. **Not clean; clean-pass count stays 0.**
 - **v1.12.56, "Phone menu notifications under Play, second-thumb steering after a jump (pass BT)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 6, browser 96, layout 670, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.56 CI:** success on main (Deploy success); the leaderboard-branch merge failed one layout check (Retry below the fold at 568×320 with the online results section; to be fixed on that branch before v1.13.0).
+- **Pass BU (on v1.12.56): CLEAN.** Fresh-clone suite: all passed (unit 84, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 6, replay 56, score 57, verify 29, browser 96, layout 670, deploy 10). Review: no P0–P2; four P3s (BU1–BU3 fixed, BU4 design). **Clean-pass count: 1 of 2** (the leaderboard code, still on its branch, was not covered: see AUTONOMOUS_DEVELOPMENT.md).
+- **v1.12.57, "Two-thumb hand-back, pop-up placement, results notifications (pass BU, clean)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, browser 96, layout 700, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

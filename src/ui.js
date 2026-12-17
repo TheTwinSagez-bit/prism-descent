@@ -32,9 +32,9 @@ const UI = {
   show(name, data) {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
-    // notifications already in the old screen's panel go into the new screen's panel, when it has one (pass BT1: shown
-    // again, the menu lost them); otherwise they close with their screen as before
-    const carry = UI._inl && UI._inl.isConnected ? [...UI._inl.children] : [];
+    // notifications in a panel stay when the same screen is shown again (pass BT1: the menu lost them); otherwise they
+    // close with their screen, as they have been seen (pass BU3: the results' ones followed the player into the menu)
+    const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
     UI.current = name; UI._inl = null;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
@@ -96,7 +96,7 @@ const UI = {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
     box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
-    if (box.id === 'toasts' && UI._hud && UI._hud.pops.children.length) UI._placePops(); // below it, also for pop-ups already showing (pass BS3)
+    if (box.id === 'toasts' && UI._hud && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
   },
   toast(msg, title) {
@@ -375,29 +375,37 @@ const UI = {
   },
   // pop-ups go below any notification showing in a run (they rise 24 px as they fade; pass BR6)
   _placePops() {
-    const T = $('#toasts'), vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => c.offsetParent !== null) : [];
-    UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - UI.hudEl.getBoundingClientRect().top + 30)}px)` : '';
+    // below the notifications the pop-up column meets, measured at the pop-ups' widths (pass BU2: in landscape the
+    // notification sits at the top right, beside them, and pushing the pop-ups below it sent them off the screen)
+    const T = $('#toasts'), P = UI._hud.pops, h = UI.hudEl.getBoundingClientRect(), cx = h.left + h.width / 2;
+    const half = Math.max(60, ...[...P.children].map((c) => c.offsetWidth / 2));
+    const vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => { if (c.offsetParent === null) return false; const r = c.getBoundingClientRect(); return r.right > cx - half && r.left < cx + half; }) : [];
+    UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - h.top + 30)}px)` : '';
   },
   pop(text, big) {
-    UI._placePops();
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
-    UI._popFit();
+    UI._placePops(); UI._popFit();
   },
-  // a wide pop-up in a short landscape view with a large HUD could touch the speedometer (top right on touch layouts,
-  // bottom right otherwise; pass BT, seen on CI): with the speedometer above the pop-ups the column starts below it when
-  // it fits there; otherwise the oldest pop-ups go until none touches it (the newest always shows)
+  // Pop-ups never cover the speedometer or a notification and never run off the screen (passes BT, BU2; seen on CI in a
+  // short landscape view with a large HUD). Measured at their final size (layout boxes: the scale-in starts at 80 %), with
+  // their 24 px rise. Tried in turn: where they are, below the speedometer, the usual place; then with fewer pop-ups (the
+  // oldest go); with no room at all (a 320 px tall view, large HUD and text, while a notification shows) none shows.
   _popFit() {
-    const P = UI._hud.pops, S = UI._hud.speedo; if (!S || S.offsetParent === null || !P.children.length) return;
-    const s = S.getBoundingClientRect(), RISE = 24;
-    const hit = () => [...P.children].some((c) => { const r = c.getBoundingClientRect(); return r.right > s.left - 4 && r.left < s.right + 4 && r.bottom > s.top - 4 && r.top - RISE < s.bottom + 4; });
-    if (!hit()) return;
-    if (s.top < P.getBoundingClientRect().top) {
-      const old = P.style.top; P.style.top = Math.ceil(s.bottom - UI.hudEl.getBoundingClientRect().top + RISE + 8) + 'px';
-      if (P.getBoundingClientRect().bottom > innerHeight - 8) P.style.top = old; else return;
+    const P = UI._hud.pops; if (!P.children.length) return;
+    const RISE = 24, S = UI._hud.speedo, room = innerHeight - 8 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
+    const block = [...(S && S.offsetParent !== null ? [S] : []), ...[...$('#toasts').children].filter((c) => c.offsetParent !== null)].map((e) => e.getBoundingClientRect());
+    const bad = () => { const pr = P.getBoundingClientRect(); return [...P.children].some((c) => { const l = pr.left + c.offsetLeft, t = pr.top + c.offsetTop, r = l + c.offsetWidth, b = t + c.offsetHeight;
+      return b > room || t - RISE < 0 || block.some((s) => r > s.left - 4 && l < s.right + 4 && b > s.top - 4 && t - RISE < s.bottom + 4); }); };
+    if (!bad()) return;
+    const tops = [P.style.top, ''];
+    if (S && S.offsetParent !== null) tops.splice(1, 0, Math.ceil(S.getBoundingClientRect().bottom - UI.hudEl.getBoundingClientRect().top + RISE + 8) + 'px');
+    for (;;) {
+      for (const top of tops) { P.style.top = top; if (!bad()) return; }
+      if (P.children.length <= 1) { P.textContent = ''; P.style.top = tops[0]; return; }
+      P.firstChild.remove();
     }
-    while (P.children.length > 1 && hit()) P.firstChild.remove();
   },
   // modes whose course a seed (plus mode) reproduces: Zen, Custom and Practice also depend on their own settings
   seedLinkable(m) { return !!MODES[m] && !['daily', 'weekly', 'zen', 'custom', 'practice'].includes(m); },
