@@ -58,7 +58,7 @@ const tokA = signIn('a@example.com').access, uidA = ua.data.id;
 // --- profiles
 ok(call('GET', '/rest/v1/profiles?id=eq.' + uidA + '&select=display_name').data.length === 0, 'profiles are not public (BX b-7)');
 const prof = call('GET', '/rest/v1/profiles?id=eq.' + uidA + '&select=display_name', tokA);
-ok(prof.status === 200 && /^Player-[0-9a-f]{8}$/.test(prof.data[0].display_name), 'new accounts get a default name: ' + JSON.stringify(prof.data));
+ok(prof.status === 200 && /^Player-[0-9A-F]{8}$/.test(prof.data[0].display_name), 'new accounts get a default name: ' + JSON.stringify(prof.data));
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, null, { display_name: 'Alice' }).status === 401, 'renaming needs sign-in');
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: 'A' }).status === 400 && call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: '<b>x</b>' }).status === 400, 'name rules');
 ok(call('PATCH', '/rest/v1/profiles?id=eq.' + uidA, tokA, { display_name: 'Alice' }).status === 204, 'rename');

@@ -208,6 +208,35 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     clearTimeout(R.O._wakeT); for (const t of tabs) { t.listeners = {}; }
   }
   hook = null;
+  // ---- pass BZ b-1: another account's run left waiting does not wake this tab over and over
+  {
+    tabs.length = 0; mem.clear(); deliver = true; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'tok', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u2', fails: 1, retryAt: Date.now() - 1000 }] }));
+    hook = async (u) => (u.pathname === '/auth/v1/user' ? resp(200, { id: 'u1' }) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'x' }]) : u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(200, { ok: true })) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: true }); let flushes = 0; const f0 = R.O.flush; R.O.flush = (...a) => { flushes++; return f0.apply(R.O, a); };
+    await new Promise((r) => setTimeout(r, 3000));
+    ok(flushes <= 3 && submits.length === 0, `BZ b-1: another account's waiting run: ${flushes} flush(es), ${submits.length} send(s) in 3 s`);
+    clearTimeout(R.O._wakeT); for (const t of tabs) { t.listeners = {}; }
+  }
+  // ---- pass BZ b-2/b-3: a refresh takes only the stored session (not the stored queue); "too many requests" keeps the session
+  {
+    tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'tok', refresh: 'ref', exp: Date.now() - 1, uid: 'u1' }, name: 'x', pending: 0, queue: [] }));
+    const R = tab('file:///g/index.html?online=local');
+    const d = JSON.parse(mem.get('prism-descent-online')); d.session = { access: 'tok2', refresh: 'ref2', exp: Date.now() + 3e6, uid: 'u1' };
+    d.queue = [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }]; mem.set('prism-descent-online', JSON.stringify(d));
+    hook = async (u) => (u.pathname === '/auth/v1/token' ? resp(500, {}) : null);
+    const res = await R.O.refresh();
+    ok(res === 'ok' && R.O.st.session.access === 'tok2' && R.O.st.queue.length === 0, 'BZ b-2: refresh adopts the rotated session only: ' + res + ' ' + R.O.st.queue.length);
+    R.O.st.session.exp = Date.now() - 1;
+    hook = async (u) => (u.pathname === '/auth/v1/token' ? resp(429, { error: 'rate limited' }) : null);
+    const r2 = await R.O.refresh();
+    ok(r2 !== 'refused' && R.O.signedIn(), 'BZ b-3: a 429 on refresh keeps the session: ' + r2);
+    hook = async (u) => (u.pathname === '/auth/v1/token' ? resp(400, { error: 'invalid_grant' }) : null);
+    ok((await R.O.refresh()) === 'refused' && !R.O.signedIn(), 'a refused refresh still signs out');
+    hook = null; deliver = true; for (const t of tabs) { t.listeners = {}; }
+  }
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
   finished = true;

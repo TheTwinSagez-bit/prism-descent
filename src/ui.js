@@ -763,7 +763,7 @@ const SCREENS = {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
     const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
     let name = null, queued = null; // updated in place (a name found after sign-in, the queue count) without a rebuild
-    const queueText = () => (Online.st.queue.length ? `${Online.st.queue.length} run(s) waiting to be sent.` : '');
+    const queueText = () => { const n = Online.st.queue.filter((x) => !x.uid || x.uid === Online.uid()).length; return n ? `${n} run(s) waiting to be sent.` : ''; }; // this account's only (pass BZ b-6)
     const fill = () => {
       name = null; queued = null;
       const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];
@@ -917,7 +917,7 @@ const SCREENS = {
           !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
-          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'Play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : null,
+          : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : null,
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
     }

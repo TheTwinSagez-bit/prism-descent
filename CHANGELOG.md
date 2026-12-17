@@ -2,12 +2,20 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [1.14.1] — 2026-12-17 — Studio touch targets, local Daily board label
+## [1.14.1] — 2026-12-17 — Review fixes: warning colours, streaks, online robustness, touch targets
 
-The two pass BY findings left open in 1.14.0.
+The findings of regression passes BY (two left open in 1.14.0) and BZ. No change to courses, physics, scoring or ranked verification.
 
 ### Fixed
-- **BY b-4 (P3): Studio colour targets were small on phones:** palette swatches (28 px) and gradient-stop chips (30 px) are 44 px on touch screens, and the hue slider is 36 px tall. `tests/layout.js` now holds these to 44 px in height *and* width (it allowed 28 px and never checked width; it fails on 1.14.0).
+- **BZ b-1 (latent P2, online only):** a run another account left waiting no longer wakes the tab every 250 ms; the retry timer counts only this account's runs, and only future waits.
+- **BZ b-2/b-3/b-4/b-5/b-6 (P3, online only):** a token refresh adopts only the stored session (it no longer brings back runs this tab already sent); "too many requests" or a server error on refresh keeps the player signed in (only a refused token signs out) and the account look-up retries on 429; sign-out ends this device's session only (`scope=local`); a run is not sent if a refreshed session belongs to a different account; "run(s) waiting" counts only this account's runs.
+- **BZ a-1 (P3):** speed streaks spawn above and beside the view, never over the track the player is reading.
+- **BZ a-2 (P3):** a theme's own warning colour is kept unless it is faint against the sky (contrast below 2.5 with fog and skyline); then the plainer of its two hazard colours is used, decided once per theme (no flicker with rainbow cycling), and the Studio's warning swatch says so. 5 presets are affected.
+- **BZ a-3 (P3):** the default for reduced motion follows the device's "reduce motion" setting for new saves.
+- **BZ a-4 (P3):** the shard chain window is timed on the run clock (pauses don't break or extend it).
+- **BZ b-7 (P3):** range sliders and the Studio hue bar are 44 px tall on touch screens (they were 28 and 36 px).
+- **BZ b-8/b-9 (P4):** the iPhone install hint starts "In Safari, …"; the local test server's default names are upper-case like the real one.
+- **BY b-4 (P3): Studio colour targets were small on phones:** palette swatches (28 px) and gradient-stop chips (30 px) are 44 px on touch screens. `tests/layout.js` now holds these to 44 px in height *and* width (it allowed 28 px and never checked width; it fails on 1.14.0).
 - **BY b-8 (P3):** Leaderboards → Daily: the local table under the online board is headed "On this device — your best Daily runs of every day" (it lists every day's runs, not only today's).
 
 ## [1.14.0] — 2026-12-17 — Depth & Feedback: lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home screen

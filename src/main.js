@@ -100,9 +100,9 @@ const Main = {
     // always a copy: overrides below (reduced motion, Automatic) must never be written into the saved settings
     const g = Object.assign({}, S.gfx, S.gfx.preset === 'custom' ? {} : GFX_PRESETS[S.gfx.preset === 'auto' ? autoBase : S.gfx.preset] || {});
     if (S.gfx.preset === 'auto' && Main.autoTier >= 1) g.aa = false;
-    if (S.access.reducedMotion || S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
+    if (S.gfx.reducedMotion) { g.motionBlur = false; g.reducedMotion = true; }
     g.shake = S.gfx.shake; g.fov = S.gfx.fov; g.reducedMotion = S.gfx.reducedMotion;
-    Main.biomes = S.gfx.biomes !== false; Render.flashOK = !S.access.flashReduce && !g.reducedMotion && !S.access.reducedMotion;
+    Main.biomes = S.gfx.biomes !== false; Render.flashOK = !S.access.flashReduce && !g.reducedMotion;
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
@@ -382,7 +382,7 @@ const Main = {
       case 'shard': {
         // refinement C1: shards taken in quick succession form a chain: a rising chime, a count in the pop-up,
         // and a ring that grows with the chain (presentation only: the score already came from the physics event)
-        const tNow = run.time || 0;
+        const tNow = run.st.t || 0; // this step's clock, not the frame's (pass BZ a-4)
         run.shardChain = run.shardAt != null && tNow - run.shardAt < 1.5 ? (run.shardChain || 1) + 1 : 1;
         run.shardAt = tNow;
         const n = run.shardChain;

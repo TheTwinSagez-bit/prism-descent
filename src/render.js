@@ -663,8 +663,10 @@ const Render = {
     Render.streaks = { mesh, mat, pos, p, N, amt: 0 };
   },
   _streakSpawn(q, anywhere) {
-    const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 7;
-    q[0] = Math.cos(a) * r * 1.4; q[1] = Math.sin(a) * r * 0.8 + 1.5; q[2] = anywhere ? -2 - Math.random() * 45 : -35 - Math.random() * 12;
+    // above the camera's eye line, or low but well to the side: never over the track or the ball ahead (pass BZ a-1)
+    const a = Math.random() * Math.PI, r = 4 + Math.random() * 7, side = Math.random() < 0.3;
+    q[0] = Math.cos(a) * r * 1.4; q[1] = Math.sin(a) * r * 0.8 + 1.5;
+    if (side) { q[0] = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 8); q[1] = -2 + Math.random() * 3; } q[2] = anywhere ? -2 - Math.random() * 45 : -35 - Math.random() * 12;
     return q;
   },
   _updStreaks(st, g, dt) {
@@ -855,7 +857,9 @@ const Render = {
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
     set(U.cGlow, 'trackGlow'); set(U.cRamp, 'ramp'); set(U.cBoost, 'boost'); set(U.cTunnel, 'tunnel'); set(U.cTunExt, 'tunnelExt'); set(U.cTunInt, 'tunnelInt'); set(U.cRoof, 'roof'); set(U.cRoofGrid, 'roofGrid'); set(U.cTunLight, 'tunnelLight'); set(U.cTunEdge, 'tunnelEdge'); set(U.cRoofEdge, 'roofEdge'); set(U.cHaz, 'hazard'); set(U.cHaz2, 'hazard2');
-    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); U.cWarn.value.set(Themes.warnColor(c)); set(U.cFog, 'fog');
+    set(U.cMoving, 'moving'); set(U.cHazEdge, 'hazardEdge'); set(U.cHazGlow, 'hazardGlow'); { // which colour is decided from the theme's own colours, not each rainbow-cycled frame (no flicker; pass BZ a-2)
+      const th = typeof Main !== 'undefined' && Main.theme, cycled = th && th.rainbow && th.rainbow.keys.includes('warning');
+      U.cWarn.value.set(c[cycled ? 'warning' : Themes.warnKey(th && th.colors ? Object.assign({}, c, th.colors) : c)]); } set(U.cFog, 'fog');
     set(U.cAmb, 'ambient'); set(U.cSun, 'sun'); set(U.cSky, 'sky'); set(U.cHor, 'horizon'); set(U.cTrail2, 'trail2');
     U.glowAmt.value = Render.gfx && !Render.gfx.glow ? ranges.trackGlowAmt * 0.3 : ranges.trackGlowAmt;
     U.hazGlow.value = ranges.hazardGlowAmt; Render.themeFog = ranges.fogDensity; Render._applyFog();

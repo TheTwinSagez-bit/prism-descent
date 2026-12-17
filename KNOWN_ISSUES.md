@@ -336,7 +336,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | An iPhone home-screen app has its own storage, separate from Safari's | progress made in Safari does not appear in the home-screen app until it is copied over (Settings → Data: Copy save data, then Import pasted data); the in-game hint says so | by design (iOS); documented |
 | Speed streaks are 1-pixel lines (WebGL line width) | on a high-density phone screen they are faint | 🟡 needs a real-device look; thin quads would cost more |
 | The new lighting and hazard looks were judged only from container screenshots | colours on an OLED phone may differ | 🟡 needs a real-device look |
-| Studio palette swatches (28 px), gradient-stop chips (30 px) and the hue slider (22 px tall) are below 44 px on phones (pass BY b-4); `tests/layout.js` allows 28 px for non-button controls | harder to hit on a phone | fixed in 1.14.1 |
+| Studio palette swatches (28 px), gradient-stop chips (30 px) and the hue slider (22 px tall) are below 44 px on phones (pass BY b-4); range sliders were 28 px (pass BZ b-7) | harder to hit on a phone | fixed in 1.14.1: swatches, chips, the hue bar and range sliders are all 44 px on touch screens, and `tests/layout.js` holds them to it |
 | Leaderboards → Daily "On this device" lists runs of every day under the online "today" heading; at 375 px the date column is scrolled out (pass BY b-8) | confusing labels | fixed in 1.14.1 (heading) |
 
 ## Reported from a physical iPhone (2026-12-17)

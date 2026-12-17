@@ -242,13 +242,16 @@ const Themes = {
   // the colour warning diamonds are drawn in (refinement D1, pass BY P2-1): the theme's warning colour unless the
   // second hazard colour or the edge colour stands out clearly better against everything a diamond is seen against
   // (fog/sky, skyline, track). Chosen by luminance contrast, so a lift can never lower readability.
-  warnColor(c) {
-    const bg = [c.fog, c.skyline, Color.mix(c.trackPrimary, c.trackSecondary, 0.5)];
-    const score = (x) => Math.min(...bg.map((b) => Color.contrast(x, b)));
-    let best = c.warning, s0 = score(c.warning), bs = s0;
-    for (const x of [c.hazard2, c.hazardEdge]) { const s = score(x); if (s > bs) { best = x; bs = s; } }
-    return bs >= s0 * 1.25 ? best : c.warning;
+  // Diamonds float above their obstacle, so they are seen against the fog / sky and the skyline, not the track (pass BZ
+  // a-2: judging them against a pale track replaced well-contrasting picks). A colour that already reads (2.5:1) is kept.
+  warnKey(c) {
+    const score = (x) => Math.min(Color.contrast(x, c.fog), Color.contrast(x, c.skyline));
+    const s0 = score(c.warning); if (s0 >= 2.5) return 'warning';
+    let best = 'warning', bs = s0;
+    for (const k of ['hazard2', 'hazardEdge']) { const s = score(c[k]); if (s > bs) { best = k; bs = s; } }
+    return bs >= s0 * 1.25 ? best : 'warning';
   },
+  warnColor(c) { return c[Themes.warnKey(c)]; },
   warnings(t) {
     const c = t.colors, w = [];
     const surf = Color.mix(c.trackPrimary, c.trackSecondary, 0.5);

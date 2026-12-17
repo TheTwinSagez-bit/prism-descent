@@ -124,11 +124,15 @@ const Online = {
   async refresh() {
     // another tab may already have rotated the refresh token (this one was frozen or missed the event): adopt that
     // session instead of presenting a used token, which the auth server may treat as reuse (pass BY b-5)
-    const s0 = Online.st.session; Online.load(); const s = Online.st.session; if (!s || !s.refresh) return 'none';
+    // only the stored session is taken: reloading the whole state would bring back runs this tab just sent (pass BZ b-2)
+    const s0 = Online.st.session, stored = Online.read().session;
+    if (stored && s0 && stored.refresh !== s0.refresh) { Online.st.session = stored; Online.seen = JSON.stringify(stored); }
+    const s = Online.st.session; if (!s || !s.refresh) return 'none';
     if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
     if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data); return 'ok'; }
-    if (r.status >= 400 && r.status < 500) return Online.dropSession(s) ? 'refused' : 'ok';
+    // only a refused token signs out; "too many requests" (shared networks) and other answers keep the session (pass BZ b-3)
+    if (r.status === 400 || r.status === 401 || r.status === 403) return Online.dropSession(s) ? 'refused' : 'ok';
     return 'failed';
   },
   setSession(d) {
@@ -172,7 +176,7 @@ const Online = {
     const retry = () => { if (Online.signedIn()) setTimeout(() => Online.whoami(attempt + 1), [2000, 6000, 20000][attempt] || 120e3); return false; };
     try {
       const r = await Online.authed('GET', '/auth/v1/user');
-      if (r.status >= 500) return retry();
+      if (r.status >= 500 || r.status === 429) return retry();
       if (r.status !== 200 || !r.data || !r.data.id) return false;
       Online.st.session.uid = String(r.data.id);
       const p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(r.data.id) + '&select=display_name', undefined, true); // own row only
@@ -194,7 +198,7 @@ const Online = {
   },
   async signOut() {
     const s = Online.st.session;
-    if (s) { try { await Online.req('POST', '/auth/v1/logout', undefined, true); } catch (e) { /* signing out locally is enough */ } }
+    if (s) { try { await Online.req('POST', '/auth/v1/logout?scope=local', undefined, true) /* this device only (pass BZ b-4) */; } catch (e) { /* signing out locally is enough */ } }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
@@ -243,6 +247,8 @@ const Online = {
         if (!Online.uid()) break; // the account is not known yet (whoami pending): wait for it
         if (!Online.lease()) break;
         let r;
+        // a refresh may adopt another tab's session for a different account: never send this run with it (pass BZ b-5)
+        if (e.uid && Online.st.session && Online.st.session.exp && Date.now() > Online.st.session.exp - 60e3) { await Online.refresh(); if (Online.uid() !== e.uid) break; }
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
@@ -267,8 +273,10 @@ const Online = {
   // a tab event (pass BY b-1); one timer, at most every 30 min (the longest wait)
   wake() {
     clearTimeout(Online._wakeT); Online._wakeT = null;
-    if (!Online.enabled() || !Online.signedIn()) return;
-    const t = Math.min(...Online.st.queue.map((x) => Number(x.retryAt) || 0).filter((x) => x > 0), Infinity);
+    // only this account's runs, and only once the account is known (the look-up flushes by itself): a run another
+    // account left waiting must not wake this tab every 250 ms (pass BZ b-1)
+    if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return;
+    const now = Date.now(), t = Math.min(...Online.st.queue.filter((x) => !x.uid || x.uid === Online.uid()).map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
     if (t === Infinity) return;
     Online._wakeT = setTimeout(() => Online.flush(), clamp(t - Date.now() + 250, 250, 1800e3));
   },

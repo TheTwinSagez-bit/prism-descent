@@ -2235,6 +2235,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('speed streaks start above the eye line or far to the side, never over the track ahead (pass BZ a-1)', async () => {
+    const bad = await page.evaluate(() => { const q = [0, 0, 0]; let n = 0; for (let i = 0; i < 4000; i++) { Render._streakSpawn(q, i % 2 === 0); if (!(q[1] >= 1.5 || Math.abs(q[0]) >= 14) || q[2] > -2) n++; } return n; });
+    ok(bad === 0, bad + ' of 4000 streaks start over the track');
+  });
   await t('speed streaks: only at high speed, never with reduced motion or on Ultra Low (refinement C2)', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; Save.data.settings.tutorialDone = true;

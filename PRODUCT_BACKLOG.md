@@ -46,7 +46,7 @@ Drawn track = max(preset distance, min(220 m, 1.2 s × speed)); fog reaches abou
 | Medium | 120 / 200 / 280 | 160 | 4.8 / 2.9 / 2.1 | 7 / 18 / 33 % | 4 / 10 / 18 % |
 | High | 120 / 200 / 280 | 220 | 6.6 / 4.0 / 2.8 | 4 / 10 / 19 % | 2 / 6 / 11 % |
 | Ultra | 120 / 200 / 280 | 300 | 9.0 / 5.4 / 3.9 | 2 / 6 / 11 % | 1 / 3 / 6 % |
-Every preset shows at least 1.2 s of track (the existing speed-based preview). Warning diamonds sit above their obstacle; on dark-sky themes with dark warning colours they were close to invisible against the skyline and now take a hazard colour when it contrasts clearly better against fog, skyline and track.
+Every preset shows at least 1.2 s of track (the existing speed-based preview). Warning diamonds sit above their obstacle; on dark-sky themes with dark warning colours they were close to invisible against the skyline and take a hazard colour when the theme's own warning colour contrasts below 2.5 with fog and skyline and the hazard colour is clearly plainer (1.14.1: 5 presets). Limit of this audit: it measures fog by distance only; themes with dense fog (fog colour close to the track) read shorter than the table suggests, and the owner's eye on a phone is the real check.
 
 ### Owner checks on real devices (not possible here)
 1. iPhone Safari: open the site, Settings → Data → Offline & install shows the Add to Home Screen hint; add it; the home-screen app opens full screen with the status bar over the dark sky, HUD clear of the notch and home indicator; it says "Running as an installed app"; it plays in flight mode.
@@ -60,6 +60,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 |---|---|---|
 | 2026-12-17 | v1.13.3 / 2b4504c | Baseline recorded; A1 started |
 | 2026-12-17 | v1.14.0 | A1, B1, C1, C2, D1 (diamonds, fog), E1 shipped; next: regression pass BY, then A2 / D1 moving-platform cues / new items from review |
+| 2026-12-17 | v1.14.1 | Pass BY and BZ findings fixed (warning colour criterion, streak placement, online retry/refresh robustness, 44 px touch sliders); next: regression pass CA, then A2 / D1 moving-platform cues |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)

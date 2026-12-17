@@ -589,16 +589,16 @@ t('theme codes from earlier versions still import (v1, v2)', () => {
     for (const k of ['tunnelExt', 'roof', 'roofEdge']) ok(G.Color.valid(d1.colors[k]), k);
   }
 });
-t('warning diamonds: the drawn colour never contrasts less than the theme warning colour with fog, skyline and track (pass BY P2-1)', () => {
+t('warning diamonds: a theme keeps its warning colour unless it is faint against the sky, and a substitute is clearly plainer (pass BY P2-1, BZ a-2)', () => {
   let changed = 0;
   for (const p of G.PRESETS) {
-    const c = p.colors, bg = [c.fog, c.skyline, G.Color.mix(c.trackPrimary, c.trackSecondary, 0.5)];
-    const sc = (x) => Math.min(...bg.map((b) => G.Color.contrast(x, b)));
+    const c = p.colors, sc = (x) => Math.min(G.Color.contrast(x, c.fog), G.Color.contrast(x, c.skyline));
     const w = G.Themes.warnColor(c);
     ok(sc(w) >= sc(c.warning) - 1e-9, p.name + ': ' + sc(w).toFixed(2) + ' < ' + sc(c.warning).toFixed(2));
-    if (w !== c.warning) { changed++; ok(sc(w) >= sc(c.warning) * 1.25, p.name + ' lifted without a clear gain'); }
+    if (sc(c.warning) >= 2.5) ok(w === c.warning, p.name + ': a plain-enough warning colour was replaced');
+    if (w !== c.warning) { changed++; ok(sc(w) >= sc(c.warning) * 1.25, p.name + ' replaced without a clear gain'); }
   }
-  ok(changed < G.PRESETS.length, 'most presets keep their own warning colour');
+  ok(changed > 0 && changed <= 6, 'only a few faint presets are replaced: ' + changed);
 });
 t('biomes: the first sector change comes before 1,000 m on every seed, later ones every 1.1-1.8 km (refinement B1)', () => {
   for (let i = 0; i < 60; i++) {

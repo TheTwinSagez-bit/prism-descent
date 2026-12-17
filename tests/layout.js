@@ -87,7 +87,7 @@ function audit(o) {
     if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) probs.push(`${name(e)} text overflows its button (${e.scrollWidth} > ${e.clientWidth})`);
     // 4. touch target size
     if (o.touch) {
-      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number], input[type=email], .palette button, button.chip') ? 44 : e.matches('.hue') ? 36 : e.matches('input[type=range]') ? 28 : 28;
+      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number], input[type=email], .palette button, button.chip') ? 44 : e.matches('.hue, input[type=range]') ? 44 : 28;
       if (r.height < min - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.height)}px tall (touch minimum ${min})`);
       // square targets must be wide enough too (pass BY b-4: 28 px swatches passed on height rules alone)
       if (e.matches('.palette button, button.chip, .lockbtn, .x, .hud-pause') && r.width < 44 - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.width)}px wide (touch minimum 44)`);
