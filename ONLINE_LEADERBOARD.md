@@ -1,6 +1,6 @@
 # Online leaderboard — design (v1.13.0, Daily Challenge first)
 
-Status: **phases 1–2 shipped in v1.12.41** (shared scoring `RunSim`, Daily input recording, the Node verifier `server/verify.js`); phases 3–5 not started. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
+Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0, off** until the owner creates the Supabase project and fills in `ONLINE_CONFIG` (`server/supabase/README.md`). Phase 4's live verification and phase 5 wait for that. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
 
 ## Goals and non-negotiables
 - Solo play stays account-free and fully offline. The online code loads lazily, is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
@@ -32,7 +32,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - a rate limit per account;
    - the client and server `gen` and `version` must match a supported list;
    - a run whose server score differs widely from the client's is kept but flagged;
-   - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review.
+   - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
    Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated honestly on the site.
 5. **Sync:** the board and the player's own verified best are fetched when the Daily card opens and after a submission. Local records stay local as before.
@@ -56,6 +56,6 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 ## Phases
 1. Headless scoring refactor + golden score test (no visible change). ✅ v1.12.41 (`RunSim`, `tests/score.js`).
 2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs). ✅ v1.12.41 (`RunRec`, `Main.record`, `server/verify.js`, `tests/verify.js`, browser end-to-end check). Recording format: one character per 1/120 s step, `chr(0x30 + (steer+20) + 41*flags)` with steer in −20..20 and flags 1 = jump, 2 = fast fall; a token `'*' + chr(0x30+sens*20) + chr(0x30+cf)` (cf 1 = Manual jump on, 2 = Fast fall on) starts the recording and follows every settings change. About 7 KB a minute before compression. **Next: phase 3.**
-3. Client online layer (lazy, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service).
-4. Supabase SQL and Edge Function packaged; owner setup; live verification.
+3. Client online layer (lazy, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service). ✅ v1.13.0 (`src/online.js`, `server/mock.js`, `tests/online.js`, browser checks); off until configured.
+4. Supabase SQL and Edge Function packaged; owner setup; live verification. Package ✅ v1.13.0 (`server/supabase/`, `tests/supabase.js`, `tests/supabase-sql.sh`); owner setup and live verification ⬜.
 5. Website and documentation update: the Google Site's "No accounts, no servers" statement changes to "No account needed to play; optional sign-in for online leaderboards".

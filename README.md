@@ -5,7 +5,7 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 **Developer:** TheTwinSagez · **Version:** see `VERSION` in `src/util.js` and [CHANGELOG.md](CHANGELOG.md)
 
 - Runs entirely in the browser: HTML5, CSS, JavaScript, Three.js (WebGL), Web Audio, LocalStorage.
-- No accounts, no servers, no ads, no paid services, no tracking. Works offline (PWA + one-file standalone build).
+- No account needed to play, no ads, no paid services, no tracking. Works offline (PWA + one-file standalone build). An optional online Daily board is built in but stays off (no network requests) until the owner sets up its free backend.
 - Desktop (keyboard, gamepad) and mobile/tablet (touch). Tuned for Chromebooks; graphics scale from *Ultra Low* to *Ultra* with an *Automatic* mode.
 
 ## Play

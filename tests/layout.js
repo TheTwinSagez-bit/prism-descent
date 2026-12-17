@@ -87,7 +87,7 @@ function audit(o) {
     if (e.tagName === 'BUTTON' && e.scrollWidth > e.clientWidth + 2) probs.push(`${name(e)} text overflows its button (${e.scrollWidth} > ${e.clientWidth})`);
     // 4. touch target size
     if (o.touch) {
-      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
+      const min = e.matches('.btn, .x, .hud-pause, .tbtn, .lockbtn, summary, select, input[type=text], input[type=number], input[type=email]') ? 44 : e.matches('input[type=range]') ? 28 : 28;
       if (r.height < min - 0.5 && !e.closest('#debug')) probs.push(`${name(e)} is only ${Math.round(r.height)}px tall (touch minimum ${min})`);
     }
   }
@@ -297,6 +297,21 @@ function audit(o) {
     const r = await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; const m = !!document.getElementById('menu-fullscreen'); Main.startRun('classic'); Main.pause(); const p = [...document.querySelectorAll('#ui button')].some((b) => /Fullscreen/.test(b.textContent)); Main.quitToMenu(); return { m, p }; });
     await ctx.close();
     return r.m || r.p ? ['Fullscreen buttons shown without a Fullscreen API: ' + JSON.stringify(r)] : [];
+  });
+  // the Online settings tab (shown only with the online service on: the local mock here), portrait and landscape
+  for (const [w, h] of [[390, 844], [844, 390]]) await extra(`online-tab-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    try { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } catch (e) { /* older Chromium */ }
+    await page.goto('file://' + FILE + '?online=local');
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; UI.show('settings', { tab: 'online' }); });
+    await page.waitForTimeout(400);
+    const probs = await page.evaluate(audit, { touch: true, touchOnly: true });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-tab-${w}x${h}.png`) });
+    const tab = await page.evaluate(() => !!document.querySelector('#ui input[type=email]'));
+    await ctx.close();
+    return tab ? probs : ['the Online tab did not open'].concat(probs);
   });
   // embedded in a page on a phone (an iframe that fills a mobile page, as an in-app browser or a site embed shows it)
   await extra('embedded-390x844', async () => {

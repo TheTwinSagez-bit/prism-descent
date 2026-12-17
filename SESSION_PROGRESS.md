@@ -588,6 +588,9 @@
 - **v1.12.58 CI:** failed one layout check (a pop-up touching the combo counter at 320×568 with a large HUD; fixed in v1.12.59); Deploy success.
 - **v1.12.59, "Long pop-ups wrap; pop-ups avoid the combo counter":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, browser 96, layout 730, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.59 CI:** Deploy success; CI still running when v1.13.0 was committed (see the next entry).
+- **v1.13.0, "Online Daily leaderboard, built in and off until set up":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 10, online 33, supabase 26 (24 without Deno), supabase-sql 17, browser 97, layout 732, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

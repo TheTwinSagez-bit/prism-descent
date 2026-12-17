@@ -257,6 +257,15 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Online leaderboard (v1.13.0)
+| Item | Status |
+|---|---|
+| The online Daily board is not live: no Supabase project exists | waits for the owner (steps in `server/supabase/README.md`); the game is unchanged while it is off |
+| Edge Function CPU time on Supabase's free plan | not measured on a live project (about 0.3 s for a 20-minute run under Deno locally) |
+| Sign-in e-mails use Supabase's built-in mailer (low hourly limit on the free plan) | owner decision when going live |
+| Bot-perfect plausibility check (design) | not implemented: re-simulation stops forged scores, not perfect bot inputs |
+| Phase 5 (website statement "No accounts, no servers") | to change only when the board goes live |
+
 ## Found by regression pass BU (independent review of `src/` on v1.12.56) — clean (no P0–P2)
 | # | Sev | Issue | Status |
 |---|---|---|---|

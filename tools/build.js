@@ -8,7 +8,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ORDER = [
   'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'biomes.js', 'physics.js',
-  'render.js', 'modes.js', 'progression.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
+  'render.js', 'modes.js', 'progression.js', 'online.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
@@ -43,6 +43,7 @@ function build() {
     fs.writeFileSync(swPath, sw);
   }
   const kb = (fs.statSync(path.join(ROOT, 'index.html')).size / 1024).toFixed(0);
+  require('./build-server').buildServer(); // the leaderboard Edge Functions' copy of the game logic (phase 4)
   console.log(`built Prism Descent v${version}: index.html + dist/PrismDescent.html (${kb} KB)`);
 }
 if (require.main === module) build();

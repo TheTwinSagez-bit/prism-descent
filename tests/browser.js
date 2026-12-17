@@ -1780,6 +1780,131 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.cmp[0] && r.cmp[1] && r.cmp[2], 'Practice runs are never compared; Classic still is: ' + JSON.stringify(r.cmp));
   });
 
+  await t('leaderboard phase 3: online client against the mock backend (off by default; sign-in link, name, verified submit, board, offline queue, unreachable service, account deletion)', async () => {
+    const { createMock } = require('../server/mock');
+    const M = createMock();
+    // Off by default: no Online tab, no online board, and a Daily run makes no network request at all
+    const net = []; const onReq = (rq) => { if (!/^(file|data|blob):/.test(rq.url())) net.push(rq.url()); }; page.on('request', onReq);
+    const off = await page.evaluate(() => {
+      Save.data.settings.tutorialDone = true; const rf = Render.frame, ap = Main.autoPause; Render.frame = () => {}; Main.autoPause = () => {};
+      Main.startRun('daily', { instant: true }); Main.update(1 / 60); Main.run.st.x += 40; for (let i = 0; i < 600 && !Main.run.over; i++) Main.update(1 / 60);
+      const line = !!document.querySelector('#ui .online-line'); Main.quitToMenu(); Render.frame = rf; Main.autoPause = ap;
+      UI.show('settings', { tab: 'online' }); const tab = [...document.querySelectorAll('#ui button')].some((b) => b.textContent === 'Online') || !!document.querySelector('#ui input[type=email]');
+      UI.show('boards', { key: 'daily' }); const board = !!document.querySelector('#ui .online-board'); UI.show('menu');
+      return [Online.enabled(), line, tab, board, Object.keys(Online.results).length];
+    });
+    page.off('request', onReq);
+    ok(off.every((v) => !v) && net.length === 0, 'online play is off unless configured; nothing is requested: ' + JSON.stringify([off, net]));
+
+    const m = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    let down = false, failUser = 0; const seen = [];
+    await m.route('http://localhost:8787/**', async (route) => {
+      const rq = route.request(), u = new URL(rq.url()); seen.push(rq.method() + ' ' + u.pathname);
+      if (down) return route.abort('connectionrefused');
+      if (failUser && rq.method() === 'GET' && u.pathname === '/auth/v1/user') { failUser--; return route.abort('timedout'); }
+      const r = M.handle(rq.method(), u.pathname + u.search, rq.headers(), rq.postData() || '');
+      await route.fulfill({ status: r.status, headers: r.headers, body: r.body });
+    });
+    const perr = []; const wp = (p) => p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      const p = await m.newPage(); wp(p);
+      await p.goto(url + '?online=local');
+      try { await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 }); }
+      catch (e) { // say why (seen only on CI so far)
+        const why = await p.evaluate(() => ({ main: typeof Main !== 'undefined' ? Main.state : 'no Main', ui: typeof UI !== 'undefined' ? UI.current : null, errs: typeof Log !== 'undefined' ? Log.errors : null, title: document.title, body: document.body.innerText.slice(0, 300) })).catch((x) => 'evaluate failed: ' + x.message);
+        throw new Error('the game did not reach the menu with ?online=local: ' + JSON.stringify({ why, perr, seen }));
+      }
+      const a = await p.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        Save.data.settings.tutorialDone = true; UI.show('settings', { tab: 'online' });
+        const tab = [...document.querySelectorAll('#ui button')].some((b) => b.textContent === 'Online');
+        const inp = document.querySelector('#ui input[type=email]'); inp.value = 'nope'; const btn = () => [...document.querySelectorAll('#ui button')].find((b) => /sign-in link/.test(b.textContent));
+        btn().click(); await sleep(50); const m1 = document.querySelector('#ui .online-msg').textContent;
+        inp.value = 'player@example.com'; btn().click(); for (let i = 0; i < 40 && !/Check your email/.test(document.querySelector('#ui .online-msg').textContent); i++) await sleep(50);
+        return [Online.enabled(), tab, m1, document.querySelector('#ui .online-msg').textContent, Online.signedIn()];
+      });
+      ok(a[0] && a[1] && /valid email/.test(a[2]) && /Check your email/.test(a[3]) && !a[4] && M.mail.length === 1, 'sign-in by email link: ' + JSON.stringify(a));
+      const link = M.mail[0].link;
+      ok(link.startsWith(url + '?online=local#access_token='), 'the link returns to the game: ' + link.slice(0, 90));
+      // the link opens the game in a new tab, which takes the session from the fragment and removes it from the address
+      const p2 = await m.newPage(); wp(p2); await p.close();
+      const cons2 = []; p2.on('console', (c) => cons2.push(c.type() + ': ' + c.text().slice(0, 160)));
+      const seen2 = []; p2.on('response', (r) => { if (!/^file:/.test(r.url())) seen2.push(r.request().method() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80) + ' ' + r.status()); });
+      p2.on('requestfailed', (r) => seen2.push('FAILED ' + r.method() + ' ' + r.url().slice(0, 80) + ' ' + (r.failure() || {}).errorText));
+      failUser = 1; // the first look-up of who the session belongs to fails (a slow phone can outlast the timeout): it is retried
+      await p2.goto(link);
+      try { await p2.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && Online.signedIn() && /^Player-/.test(Online.st.name), null, { timeout: 45000 }); }
+      catch (e) { // say why (seen only on CI so far)
+        const why = await p2.evaluate(() => ({ main: typeof Main !== 'undefined' ? Main.state : 'no Main', signed: typeof Online !== 'undefined' && Online.signedIn(), name: typeof Online !== 'undefined' ? Online.st.name : null,
+          uid: typeof Online !== 'undefined' && Online.st.session ? Online.st.session.uid || null : null, notice: typeof Online !== 'undefined' ? Online.notice : null, lastError: typeof Online !== 'undefined' ? Online.lastError || null : null, href: location.href.replace(/access_token=[^&]+/, 'access_token=…'), errs: typeof Log !== 'undefined' ? Log.errors : null })).catch((x) => String(x));
+        const retry = await p2.evaluate(async () => { // repeat the steps by hand to see which one fails
+          const o = {}; try { const r = await Online.req('GET', '/auth/v1/user', undefined, true); o.user = [r.status, r.data]; } catch (x) { o.userErr = String(x); }
+          try { o.again = await Online.whoami(); o.name = Online.st.name; } catch (x) { o.againErr = String(x); } return o; }).catch((x) => String(x));
+        throw new Error('the sign-in link did not sign the new tab in: ' + JSON.stringify({ why, seen2, retry, cons: cons2.slice(-8) }));
+      }
+      const b = await p2.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const out = { hash: location.hash, search: location.search, toast: /Signed in for online/.test(document.body.textContent) };
+        Save.data.settings.tutorialDone = true; UI.show('settings', { tab: 'online' });
+        const name = document.querySelector('#ui input[aria-label="Display name"]'); const save = [...document.querySelectorAll('#ui button')].find((x) => x.textContent === 'Save name');
+        name.value = 'x'; save.click(); await sleep(50); out.badName = document.querySelector('#ui .online-msg').textContent;
+        name.value = 'Tester'; save.click(); for (let i = 0; i < 40 && Online.st.name !== 'Tester'; i++) await sleep(50); out.name = Online.st.name;
+        return out;
+      });
+      ok(b.hash === '' && b.search === '?online=local' && b.toast && /3–20/.test(b.badName) && b.name === 'Tester', 'signed in from the link; the token leaves the address bar; name saved: ' + JSON.stringify(b));
+      // a Daily run played normally (bot steering through the input path, then off the edge) is sent and verified
+      const play = (tag) => p2.evaluate(async (tag) => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const rf = Render.frame, ap = Main.autoPause, isr = Input.steer; Render.frame = () => {}; Main.autoPause = () => {};
+        const rng = RNG(tag); Main.startRun('daily', { instant: true }); const run = Main.run; let on = true;
+        Input.steer = () => on ? clamp(Bot.steer(run.st, run.P, true) + (rng.next() - 0.5) * 0.3, -1, 1) : 1;
+        for (let f = 0; f < 900 && !run.over; f++) { Main.paused = false; if (Bot.wantJump(run.st, run.P)) Main.onAction('jump'); Main.update(1 / 60); }
+        on = false; for (let f = 0; f < 1200 && !run.over; f++) Main.update(1 / 60);
+        Render.frame = rf; Main.autoPause = ap; Input.steer = isr;
+        const day = run.dailyKey, score = Main.lastSummary.score;
+        for (let i = 0; i < 60 && Online.results[day] && Online.results[day].status === 'queued' && Online.busy !== 'x'; i++) { await sleep(50); if (!Online.busy && Online.results[day].status === 'queued' && i > 10) break; }
+        const line = document.querySelector('#ui .online-line'); const res = Object.assign({}, Online.results[day]);
+        const st = JSON.parse(localStorage.getItem('prism-descent-online'));
+        return { day, score, over: run.over, alive: run.st.alive, line: line && line.textContent, res, queue: st.queue.length };
+      }, tag);
+      const r1 = await play('p3-a');
+      const row = M.db.scores.size === 1 && [...M.db.scores.values()][0];
+      ok(r1.res.status === 'sent' && r1.res.score === r1.score && r1.res.rank === 1 && !r1.res.flagged && row && row.score === r1.score && r1.queue === 0 && /verified/.test(r1.line), 'a finished Daily run is verified by the server at the same score: ' + JSON.stringify([r1, row && row.score]));
+      const bd = await p2.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        Main.quitToMenu(); UI.show('boards', { key: 'daily' }); for (let i = 0; i < 40 && !document.querySelector('#ui .online-board table'); i++) await sleep(50);
+        const t = document.querySelector('#ui .online-board table'); return t ? [...t.querySelectorAll('tbody tr')].map((tr) => tr.textContent) : document.querySelector('#ui .online-board').textContent;
+      });
+      ok(Array.isArray(bd) && bd.length === 1 && /Tester \(you\)/.test(bd[0]), 'the online board lists the verified run: ' + JSON.stringify(bd));
+      // offline: the game plays on, the run waits in the queue, the board says it is unavailable; back online it is sent
+      down = true;
+      const r2 = await p2.evaluate(() => { Online.results = {}; return 0; }).then(() => play('p3-b'));
+      const ub = await p2.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        Main.quitToMenu(); Online.boards = {}; /* past the 30 s board cache */ UI.show('boards', { key: 'daily' }); for (let i = 0; i < 60 && !document.querySelector('#ui .online-off'); i++) await sleep(50);
+        return [!!document.querySelector('#ui .online-off'), document.querySelectorAll('#ui table').length, Main.state];
+      });
+      ok(r2.over && r2.res.status === 'queued' && r2.queue === 1 && /waiting to send/.test(r2.line) && ub[0] && ub[2] === 'menu', 'offline: the run waits in the queue and the board says it is unavailable: ' + JSON.stringify([r2, ub]));
+      down = false;
+      const back = await p2.evaluate(async (day) => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.dispatchEvent(new Event('online')); for (let i = 0; i < 60 && Online.st.queue.length; i++) await sleep(50);
+        return [Online.st.queue.length, Object.assign({}, Online.results[day])];
+      }, r2.day);
+      const best = Math.max(r1.score, r2.score);
+      ok(back[0] === 0 && back[1].status === 'sent' && back[1].score === r2.score && back[1].best === best && [...M.db.scores.values()][0].score === best, 'back online the queued run is sent and verified: ' + JSON.stringify([back, best]));
+      // deleting the online account (confirmed) removes it on the server and signs out; local progress stays
+      const del = await p2.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const runs = Save.data.stats.runs; UI.confirm = () => Promise.resolve(true); UI.show('settings', { tab: 'online' });
+        [...document.querySelectorAll('#ui button')].find((x) => x.textContent === 'Delete online account').click(); for (let i = 0; i < 40 && Online.signedIn(); i++) await sleep(50);
+        return [Online.signedIn(), !!document.querySelector('#ui input[type=email]'), Save.data.stats.runs === runs];
+      });
+      ok(!del[0] && del[1] && del[2] && M.db.users.size === 0 && M.db.scores.size === 0, 'account deletion: ' + JSON.stringify(del));
+      ok(perr.length === 0 && seen.every((x) => /^(GET|POST|PATCH|OPTIONS) \/(auth|rest|functions)\/v1\//.test(x)), 'no page errors; only the planned API paths: ' + JSON.stringify([perr, [...new Set(seen)]]));
+    } finally { await m.close(); }
+  });
+
   await t('leaderboard phase 2: a Daily run played in the game verifies to the same score and statistics headlessly', async () => {
     const { verify } = require('../server/verify');
     const runs = [];

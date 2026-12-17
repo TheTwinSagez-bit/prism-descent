@@ -1,0 +1,17 @@
+# Supabase CLI project settings for the Prism Descent leaderboard (phase 4). See server/supabase/README.md.
+project_id = "prism-descent"
+
+[auth]
+site_url = "https://thetwinsagez-bit.github.io/prism-descent/"
+additional_redirect_urls = ["https://thetwinsagez-bit.github.io/prism-descent/", "http://localhost:8000/"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[functions.submit-daily]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

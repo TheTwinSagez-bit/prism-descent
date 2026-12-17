@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Leaderboard phase 4: applies the SQL migration to a throwaway local PostgreSQL (16+) with a minimal stand-in for the
+# parts of Supabase it relies on (the auth.users table, auth.uid(), the anon / authenticated / service_role roles), then
+# checks sign-up profiles, row-level security, the column grant, the rate limit and best-score keeping.
+# Needs the PostgreSQL server binaries (initdb, pg_ctl); run as root it uses the `postgres` system user. Not part of CI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PGBIN="${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
+[ -x "$PGBIN/initdb" ] || { echo "supabase-sql: no PostgreSQL server binaries found (set PGBIN)"; exit 0; }
+DIR=$(mktemp -d); PORT=${PGPORT_TEST:-55432}
+AS=(); if [ "$(id -u)" = 0 ]; then chown postgres "$DIR"; AS=(runuser -u postgres --); fi
+cleanup() { "${AS[@]}" "$PGBIN/pg_ctl" -D "$DIR/db" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$DIR"; }
+trap cleanup EXIT
+"${AS[@]}" "$PGBIN/initdb" -D "$DIR/db" -U postgres -A trust >/dev/null
+"${AS[@]}" "$PGBIN/pg_ctl" -D "$DIR/db" -o "-p $PORT -k $DIR -c listen_addresses=''" -l "$DIR/log" -w start >/dev/null
+PSQL=("${AS[@]}" psql -h "$DIR" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -At)
+"${PSQL[@]}" <<'SQL'
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+create schema auth; grant usage on schema auth to anon, authenticated, service_role;
+create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+SQL
+"${PSQL[@]}" -f server/supabase/migrations/*_daily_leaderboard.sql
+cat > "$DIR/t.sql" <<'SQL'
+\set QUIET on
+create temp table r (name text, ok boolean);
+grant all on r to anon, authenticated, service_role;
+insert into auth.users (id, email) values ('11111111-1111-1111-1111-111111111111', 'a@example.invalid'), ('22222222-2222-2222-2222-222222222222', 'b@example.invalid');
+insert into r select 'sign-up creates a profile', (select count(*) = 2 and bool_and(display_name like 'Player-%') from public.profiles);
+-- a player renames themselves, not others; names are checked and unique (case-insensitive)
+set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+update public.profiles set display_name = 'Prism Ace' where id = '11111111-1111-1111-1111-111111111111';
+update public.profiles set display_name = 'Hijack' where id = '22222222-2222-2222-2222-222222222222';
+insert into r select 'rename own profile only', (select display_name = 'Prism Ace' from public.profiles where id = '11111111-1111-1111-1111-111111111111') and (select display_name like 'Player-%' from public.profiles where id = '22222222-2222-2222-2222-222222222222');
+do $$ begin begin update public.profiles set display_name = 'x' where id = auth.uid(); insert into r values ('short name refused', false); exception when check_violation then insert into r values ('short name refused', true); end; end $$;
+do $$ begin begin update public.profiles set created_at = now() - interval '1 year' where id = auth.uid(); insert into r values ('only display_name is writable', false); exception when insufficient_privilege then insert into r values ('only display_name is writable', true); end; end $$;
+do $$ begin begin insert into public.daily_scores (user_id, day_key, score, dist, time_s, gen, inputs_hash) values (auth.uid(), '2026-12-16', 999999, 1, 1, '1.9', 'x'); insert into r values ('players cannot write scores', false); exception when insufficient_privilege then insert into r values ('players cannot write scores', true); end; end $$;
+do $$ begin begin perform public.record_daily_score(auth.uid(), '2026-12-16', 999999, 1, 1, '1.9', '', 'x', false); insert into r values ('players cannot call the score function', false); exception when insufficient_privilege then insert into r values ('players cannot call the score function', true); end; end $$;
+reset role;
+set role authenticated; set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin begin update public.profiles set display_name = 'PRISM ACE' where id = auth.uid(); insert into r values ('duplicate name refused', false); exception when unique_violation then insert into r values ('duplicate name refused', true); end; end $$;
+reset role;
+-- the Edge Function (service role): best score kept, rank, rate limit
+set role service_role;
+create temp table x as select * from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-16', 500, 100, 30, '1.9', '1.12.43', 'h1', false);
+insert into r select 'first score stored', (select best = 500 and rank = 1 from x);
+insert into r select 'lower score keeps the best', (select best = 500 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-16', 300, 50, 20, '1.9', '1.12.43', 'h2', false));
+insert into r select 'higher score replaces it', (select best = 700 and rank = 1 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-16', 700, 140, 40, '1.9', '1.12.43', 'h3', false));
+insert into r select 'second player ranked below', (select best = 600 and rank = 2 from public.record_daily_score('22222222-2222-2222-2222-222222222222', '2026-12-16', 600, 120, 35, '1.9', '1.12.43', 'h4', false));
+insert into r select 'rate limit allows 30 an hour', (select bool_and(public.allow_submit('11111111-1111-1111-1111-111111111111', 30)) from generate_series(1, 30));
+insert into r select 'and refuses the 31st', (select not public.allow_submit('11111111-1111-1111-1111-111111111111', 30));
+reset role;
+-- the public board (anon): names and scores, no e-mail; nothing else is readable
+set role anon;
+insert into r select 'anon reads the board in order', (select string_agg(display_name || ':' || score, ',' order by score desc, verified_at) = 'Prism Ace:700,' || (select display_name from public.profiles where id = '22222222-2222-2222-2222-222222222222') || ':600' from public.daily_board where day_key = '2026-12-16');
+do $$ begin begin perform * from public.submit_log; insert into r values ('submit log is private', false); exception when insufficient_privilege then insert into r values ('submit log is private', true); end; end $$;
+do $$ begin begin perform * from auth.users; insert into r values ('no e-mail exposed', false); exception when insufficient_privilege then insert into r values ('no e-mail exposed', true); end; end $$;
+reset role;
+-- deleting the account removes its profile, scores and log
+delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
+insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');
+select (case when ok then 'ok   ' else 'FAIL ' end) || name from r;
+select 'supabase-sql: ' || count(*) filter (where ok) || ' passed, ' || count(*) filter (where not ok) || ' failed' from r;
+SQL
+chmod a+r "$DIR/t.sql"
+OUTPUT=$("${PSQL[@]}" -f "$DIR/t.sql")
+echo "$OUTPUT"
+echo "$OUTPUT" | grep -q ', 0 failed' || exit 1
