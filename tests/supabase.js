@@ -1,0 +1,110 @@
+// Leaderboard phase 4 tests: the Edge Functions' packaged copy of the game logic (server/supabase/functions/_shared/
+// game.mjs) is current and scores recordings exactly like server/verify.js; the shared request handlers return the
+// mock backend's codes and keep the best verified score per player and day. If a Deno binary is available (on PATH,
+// or DENO=/path/to/deno), the packaged module is also run under Deno and the Edge Functions are type-checked.
+// The SQL migration is tested separately against a local PostgreSQL by tests/supabase-sql.sh.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const { load } = require('./lib');
+const { makeVerifier, loadGame } = require('../server/verify');
+const { createHandlers, LB_LIMITS } = require('../server/handler');
+const { buildServer, OUT } = require('../tools/build-server');
+const G = load();
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+
+const DAY = '2026-12-16', NOW = Date.parse(DAY + 'T12:00:00Z');
+const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+// a Daily run recorded the way Main.record does (bot steering with seeded noise, jumps, fast falls)
+function record(seed, maxSteps, crash) {
+  const run = G.createRun('daily', S, null, { day: DAY }), st = run.st, ev = [], fx = [], rng = G.RNG(seed);
+  const out = ['*' + String.fromCharCode(0x30 + 20, 0x30 + 3)];
+  for (let i = 0; i < maxSteps && st.alive; i++) {
+    const off = crash && i >= maxSteps - 1200, jump = !off && (G.Bot.wantJump(st, run.P) || rng.next() < 0.004);
+    if (jump) G.Physics.requestJump(st);
+    st.drop = !st.grounded && rng.next() < 0.25;
+    const q = off ? 20 : G.RunRec.quant(G.Bot.steer(st, run.P, true) + (rng.next() - 0.5) * 0.4);
+    out.push(G.RunRec.enc(q, (jump ? 1 : 0) | (st.drop ? 2 : 0)));
+    G.RunSim.step(run, q / 20, { lethal: run.lethal, invincible: false, sens: 1 }, ev, fx); fx.length = 0;
+    G.Track.ensure(st.s + 200); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+  }
+  G.RunSim.clock(run);
+  return { inputs: out.join(''), score: G.Scoring.score(run) };
+}
+
+(async () => {
+  // ---- the packaged module is current
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-sb-')), fresh = buildServer(path.join(tmp, 'game.mjs'));
+  ok(fs.readFileSync(fresh, 'utf8') === fs.readFileSync(OUT, 'utf8'), 'game.mjs is out of date: run node tools/build.js');
+  const M = await import(require('url').pathToFileURL(OUT).href);
+  ok(M.G.VERSION === G.VERSION && M.G.COURSE_GEN === G.COURSE_GEN, 'packaged version ' + M.G.VERSION);
+
+  // ---- the packaged verifier agrees with the Node verifier
+  const V = makeVerifier(loadGame());
+  const recs = [record('sb-a', 120 * 60, true), record('sb-b', 120 * 40, false), record('sb-c', 120 * 20, true)];
+  for (const r of recs) {
+    const sub = { day: DAY, gen: G.COURSE_GEN, inputs: r.inputs, clientScore: r.score };
+    const a = V(sub, NOW), b = M.verify(sub, NOW);
+    ok(a.ok && b.ok && JSON.stringify(a) === JSON.stringify(b) && b.score === r.score && !b.flagged, 'packaged verifier differs: ' + JSON.stringify([a.score, b.score, r.score]));
+  }
+  for (const sub of [null, { day: 'x' }, { day: DAY, gen: G.COURSE_GEN, inputs: '*D3' + '\u0100' }, { day: '2020-01-01', gen: G.COURSE_GEN, inputs: '*D3' }])
+    ok(JSON.stringify(V(sub, NOW)) === JSON.stringify(M.verify(sub, NOW)) && !M.verify(sub, NOW).ok, 'rejections agree: ' + JSON.stringify(sub));
+  // a recording that filled up while the run was still going is not ranked
+  { const run = G.createRun('daily', S, null, { day: DAY }); run.st.alive = true; const fake = { DEFAULT_SAVE: G.DEFAULT_SAVE, COURSE_GEN: G.COURSE_GEN, Scoring: G.Scoring,
+      createRun: () => run, RunRec: { MAX: 10, play: () => 10 } };
+    ok(makeVerifier(fake)({ day: DAY, gen: G.COURSE_GEN, inputs: '*D3' }, NOW).reason === 'too long', 'a full recording of a run still going is refused'); }
+
+  // ---- shared handlers with an in-memory store (same semantics as the SQL functions)
+  const mem = () => {
+    const users = new Map([['tok-a', { id: 'A' }], ['tok-b', { id: 'B' }]]), scores = new Map(), log = [];
+    let t = 0;
+    return { scores, log, deleted: [],
+      async user(tok) { return users.get(tok) || null; },
+      async allowSubmit(uid, n) { log.push(uid); return log.filter((u) => u === uid).length <= n; },
+      async record(r) { const k = r.user_id + '|' + r.day_key, o = scores.get(k); if (!o || r.score > o.score) scores.set(k, Object.assign({}, r, { at: ++t }));
+        const me = scores.get(k), rows = [...scores.values()].filter((x) => x.day_key === r.day_key);
+        return { best: me.score, rank: 1 + rows.filter((x) => x.score > me.score || (x.score === me.score && x.at < me.at)).length }; },
+      async deleteUser(uid) { this.deleted.push(uid); for (const k of [...scores.keys()]) if (k.startsWith(uid + '|')) scores.delete(k); } };
+  };
+  const hash = async (s) => crypto.createHash('sha256').update(s).digest('hex');
+  {
+    const store = mem(), H = createHandlers({ verify: M.verify, store, hash, now: () => NOW });
+    const body = (r, extra) => JSON.stringify(Object.assign({ day: DAY, gen: G.COURSE_GEN, version: G.VERSION, inputs: r.inputs, clientScore: r.score }, extra));
+    let x = await H.submitDaily('', body(recs[0])); ok(x.status === 401, 'no token → 401');
+    x = await H.submitDaily('Bearer nope', body(recs[0])); ok(x.status === 401, 'bad token → 401');
+    x = await H.submitDaily('Bearer tok-a', 'x'.repeat(LB_LIMITS.bodyBytes + 1)); ok(x.status === 413, 'too large → 413');
+    x = await H.submitDaily('Bearer tok-a', '{oops'); ok(x.status === 400, 'bad json → 400');
+    x = await H.submitDaily('Bearer tok-a', body(recs[0], { gen: '0.1' })); ok(x.status === 422 && x.body.error === 'course version', 'old course → 422 ' + JSON.stringify(x));
+    x = await H.submitDaily('Bearer tok-a', body(recs[1])); ok(x.status === 200 && x.body.score === recs[1].score && x.body.best === recs[1].score && x.body.rank === 1, 'first score ' + JSON.stringify(x));
+    const lo = recs[0].score < recs[1].score ? recs[0] : recs[1], hi = lo === recs[0] ? recs[1] : recs[0];
+    x = await H.submitDaily('Bearer tok-b', body(lo)); ok(x.status === 200 && x.body.rank === (lo === recs[1] ? 2 : 2), 'second player ranked ' + JSON.stringify(x.body));
+    x = await H.submitDaily('Bearer tok-b', body(hi)); ok(x.status === 200 && x.body.best === hi.score, 'a better run replaces the best ' + JSON.stringify(x.body));
+    x = await H.submitDaily('Bearer tok-b', body(lo)); ok(x.status === 200 && x.body.score === lo.score && x.body.best === hi.score, 'a worse run keeps the best ' + JSON.stringify(x.body));
+    x = await H.submitDaily('Bearer tok-a', body(recs[1], { clientScore: recs[1].score + 5 })); ok(x.status === 200 && x.body.flagged === true && x.body.score === recs[1].score, 'a wrong client claim is flagged and the server score counts');
+    ok(/^[0-9a-f]{64}$/.test(store.scores.get('A|' + DAY).inputs_hash), 'inputs hash stored');
+    x = await H.deleteAccount('Bearer tok-b'); ok(x.status === 200 && store.deleted[0] === 'B' && !store.scores.has('B|' + DAY), 'delete account');
+    x = await H.deleteAccount(''); ok(x.status === 401, 'delete without token → 401');
+    let last; for (let i = 0; i < LB_LIMITS.submitsPerHour + 2; i++) last = await H.submitDaily('Bearer tok-a', body(recs[2]));
+    ok(last.status === 429, 'rate limit → 429 ' + last.status);
+  }
+
+  // ---- under Deno (when available): the same scores, and the Edge Functions type-check
+  const deno = process.env.DENO || (() => { try { return execFileSync('which', ['deno']).toString().trim(); } catch (e) { return ''; } })();
+  if (deno) {
+    const recFile = path.join(tmp, 'recs.json'), probe = path.join(tmp, 'probe.mjs');
+    fs.writeFileSync(recFile, JSON.stringify(recs.map((r) => ({ day: DAY, gen: G.COURSE_GEN, inputs: r.inputs, clientScore: r.score }))));
+    fs.writeFileSync(probe, `const M = await import(${JSON.stringify(require('url').pathToFileURL(OUT).href)});\nconst subs = JSON.parse(await Deno.readTextFile(${JSON.stringify(recFile)}));\nconsole.log(JSON.stringify(subs.map((s) => M.verify(s, ${NOW}))));\n`);
+    const out = JSON.parse(execFileSync(deno, ['run', '--allow-read', probe]).toString());
+    ok(out.every((o, i) => o.ok && o.score === recs[i].score && JSON.stringify(o) === JSON.stringify(V(JSON.parse(fs.readFileSync(recFile))[i], NOW))), 'Deno scores differ: ' + JSON.stringify(out.map((o) => o.score)));
+    const fns = path.join(__dirname, '..', 'server/supabase/functions');
+    try { execFileSync(deno, ['check', path.join(fns, 'submit-daily/index.ts'), path.join(fns, 'delete-account/index.ts')], { stdio: 'pipe' }); ok(true); }
+    catch (e) { ok(false, 'deno check: ' + (e.stderr || e.stdout || e.message).toString().slice(0, 600)); }
+  } else console.log('supabase: no Deno binary found; Deno checks skipped (set DENO=/path/to/deno)');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`supabase: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

@@ -1,0 +1,40 @@
+# Online Daily leaderboard: Supabase setup (owner steps)
+
+Everything here is optional. The game plays fully offline without it, and the online features stay hidden until the
+two public values in step 3 are filled in. Supabase's free plan is enough; nothing here needs a paid plan. Only the
+owner can create the account and project (steps 1–2); nothing has been created on the owner's behalf.
+
+What is in this folder:
+- `migrations/…_daily_leaderboard.sql`: tables (`profiles`, `daily_scores`, `submit_log`), the public `daily_board` view,
+  row-level security and the two functions the Edge Function calls. Tested against PostgreSQL 16 by `tests/supabase-sql.sh`.
+- `functions/submit-daily`, `functions/delete-account`: Edge Functions (Deno). `functions/_shared/game.mjs` is generated
+  by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
+  server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
+- `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
+
+## Steps
+1. Create a free account at supabase.com and a new project (any region; note the database password somewhere safe).
+2. Install the Supabase CLI (`npm i -g supabase`, or `npx supabase …` below), then from the repository root:
+   ```bash
+   npx supabase login
+   npx supabase --workdir server link --project-ref <your-project-ref>
+   npx supabase --workdir server db push
+   npx supabase --workdir server functions deploy submit-daily
+   npx supabase --workdir server functions deploy delete-account
+   ```
+   The Edge Functions get `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the platform automatically: no secret has
+   to be set by hand, and the service-role key must never be put in the repository.
+3. In the Supabase dashboard → Project Settings → API, copy the **Project URL** and the **anon public** key into
+   `ONLINE_CONFIG` at the top of `src/online.js` (both values are designed to be public), run `node tools/build.js`,
+   run the tests and push.
+4. Dashboard → Authentication → URL Configuration: Site URL `https://thetwinsagez-bit.github.io/prism-descent/`
+   (`config.toml` sets the same for the CLI). E-mail sign-in links use Supabase's built-in mailer, which has a low hourly
+   limit on the free plan; that is fine for a small player base.
+5. Live check (after deployment): sign in from the game's Settings → Online tab, play a Daily run, and confirm it
+   appears on the online board; check the Edge Function's logs for its CPU time. Verifying a 20-minute run took about
+   0.3 s under Deno in development (a 30-minute recording is never ranked); compare with Supabase's current per-request
+   CPU limit for Edge Functions, which has not been checked against a live project yet.
+
+## Removing it
+Empty `ONLINE_CONFIG` again and push: the online features disappear and the game is exactly as before. Deleting the
+Supabase project removes all accounts and scores.

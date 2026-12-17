@@ -4799,7 +4799,7 @@ const Online = {
   async board(day, force) {
     const c = Online.boards[day];
     if (c && !force && Date.now() - c.at < 30e3) return c.rows;
-    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc&limit=50&select=user_id,display_name,score,dist,time_s');
+    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&order=score.desc,verified_at.asc&limit=50&select=user_id,display_name,score,dist,time_s');
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('board ' + r.status);
     const rows = r.data.slice(0, 50).map((x) => ({ uid: String(x.user_id || ''), name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
     Online.boards[day] = { rows, at: Date.now() };

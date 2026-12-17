@@ -43,6 +43,7 @@ function build() {
     fs.writeFileSync(swPath, sw);
   }
   const kb = (fs.statSync(path.join(ROOT, 'index.html')).size / 1024).toFixed(0);
+  require('./build-server').buildServer(); // the leaderboard Edge Functions' copy of the game logic (phase 4)
   console.log(`built Prism Descent v${version}: index.html + dist/PrismDescent.html (${kb} KB)`);
 }
 if (require.main === module) build();
