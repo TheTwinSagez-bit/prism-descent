@@ -2,6 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.56] — 2026-12-17 — Phone menu notifications under Play, second-thumb steering after a jump (pass BT)
+
+Fixes from independent regression pass BT (on v1.12.55). Desktop controls, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed
+- **BT1 (P2, mobile; a v1.12.55 regression): on a phone's main menu notifications sat below the fold, and showing the menu again threw them away** ("Save recovered", "Storage off", "Shared course … press Play" from a shared link were lost). They now sit right under Play, seen without scrolling and never pushing Play down, and notifications in a panel move into the next screen's panel when it has one.
+- **BT2 (P3, touch): a second thumb that took the steering and jumped within 0.32 s of touching down could not steer again while the first thumb stayed down.** It can take over again by a clear sideways slide, as other swiping fingers can (resting alone does not).
+- **BT3 (P3): the HUD named the mode twice in a first Daily or Weekly run** (no best yet): the best line is empty there.
+- **BT4 (P3): on a touchscreen laptop the tutorial showed only touch gestures:** devices with a keyboard or mouse get the keys, plus the gesture where there is a touchscreen.
+- **BT6 (P2, mobile; found while chasing a flaky check): a reload just after leaving a run could switch the back guard off for the rest of the visit, or take the page away.** A back asked for before the reload could still arrive afterwards; the start-up release then added a second back (the page left), or a release whose back was dropped left the guard switched off (a later run's back gesture left the page). Reproduced in emulated Chromium under 6× CPU throttling; the start-up release now marks the entry without navigating, and a release whose back never happens is forgotten after three 1 s timer hops with the entry still current (event-loop progress, not wall time: a busy page delivers the popstate late, and a wall-clock expiry sent a second back that left the page — caught by the browser suite before release). Trade-off: after a reload mid-run the first back on the menu lands on that entry and the next leaves (was: the first leaves).
+- **BT7 (P3): in a short landscape view with a large HUD, a wide pop-up could touch the speedometer** (seen on CI). Pop-ups now move below the speedometer when it is above them and they fit there; otherwise the oldest go.
+- HUD pause button: also pauses on the lift of a touch, as a browser may make no click of a tap while another finger is down (reported by pass BT as unconfirmed; not reproduced: emulation cannot lift one finger alone).
+
+### Tests
+- New `tests/fingers.js` (6 checks): the gesture state machine of `src/input.js` on a fake clock — steering, swipes, diagonals and two-thumb hand-overs (BT2). In run-all and CI.
+- Layout: on the phone menu, notifications are on screen without scrolling and Play stays on screen; notifications survive the menu being shown again; the audit's notification-count option now reaches the page (it was dropped, so a check could pass vacuously) (670 checks).
+- Browser: after a reload mid-run the page stays, the entry is released, and the next run is guarded again (checked after any late back has arrived); a busy page (a 3 s synchronous frame) never sends a second back. Layout: wide pop-ups with a large HUD.
+- Mutation checks: v1.12.55 input.js fails 2 finger tests; v1.12.55 ui.js fails both menu checks (notifications at 945–1266 px on 375×667; 0 of 3 left after a re-show).
+- Emulated in Chromium only; no real iPhone or Android device tested.
+
 ## [1.12.55] — 2026-12-17 — Retry above the fold, notifications on the phone menu (pass BS)
 
 Fixes from independent regression pass BS (on v1.12.54). Desktop controls, physics, scoring and ranked-run verification are unchanged.

@@ -33,12 +33,16 @@ const Main = {
     });
     window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
-    Main.releaseBack(); // a reload mid-run keeps the run's history entry: no run now, so it is taken back (pass BR2)
+    // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
+    // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
+    // the page before the reload can still arrive, so two backs left the page (pass BT). The cost: after such a reload, the
+    // first back on the menu lands on that entry and the next one leaves.
+    try { if (history.state && history.state.pdRun) history.replaceState(Object.assign({}, history.state, { pdRun: 0 }), ''); } catch (e) { /* history unavailable */ }
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
-      if (Main._bkSkip) { Main._bkSkip = false; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
+      if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') Main.guardBack(); else if (Main.state === 'over') Main.quitToMenu();
     });
@@ -151,11 +155,22 @@ const Main = {
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
   // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
   guardBack() {
-    try { if (Main._bkSkip) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
-  releaseBack() { try { if (!Main._bkSkip && history.state && history.state.pdRun) { Main._bkSkip = true; history.back(); } } catch (e) { /* nothing to release */ } },
+  // A release whose back never happened does not switch the guard off for good (pass BT): after three 1 s timer hops (real
+  // event-loop progress, not wall time: a busy page delivers the popstate late, and a second back would leave the page)
+  // with the entry still current, the back was dropped and the release is forgotten.
+  releaseBack() {
+    try {
+      if (Main.skipping() || !(history.state && history.state.pdRun)) return;
+      const id = Main._bkSkip = (Main._bkN = (Main._bkN || 0) + 1); history.back();
+      const chk = (n) => setTimeout(() => { if (Main._bkSkip !== id || !(history.state && history.state.pdRun)) return; if (n) chk(n - 1); else Main._bkSkip = 0; }, 1000);
+      chk(2);
+    } catch (e) { /* nothing to release */ }
+  },
+  skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
     Sound.init(); Render.resetView(); Input.clearTouch(); // a new run starts with no touch steering held

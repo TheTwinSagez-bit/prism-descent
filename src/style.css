@@ -330,7 +330,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
 /* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
-.inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .inline-toasts:empty { display: none; }
+.inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .nav .inline-toasts { grid-column: 1 / -1; margin: 0; } .inline-toasts:empty { display: none; }
 .inline-toasts .toast { animation: none; box-shadow: none; }
 /* in a run on a phone only the newest notification shows, so the pop-ups below it stay clear (pass BR6) */
 @media (max-width: 560px), (max-height: 500px) { #toasts.below-hud .toast:not(:last-child) { display: none; } }

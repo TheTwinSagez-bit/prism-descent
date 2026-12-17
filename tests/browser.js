@@ -2298,12 +2298,21 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       return [document.querySelectorAll('#ui .panel .inline-toasts .toast').length, document.querySelectorAll('#toasts .toast').length]; });
     ok(inl.join() === '3,0', 'phone results: notifications inside the panel, none floating: ' + inl.join());
     ok(bk2.paused.join() === 'paused,true' && bk2.resumed && bk2.again.join() === 'paused,true,true' && bk2.results.join() === 'menu,menu,false,true', 'back on the pause screen, after Resume, and on the results screen: ' + JSON.stringify(bk2));
-    // a reload mid-run: the run's history entry is taken back at start-up, so the first back on the menu leaves (pass BR2)
+    // a reload mid-run: the run's history entry is marked as an ordinary one at start-up, without navigating (passes BR2, BT)
     const u1 = await p.evaluate(() => { Main.quitToMenu(); Main.startRun('classic', { instant: true }); return [!!(history.state && history.state.pdRun), history.length]; });
     await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
-    await p.waitForFunction(() => !(history.state && history.state.pdRun), null, { timeout: 8000 }).catch(() => {}); // the release is a history traversal: slow under load
-    const u2 = await p.evaluate(() => [!!(history.state && history.state.pdRun), Main.state]);
-    ok(u1[0] && !u2[0] && u2[1] === 'menu', 'after a reload mid-run the run\'s history entry is released: ' + JSON.stringify([u1, u2]));
+    await p.waitForTimeout(2500); // a back still on its way from before the reload has arrived by now (pass BT)
+    const u2 = await p.evaluate(() => { const r = [!!(history.state && history.state.pdRun), Main.state, /index\.html/.test(location.href)];
+      Main.startRun('classic', { instant: true }); r.push(!!(history.state && history.state.pdRun)); Main.quitToMenu(); return r; });
+    // the entry is marked, not navigated away from: the page stays, and the next run is guarded again (pass BT)
+    ok(u1[0] && !u2[0] && u2[1] === 'menu' && u2[2] && u2[3], 'after a reload mid-run the run\'s history entry is released, the page stays and the next run is guarded: ' + JSON.stringify([u1, u2]));
+    // a busy page (a long frame) delivers a release's popstate late: no second back is sent meanwhile (pass BT)
+    const bz = await p.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      Main.startRun('classic', { instant: true }); await wait(300); const g = !!(history.state && history.state.pdRun);
+      Main.quitToMenu(); const t = Date.now(); while (Date.now() - t < 3000) { /* busy */ } Main.startRun('classic', { instant: true }); Main.quitToMenu();
+      await wait(1500); Main.startRun('classic', { instant: true }); await wait(300); const g2 = !!(history.state && history.state.pdRun); Main.quitToMenu(); await wait(800);
+      return [g, g2, /index\.html/.test(location.href)]; }).catch((e) => ['left the page: ' + e.message]);
+    ok(bz.join() === 'true,true,true', 'a busy page never sends a second back, and the next run is guarded: ' + JSON.stringify(bz));
     await m.close();
   });
 
