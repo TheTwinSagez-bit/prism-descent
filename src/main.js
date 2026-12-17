@@ -474,8 +474,9 @@ const Main = {
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
-        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
-        if (Main.zenActivity(run, xt != null ? clamp(xt / 4, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
+        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity. A finger counts by its own
+        // screen position, not the target it maps to (which drifts with the track), so a still finger is idle too (pass BK)
+        if (Main.zenActivity(run, aim != null ? clamp(aim / Math.max(1, innerWidth) * 2 - 1, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,

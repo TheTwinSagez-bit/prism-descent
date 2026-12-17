@@ -340,7 +340,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.12.44';
+const VERSION = '1.12.45';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3727,12 +3727,15 @@ const Render = {
   // sphere's width), moving tiles where they will be when the sphere gets there, gaps skipped, with a margin for the
   // sphere's radius and its overshoot. A nearest row narrower than that holds the target at its middle; over a long
   // gap the landing rows are used. (passes BH, BI)
-  TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3,
+  // TOUCH_LEAD: the stretch is looked at from where the sphere will be once the controller has responded (about its
+  // time constant), so at high speed a zigzag's next rows are already in the window (pass BK)
+  TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3, TOUCH_LEAD: 0.15,
   touchClamp(st, x) {
     let lo = -Infinity, hi = Infinity, n = 0;
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
-    for (let s = st.s; s <= st.s + 60; s += ROW) {
-      if (n && s > st.s + Render.TOUCH_AHEAD) break;
+    const s0 = st.s + st.vs * Render.TOUCH_LEAD;
+    for (let s = s0; s <= s0 + 60; s += ROW) {
+      if (n && s > s0 + Render.TOUCH_AHEAD) break;
       const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
       const tm = st.t + (s - st.s) / v;
       let a = Infinity, b = -Infinity;
@@ -4879,7 +4882,8 @@ const Input = {
     const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus
     const start = (e) => {
-      if (!playing()) return;
+      // a tap begun while the sphere's death plays must not become a click on the results screen that replaces it (pass BK)
+      if (!playing()) { if (Main.state === 'dying' && e.cancelable) e.preventDefault(); return; }
       prune(e);
       for (const t of e.changedTouches) Input._touchDown(t.identifier, t.clientX, t.clientY, ts(e));
       e.preventDefault();
@@ -6627,8 +6631,9 @@ const Main = {
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
-        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
-        if (Main.zenActivity(run, xt != null ? clamp(xt / 4, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
+        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity. A finger counts by its own
+        // screen position, not the target it maps to (which drifts with the track), so a still finger is idle too (pass BK)
+        if (Main.zenActivity(run, aim != null ? clamp(aim / Math.max(1, innerWidth) * 2 - 1, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,

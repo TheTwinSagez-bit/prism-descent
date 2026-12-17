@@ -2496,10 +2496,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           const ev = (type, x) => { const tt = new Touch({ identifier: 1, target: stage, clientX: x, clientY: y }); stage.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : [tt], changedTouches: [tt], cancelable: true, bubbles: true })); };
           const frames = (n, dt) => { for (let i = 0; i < n && !Main.run.over; i++) { Main.paused = false; Main.update(dt); } };
           const V = new THREE.Vector3();
-          const scr = (st) => { const q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]), O = Render.origin; V.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(Render.camera); const rc = Render.renderer.domElement.getBoundingClientRect(); return rc.left + (V.x + 1) / 2 * rc.width; };
+          // only the GPU draw is skipped (slow under software GL on CI runners): Render.frame, the camera and its matrices run
+          const rr = Render._render; Render._render = () => {};
+          const scr = (st) => { Render.camera.updateMatrixWorld(); const q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]), O = Render.origin; V.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(Render.camera); const rc = Render.renderer.domElement.getBoundingClientRect(); return rc.left + (V.x + 1) / 2 * rc.width; };
           const out = { vis: [] };
           if (part === 'a') {
-          // the real renderer runs (Render.frame is not stubbed): where is the sphere drawn once the finger is held?
+          // the real camera runs (Render.frame is not stubbed): where is the sphere drawn once the finger is held?
           for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (const f of (dt === 1 / 60 ? [0.03, 0.3, 0.42, 0.5, 0.58, 0.7, 0.97] : [0.03, 0.42, 0.58, 0.97])) {
             Main.startRun('classic', { instant: true, seed: 'VIS' }); Main.run.invincible = true; frames(Math.round(0.5 / dt), dt);
             const fx = innerWidth * f; ev('touchstart', fx); frames(Math.round(3 / dt), dt);
@@ -2523,10 +2525,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           // a narrowing ahead limits the target, a row too narrow for the sphere holds it at the row's middle
           { Main.startRun('classic', { instant: true, seed: 'CLAMP' }); const st = Main.run.st, ra = Track.rowAt, m = PHYS.R + Render.TOUCH_MARGIN;
             const mv = { x0: -2, x1: 2, mv: 1.2, mf: 2, mp: 0.3 }, at = (s) => st.t + (s - st.s) / Math.max(st.vs, 1);
-            const synth = (rows) => { Track.rowAt = (s) => { const i = Math.floor((s - st.s) / ROW); return i >= 0 && i < rows.length ? rows[i] : null; }; };
+            const s0 = st.s + st.vs * Render.TOUCH_LEAD; // the window starts where the sphere will be once the controller responds (pass BK)
+            const synth = (rows) => { Track.rowAt = (s) => { const i = Math.floor((s - s0) / ROW); return i >= 0 && i < rows.length ? rows[i] : null; }; };
             try {
               synth([{ tiles: [mv] }]);
-              const want = 2 + Track.tileX(mv, at(st.s)) - m;
+              const want = 2 + Track.tileX(mv, at(s0)) - m;
               out.clampMv = [+Render.touchClamp(st, 99).toFixed(3), +want.toFixed(3)];
               synth([{ tiles: [{ x0: -4, x1: 4 }] }, { tiles: [{ x0: -4, x1: 4 }] }, { tiles: [{ x0: -1, x1: 4 }] }]);
               out.clampNarrow = [+Render.touchClamp(st, -99).toFixed(3), +(-1 + m).toFixed(3)];
@@ -2557,6 +2560,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           Main.startRun('classic', { instant: true, seed: 'MIRD' }); Main.run.invincible = true; ev('touchstart', innerWidth * 0.2); frames(120, 1 / 60);
           out.mirrorX = +Main.run.st.x.toFixed(2); ev('touchend', 0); Main.quitToMenu();
           C.invert = false; Input.cfg.invert = false;
+          // at full Hardcore speed (65-90 u/s) a finger held beside the track still never throws the sphere off at zigzags,
+          // banks or islands: 120 s, invincible so every fall is counted (pass BK; these seeds fell 15-81 times before)
+          out.fast = [];
+          for (const seed of ['H8', 'H10']) for (const side of [-1, 1]) {
+            Main.startRun('hardcore', { instant: true, seed }); const run = Main.run, st = run.st; run.invincible = true; frames(10, 1 / 60);
+            ev('touchstart', side < 0 ? 2 : innerWidth - 2);
+            for (let i = 0; i < 120 * 60 && !run.over && Main.state === 'playing'; i++) { if (Bot.wantJump(st, run.P)) Main.onAction('jump'); frames(1, 1 / 60); }
+            ev('touchend', 0); out.fast.push([seed, side, Math.floor(st.s), Math.round(st.maxSpeed), run.recovers]); Main.quitToMenu();
+          }
+          // Zen: a finger held perfectly still is idle like a held key, so Zen pauses itself (pass BK)
+          Main.startRun('zen', { instant: true, seed: 'ZI' }); ev('touchstart', innerWidth * 0.4);
+          for (let i = 0; i < 40 * 60 && Main.state === 'playing'; i++) { Main.update(1 / 60); }
+          out.zenIdle = [Main.state, +Main.run.time.toFixed(1)]; ev('touchend', 0); Main.quitToMenu();
           Render.frame = rf;
           }
           if (part === 'a') {
@@ -2575,10 +2591,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
               const lo = Render.touchClamp(st, -99), hi = Render.touchClamp(st, 99), xt = Render.touchTarget(st, fx); if (xt <= lo + 0.05 || xt >= hi - 0.05) continue; e.push(Math.abs(scr(st) - fx)); }
             ev('touchend', 0); Main.quitToMenu(); e.sort((a, b) => a - b); return [e.length, +e[Math.floor(e.length / 2)].toFixed(1), +e[Math.floor(e.length * 0.95)].toFixed(1)]; });
           }
-          Main.autoPause = ap;
+          Main.autoPause = ap; Render._render = rr;
           return out;
         }, part);
         const lbl = vp.width < vp.height ? 'portrait' : 'landscape';
+        if (part === 'b') ok(r.fast.every((o) => o[4] === 0 && o[3] >= 65 && o[2] > 6000), lbl + ': at full Hardcore speed a finger held beside the track never throws the sphere off (seed, side, m, top speed, falls): ' + JSON.stringify(r.fast));
+        if (part === 'b') ok(r.zenIdle[0] === 'paused' && r.zenIdle[1] < 32, lbl + ': in Zen a still finger counts as idle (paused at ~30 s): ' + JSON.stringify(r.zenIdle));
         if (part === 'b') ok(r.mirrorX > 1, lbl + ': in Mirror World a finger on the left steers to the right: ' + r.mirrorX);
         if (part === 'a') ok(r.camReset[0][0] === true && r.camReset[1][0] === false && r.camReset[1][1] === 1 && r.camReset[2][0] === false && r.camReset[2][1] === 1, lbl + ': the touch camera is reset for the menu and the next run: ' + JSON.stringify(r.camReset));
         if (part === 'c') ok(r.drift.every((d) => d[0] > 100 && d[1] <= 6 && d[2] <= 30), lbl + ': during 20 s of play the drawn sphere stays near a held finger (count, median px, 95th percentile px): ' + JSON.stringify(r.drift));
@@ -2592,6 +2610,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         if (part === 'b') ok(!falls.length, lbl + ': a finger held beyond the track never steers the sphere off it (lethal Classic, Precision, Rooftop, Hardcore; other crashes are the obstacles\' doing): ' + JSON.stringify(r.edge));
       } finally { await m.close(); }
     }
+  });
+
+  await t('touch (pass BK, emulated phone, CDP touch): a tap begun during the death animation does not press a results-screen button', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const p = await m.newPage(); watch(p);
+    try {
+      await p.goto(url);
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.loop = () => {}; Main.autoPause = () => {}; window.step = (n) => { for (let i = 0; i < n; i++) { Main.paused = false; Main.update(1 / 60); } }; });
+      const cdp = await p.context().newCDPSession(p);
+      const pos = await p.evaluate(() => { Main.startRun('classic', { instant: true }); step(20); Physics._die(Main.run.st, Main.ev, 'crash'); Main.die(Main.run, 'crash', [0, 0, 0]); step(40);
+        UI.show('results', { run: Main.run, sum: { score: 0, dist: 0, time: 0, maxSpeed: 0, xp: 0, nearMisses: 0, perfects: 0, shards: 0, bestCombo: 0 } });
+        const b = [...document.querySelectorAll('#ui button')].find((q) => q.textContent === 'Retry').getBoundingClientRect(); UI.show(null); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      const s0 = await p.evaluate(() => Main.state);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pos[0], y: pos[1] }] });
+      await p.evaluate(() => step(40)); const s1 = await p.evaluate(() => [Main.state, UI.current]);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(400);
+      const s2 = await p.evaluate(() => [Main.state, UI.current]);
+      ok(s0 === 'dying' && s1[1] === 'results' && s2[0] === 'over' && s2[1] === 'results', 'the results screen stays up: ' + JSON.stringify([s0, s1, s2]));
+    } finally { await m.close(); }
   });
 
   await t('desktop: clickable on-screen arrows (On-screen buttons: Always) still steer with the mouse; keyboard steering unchanged', async () => {

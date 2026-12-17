@@ -532,6 +532,11 @@
 - **Leaderboard phase 3** merged with main on its branch (CI run on the branch); phase 4 (SQL migration, Edge Functions, packaged verifier, tests against PostgreSQL 16 and Deno) is in progress on that branch.
 - **v1.12.44, "Mirror World touch steering and camera fixes (pass BJ)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 94, deploy 10. Touch results are emulated in Chromium; no real phone tested.
 
+- **v1.12.44:** Pages deployed; **CI failed** (two mapping tests ran past the 150 s per-test limit on the runner; no game defect; fixed in the tests in 1.12.45).
+- **Regression pass BK** (v1.12.44): fresh-clone suite green (unit 83, replay 56, score 57, verify 29, browser 94, deploy 10); the review found one P1 (BK1, edge holds at full speed) and two P3s. The count stays at 0.
+- **Leaderboard phase 4** committed on branch `wip/leaderboard-phase3` (SQL migration tested on PostgreSQL 16: 17 checks; Edge Functions type-checked and the packaged verifier run under Deno 2.9: same scores as Node; handler tests; owner steps in `server/supabase/README.md`). Unreleased.
+- **v1.12.45, "Touch edge holds at full speed, results-screen taps, Zen idle (pass BK)":** local: unit 83, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, browser 95, deploy 10. Touch results are emulated in Chromium; no real phone tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

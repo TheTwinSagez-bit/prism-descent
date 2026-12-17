@@ -243,7 +243,8 @@ const Input = {
     const prune = (e) => { if (!e.touches) return; const live = new Set([...e.touches].map((t) => t.identifier)); for (const id of [...T.pts.keys()]) if (!live.has(id)) Input._touchUp(id); };
     // playfield only: scrolling / zooming is prevented here during a run, never on menus
     const start = (e) => {
-      if (!playing()) return;
+      // a tap begun while the sphere's death plays must not become a click on the results screen that replaces it (pass BK)
+      if (!playing()) { if (Main.state === 'dying' && e.cancelable) e.preventDefault(); return; }
       prune(e);
       for (const t of e.changedTouches) Input._touchDown(t.identifier, t.clientX, t.clientY, ts(e));
       e.preventDefault();
