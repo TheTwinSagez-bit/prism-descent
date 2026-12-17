@@ -574,6 +574,10 @@
 - **Pass BS (on v1.12.54):** fresh-clone suite: all green except one browser check (the BR2 reload check waited a fixed 500 ms for a history traversal; made condition-based). Review: no P0/P1; BS1 (P2, notifications push Retry below the fold in landscape, a v1.12.54 regression) plus three P3s. **Not clean; clean-pass count stays 0.**
 - **v1.12.55, "Retry above the fold, notifications on the phone menu (pass BS)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, browser 96, layout 640, deploy 10. Emulated phones only; no real device tested.
 
+- **v1.12.55 CI:** success on main (Deploy success); the leaderboard-branch merge failed one layout check (a wide pop-up touching the speedometer, fixed in this release as BT7).
+- **Pass BT (on v1.12.55):** fresh-clone suite: all passed. Review: no P0/P1; BT1 (P2, phone menu notifications below the fold and lost on a re-show, a v1.12.55 regression) plus three P3s and one unconfirmed P3. **Not clean; clean-pass count stays 0.**
+- **v1.12.56, "Phone menu notifications under Play, second-thumb steering after a jump (pass BT)":** local: unit 84, replay 56, score 57, verify 29, reach 156/0, tunnels 192/0, stress 0, touchsim 6, fingers 6, browser 96, layout 670, deploy 10. Emulated phones only; no real device tested.
+
 ## Paused 2026-12-15 (owner's instruction)
 - The owner asked to pause all development. The background A/B benchmark was stopped before it produced a result, and no further tasks were started.
 - The v1.4.0 "Biomes" work was committed locally as a WIP checkpoint. It is not pushed: pushing to `main` deploys to production, and the release docs and the benchmark are unfinished.

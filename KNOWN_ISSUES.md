@@ -257,6 +257,17 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Found by regression pass BT (independent review of `src/` on v1.12.55)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BT1 | P2 (mobile) | Phone menu notifications below the fold; lost when the menu is shown again (v1.12.55 regression) | ✅ fixed in 1.12.56 |
+| BT2 | P3 (touch) | A second thumb that jumped right after taking the steering could not steer again | ✅ fixed in 1.12.56 |
+| BT3 | P3 | Mode named twice in the HUD on a first Daily / Weekly run | ✅ fixed in 1.12.56 |
+| BT4 | P3 | Tutorial showed only gestures on touchscreen laptops | ✅ fixed in 1.12.56 |
+| BT6 | P2 (mobile) | A reload right after leaving a run could switch the back guard off for the visit, or leave the page | ✅ fixed in 1.12.56 (start-up release marks the entry; one extra back after a reload mid-run) |
+| BT7 | P3 | Wide pop-up touching the speedometer, short landscape, large HUD | ✅ fixed in 1.12.56 |
+| BT5 | P3 (unconfirmed) | HUD pause tap with a second finger may make no click | mitigated in 1.12.56 (pauses on touch lift); unverified on a device |
+
 ## Found by regression pass BS (independent review of `src/` on v1.12.54)
 | # | Sev | Issue | Status |
 |---|---|---|---|

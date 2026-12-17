@@ -146,6 +146,16 @@ function audit(o) {
     if (!r || r.bottom > innerHeight + 0.5 || r.top < -0.5) probs.push('Retry is not on screen at the top of the results: ' + (r ? Math.round(r.top) + '-' + Math.round(r.bottom) : 'missing'));
     if (sc) sc.scrollTop = y0;
   }
+  // on the main menu, notifications shown in the panel are seen without scrolling, and so is Play (pass BT1)
+  if (UI.current === 'menu') {
+    const sc = document.querySelector('#ui .screen'), sl = [...document.querySelectorAll('#ui .menu-wrap, #ui .menu-left, #ui .screen')], ys = sl.map((e) => e.scrollTop); sl.forEach((e) => { e.scrollTop = 0; });
+    const box = document.querySelector('#ui .inline-toasts'), play = document.querySelector('#nav-play');
+    if (box && box.children.length) { const r = box.getBoundingClientRect(); if (r.top < -0.5 || r.top + Math.min(r.height, 40) > innerHeight + 0.5) probs.push(`menu notifications are not on screen without scrolling (${Math.round(r.top)}-${Math.round(r.bottom)})`); }
+    const r = play && play.getBoundingClientRect(); if (!r || r.bottom > innerHeight + 0.5 || r.top < -0.5) probs.push('Play is not on screen at the top of the menu: ' + (r ? Math.round(r.top) + '-' + Math.round(r.bottom) : 'missing'));
+    sl.forEach((e, i) => { e.scrollTop = ys[i]; }); void sc;
+  }
+  // notifications are never lost when a screen is shown again (pass BT1)
+  if (o.toasts) { const n = document.querySelectorAll('#toasts .toast, #ui .inline-toasts .toast').length; if (n < o.toasts) probs.push(`only ${n} of ${o.toasts} notifications left after the screen was shown again`); }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
@@ -181,7 +191,7 @@ function audit(o) {
       // let fade-ins finish (endless animations such as the new-best pulse are skipped)
       await page.waitForTimeout(60);
       await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts')); /* notifications stay where the view put them */ }).map((x) => x.finished.catch(() => {}))));
-      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud });
+      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0 });
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
       if (probs.length) { fail++; failures.push(id + ':\n    ' + probs.slice(0, 12).join('\n    ') + (probs.length > 12 ? `\n    … ${probs.length - 12} more` : '')); }
@@ -222,12 +232,15 @@ function audit(o) {
     await check('countdown-daily', new Function(cdRun(1, 1)), { hud: true });
     await check('countdown-daily-large', new Function(cdRun(1.6, 1.5)), { hud: true });
     await check('pop-timetrial-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('+500 near miss');"), { hud: true });
+    // wide pop-ups, as a run makes them (shard, perfect landing), never under the speedometer (pass BT; seen on CI)
+    await check('pop-wide-large', new Function(hudRun('timetrial', 1.6, 1.5) + " UI.pop('Go!', true); UI.pop('Shard +63'); UI.pop('Perfect landing +1,250'); UI.pop('Rooftop landing +2,400');"), { hud: true });
     // notifications (an achievement and a new best) during a run at the largest scales and on the results screen (pass BQ7);
     // the slide-in is skipped to its resting place
     const toastJs = "UI._toast0('Level 2 reached', 'Level up'); UI._toast0('Unlocked: Fifty kilometres in one sitting', 'Achievement'); UI._toast0('New best: 1,234,567'); UI.pop('Go!', true); UI.pop('+500 near miss'); document.querySelectorAll('#toasts .toast').forEach((t) => t.getAnimations().forEach((a) => { a.pause(); a.currentTime = 1000; }));";
     await check('toast-hud-daily-large', new Function(hudRun('daily', 1.6, 1.5) + toastJs), { hud: true });
     await check('toast-results', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish');" + toastJs), { keys: true, screen: 'results' });
     await check('toast-menu', new Function("Main.quitToMenu();" + toastJs.replace(/UI\.pop\([^)]*\); /g, '')), { keys: true });
+    await check('toast-menu-reshow', new Function("Main.quitToMenu();" + toastJs.replace(/UI\.pop\([^)]*\); /g, '') + " UI.show('menu');"), { keys: true, toasts: 3 });
     await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);

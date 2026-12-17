@@ -32,6 +32,9 @@ const UI = {
   show(name, data) {
     UI.closeModal();
     Input.capturing = null; // never leave a key rebind armed on another screen
+    // notifications already in the old screen's panel go into the new screen's panel, when it has one (pass BT1: shown
+    // again, the menu lost them); otherwise they close with their screen as before
+    const carry = UI._inl && UI._inl.isConnected ? [...UI._inl.children] : [];
     UI.root.textContent = '';
     UI.current = name; UI._inl = null;
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
@@ -45,12 +48,12 @@ const UI = {
     UI.root.append(node);
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
-    // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu at the
-    // end of its first panel, under Play and the stats, pass BS2; on pause at the top)
+    // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
+    // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
     if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia('(max-width: 560px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main');
-      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu') panel.append(UI._inl); else panel.prepend(UI._inl); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
@@ -243,7 +246,8 @@ const UI = {
     const H = UI._hud;
     H.score = el('div', { class: 'sc' }, '0'); H.sub = el('div', { class: 'sub' }); H.pb = el('div', { class: 'pb' });
     H.left = el('div', { class: 'hl-text' }); H.mode = el('div', { class: 'mode' }); H.timer = el('div', { class: 'timer' }); H.timer2 = el('div', { class: 'timer t2' }); H.fps = el('div', { class: 'fps' });
-    H.pause = el('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => Main.pause() }, 'II');
+    // also on the lift of a touch: a browser may make no click of a tap while another finger is down (pass BT)
+    H.pause = el('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => Main.pause(), onpointerup: (e) => { if (e.pointerType === 'touch') Main.pause(); } }, 'II');
     H.v = el('span', { class: 'v' }, '0'); H.vbar = el('i');
     H.combo = el('div', { class: 'combo' });
     H.pops = el('div', { id: 'pops' });
@@ -274,7 +278,7 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? MODES[run.mode].name : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : MODES[run.mode].name) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
     let gap = '';
@@ -379,6 +383,21 @@ const UI = {
     const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
     UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
     while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
+    UI._popFit();
+  },
+  // a wide pop-up in a short landscape view with a large HUD could touch the speedometer (top right on touch layouts,
+  // bottom right otherwise; pass BT, seen on CI): with the speedometer above the pop-ups the column starts below it when
+  // it fits there; otherwise the oldest pop-ups go until none touches it (the newest always shows)
+  _popFit() {
+    const P = UI._hud.pops, S = UI._hud.speedo; if (!S || S.offsetParent === null || !P.children.length) return;
+    const s = S.getBoundingClientRect(), RISE = 24;
+    const hit = () => [...P.children].some((c) => { const r = c.getBoundingClientRect(); return r.right > s.left - 4 && r.left < s.right + 4 && r.bottom > s.top - 4 && r.top - RISE < s.bottom + 4; });
+    if (!hit()) return;
+    if (s.top < P.getBoundingClientRect().top) {
+      const old = P.style.top; P.style.top = Math.ceil(s.bottom - UI.hudEl.getBoundingClientRect().top + RISE + 8) + 'px';
+      if (P.getBoundingClientRect().bottom > innerHeight - 8) P.style.top = old; else return;
+    }
+    while (P.children.length > 1 && hit()) P.firstChild.remove();
   },
   // modes whose course a seed (plus mode) reproduces: Zen, Custom and Practice also depend on their own settings
   seedLinkable(m) { return !!MODES[m] && !['daily', 'weekly', 'zen', 'custom', 'practice'].includes(m); },
@@ -897,10 +916,10 @@ const SCREENS = {
       el('h2', { text: 'Welcome to Prism Descent' }),
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', Input.isTouch() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).`),
+        step(svg('M15 6l-6 6 6 6z'), 'Steer', UI.touchOnly() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).` + (Input.isTouch() ? ' On the touchscreen: slide a finger left or right.' : '')),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (Input.isTouch() ? 'Swipe up (you keep steering)' : `Press ${k('jump')} or Space`) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (UI.touchOnly() ? 'Swipe up (you keep steering)' : `Press ${k('jump')} or Space` + (Input.isTouch() ? ' (or swipe up on the touchscreen)' : '')) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
       el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));

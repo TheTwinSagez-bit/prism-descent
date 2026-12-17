@@ -234,7 +234,7 @@ const Input = {
     const fired = (dir, from) => {
       p.fired = true; p.rx = null; p.lock = t + Input.SWIPE_LOCK; p.blk = p.ban = -dir; p.ry = from; p.pk = p.rt = -dir * y; p.sx = x; p.sy = y; p.st = t; p.vy = y; p.vt = t; h.length = 0; h.push([t, x, y]);
       // a quick swipe by a finger that has just touched down while another finger steers: that one keeps steering
-      if (T.dragId === id && t - p.t0 <= 2 * W) { const o = T.order.filter((k) => k !== id && T.pts.has(k)); if (o.length) T.dragId = o[o.length - 1]; }
+      if (T.dragId === id && t - p.t0 <= 2 * W) { const o = T.order.filter((k) => k !== id && T.pts.has(k)); if (o.length) { T.dragId = o[o.length - 1]; p.pend = true; p.rx = null; } } // it may take over again by a slide (pass BT2)
     };
     if (t >= p.lock && !p.blk && p.ban !== -1 && p.up && upY !== null) {
       p.up = false; p.top = y; p.drop = false; fired(-1, upY);
