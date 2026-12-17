@@ -194,6 +194,7 @@ const Main = {
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
+    Input.clearTouch(); // a finger held through the crash does not steer the restored run (pass BL)
     const top = st.maxSpeed; // the run's top speed survives the restore (pass AP)
     Object.assign(st, Physics.create(run.P, cp.s)); st.maxSpeed = Math.max(top || 0, st.maxSpeed); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
@@ -466,19 +467,22 @@ const Main = {
         // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
         const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
         // Mirror World: the target is mirrored before it is kept on the track (pass BJ)
+        // the touch camera is switched on before the first touch is mapped, so that touch maps through it (pass BL)
+        if (aim != null && !(Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive))) Render.touchCam = true;
         const xt = aim == null ? null : Render.touchTarget(st, aim, Input.cfg.invert);
         // the camera follows the sphere only partly sideways while touch steers (Render.camKT), so the sphere can sit under
         // the finger; keys, arrows or a gamepad bring back the full follow camera (pass BI)
         const opts = { lethal: run.lethal, invincible: run.invincible || (Main.debug && Main.dbg.invincible && !run.competitive), sens: S.controls.sensitivity };
         // Main.autopilot is a test hook; the debug toggle is unavailable in competitive runs
         const auto = Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive);
-        if (aim != null && !auto) Render.touchCam = true; else if (raw !== 0 || Input.pad.steer !== 0) Render.touchCam = false;
+        if (aim == null && (raw !== 0 || Input.pad.steer !== 0)) Render.touchCam = false;
         if (st.grounded) Input.touchLanded(); else Input.touchAirborne(); // a swipe's fast fall ends when the sphere lands
         st.drop = !auto && Input.drop();
         // Zen and Custom can be survived with no input (Zen catches falls; Custom can have no obstacles or gaps): after
         // ZEN_IDLE seconds with no steering, jump or drop they pause themselves, so an unattended tab does not pile up
-        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity.
-        if (Main.zenActivity(run, xt != null ? clamp(xt / 4, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
+        // lifetime distance/time, statistics or achievements (passes R, AK). See Main.zenActivity. A finger counts by its own
+        // screen position, not the target it maps to (which drifts with the track), so a still finger is idle too (pass BK)
+        if (Main.zenActivity(run, aim != null ? clamp(aim / Math.max(1, innerWidth) * 2 - 1, -1, 1) : raw, st.drop) || auto) run.lastInput = run.time;
         if (Main.IDLE_MODES.includes(run.mode) && run.time - (run.lastInput || 0) > Main.ZEN_IDLE) { run.lastInput = run.time; Main.pause(); UI.toast(MODES[run.mode].name + ' paused: no input for ' + Main.ZEN_IDLE + ' s.'); return; }
         Main.acc += dt * scale; // after the idle check, so a paused frame's time is never simulated later (pass AL)
         // Time Trial: never simulate past the time limit, so no distance or crash after the clock runs out counts,

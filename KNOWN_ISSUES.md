@@ -232,6 +232,21 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Q1 | P3: the Custom card's "Best on these rules" line did not follow rule edits made on the same screen | ✅ 1.9.19 (updates live; browser test) |
 | Q2 | P3: the Custom speed sliders could show a value that was clamped away (maximum below starting speed) | ✅ 1.9.19 (sliders show the effective values; browser test) |
 
+## Found by regression pass BL (independent full review of `src/` on v1.12.45)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BL1 | P2 (touch) | At low gravity and high speed (Custom / Practice) a finger beside the track could steer the sphere off before big jumps (regression from the BK1 fix) | ✅ fixed in 1.12.46 |
+| BL-n1 | note (touch) | The first touch was mapped through the full follow camera for one frame | ✅ fixed in 1.12.46 |
+| BL-n2 | note (touch) | A still finger auto-pauses Custom and Practice after 30 s too (they are idle modes like Zen) | Accepted (by design since 1.12.45) |
+| BL-n3 | note (touch) | A finger held through a Practice crash kept steering after the checkpoint restore | ✅ fixed in 1.12.46 |
+
+## Found by regression pass BK (independent full review of `src/` on v1.12.44)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BK1 | P1 (touch) | At 65–90 u/s a finger held beside the track could throw the sphere off at zigzags (the clamp's window passed faster than the controller responds) | ✅ fixed in 1.12.45 (window looked at from 0.15 s ahead; 0 falls in 34 long runs) |
+| BK2 | P3 (touch) | A tap begun during the crash animation could press a results-screen button | ✅ fixed in 1.12.45 |
+| BK3 | P3 (touch / Zen) | A still finger never counted as idle in Zen | ✅ fixed in 1.12.45 |
+
 ## Found by regression pass BJ (independent full review of `src/` on v1.12.43)
 | # | Sev | Issue | Status |
 |---|---|---|---|

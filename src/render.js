@@ -871,23 +871,29 @@ const Render = {
   // sphere's width), moving tiles where they will be when the sphere gets there, gaps skipped, with a margin for the
   // sphere's radius and its overshoot. A nearest row narrower than that holds the target at its middle; over a long
   // gap the landing rows are used. (passes BH, BI)
-  TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3,
+  // TOUCH_LEAD: the stretch is looked at from where the sphere will be once the controller has responded (about its
+  // time constant), so at high speed a zigzag's next rows are already in the window (pass BK)
+  TOUCH_AHEAD: 12, TOUCH_MARGIN: 0.3, TOUCH_LEAD: 0.15,
   touchClamp(st, x) {
-    let lo = -Infinity, hi = Infinity, n = 0;
     const m = PHYS.R + Render.TOUCH_MARGIN, need = 2 * m + 0.2, v = Math.max(st.vs, 1);
-    for (let s = st.s; s <= st.s + 60; s += ROW) {
-      if (n && s > st.s + Render.TOUCH_AHEAD) break;
-      const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
-      const tm = st.t + (s - st.s) / v;
-      let a = Infinity, b = -Infinity;
-      for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
-      if (!n && b - a < need) return (a + b) / 2;
-      const na = Math.max(lo, a), nb = Math.min(hi, b);
-      if (nb - na < need) break;
-      lo = na; hi = nb; n++;
+    // from the lead point; if no row with tiles is found from there (a long low-gravity gap at speed), from the sphere's
+    // own position, so the target never falls back to ±TOUCH_L while the track is still under or behind it (pass BL)
+    for (const s0 of [st.s + st.vs * Render.TOUCH_LEAD, st.s]) {
+      let lo = -Infinity, hi = Infinity, n = 0;
+      for (let s = s0; s <= s0 + 60; s += ROW) {
+        if (n && s > s0 + Render.TOUCH_AHEAD) break;
+        const r = Track.rowAt(s); if (!r || !r.tiles.length) continue;
+        const tm = st.t + (s - st.s) / v;
+        let a = Infinity, b = -Infinity;
+        for (const t of r.tiles) { const d = t.mv ? Track.tileX(t, tm) : 0; if (t.x0 + d < a) a = t.x0 + d; if (t.x1 + d > b) b = t.x1 + d; }
+        if (!n && b - a < need) return (a + b) / 2;
+        const na = Math.max(lo, a), nb = Math.min(hi, b);
+        if (nb - na < need) break;
+        lo = na; hi = nb; n++;
+      }
+      if (n) return clamp(x, lo + m, hi - m);
     }
-    if (!n) return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
-    return clamp(x, lo + m, hi - m);
+    return clamp(x, -Render.TOUCH_L, Render.TOUCH_L);
   },
   fovTarget(st) {
     const g = Render.gfx || GFX_PRESETS.medium;

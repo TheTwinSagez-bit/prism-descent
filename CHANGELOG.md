@@ -2,6 +2,34 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.12.46] — 2026-12-17 — Touch edge holds at low gravity (pass BL)
+
+Fixes what regression pass BL (an independent full review of `src/` on v1.12.45) found: one P2 in touch steering, a regression from the 1.12.45 BK1 fix (KNOWN_ISSUES BL1), plus two of its notes. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BL)
+- **With low gravity at high speed a finger held beside the track could steer the sphere off before big jumps (BL1, P2; Custom and Practice only):** the edge clamp looks at the track from 0.15 s ahead (1.12.45); across the long gap after a ramp at gravity 0.4–0.5 and ~90 u/s it could find no track at all from there and let the target go to the side. It now falls back to the rows from the sphere's own position. Practice at gravity 0.4 with the finger held beside the track: 0 falls (was 60 in 8 runs of 90 s); gravity 0.5–2: 0.
+- The first touch of a run (or the first after the keys) is mapped through the touch camera it switches on, not the full follow camera (one frame, no visible effect before).
+- A finger held through a Practice crash no longer steers the run restored at its checkpoint.
+
+### Tests
+- The edge-hold test adds Practice at gravity 0.4 and 0.5 with acceleration 3, 90 s, finger held beside the track (no falls, top speeds ≥ 75 u/s).
+- Release note: the code commit (`1be655c`) reached main a moment before this version bump and these notes (a docs-script error); it is the same tested code, labelled 1.12.45 in the page until the follow-up commit.
+- Mutation check: 1/1 (no fallback to the sphere's own rows) caught.
+
+## [1.12.45] — 2026-12-17 — Touch edge holds at full speed, results-screen taps, Zen idle (pass BK)
+
+Fixes what regression pass BK (an independent full review of `src/` on v1.12.44) found: one P1 and two P3s in touch play (KNOWN_ISSUES BK1–BK3), and v1.12.44's CI failure. Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
+
+### Fixed (pass BK)
+- **At full speed a finger held beside the track could throw the sphere off at zigzags (BK1, P1):** at 65–90 u/s the 12 m stretch the edge clamp looked at passed in less time than the touch controller needs to respond, so on a zigzag the sphere trailed the moving target off the edge (Hardcore with the finger held beside the track for 120 s: 15 of 20 runs fell at least once). The stretch is now looked at from where the sphere will be once the controller has responded (0.15 s ahead). The same probe: 0 falls in 34 runs (Hardcore portrait and landscape, Classic in Mirror World), top speeds 65–90 u/s.
+- **A tap begun during the crash animation could press a results-screen button (BK2, P3):** the touch now starts no click, so the results screen stays up.
+- **In Zen a finger held perfectly still never counted as idle (BK3, P3):** activity is measured on the finger's own screen position (its mapped target drifts with the track), so Zen pauses itself after 30 s like with a held key.
+
+### Tests
+- The edge-hold test adds 120 s Hardcore holds beside the track at full speed (no falls, counted with invincibility); Zen pauses with a still finger; a new test drives real (CDP) touch events across the crash-to-results change.
+- CI: v1.12.44's CI run failed because the mapping tests that drew every frame with software WebGL ran past the 150 s per-test limit on the runner (no game defect; Pages deployed). Those tests now skip only the GPU draw call; the camera and all frame logic still run (about 4 s each instead of 30–47 s locally).
+- Mutation checks: 3/3 BK mutants caught (no lead on the clamp window, no click suppression during the crash, Zen activity on the mapped target); the camera mutants re-run against the faster test are caught too.
+
 ## [1.12.44] — 2026-12-17 — Mirror World touch steering and camera fixes (pass BJ)
 
 Fixes what regression pass BJ (an independent full review of `src/` on v1.12.43) found: one P2 and two P3s in touch steering (KNOWN_ISSUES BJ1–BJ3). Keyboard, gamepad, the clickable ◀ ▶ arrows, jumping, fast fall, physics and ranked-run verification are unchanged.
