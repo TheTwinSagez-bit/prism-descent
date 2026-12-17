@@ -14,7 +14,9 @@ const { makeVerifier, loadGame } = require('../server/verify');
 const { createHandlers, LB_LIMITS } = require('../server/handler');
 const { buildServer, OUT } = require('../tools/build-server');
 const G = load();
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, finished = false;
+// a promise that never settles empties the event loop: Node would exit quietly with code 0
+process.on('exit', () => { if (!finished) { console.log('FAIL the test stopped before the end'); process.exitCode = 1; } });
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 
 const DAY = '2026-12-16', NOW = Date.parse(DAY + 'T12:00:00Z');
@@ -105,6 +107,7 @@ function record(seed, maxSteps, crash) {
     catch (e) { ok(false, 'deno check: ' + (e.stderr || e.stdout || e.message).toString().slice(0, 600)); }
   } else console.log('supabase: no Deno binary found; Deno checks skipped (set DENO=/path/to/deno)');
   fs.rmSync(tmp, { recursive: true, force: true });
+  finished = true;
   console.log(`supabase: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

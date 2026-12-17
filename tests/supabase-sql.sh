@@ -77,5 +77,16 @@ select 'supabase-sql: ' || count(*) filter (where ok) || ' passed, ' || count(*)
 SQL
 chmod a+r "$DIR/t.sql"
 OUTPUT=$("${PSQL[@]}" -f "$DIR/t.sql")
+# the rate limit under parallel requests (pass BW F7): 60 connections at once for one player; at most 30 may pass
+"${PSQL[@]}" -c "insert into auth.users (id, email) values ('33333333-3333-3333-3333-333333333333', 'r@example.invalid')"
+for i in $(seq 1 60); do
+  "${PSQL[@]}" -c "set role service_role; select public.allow_submit('33333333-3333-3333-3333-333333333333', 30), pg_sleep(0.05)" > "$DIR/race.$i" 2>&1 &
+done
+wait
+ALLOWED=$(cat "$DIR"/race.* | grep -c '^t|' || true)
+LOGGED=$("${PSQL[@]}" -c "select count(*) from public.submit_log where user_id = '33333333-3333-3333-3333-333333333333'")
+if [ "$ALLOWED" = 30 ] && [ "$LOGGED" = 30 ]; then R1="ok   rate limit holds under 60 parallel requests (30 allowed, 30 logged)"; RF=0
+else R1="FAIL rate limit under 60 parallel requests: $ALLOWED allowed, $LOGGED logged (want 30, 30)"; RF=1; fi
+OUTPUT=$(echo "$OUTPUT" | awk -v r="$R1" -v f="$RF" '/^supabase-sql: /{ split($0, a, /[ ,]+/); print r; print "supabase-sql: " a[2] + 1 - f " passed, " a[4] + f " failed"; next } { print }')
 echo "$OUTPUT"
 echo "$OUTPUT" | grep -q ', 0 failed' || exit 1

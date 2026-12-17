@@ -265,6 +265,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Sign-in e-mails use Supabase's built-in mailer (low hourly limit on the free plan) | owner decision when going live |
 | Bot-perfect plausibility check (design) | not implemented: re-simulation stops forged scores, not perfect bot inputs |
 | Phase 5 (website statement "No accounts, no servers") | to change only when the board goes live |
+| Sign-in e-mails can be requested by anyone with the public key (pass BW F8) | owner step before announcing the board: CAPTCHA or custom SMTP (`server/supabase/README.md` step 4); the CAPTCHA token is not sent by the client yet |
 | Sign-in links work only in the browser that asked for them (pass BV8) | by design: a link opened on another device or browser is ignored with a message |
 
 ## Found by regression pass BU (independent review of `src/` on v1.12.56) — clean (no P0–P2)

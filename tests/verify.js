@@ -54,7 +54,7 @@ ok(!other.ok || other.score !== A.score, 'another day is a different course: ' +
 const forged = verify({ day: DAY, gen: G.COURSE_GEN, inputs: A.inputs, clientScore: A.score + 1000 }, NOW);
 ok(forged.ok && forged.score === A.score && forged.flagged, 'a forged score claim is flagged and replaced');
 const noClaim = verify({ day: DAY, gen: G.COURSE_GEN, inputs: A.inputs }, NOW);
-ok(noClaim.ok && !noClaim.flagged && noClaim.score === A.score, 'no claim: not flagged');
+ok(noClaim.ok && noClaim.flagged && noClaim.score === A.score, 'no claim: still scored by the server, but flagged (pass BW F6)');
 
 // --- rejections
 const R = (sub, reason, m) => { const v = verify(sub, NOW); ok(!v.ok && v.reason === reason, m + ': ' + JSON.stringify(v)); };

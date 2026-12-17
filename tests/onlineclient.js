@@ -1,22 +1,27 @@
 // The online client (src/online.js) in Node against the mock backend (server/mock.js): two "tabs" share one fake
 // localStorage, as two browser tabs of the game would. Covers the pass BV fixes: ?online=local only on a local page
 // (BV1), a second tab never erases a sign-in (BV2), queued runs stay with their account (BV3), a run the server keeps
-// failing on is given up (BV6), sign-in links only from this device and fixed error text (BV8).
+// failing on is given up (BV6), sign-in links only from this device and fixed error text (BV8); and pass BW: the link
+// marker is cleared once used (F1), one tab sends at a time (F2), failure counts survive another tab's write (F3), a
+// refused refresh never erases another tab's newer session (F4), a refresh that only failed keeps the session (F5).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { createMock } = require('../server/mock');
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, finished = false;
+// an awaited request that never answers empties the event loop: Node would exit quietly with code 0
+process.on('exit', () => { if (!finished) { console.log('FAIL the test stopped before the end (a request never answered?)'); process.exitCode = 1; } });
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const SRC = path.join(__dirname, '..', 'src');
 const code = ['util.js', 'online.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n') + '\n;globalThis.__x = { Online, Store, VERSION };';
 
 const M = createMock({});
-let failSubmits = 0, submits = [];
+let failSubmits = 0, submits = [], hook = null; // hook(url, init) may answer a request itself
 const fetchMock = async (url, o) => {
   const u = new URL(url); if (u.origin !== 'http://localhost:8787') throw new Error('unexpected host ' + u.origin);
   const h = {}; for (const [k, v] of Object.entries(o.headers || {})) h[k.toLowerCase()] = v;
+  if (hook) { const x = await hook(u, o, h); if (x) return x; }
   if (u.pathname === '/functions/v1/submit-daily') {
     submits.push({ auth: h.authorization, body: JSON.parse(o.body) });
     if (failSubmits > 0) { failSubmits--; return { status: 503, text: async () => '{"error":"busy"}' }; }
@@ -116,6 +121,56 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   D.O.submit(run(), 900); await settle();
   ok(submits.length === 1 && D.O.st.queue.length === 1 && D.O.st.queue[0].uid === uid1, 'the second player\'s own run is sent; the first one\'s stays: ' + JSON.stringify(D.O.st.queue.map((x) => x.uid === uid1)));
 
+  // ---- pass BW
+  tabs.length = 0; mem.clear(); hook = null; failSubmits = 0; submits = []; deliver = true;
+  const resp = (status, body) => ({ status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
+  // F1: the marker is cleared by the sign-in it allowed, so a later foreign link is ignored
+  const E = tab('file:///g/index.html?online=local');
+  ok((await E.O.requestLink('p3@example.com')).ok, 'F1: a link asked for');
+  const F = tab(lastLink()); await settle();
+  ok(F.O.signedIn() && !JSON.parse(mem.get(F.O.KEY)).pending, 'F1: signed in; the stored marker is cleared: ' + JSON.parse(mem.get(F.O.KEY)).pending);
+  await F.O.signOut(); await settle();
+  M.handle('POST', '/auth/v1/otp?redirect_to=' + encodeURIComponent('file:///game/index.html?online=local'), { apikey: 'local', 'content-type': 'application/json' }, JSON.stringify({ email: 'attacker@example.com' }));
+  const F2 = tab(lastLink()); await settle();
+  ok(!F2.O.signedIn() && /ignored/.test(F2.O.notice), 'F1: a later foreign link is ignored: ' + F2.O.notice);
+  tabs.length = 0; mem.clear();
+
+  // F2 + F3: two signed-in tabs; while tab G sends, tab H's flush does nothing, and a write by H does not reset G's count
+  const G0 = tab('file:///g/index.html?online=local');
+  ok((await G0.O.requestLink('p4@example.com')).ok, 'F2: a link asked for');
+  const G = tab(lastLink()); await settle();
+  const H = tab('file:///g/index.html?online=local'); await settle();
+  ok(G.O.signedIn() && H.O.signedIn(), 'F2: both tabs signed in');
+  const waiting = [], release = () => { while (waiting.length) waiting.shift()(); }; submits = [];
+  hook = async (u, o) => { if (u.pathname !== '/functions/v1/submit-daily') return null; submits.push(1); await new Promise((r) => waiting.push(r)); H.O.save(); return resp(503, { error: 'busy' }); };
+  G.O.submit(run(), 1700); await settle();
+  await Promise.race([H.O.flush(), settle()]); await settle(); // (does not wait for a request it should not have made)
+  ok(submits.length === 1, 'F2: the other tab does not send the same run while it is out: ' + submits.length);
+  release(); await settle();
+  const stored = () => JSON.parse(mem.get(G.O.KEY)).queue.map((x) => x.fails);
+  ok(JSON.stringify(stored()) === '[1]', 'F3: first server error counted: ' + JSON.stringify(stored()));
+  const p2 = G.O.flush(); await settle(); release(); await p2; await settle();
+  ok(JSON.stringify(stored()) === '[2]' && JSON.stringify(G.O.st.queue.map((x) => x.fails)) === '[2]', 'F3: counted again although another tab wrote during the request: ' + JSON.stringify(stored()));
+  ok(!mem.get(G.O.LOCK), 'F2: the send lock is released');
+  hook = null;
+
+  // F4: tab H holds an old session; tab G stores a newer one unseen; H's refresh is refused: G's session survives
+  deliver = false;
+  G.O.setSession({ access_token: 'newer-access', refresh_token: 'newer-refresh', expires_in: 3600, user: { id: G.O.uid() } });
+  hook = async (u, o, h) => (u.pathname === '/auth/v1/user' ? resp(h.authorization === 'Bearer newer-access' ? 200 : 401, { id: G.O.uid() }) : u.pathname === '/auth/v1/token' ? resp(400, { error: 'invalid_grant' }) : null);
+  await H.O.authed('GET', '/auth/v1/user'); await settle();
+  ok(JSON.parse(mem.get(G.O.KEY)).session && JSON.parse(mem.get(G.O.KEY)).session.access === 'newer-access' && H.O.st.session && H.O.st.session.access === 'newer-access', 'F4: the newer session is kept and adopted');
+  // F5: the refresh only fails (no answer): the session is kept
+  hook = async (u) => { if (u.pathname === '/auth/v1/user') return resp(401, {}); if (u.pathname === '/auth/v1/token') throw new Error('timeout'); return null; };
+  await H.O.authed('GET', '/auth/v1/user'); await settle();
+  ok(H.O.signedIn() && JSON.parse(mem.get(G.O.KEY)).session, 'F5: a refresh that timed out keeps the session');
+  // a refused refresh of the session that is still stored does sign out
+  hook = async (u) => (u.pathname === '/auth/v1/user' ? resp(401, {}) : u.pathname === '/auth/v1/token' ? resp(400, { error: 'invalid_grant' }) : null);
+  await H.O.authed('GET', '/auth/v1/user'); await settle();
+  ok(!H.O.signedIn() && !JSON.parse(mem.get(G.O.KEY)).session, 'a refused refresh of the stored session signs out');
+  hook = null; deliver = true;
+
+  finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

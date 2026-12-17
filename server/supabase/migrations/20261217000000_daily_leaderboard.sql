@@ -94,6 +94,9 @@ create function public.allow_submit(p_user uuid, p_limit integer) returns boolea
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
 begin
+  -- one call per player at a time: parallel requests could all count fewer than the limit before any of them logged
+  -- (pass BW F7); the lock ends with the transaction
+  perform pg_advisory_xact_lock(hashtextextended('allow_submit:' || p_user::text, 0));
   delete from public.submit_log where user_id = p_user and at < now() - interval '1 day';
   select count(*) into n from public.submit_log where user_id = p_user and at > now() - interval '1 hour';
   if n >= p_limit then return false; end if;

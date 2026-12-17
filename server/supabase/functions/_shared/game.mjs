@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.13.1';
+const VERSION = '1.13.2';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2751,8 +2751,9 @@ function makeVerifier(G) {
     const score = G.Scoring.score(run);
     const out = { ok: true, day, score, dist: Math.floor(run.dist), time: run.time, steps, ended: run.st.alive ? 'quit' : run.st.cause };
     for (const k of STATS) out[k] = run[k];
-    // kept but flagged for review when the client's claim disagrees (a modified client, or an engine difference)
-    out.flagged = Number.isFinite(sub.clientScore) && sub.clientScore !== score;
+    // kept but flagged for review when the client's claim disagrees (a modified client, or an engine difference); the game
+    // always sends its claim, so a missing one is flagged too (pass BW F6)
+    out.flagged = !Number.isFinite(sub.clientScore) || sub.clientScore !== score;
     return out;
   };
 }

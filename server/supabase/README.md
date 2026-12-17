@@ -27,10 +27,17 @@ What is in this folder:
 3. In the Supabase dashboard → Project Settings → API, copy the **Project URL** and the **anon public** key into
    `ONLINE_CONFIG` at the top of `src/online.js` (both values are designed to be public), run `node tools/build.js`,
    run the tests and push.
-4. Dashboard → Authentication → URL Configuration: Site URL `https://thetwinsagez-bit.github.io/prism-descent/`
+4. **Before announcing the board, protect the sign-in e-mails (pass BW F8).** The anon key is public, so a script can
+   ask for sign-in links for any address: each request creates an account row, and the built-in mailer's limit is for
+   the whole project, so a flood would stop real players from signing in. In the dashboard → Authentication, turn on
+   **CAPTCHA protection** (Cloudflare Turnstile and hCaptcha have free tiers; this needs the owner to create that
+   account and a small client change to send the token, not made yet) and/or set up **custom SMTP** with its own
+   limits, and review the auth rate limits. Until then, keep the board low-key. Check the current limits in Supabase's
+   documentation: they were not checked against a live project.
+5. Dashboard → Authentication → URL Configuration: Site URL `https://thetwinsagez-bit.github.io/prism-descent/`
    (`config.toml` sets the same for the CLI). E-mail sign-in links use Supabase's built-in mailer, which has a low hourly
    limit on the free plan; that is fine for a small player base.
-5. Live check (after deployment): sign in from the game's Settings → Online tab, play a Daily run, and confirm it
+6. Live check (after deployment): sign in from the game's Settings → Online tab, play a Daily run, and confirm it
    appears on the online board; check the Edge Function's logs for its CPU time. Measured under Deno 2 on the
    development container (one Xeon core, 2026-12-17, v1.13.1): verifying a 5-minute run took 0.05–0.07 s, a 20-minute
    run 0.21–0.24 s and the longest accepted recording (30 minutes, 215,999 steps) 0.33–0.53 s, the first call slowest.

@@ -749,15 +749,19 @@ const SCREENS = {
   onlinePanel() {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
     const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
+    let name = null, queued = null; // updated in place (a name found after sign-in, the queue count) without a rebuild
+    const queueText = () => (Online.st.queue.length ? `${Online.st.queue.length} run(s) waiting to be sent.` : '');
     const fill = () => {
-      const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Your email is used only to send sign-in links.' })];
+      name = null; queued = null;
+      const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];
       if (!Online.signedIn()) {
         const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
         kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: async () => say(await Online.requestLink(email.value)) }, 'Email me a sign-in link'))));
       } else {
-        const name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20' });
+        name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
+        queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
         kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
-          Online.st.queue.length ? el('p', { class: 'small muted', text: `${Online.st.queue.length} run(s) waiting to be sent.` }) : null,
+          queued,
           el('div', { class: 'row' },
             el('button', { class: 'btn', onclick: async () => { await Online.signOut(); msg.textContent = 'Signed out.'; } }, 'Sign out'),
             el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Delete your online account and all your online scores? Your progress on this device is not affected.', 'Delete online account')) say(await Online.deleteAccount()); } }, 'Delete online account')));
@@ -766,7 +770,11 @@ const SCREENS = {
       box.replaceChildren(...kids.filter(Boolean));
     };
     let was = null;
-    return SCREENS.live(box, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
+    return SCREENS.live(box, () => {
+      if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); return; }
+      if (queued) { queued.textContent = queueText(); queued.hidden = !queued.textContent; }
+      if (name && !name.dataset.typed && document.activeElement !== name) name.value = Online.st.name || '';
+    });
   },
   boards(data) {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];

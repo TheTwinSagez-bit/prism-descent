@@ -2,6 +2,29 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.13.2] — 2026-12-17 — Pass BW fixes: sign-in link marker, one sending tab, rate limit under load
+
+Fixes from regression pass BW (on v1.13.1). The online board is still off (empty `ONLINE_CONFIG`); every code fix below only matters once it is set up. Desktop controls, touch, physics, scoring and ranked-run verification are unchanged.
+
+### Fixed (latent until the board is set up)
+- **F1 (P3): the BV8 sign-in-link check was incomplete.** After a sign-in the "link asked for" marker was written back by the next save, so for a day any link, someone else's included, was accepted again. The marker now stays cleared once used, and sign-out clears it too.
+- **F2 (P3): two open tabs sent the same queued run twice** (each costing a rate-limit slot and a server re-play). One tab at a time sends, under a short lease in localStorage.
+- **F3 (P3): another tab's write during a send reset the run's server-error count**, so the BV6 give-up never came. The count is kept on the stored entry.
+- **F4 (P3): a tab whose session refresh was refused, or that signed out, erased a newer session another tab had just stored.** It now adopts that session instead.
+- **F5 (P3): a refresh that only failed (timeout, server error) signed the player out.** The session is now kept; only a refused refresh signs out.
+- **F6 (P3): a modified client could avoid the review flag by leaving out its score claim.** A missing claim is now flagged (the score is still the server's own).
+- **F7 (P3): parallel requests could pass the 30-an-hour limit together.** The limit check now takes a per-player lock; the SQL test shows 46 of 60 parallel requests passing without it and exactly 30 with it.
+- **F8 (docs, owner step):** `server/supabase/README.md` now says to turn on CAPTCHA protection or custom SMTP before announcing the board: with the public key anyone can ask for sign-in e-mails and use up the project's mail limit.
+- **F9 (docs):** the bot limit is now stated in the game (Settings → Online), as the design said; the sync description matches what is fetched.
+- The Settings → Online panel now shows a name found after sign-in and the number of waiting runs without being reopened.
+- Tests: `tests/onlineclient.js` and `tests/supabase.js` now fail if they stop before the end (an awaited request that never answered made Node exit quietly with code 0).
+
+### Tests
+- `tests/onlineclient.js` (34 checks, was 22): F1–F5, each confirmed to fail with its fix removed.
+- `tests/supabase-sql.sh` (24 checks, was 23): the rate limit under 60 parallel requests (F7).
+- `tests/verify.js`: a missing claim is flagged (F6).
+- Not verified: a live Supabase project, real phones.
+
 ## [1.13.1] — 2026-12-17 — Pass BV fixes: online test switch local-only, sign-in kept across tabs
 
 Fixes from regression pass BV, the first review to cover the online leaderboard. The board is still off (empty `ONLINE_CONFIG`), so most of these matter only once the owner sets it up. Desktop controls, touch, physics, scoring and ranked-run verification are unchanged.

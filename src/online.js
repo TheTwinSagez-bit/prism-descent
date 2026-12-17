@@ -16,6 +16,8 @@ const Online = {
   // link), queue: [{ day, gen, version, inputs, clientScore, at, uid (the account it was played under, '' if none), fails }] }
   st: null,
   seen: 'null', // the stored session as this tab last read or wrote it (another tab's sign-in is kept: pass BV2)
+  seenPending: 0, // the same for the sign-in link marker (a marker this tab cleared stays cleared: pass BW F1)
+  tab: Math.random().toString(36).slice(2), // this tab's id for the cross-tab send lock (BW F2)
   MAX_FAILS: 4, // server errors before a queued run is given up (a run the server cannot check is not retried forever: BV6)
   results: {}, // day -> latest server answer for this device's submissions: { status, score, best, rank, flagged, reason }
   boards: {}, // day -> { rows, at } (last board fetched)
@@ -51,15 +53,31 @@ const Online = {
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
     return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
   },
-  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); },
+  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; },
   // writes this tab's state; a session another tab stored since this tab last looked wins over this tab's unchanged one
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
     const d = Online.read(), mine = JSON.stringify(Online.st.session), theirs = JSON.stringify(d.session);
     if (theirs !== Online.seen && mine === Online.seen) { Online.st.session = d.session; Online.st.name = d.name; }
-    Online.st.pending = Math.max(Online.st.pending || 0, d.pending);
-    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session);
+    if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
+    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0;
   },
+  // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
+  // refreshed the same one first): that one is adopted instead of being erased (BW F4). True when s was dropped.
+  dropSession(s) {
+    if (!s) return true;
+    const d = Online.read();
+    if (d.session && d.session.access !== s.access) { Online.st.session = d.session; Online.st.name = d.name; Online.seen = JSON.stringify(d.session); Online.emit(); return false; }
+    Online.st.session = null; Online.st.name = ''; Online.save(); Online.emit(); return true;
+  },
+  // one tab at a time sends the queue (two open tabs sent the same run twice: BW F2): a short lease in localStorage
+  LOCK: 'prism-descent-online-lock',
+  lease() {
+    const l = Store.get(Online.LOCK, null), now = Date.now();
+    if (l && l.id !== Online.tab && Number(l.until) > now) return false;
+    Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 3 }); return true;
+  },
+  unlease() { const l = Store.get(Online.LOCK, null); if (l && l.id === Online.tab) Store.del(Online.LOCK); },
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
   on(fn) { Online.listeners.add(fn); return () => Online.listeners.delete(fn); },
   emit() { for (const f of [...Online.listeners]) { try { f(); } catch (e) { Log.err(e, 'online listener'); } } },
@@ -78,20 +96,27 @@ const Online = {
       return { status: r.status, data };
     } finally { if (tm) clearTimeout(tm); }
   },
-  // a request as the signed-in player: refreshes an expired session once; a dead session signs out locally
+  // a request as the signed-in player: refreshes an expired session once; a session the server refuses signs out
+  // locally, but a refresh that only failed (timeout, server error) keeps it for later (BW F5)
   async authed(method, path, body) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
     if (s.exp && Date.now() > s.exp - 60e3) await Online.refresh();
     let r = await Online.req(method, path, body, true);
-    if (r.status === 401 && await Online.refresh()) r = await Online.req(method, path, body, true);
-    if (r.status === 401) { Online.st.session = null; Online.save(); Online.emit(); }
+    if (r.status === 401) {
+      const f = await Online.refresh();
+      if (f === 'ok') r = await Online.req(method, path, body, true);
+      if (r.status === 401 && f !== 'failed') Online.dropSession(Online.st.session);
+    }
     return r;
   },
+  // 'ok' (this tab has a fresh session, its own or another tab's), 'refused' (the server rejected the refresh token: the
+  // session is dropped), 'failed' (no answer, or a server error: kept), 'none' (nothing to refresh with)
   async refresh() {
-    const s = Online.st.session; if (!s || !s.refresh) return false;
-    let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return false; }
-    if (r.status !== 200 || !r.data || !r.data.access_token) { if (r.status >= 400 && r.status < 500) { Online.st.session = null; Online.save(); Online.emit(); } return false; }
-    Online.setSession(r.data); return true;
+    const s = Online.st.session; if (!s || !s.refresh) return 'none';
+    let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
+    if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data); return 'ok'; }
+    if (r.status >= 400 && r.status < 500) return Online.dropSession(s) ? 'refused' : 'ok';
+    return 'failed';
   },
   setSession(d) {
     const uid = (d.user && d.user.id) || (Online.st.session && Online.st.session.uid) || '';
@@ -151,10 +176,12 @@ const Online = {
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
   async signOut() {
-    const had = Online.signedIn();
-    if (had) { try { await Online.req('POST', '/auth/v1/logout', undefined, true); } catch (e) { /* signing out locally is enough */ } }
-    // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3)
-    Online.st.session = null; Online.st.name = ''; Online.results = {}; Online.boards = {}; Online.save(); Online.emit();
+    const s = Online.st.session;
+    if (s) { try { await Online.req('POST', '/auth/v1/logout', undefined, true); } catch (e) { /* signing out locally is enough */ } }
+    // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
+    // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
+    Online.results = {}; Online.boards = {}; Online.st.pending = 0;
+    Online.dropSession(s); Online.save(); Online.emit();
   },
   async deleteAccount() {
     try {
@@ -185,6 +212,7 @@ const Online = {
   },
   async flush() {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
+    if (!Online.lease()) return; // another tab is sending
     Online.busy = true;
     try {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
@@ -196,9 +224,11 @@ const Online = {
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
         const e = Online.st.queue.find(mine); if (!e) break;
         if (!Online.uid()) break; // the account is not known yet (whoami pending): wait for it
+        if (!Online.lease()) break;
         let r;
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
-        if (r && r.status >= 500) e.fails = (Number(e.fails) || 0) + 1;
+        // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
+        if (r && r.status >= 500) { const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')); e.fails = (Number(cur ? cur.fails : e.fails) || 0) + 1; if (cur) cur.fails = e.fails; }
         if (!r || (r.status >= 500 && e.fails < Online.MAX_FAILS) || r.status === 429 || r.status === 0) { if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // retried later
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
@@ -209,7 +239,7 @@ const Online = {
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[e.day];
       }
-    } finally { Online.busy = false; Online.save(); Online.emit(); }
+    } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); }
   },
   async board(day, force) {
     const c = Online.boards[day];
