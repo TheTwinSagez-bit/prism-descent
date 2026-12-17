@@ -257,6 +257,14 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | BO4 | P3 (mobile) | At large HUD scale / text size the speedometer, combo, menu labels and results buttons overlap or spill | ✅ fixed in 1.12.50 |
 | BO5 | P3 (mobile) | Developer panel on phones: no close control, ignores safe areas, mentions the ` key; "key press" in the audio note | ✅ fixed in 1.12.50 |
 
+## Found by regression pass BU (independent review of `src/` on v1.12.56) — clean (no P0–P2)
+| # | Sev | Issue | Status |
+|---|---|---|---|
+| BU1 | P3 (touch) | Quick jump by the older thumb handed the steering to a resting newer thumb | ✅ fixed in 1.12.57 |
+| BU2 | P3 (mobile) | Pop-ups pushed below a notification beside them: off screen / into the speedometer | ✅ fixed in 1.12.57 (no pop-up when there is no room at all) |
+| BU3 | P3 (mobile) | Results notifications carried into the menu | ✅ fixed in 1.12.57 |
+| BU4 | P3 (design) | After a jump, a sideways slide takes the steering only once the swipe's return has ended | open — design, kept |
+
 ## Found by regression pass BT (independent review of `src/` on v1.12.55)
 | # | Sev | Issue | Status |
 |---|---|---|---|

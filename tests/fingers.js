@@ -52,5 +52,24 @@ test('BT2: after the hand-back B does not take over by resting alone', ({ ev }) 
 test('a diagonal stroke neither jumps nor fast-falls', ({ ev, acts, I }) => {
   ev.down(1, 200, 600); ev.glide(1, 200, 600, 300, 500, 0.1); eq(acts.length, 0, 'actions'); eq(!!I.drop(), false, 'drop');
 });
+// pass BU1: the hand-back after a quick jump goes only to the finger the jumping one took the steering from
+test('BU1: the older thumb jumps at once while a newer one rests: the older keeps steering', ({ ev, acts, I }) => {
+  ev.down(1, 120, 600); ev.idle(0.05); ev.down(2, 300, 700); ev.idle(0.05);
+  ev.glide(1, 120, 600, 120, 480, 0.08); eq(acts.filter((a) => a === 'jump').length, 1, 'jumps'); eq(ev.drag(), 1, 'A keeps steering');
+  ev.idle(0.02); eq(I.touch.pts.get(1).aim, 120, 'aim stays at A');
+});
+test('BU1: three fingers: B takes from A by a slide and jumps quickly: back to A, not to C', ({ ev, acts }) => {
+  ev.down(1, 100, 600); ev.idle(0.1); ev.down(3, 250, 650); ev.glide(3, 250, 650, 251, 650, 0.05); ev.down(2, 300, 700); ev.glide(2, 300, 700, 340, 700, 0.05);
+  eq(ev.drag(), 2, 'B took by the slide'); ev.glide(2, 340, 700, 341, 560, 0.08); eq(acts.filter((a) => a === 'jump').length, 1, 'jumps'); eq(ev.drag(), 1, 'back to A');
+});
+test('lifting the steering finger hands the steering to the other finger', ({ ev }) => {
+  ev.down(1, 100, 600); ev.idle(0.3); ev.down(2, 300, 700); ev.idle(0.05); eq(ev.drag(), 1, 'A steers'); ev.up(1); eq(ev.drag(), 2, 'B steers after A lifts');
+});
+test('swipe down: nothing on the ground; in the air a fast fall that ends on landing, never a jump', ({ ev, acts, I, M }) => {
+  ev.down(1, 200, 400); ev.glide(1, 200, 400, 200, 560, 0.08); eq(!!I.drop(), false, 'ground: no drop'); ev.up(1); ev.idle(0.3);
+  M.st.grounded = false; if (I.touchAirborne) I.touchAirborne(0);
+  ev.down(1, 200, 400); ev.glide(1, 200, 400, 200, 560, 0.08); eq(!!I.drop(), true, 'air: drop');
+  M.st.grounded = true; if (I.touchLanded) I.touchLanded(); eq(!!I.drop(), false, 'landed: no drop'); eq(acts.filter((a) => a === 'jump').length, 0, 'no jump');
+});
 console.log(`fingers: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
