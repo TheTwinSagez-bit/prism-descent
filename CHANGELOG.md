@@ -23,6 +23,9 @@ The optional online Daily Challenge leaderboard (ONLINE_LEADERBOARD.md, phases 3
 - Browser: the online flow end to end against the mock (sign in, a Daily run submitted and ranked, offline queue).
 - Not verified: a live Supabase project (none exists), its Edge Function CPU limit, its e-mail delivery, and real phones.
 
+### Fixed (tests)
+- The CI-only failure of the keyboard jump check (v1.12.57–v1.12.59): the check switched manual jumping off and on in the saved settings without applying them. On a slow runner the automatic quality step applies the settings in between, so the run kept jumping switched off. The check now applies each change, as the Settings screen does, and asserts that jumping is back on. A test-only fault: in the game, every settings change is applied at once. Reproduced locally by forcing that step, which gave CI's exact failure.
+
 ## [1.12.59] — 2026-12-17 — Long pop-ups wrap; pop-ups avoid the combo counter
 
 Fixes found through CI (v1.12.58 and the v1.13.0 branch). Desktop controls, physics, scoring and ranked-run verification are unchanged.

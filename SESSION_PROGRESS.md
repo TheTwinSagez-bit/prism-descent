@@ -638,3 +638,4 @@
 
 ### Next
 See AUTONOMOUS_DEVELOPMENT.md → *Next release: v1.3.0*.
+- **CI-only jump check failure solved (v1.12.57–v1.12.59):** test fault. The check set `manualJump` off and on in the saved settings without `Main.applySettings()`; a slow runner's auto-quality step (`main.js` ~456) applied the 'off' value to the run in between, so the run could not jump again. Reproduced locally with a forced `applySettings()` (same message `["playing",true,0,4]`); the check now applies each change. Shipped with v1.13.0.

@@ -208,11 +208,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(kd.length >= 5 && kd.every(([c, p]) => p), 'keys default-prevented ' + JSON.stringify(kd.slice(0, 6)));
     ok((await ev(() => [window.scrollY, document.scrollingElement.scrollTop])).every((v) => v === 0), 'no scroll');
     // toggle off: no jumps, keys still swallowed
-    await ev(() => { Save.data.settings.controls.manualJump = false; });
+    // through applySettings, as the Settings screen does: a slow runner's auto-quality step also calls it, and a run left with
+    // P.jump = false from the 'off' window never jumped again (the CI-only failure of v1.12.57-v1.12.59)
+    await ev(() => { Save.data.settings.controls.manualJump = false; Main.applySettings(); });
     await landed(); const h2 = await hops();
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space'); await frames(6);
     ok((await hops()) === h2, 'disabled'); ok((await state()) === 'playing', 'Space did not restart');
-    await ev(() => { Save.data.settings.controls.manualJump = true; });
+    await ev(() => { Save.data.settings.controls.manualJump = true; Main.applySettings(); });
+    ok(await ev(() => Main.run.P.jump === true), 'jump back on in the run');
     await shot('07b-jump');
     // fast fall: hold S in the air -> shorter flight, flagged on landing; the key never scrolls the page
     await ev(() => { window.__lands = []; const h = RunSim.event; window.__realHandle = h; RunSim.event = (run, e, out) => { if (e[0] === 'land') window.__lands.push([e[1], !!e[8]]); return h(run, e, out); }; });
