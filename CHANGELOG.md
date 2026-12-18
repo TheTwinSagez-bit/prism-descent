@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [1.15.0] — 2026-12-17 — Mid-ground towers
+## [1.15.0] — 2026-12-18 — Mid-ground towers
 
 Refinement item B2 (the review's "more detailed environments" and "stronger sense of speed"): the skyline is painted far away and travels with the camera, so nothing beside the track went past the player. Presentation only: courses, physics, scoring, replays and ranked verification are unchanged (replay and score goldens pass untouched).
 
