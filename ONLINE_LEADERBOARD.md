@@ -20,9 +20,9 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 
 ## How a ranked Daily run works
 1. **Recording:** during a ranked Daily run, the client records one quantised input per physics step (`SIM_DT`): steering in 1/20 steps plus the jump and fast-fall flags. This is the encoding `tests/replay.js` already proves deterministic. The steering the physics receives is the quantised value in every Daily run, ranked or not, so what is recorded is exactly what was simulated.
-2. **Submission:** after the run, if signed in and online, the client sends `{ dailyKey, gen, version, inputs (the compact recording: one character per physics step, not compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board.
+2. **Submission:** after the run, if signed in and online, the client sends `{ day, gen, sim, version, inputs (the compact recording: one character per physics step, not compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board.
 3. **Verification (server):** the Edge Function:
-   - rebuilds the seed from `dailyKey` and `COURSE_GEN`; the client never chooses the seed;
+   - rebuilds the seed from `day` and `COURSE_GEN`; the client never chooses the seed;
    - re-simulates every step with the same physics and the same headless scoring;
    - takes **its own** result as the score, never the client's.
 4. **Anti-cheat:**
@@ -31,7 +31,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - **fairness limit (stated, pass BX b-4):** every Daily course is generated from a public seed (`DAILY-<date>-<gen>`), so a player who sets the device clock ahead can practise, or let a bot work out, a course before its day opens. Re-simulation still requires the inputs to come from the real game rules; it cannot stop rehearsal. Hiding the seed would need the server to hand out each day's seed, which is not built;
    - inputs are bounded: step count at most the time cap, steering at most 1 per step;
    - a rate limit per account;
-   - the course generation `gen` must be the server's own; the game `version` is stored for reference only (not checked);
+   - the game-logic revision `sim` (`SIM_REV`) and the course generation `gen` must be the server's own; otherwise the server answers 409 `update` with its `version`, and the game keeps the run if it is newer than the server (it waits for the server's update) or gives it up if it is older (since 1.15.1); a submission without `sim` (from before 1.15.1) is checked by `gen` alone;
    - a run whose server score differs from the client's (any difference) is kept but flagged;
    - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
@@ -46,14 +46,14 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 ## Data model (Postgres)
 - `profiles(id → auth.users, display_name unique, created_at)`
 - `daily_scores(user_id, day_key, score, dist, time_s, gen, version, inputs_hash, verified_at, flagged)`; one best row per user and day, upserted only by the Edge Function (service role)
-- RLS: since v1.13.3 nobody can read `daily_scores` or other players' profiles directly; the public board is the owner-rights view `daily_board` (name, score, distance, time, day, verified time; no account ids). Players can `update` only their own `display_name`; no client `insert` or `update` on scores.
+- RLS: since v1.13.3 nobody can read `daily_scores` or other players' profiles directly; the public board is the owner-rights view `daily_board` (name, score, distance, time, day, verified time, course version; no account ids; the game asks for its own course version's board). Players can `update` only their own `display_name`; no client `insert` or `update` on scores.
 - Browser storage: the session tokens and the save live in this site's localStorage. On GitHub Pages every project of the same account (`thetwinsagez-bit.github.io/…`) shares that origin, so another page published there could read them; publish nothing untrusted under the same account, or move the game to its own domain before going live.
 
 ## Owner steps (needed before going live; nothing is done without approval)
 1. Create a free Supabase account and project. Only the owner can do this.
 2. Paste the project URL and the public anon key into the repository's config. These two values are meant to be public. The service-role key stays only in the Edge Function's secrets.
 3. Run the provided SQL migration and deploy the Edge Function with the Supabase CLI (exact commands are provided with the release).
-   After that, every release whose game logic changes (`SIM_REV`, see `server/supabase/README.md`) needs the Edge Functions deployed again; until then the game keeps Daily runs waiting instead of losing them (pass CG b1).
+   After that, every release that changes anything under `server/supabase/` (the game logic in `game.mjs`, its `SIM_REV`, or server code; see `server/supabase/README.md`) needs the Edge Functions deployed again; until then the game keeps Daily runs waiting instead of losing them (pass CG b1).
 4. Set the Auth redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/`.
 
 ## Phases

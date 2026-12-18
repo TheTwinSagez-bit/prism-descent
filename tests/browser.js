@@ -169,6 +169,28 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.b4.picked === r.b4.want && r.b4.i > 0, 'the picker follows its moved stop: ' + JSON.stringify(r.b4));
     ok(r.b5.cur === r.b5.cur0 && r.b5.name === r.b5.name0 && !/edited/.test(r.b5.name), 'a sphere gradient colour leaves the theme as it was: ' + JSON.stringify(r.b5));
   });
+  // pass CH b-F2/b-F3: "+ Add stop" keeps the picker on its stop; undoing a sphere-only edit leaves the theme (and another
+  // theme's working copy) alone
+  await t('studio: Add stop keeps the picked stop; undo of a sphere edit leaves the theme (pass CH b-F2/b-F3)', async () => {
+    const r = await ev(() => {
+      const out = {}, P = (n) => PRESETS.find((x) => x.name === n);
+      UI.show('menu'); Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio');
+      const g = Studio.draft.gradient, last = g.length - 1, c = g[last].c; Studio.select({ kind: 'grad', i: last }); Studio.render();
+      [...document.querySelectorAll('#ui button')].find((b) => b.textContent === '+ Add stop').click();
+      out.f2 = { picked: Studio.get(), want: c, base: Studio.base };
+      Studio.doUndo(); Studio.close(); // as Done: its delayed save runs now
+      // a working copy of another theme, then a sphere gradient edit on Prism and its undo
+      Save.data.theme.draft = Object.assign(Themes.sanitize(P('Blood Moon'), P('Blood Moon')), { id: 'draft', name: 'Blood Moon (edited)' }); Save.data.theme.draft.colors.sky = '#123456';
+      Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; Studio.tab = 'sphere'; UI.show('studio');
+      if (!Save.data.cosmetics.gradient || Save.data.cosmetics.gradient.length < 2) Save.data.cosmetics.gradient = [{ c: '#ff0000', p: 0 }, { c: '#0000ff', p: 1 }];
+      Studio.lastPush = 0; Studio.select({ kind: 'sgrad', i: 0 }); Studio.record(); Studio.set(Save.data.cosmetics.gradient[0].c === '#224466' ? '#664422' : '#224466'); Studio.commit();
+      Studio.doUndo(); Studio.flushPending();
+      out.f3 = { cur: Save.data.theme.current, name: Main.theme.name, draft: Save.data.theme.draft && Save.data.theme.draft.name, sky: Save.data.theme.draft && Save.data.theme.draft.colors.sky };
+      Save.data.theme.draft = null; UI.show('menu'); return out;
+    });
+    ok(r.f2.picked === r.f2.want && r.f2.base === r.f2.want, 'the picker stays on its stop after Add stop: ' + JSON.stringify(r.f2));
+    ok(r.f3.cur === 'prism' && !/edited/.test(r.f3.name) && r.f3.draft === 'Blood Moon (edited)' && r.f3.sky === '#123456', 'undo of a sphere edit leaves the theme and the other working copy: ' + JSON.stringify(r.f3));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2423,11 +2445,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         for (let i = 0; i < mp.length; i += 3) if (Math.hypot(mp[i] - c.x, mp[i + 1] - c.y, mp[i + 2] - c.z) < 25) n++;
         if (f > 60) { minNear = Math.min(minNear, n); zeroRun = n ? 0 : zeroRun + 1; worstRun = Math.max(worstRun, zeroRun); }
       }
-      Main.endRun('time'); S.gfx.preset = 'medium'; Main.applySettings();
-      return { first, later, rebases, minNear, worstRun, motes: Render.motesP.length / 3 };
+      // then a jump of the camera: back to the menu demo, far from the run (pass CH a-F1: empty for 5+ frames, then all at once)
+      Main.quitToMenu ? Main.quitToMenu() : Main.endRun('time'); UI.show('menu');
+      let jumpRun = 0, jumpWorst = 0;
+      for (let f = 0; f < 20; f++) { Main.update(1 / 30); const mp = Render.motesP, c = Render.camera.position; let n = 0;
+        for (let i = 0; i < mp.length; i += 3) if (Math.hypot(mp[i] - c.x, mp[i + 1] - c.y, mp[i + 2] - c.z) < 25) n++;
+        jumpRun = n ? 0 : jumpRun + 1; jumpWorst = Math.max(jumpWorst, jumpRun); }
+      S.gfx.preset = 'medium'; Main.applySettings();
+      return { first, later, rebases, minNear, worstRun, jumpWorst, motes: Render.motesP.length / 3 };
     });
     ok(r.later.n > 0 && r.first.n >= r.later.n * 0.7 && r.first.vis >= r.later.vis * 0.6, 'towers on the first frame of an instant start: ' + JSON.stringify([r.first, r.later]));
     ok(r.rebases >= 1 && r.worstRun === 0 && r.minNear > 5, 'motes near the camera through ' + r.rebases + ' rebases: ' + JSON.stringify(r));
+    ok(r.jumpWorst <= 1, 'motes near the camera right after it jumps back to the menu: ' + JSON.stringify(r));
   });
   // refinement D1: moving platforms show chevrons pointing the way they slide (presentation only; replay and score
   // goldens are unchanged). The drawn data carries each platform's real direction, reduced motion stops the scroll,
@@ -2479,8 +2508,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const r = await ev(() => {
       const G = Save.data.settings.gfx; Save.data.settings.tutorialDone = true; G.preset = 'medium'; Main.applySettings();
       const a0 = Render.autoScale, out = {};
-      for (const k of [1, 2]) {
-        Render.autoScale = a0 * k; Render.resize();
+      // pixel ratios 0.6 (a 1x screen on Low), 1 and 2 (whatever the preset's own scale)
+      const base = Render.renderer.getPixelRatio();
+      for (const k of [0.6, 1, 2]) {
+        Render.autoScale = a0 * k / base; Render.resize();
         Main.startRun('classic', { instant: true, seed: 'STREAK-W' }); Main.run.invincible = true;
         for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = 78; Main.update(1 / 60); }
         const R = Render.renderer, pr = R.getPixelRatio(), w = Math.round(Render.W * pr), h = Math.round(Render.H * pr);
@@ -2490,10 +2521,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         out[k] = { pr, light: Math.round(sum / (pr * pr)) };
       }
       Render.autoScale = a0; Render.resize(); Main.endRun('time');
-      out.ratio = +(out[2].light / Math.max(1, out[1].light)).toFixed(2); return out;
+      out.ratio = +(out[2].light / Math.max(1, out[1].light)).toFixed(2); out.low = +(out[0.6].light / Math.max(1, out[1].light)).toFixed(2); return out;
     });
     ok(r[1].light > 1000, 'streaks drawn at the normal pixel ratio ' + JSON.stringify(r));
     ok(r.ratio >= 0.85 && r.ratio <= 1.6, 'streak light per CSS pixel area at 2x vs 1x pixel ratio: ' + JSON.stringify(r));
+    // and no fainter at a low pixel ratio (1x screen on Low: pass CH a-F2; 0.65 of the normal light without the floor)
+    ok(r.low >= 0.85, 'streak light at pixel ratio 0.6 vs 1: ' + JSON.stringify(r));
   });
   await t('speed streaks: only at high speed, never with reduced motion or on Ultra Low (refinement C2)', async () => {
     const r = await ev(() => {

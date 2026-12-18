@@ -342,17 +342,7 @@ const Main = {
 
   // ------------------------------------------------------------ events from physics
   // one recorded step of a ranked run (RunRec): a settings token when the controls changed, then the quantised step
-  record(run, steer, opts) {
-    const R = run.rec, sq = RunRec.sensQ(opts.sens), cf = (run.P.jump !== false ? 1 : 0) | (run.P.fastFall !== false ? 2 : 0);
-    opts.sens = sq / 20;
-    const q = RunRec.quant(steer);
-    if (R.inputs.length < RunRec.MAX) {
-      if (sq !== R.sq || cf !== R.cf) { R.sq = sq; R.cf = cf; R.inputs.push('*' + String.fromCharCode(0x30 + sq, 0x30 + cf)); }
-      R.inputs.push(RunRec.enc(q, (R.jump ? 1 : 0) | (run.st.drop ? 2 : 0)));
-    } else R.full = true;
-    R.jump = false;
-    return q / 20;
-  },
+  record(run, steer, opts) { return RunRec.record(run, steer, opts); }, // (the encoder lives in modes.js: pass CH a-F3)
   // plays a RunSim presentation item: sound, pop-ups, effects (scoring already happened in RunSim)
   present(run, it) {
     const st = run.st, c = Main.colors, g = Main.gfx;

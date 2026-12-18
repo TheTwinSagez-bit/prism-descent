@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.15.1';
+const VERSION = '1.15.2';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2559,6 +2559,19 @@ const RunRec = {
   enc(q, f) { return String.fromCharCode(0x30 + (q + 20) + 41 * f); },
   quant(steer) { return Math.round(clamp(steer, -1, 1) * 20); },
   sensQ(sens) { return clamp(Math.round((sens || 1) * 20), 6, 50); }, // the slider's range, 0.3 to 2.5
+  // one recorded step of a ranked run: a settings token when the controls changed, then the quantised step. Here, not in
+  // main.js, so the encoder is part of the game logic the leaderboard's SIM_REV covers (pass CH a-F3)
+  record(run, steer, opts) {
+    const R = run.rec, sq = RunRec.sensQ(opts.sens), cf = (run.P.jump !== false ? 1 : 0) | (run.P.fastFall !== false ? 2 : 0);
+    opts.sens = sq / 20;
+    const q = RunRec.quant(steer);
+    if (R.inputs.length < RunRec.MAX) {
+      if (sq !== R.sq || cf !== R.cf) { R.sq = sq; R.cf = cf; R.inputs.push('*' + String.fromCharCode(0x30 + sq, 0x30 + cf)); }
+      R.inputs.push(RunRec.enc(q, (R.jump ? 1 : 0) | (run.st.drop ? 2 : 0)));
+    } else R.full = true;
+    R.jump = false;
+    return q / 20;
+  },
   // replays a recording headlessly on a fresh run; returns the number of steps, or null if the recording is malformed
   // (unknown characters, bad tokens, or steps after the run ended)
   play(run, inputs) {
@@ -2719,7 +2732,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '49a55238040ae22b';
+;const SIM_REV = '79250fb0f0cfe5ec';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
 }
 const module = undefined;

@@ -554,6 +554,22 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(r && r.ok !== false && D.O.st.queue.length === 1 && D.O.st.queue[0].at === 2, 'CG b9: account deletion keeps runs played signed out: ' + JSON.stringify([r, D.O.st.queue.map((x) => x.at)]));
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
+  // pass CH b-F1: a lower run on new game logic replaces a waiting higher run from an older version (which an updated
+  // server would refuse); the refusal of an older version's run says so instead of asking for a reload
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', sim: 'oldrev', version: '1.0.0', inputs: '*D3AA', clientScore: 2000, at: 1, uid: 'u1', fails: 0, retryAt: Date.now() + 9e5 }] }));
+    let phase = 1; hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (phase === 1 ? resp(503, { error: 'down', retry: true }) : resp(409, { error: 'update', message: 'm', version: '9.0.0' })) : null);
+    const N = tab('file:///g/index.html?online=local', { sim: 'newrev' }); await settle();
+    N.O.submit(run(), 1500); await settle();
+    const q = N.O.st.queue;
+    ok(q.length === 1 && q[0].clientScore === 1500 && q[0].sim === 'newrev', 'CH F1: the new version\'s run replaces the older version\'s: ' + JSON.stringify(q.map((x) => [x.clientScore, x.sim])));
+    phase = 2; N.O.st.queue = [{ day: today(), gen: '1.9', sim: 'oldrev', version: '1.0.0', inputs: '*D3AA', clientScore: 2000, at: 5, uid: 'u1', fails: 0 }]; N.O.results = {}; N.O.ownResults();
+    await N.O.flush(); await settle();
+    ok(!/reload/.test(N.O.statusText(today())) && /older version/.test(N.O.statusText(today())), 'CH F1: an older version\'s run is not a reason to reload: ' + N.O.statusText(today()));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
   deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 

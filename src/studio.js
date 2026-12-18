@@ -14,7 +14,7 @@ const Studio = {
       t.id = 'draft'; t.name = cpSlice(Main.theme.name + ' (edited)', 40); t.base = Main.theme.id;
       Studio.isDraft = true;
     } else Studio.isDraft = t.id === 'draft';
-    Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false;
+    Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false; Studio.lastPush = 0; // the first edit always gets its undo step
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
     // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
     // first brightness or hue change jumped to a wrong colour (pass CG b3)
@@ -41,9 +41,12 @@ const Studio = {
   snapshot() { const t = Studio.draft; return JSON.stringify({ colors: t.colors, ranges: t.ranges, gradient: t.gradient, rainbow: t.rainbow, cos: Save.data.cosmetics }); },
   restore(s) {
     const o = JSON.parse(s), t = Studio.draft;
+    // the theme is applied (and a built-in one becomes the working copy) only when the step changes the theme: undoing a
+    // sphere-only edit made "Prism (edited)" and overwrote another theme's working copy (pass CH b-F3)
+    const theme = (x) => JSON.stringify([x.colors, x.ranges, x.gradient, x.rainbow]), changed = theme(t) !== theme(o);
     t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
-    Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics();
-    Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
+    Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics(); Save.touch();
+    if (changed) Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
@@ -301,9 +304,12 @@ const Studio = {
         el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => { Studio.record(); stops.splice(i, 1); if (Studio.target && Studio.target.kind === kind) Studio.select({ kind: 'color', key: 'sky' }); onChange(); Studio.render(); } }, '✕')));
     });
     wrap.append(list, el('button', { class: 'btn sm', style: { marginTop: '6px' }, disabled: stops.length >= max, onclick: () => {
+      const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null; // the picker keeps its stop (pass CH b-F2)
       Studio.record(); let gi = 0, gap = 0;
       for (let i = 0; i < stops.length - 1; i++) if (stops[i + 1].p - stops[i].p > gap) { gap = stops[i + 1].p - stops[i].p; gi = i; }
-      stops.splice(gi + 1, 0, { p: (stops[gi].p + stops[gi + 1].p) / 2, c: Color.mix(stops[gi].c, stops[gi + 1].c, 0.5) }); onChange(); Studio.render();
+      stops.splice(gi + 1, 0, { p: (stops[gi].p + stops[gi + 1].p) / 2, c: Color.mix(stops[gi].c, stops[gi + 1].c, 0.5) });
+      if (mine) Studio.select({ kind, i: stops.indexOf(mine) });
+      onChange(); Studio.render();
     } }, '+ Add stop'));
     return wrap;
   },

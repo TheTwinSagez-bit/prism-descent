@@ -789,7 +789,7 @@ const Render = {
     const m = cam.matrixWorld.elements, v = st.vs * dt, len = 1.5 + st.vs * 0.06;
     const active = Math.round(K.N * (0.4 + 0.6 * K.amt));
     // ribbon width: 1.4 CSS pixels at any pixel ratio (the brightness falls off across it, so about as bright as the old line)
-    const pr = Render.renderer.getPixelRatio(); K.mat.uniforms.hw.value = 0.7 * pr;
+    const pr = Render.renderer.getPixelRatio(); K.mat.uniforms.hw.value = Math.max(0.7 * pr, 0.75); // at least 1.5 device pixels: thinner broke up on 1x Low (pass CH a-F2)
     K.mat.uniforms.res.value.set(Math.max(1, Render.W * pr), Math.max(1, Render.H * pr));
     for (let i = 0; i < K.N; i++) {
       const q = K.p[i];
@@ -1380,7 +1380,7 @@ const Render = {
     const BP = Render._biome(st, dt);
     if (Render.motes.visible) {
       const mp = Render.motesP, n = mp.length / 3, vy = BP.vy * dt, vx = BP.vx * dt, wob = BP.wob * dt;
-      const wrap = (k, c) => { const d = mp[k] - c; if (d > 30) mp[k] -= 60; else if (d < -30) mp[k] += 60; };
+      const wrap = (k, c) => { const d = mp[k] - c; if (d > 30 || d < -30) mp[k] -= 60 * Math.round(d / 60); }; // in one step, however far the camera jumped (a run start, Quit, a checkpoint: pass CH a-F1)
       for (let i = 0; i < n; i++) {
         const k = i * 3;
         mp[k] += vx; mp[k + 1] += vy + Math.sin(time * 0.5 + i) * wob;

@@ -302,7 +302,9 @@ const Online = {
     const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid);
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
-    if (old && old.clientScore >= e.clientScore) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
+    // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
+    // may be refused by an updated server, and the new one would be lost with it (pass CH b-F1)
+    if (old && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
     else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
        Online.results[e.day] = Object.assign({}, res, { status: 'below', run: score }); }
     else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online.results[e.day] = { status: 'queued', run: score }; }
@@ -355,7 +357,7 @@ const Online = {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
             R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' }); break;
           }
-          drop(e); Online.save(); R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true }; continue;
+          drop(e); Online.save(); R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' }; continue;
         }
         drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
         if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }

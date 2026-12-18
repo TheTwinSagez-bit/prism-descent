@@ -2,10 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [Unreleased]
+## [1.15.2] — 2026-12-18 — Moving-platform cues
+
+Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean pass of the two v2.0.0 needs). Its P3s and P4s are fixed below, each with a test that fails on 1.15.1.
 
 ### Changed
 - **Moving platforms show which way they slide (refinement D1):** neon chevrons in the track's edge colour point along each platform's current direction, scroll with it and fade out as it slows to turn, so its motion reads at a glance before landing. Without them a moving platform looked like an ordinary tile in many themes (it is tinted only 35 % toward the theme's "moving" colour). They hold still with reduced motion. Presentation only: replay and score goldens pass unchanged. A browser test checks the direction against the platform's motion at many times and that the chevrons change what is drawn; how they look on a phone is not checked here.
+
+### Fixed (regression pass CH, reviewer A: no P0–P2)
+- **Ambient motes (P3, a regression of the 1.15.1 fix):** after the camera jumped (starting a run from the menu, Quit, a Practice checkpoint) the motes stayed where they had been and walked back 60 m a frame, so they were gone for several frames and then all appeared at once; they now wrap around the camera in one step, however far it moved.
+- **Speed streaks (P4):** at low pixel ratios (a 1x screen on Low) the 1.15.1 ribbons were under one device pixel wide and fainter than the old lines; they are now at least 1.5 device pixels wide.
+- **Leaderboard, latent (P4):** the code that records a ranked run's inputs moved into the game logic the leaderboard's `SIM_REV` covers (`RunRec.record`), so a change to it can never reach the server unnoticed.
+
+### Fixed (regression pass CH, reviewer B: no P0–P2)
+- **Online, latent (P3):** a lower run on a new game version no longer gives way to a waiting higher run from an older version, which an updated server would refuse (both were lost); an older version's refused run says "played on an older version of the game" instead of asking for a reload that cannot help.
+- **Studio (P3):** "+ Add stop" kept the picker's index, so it then edited the new stop with the old stop's colour; it stays on its stop. Undo or Redo of a sphere-only change turned a built-in theme into "(edited)" and overwrote another theme's working copy; the theme is applied only when the step changes it.
+- **Owner docs (P3):** the per-release redeploy rule now covers every change under `server/supabase/` (server-only fixes leave `SIM_REV` unchanged) and says to deploy about 10 minutes after Pages; the submission fields, the version check and the board view's columns are described as they are.
+- **Studio (P4):** the first edit after reopening Customisation always gets its own undo step.
+
+### Tests
+- Browser: Add stop and undo of a sphere edit (fail on 1.15.1); motes right after the camera jumps back to the menu; streak light at pixel ratio 0.6 vs 1 (and 2 vs 1). Online client: 2 cases for the older-version run (fail on 1.15.1). Server: the run recorder is in the hashed game logic. Browser: moving-platform chevrons (direction checked against the platform's motion at 40 times per tile, pixels changed on screen, still with reduced motion).
 
 ## [1.15.1] — 2026-12-18 — Streaks and leaderboard version safety
 

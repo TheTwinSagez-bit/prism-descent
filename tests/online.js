@@ -90,6 +90,7 @@ ok(call('POST', '/functions/v1/submit-daily', tokA, { day: '2026-12-10', gen: G.
 { const fs = require('fs'), rev = require('../server/verify').loadGame().SIM_REV;
   const page = /const SIM_REV = '([0-9a-f]+)'/.exec(fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'));
   const fn = /const SIM_REV = '([0-9a-f]+)'/.exec(fs.readFileSync(require('path').join(__dirname, '..', 'server/supabase/functions/_shared/game.mjs'), 'utf8'));
+  ok(typeof require('../server/verify').loadGame().RunRec.record === 'function', 'the run recorder is in the hashed game logic (pass CH a-F3)');
   ok(/^[0-9a-f]{16}$/.test(rev) && page && page[1] === rev && fn && fn[1] === rev, 'one revision in the page, the Edge Functions and the verifier: ' + [rev, page && page[1], fn && fn[1]]);
   const subS = (sim, gen) => call('POST', '/functions/v1/submit-daily', B.access, { day: DAY, gen: gen || G.COURSE_GEN, sim, version: '9.9.9', inputs: r2.inputs, clientScore: r2.score });
   const o = subS('0000000000000000'), og = subS(rev, '0.1'), same = subS(rev);

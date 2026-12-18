@@ -49,20 +49,23 @@ What is in this folder:
    live project yet. If the function is stopped for CPU, the game gives that run up after four server errors instead
    of retrying it for ever.
 
-## Every release afterwards: keep the server on the game's logic (pass CG b1)
+## Every release afterwards: keep the server on the game's logic (passes CG b1, CH b-F4)
 GitHub Pages deploys the game on every push to `main`, but the Edge Functions only change when they are deployed by
-hand. Both carry `SIM_REV`, a hash of the game logic the server re-simulates runs with (`tools/simrev.js`). When a
-release changes it (the line `const SIM_REV = '…'` in `server/supabase/functions/_shared/game.mjs` differs from the
-version last deployed), redeploy both functions right after the release reaches the site, and push database migrations
-with `db push` if `migrations/` changed:
+hand. Redeploy both functions whenever anything under `server/supabase/functions/` changed since the commit you last
+deployed (this includes the generated `_shared/game.mjs`, which carries the game logic and `SIM_REV`, its revision, as
+well as server-only fixes that leave `SIM_REV` unchanged), and run `db push` when `migrations/` changed:
 ```bash
+git diff --stat <commit you last deployed> HEAD -- server/supabase
+npx supabase --workdir server db push
 npx supabase --workdir server functions deploy submit-daily
 npx supabase --workdir server functions deploy delete-account
 ```
-Until then the server answers runs from the new page with "update" (HTTP 409) and the game keeps them waiting, trying
-again every 30 minutes, until the server is updated or the day's course closes (about two days); the results screen says
-"waiting for the leaderboard to update". A page older than the server is told to reload instead. Nothing is lost while
-the server is a step behind, but no Daily run is ranked either.
+Note the commit you deployed (`git rev-parse HEAD`) for next time. Deploy about 10 minutes after the release's Pages
+deployment has finished: a page still cached by a browser is then rarely older than the server. Until the server is
+updated, it answers runs from the new page with "update" (HTTP 409) and the game keeps them waiting, trying again every
+30 minutes, until the server is updated or the day's course closes (about two days); the results screen says "waiting
+for the leaderboard to update". A run from a page older than the server is refused (the page asks for a reload; a run
+played on an older version says so). Nothing is lost while the server is a step behind, but no Daily run is ranked either.
 
 ## Removing it
 Empty `ONLINE_CONFIG` again and push: the online features disappear and the game is exactly as before. Deleting the
