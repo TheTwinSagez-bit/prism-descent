@@ -25,6 +25,8 @@ const MODES = {
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
+// modes with an online board (each verified by the server re-playing the recorded run)
+const RANKED_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
@@ -55,7 +57,8 @@ const Modes = {
 // A run: physics + scoring. events -> callbacks for UI / audio / FX.
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
-  const weekKey = mode === 'weekly' ? isoWeekKey() : null; // fixed at the start: a run can end after Sunday midnight
+  // fixed at the start: a run can end after Sunday midnight; the leaderboard verifier passes the week it checks
+  const weekKey = mode === 'weekly' ? (opts.week || isoWeekKey()) : null;
   const params = Object.assign({}, M.params(S, weekKey));
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
@@ -80,7 +83,10 @@ function createRun(mode, S, seed, opts = {}) {
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
-    rec: mode === 'daily' ? { inputs: [], jump: false, sq: -1, cf: -1, full: false } : null, // ranked recording (RunRec)
+    // ranked recording (RunRec): every mode with an online board. A run on a chosen course (a seed link, Same seed,
+    // Replay seed) is played and recorded like any other but is not sent online (seeded): its course was not random
+    rec: RANKED_MODES.includes(mode) ? { inputs: [], jump: false, sq: -1, cf: -1, full: false } : null,
+    seeded: !!givenSeed && mode !== 'daily' && mode !== 'weekly',
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
   // per-course best: the rules plus the seed actually raced (none when the seed was random)
@@ -181,7 +187,7 @@ const RunSim = {
   clock(run) { run.time = Math.round(run.st.t * 1e6) / 1e6; run.dist = Math.max(0, run.st.s - 4); },
 };
 
-// Ranked-run recording (Daily Challenge; the online leaderboard verifies it by replaying it through RunSim).
+// Ranked-run recording (every mode with an online board; the online leaderboard verifies it by replaying it through RunSim).
 // One character per physics step: steering in 1/20 steps (-20..20) and two flags (1 = jump pressed, 2 = fast fall held),
 // as in tests/replay.js. The physics of a recorded run receives exactly the recorded (quantised) values. Whenever the
 // control settings that reach the physics change (steering sensitivity in 1/20 steps, Manual jump, Fast fall: they can

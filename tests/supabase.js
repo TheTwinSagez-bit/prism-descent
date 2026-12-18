@@ -46,6 +46,7 @@ function record(seed, maxSteps, crash) {
   // delete-account deploys without the game logic: only submit-daily may import game.mjs
   const fnDir = path.join(__dirname, '..', 'server/supabase/functions');
   ok(!/from\s+['"][^'"]*game\.mjs/.test(fs.readFileSync(path.join(fnDir, '_shared/serve.ts'), 'utf8') + fs.readFileSync(path.join(fnDir, 'delete-account/index.ts'), 'utf8')), 'delete-account must not import game.mjs');
+  ok(!/from\s+['"][^'"]*game\.mjs/.test(fs.readFileSync(path.join(fnDir, 'create-account/index.ts'), 'utf8')), 'create-account must not import game.mjs');
   const M = await import(require('url').pathToFileURL(OUT).href);
   ok(M.G.VERSION === G.VERSION && M.G.COURSE_GEN === G.COURSE_GEN, 'packaged version ' + M.G.VERSION);
 
@@ -102,6 +103,36 @@ function record(seed, maxSteps, crash) {
   try { const o = execFileSync(process.execPath, [path.join(__dirname, '..', 'tools/live-check.js')], { env: Object.assign({}, process.env, { LIVE_DRY: '1' }), stdio: ['ignore', 'pipe', 'pipe'] }).toString(); ok(/live-check \(dry\)/.test(o), 'live-check dry run: ' + o); }
   catch (e) { ok(false, 'live-check dry run failed: ' + (e.stdout || e.message)); }
 
+  // ---- the packaged all-mode verifier (1.17) agrees with the Node one, and the handlers route by mode
+  {
+    const { makeRunVerifier } = require('../server/verify-core'), VR = makeRunVerifier(loadGame());
+    const enc = (q, f) => String.fromCharCode(0x30 + (q + 20) + 41 * f);
+    let inp = '*' + String.fromCharCode(0x30 + 20, 0x33); for (let i = 0; i < 1500; i++) inp += enc(Math.round(Math.sin(i / 40) * 5), 0);
+    const wk = G.isoWeekKey(new Date(NOW));
+    for (const sub of [{ mode: 'classic', seed: 'ABCDEFGH' }, { mode: 'timetrial', tt: 30, seed: 'ABCDEFGH' }, { mode: 'weekly', week: wk }, { mode: 'rooftop', seed: 'ZZZZ2345' }]) {
+      Object.assign(sub, { gen: G.COURSE_GEN, inputs: inp, clientScore: 0 });
+      let a = VR(sub, NOW);
+      // a recording that runs on after the crash is refused by both alike; cut it at the crash for the score check
+      if (!a.ok) { let lo = 1, hi = 1500; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (VR(Object.assign({}, sub, { inputs: inp.slice(0, 3 + m) }), NOW).ok) lo = m; else hi = m - 1; } sub.inputs = inp.slice(0, 3 + lo); a = VR(sub, NOW); }
+      const b = M.verifyRun(sub, NOW);
+      ok(a.ok && b.ok && JSON.stringify(a) === JSON.stringify(b), 'packaged all-mode verifier differs for ' + sub.mode + ': ' + JSON.stringify([a, b]).slice(0, 200));
+    }
+    const calls = [];
+    const store = { user: async (t) => (t === 'good' ? { id: 'u1' } : null), allowSubmit: async () => true, record: async (r) => (calls.push(['daily', r.day_key]), { best: r.score, rank: 1 }),
+      recordMode: async (r) => (calls.push(['mode', r.board, r.seed]), { best: r.score, rank: 2 }), allowSignup: async (h, a, b) => (calls.push(['signup', h.length, a, b]), true),
+      createUser: async (e, p, n) => (calls.push(['create', e, n]), n === 'taken_1' ? { taken: true } : { id: 'n1' }) };
+    const Hd = M.createHandlers({ verify: M.verify, verifyRun: M.verifyRun, store, hash: async (x) => require('crypto').createHash('sha256').update(x).digest('hex'), now: () => NOW });
+    const cls = await Hd.submitRun('Bearer good', JSON.stringify({ mode: 'classic', seed: 'ABCDEFGH', gen: G.COURSE_GEN, inputs: inp.slice(0, 300), clientScore: 1 }));
+    const day = await Hd.submitRun('Bearer good', JSON.stringify({ day: DAY, gen: G.COURSE_GEN, inputs: recs[2].inputs, clientScore: recs[2].score }));
+    const anon = await Hd.submitRun('', JSON.stringify({ mode: 'classic' }));
+    ok(cls.status === 200 && cls.body.board === 'classic' && day.status === 200 && day.body.board === DAY && anon.status === 401 && calls[0][0] === 'mode' && calls[1][0] === 'daily', 'submitRun routes by mode: ' + JSON.stringify([cls.status, day.status, anon.status, calls]));
+    const okAcct = await Hd.createAccount(JSON.stringify({ username: 'New_one', password: 'long enough' }), '1.2.3.4');
+    const taken = await Hd.createAccount(JSON.stringify({ username: 'taken_1', password: 'long enough' }), '1.2.3.4');
+    const bad = await Hd.createAccount(JSON.stringify({ username: 'x', password: 'long enough' }), '1.2.3.4');
+    const created = calls.find((c) => c[0] === 'create');
+    ok(okAcct.status === 200 && taken.status === 409 && bad.status === 400 && created[1] === 'new_one@players.prism-descent.invalid' && created[2] === 'New_one' && calls.find((c) => c[0] === 'signup')[1] === 64, 'createAccount: ' + JSON.stringify([okAcct.status, taken.status, bad.status, created]));
+  }
+
   // ---- under Deno (when available): the same scores, and the Edge Functions type-check
   const deno = process.env.DENO || (() => { try { return execFileSync('which', ['deno']).toString().trim(); } catch (e) { return ''; } })();
   if (deno) {
@@ -111,7 +142,7 @@ function record(seed, maxSteps, crash) {
     const out = JSON.parse(execFileSync(deno, ['run', '--allow-read', probe]).toString());
     ok(out.every((o, i) => o.ok && o.score === recs[i].score && JSON.stringify(o) === JSON.stringify(V(JSON.parse(fs.readFileSync(recFile))[i], NOW))), 'Deno scores differ: ' + JSON.stringify(out.map((o) => o.score)));
     const fns = path.join(__dirname, '..', 'server/supabase/functions');
-    try { execFileSync(deno, ['check', path.join(fns, 'submit-daily/index.ts'), path.join(fns, 'delete-account/index.ts')], { stdio: 'pipe' }); ok(true); }
+    try { execFileSync(deno, ['check', path.join(fns, 'submit-daily/index.ts'), path.join(fns, 'delete-account/index.ts'), path.join(fns, 'submit-run/index.ts'), path.join(fns, 'create-account/index.ts')], { stdio: 'pipe' }); ok(true); }
     catch (e) { ok(false, 'deno check: ' + (e.stderr || e.stdout || e.message).toString().slice(0, 600)); }
     // the server key: the platform's new secret key first, the legacy service-role key only as a fallback
     const kp = path.join(tmp, 'keys.mjs');

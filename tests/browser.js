@@ -265,7 +265,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       out.restored = !UI.linkBlocked(); return out;
     });
     ok(r.iphoneApp && !r.iphoneTab && r.macDock && !r.macTab && !r.macChromeApp && r.restored, 'linkBlocked by context: ' + JSON.stringify(r));
-    ok(r.text === null || (!/sign in \(Settings/.test(r.text) && /cannot finish here/.test(r.text)), 'no sign-in prompt in a blocked context: ' + r.text);
+    // 1.17: username sign-in works in Home Screen / Dock apps too (only e-mail links cannot come back there): the line asks to sign in
+    ok(r.text === null || /Sign in or create an account/.test(r.text), 'a guest is asked to sign in in any context (username accounts): ' + r.text);
   });
   // pass CN b-P3: a Reset that changes nothing leaves a built-in theme as it is (no "(edited)" copy over the existing working
   // copy, no undo step); choosing the material already chosen adds no undo step either (b-P4)
@@ -2066,6 +2067,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         Save.data.settings.tutorialDone = true; UI.show('settings', { tab: 'online' });
         const tab = [...document.querySelectorAll('#ui button')].some((b) => b.textContent === 'Online');
+        UI.show('account'); // the e-mail link form lives on the account screen since 1.17, under "Made your account with an email link?"
         const inp = document.querySelector('#ui input[type=email]'); inp.value = 'nope'; const btn = () => [...document.querySelectorAll('#ui button')].find((b) => /sign-in link/.test(b.textContent));
         btn().click(); await sleep(50); const m1 = document.querySelector('#ui .online-msg').textContent;
         inp.value = 'player@example.com'; btn().click(); for (let i = 0; i < 40 && !/Check your email/.test(document.querySelector('#ui .online-msg').textContent); i++) await sleep(50);
@@ -2120,7 +2122,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r1.res.status === 'sent' && r1.res.score === r1.score && r1.res.rank === 1 && !r1.res.flagged && row && row.score === r1.score && r1.queue === 0 && /verified/.test(r1.line), 'a finished Daily run is verified by the server at the same score: ' + JSON.stringify([r1, row && row.score]));
       const bd = await p2.evaluate(async () => {
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        Main.quitToMenu(); UI.show('boards', { key: 'daily' }); for (let i = 0; i < 40 && !document.querySelector('#ui .online-board table'); i++) await sleep(50);
+        Main.quitToMenu(); UI.show('online'); for (let i = 0; i < 40 && !document.querySelector('#ui .online-board table'); i++) await sleep(50);
         const t = document.querySelector('#ui .online-board table'); return t ? [...t.querySelectorAll('tbody tr')].map((tr) => tr.textContent) : document.querySelector('#ui .online-board').textContent;
       });
       ok(Array.isArray(bd) && bd.length === 1 && /Tester \(you\)/.test(bd[0]), 'the online board lists the verified run: ' + JSON.stringify(bd));
@@ -2129,7 +2131,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const r2 = await p2.evaluate(() => { Online.results = {}; return 0; }).then(() => play('p3-b'));
       const ub = await p2.evaluate(async () => {
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        Main.quitToMenu(); Online.boards = {}; /* past the 30 s board cache */ UI.show('boards', { key: 'daily' }); for (let i = 0; i < 60 && !document.querySelector('#ui .online-off'); i++) await sleep(50);
+        Main.quitToMenu(); Online.boards = {}; /* past the 30 s board cache */ UI.show('online'); for (let i = 0; i < 60 && !document.querySelector('#ui .online-off'); i++) await sleep(50);
         return [!!document.querySelector('#ui .online-off'), document.querySelectorAll('#ui table').length, Main.state];
       });
       ok(r2.over && r2.res.status === 'queued' && r2.queue === 1 && /waiting to send/.test(r2.line) && ub[0] && ub[2] === 'menu', 'offline: the run waits in the queue and the board says it is unavailable: ' + JSON.stringify([r2, ub]));
@@ -2146,13 +2148,101 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const runs = Save.data.stats.runs; UI.confirm = () => Promise.resolve(true); UI.show('settings', { tab: 'online' });
         [...document.querySelectorAll('#ui button')].find((x) => x.textContent === 'Delete online account').click(); for (let i = 0; i < 40 && Online.signedIn(); i++) await sleep(50);
-        return [Online.signedIn(), !!document.querySelector('#ui input[type=email]'), Save.data.stats.runs === runs];
+        return [Online.signedIn(), !!document.querySelector('#ui #online-signin'), Save.data.stats.runs === runs];
       });
       ok(!del[0] && del[1] && del[2] && M.db.users.size === 0 && M.db.scores.size === 0, 'account deletion: ' + JSON.stringify(del));
       ok(perr.length === 0 && seen.every((x) => /^(GET|POST|PATCH|OPTIONS) \/(auth|rest|functions)\/v1\//.test(x)), 'no page errors; only the planned API paths: ' + JSON.stringify([perr, [...new Set(seen)]]));
     } finally { await m.close(); }
   });
 
+  await t('1.17 online: menu account line and buttons, guest boards, a Classic run ranked from its results after creating an account, the same scores on a second device, Restart never waits', async () => {
+    const { createMock } = require('../server/mock');
+    const M = createMock();
+    const m = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    let slowBoard = 0; const seen = [];
+    await m.route('http://localhost:8787/**', async (route) => {
+      const rq = route.request(), u = new URL(rq.url()); seen.push(rq.method() + ' ' + u.pathname + (rq.headers().authorization ? ' (auth)' : ''));
+      if (slowBoard && /_board$/.test(u.pathname)) await new Promise((r) => setTimeout(r, slowBoard));
+      const r = M.handle(rq.method(), u.pathname + u.search, rq.headers(), rq.postData() || '');
+      await route.fulfill({ status: r.status, headers: r.headers, body: r.body });
+    });
+    const perr = [];
+    try {
+      const p = await m.newPage(); p.on('pageerror', (e) => perr.push(e.message));
+      await p.goto(url + '?online=local');
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      const menu = await p.evaluate(() => ({ account: (document.querySelector('#nav-account') || {}).textContent, online: !!document.querySelector('#nav-online'), daily: !!document.querySelector('#nav-daily'),
+        records: [...document.querySelectorAll('#ui .nav button')].some((b) => /^Records/.test(b.textContent)), guest: /Playing as a guest/.test(document.querySelector('#ui .acct-chip').textContent) }));
+      ok(menu.account === 'Sign in / Create account' && menu.online && menu.daily && menu.records && menu.guest, 'the menu shows Sign in / Create account, Daily Challenge, Online leaderboards and Records: ' + JSON.stringify(menu));
+      // a guest opens the online boards: read without signing in
+      const g = await p.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        document.querySelector('#nav-online').click();
+        for (let i = 0; i < 60 && /Loading/.test(document.querySelector('#ui .online-board').textContent); i++) await sleep(50);
+        return { screen: UI.current, text: document.querySelector('#ui .online-board').textContent, tag: !!document.querySelector('#ui .online-tag') };
+      });
+      ok(g.screen === 'online' && /No verified runs/.test(g.text) && g.tag && seen.some((x) => /^GET \/rest\/v1\/daily_board$/.test(x)), 'a guest reads the online board (no account): ' + JSON.stringify(g));
+      // a Classic run played to a crash: the results show at once, with Restart, and the online side asks to sign in
+      const play = (tag) => p.evaluate(async (tag) => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        Save.data.settings.tutorialDone = true;
+        const rf = Render.frame, ap = Main.autoPause, isr = Input.steer; Render.frame = () => {}; Main.autoPause = () => {};
+        const rng = RNG(tag); Main.startRun('classic', { instant: true }); const run = Main.run; let on = true;
+        Input.steer = () => on ? clamp(Bot.steer(run.st, run.P, true) + (rng.next() - 0.5) * 0.3, -1, 1) : 1;
+        for (let f = 0; f < 900 && !run.over; f++) { Main.paused = false; if (Bot.wantJump(run.st, run.P)) Main.onAction('jump'); Main.update(1 / 60); }
+        on = false; for (let f = 0; f < 1200 && !run.over; f++) Main.update(1 / 60);
+        Render.frame = rf; Main.autoPause = ap; Input.steer = isr;
+        const at = { screen: UI.current, retry: !!document.querySelector('#res-retry'), menu: !!document.querySelector('#res-menu'), online: !!document.querySelector('#ui .res-online') };
+        for (let i = 0; i < 60 && /Loading/.test(document.querySelector('#ui .res-online').textContent); i++) await sleep(50);
+        return Object.assign(at, { score: Main.lastSummary.score, seed: run.seed, text: document.querySelector('#ui .res-online').textContent, pb: (document.querySelector('#ui .res-pbbox') || {}).textContent });
+      }, tag);
+      const r1 = await play('c-a');
+      ok(r1.screen === 'results' && r1.retry && r1.menu && r1.online && /Personal best/.test(r1.pb) && /Sign in \/ Create account/.test(r1.text) && /would place/.test(r1.text) && /not verified/.test(r1.text), 'the results show score, personal best, where the run would place (not verified) and a sign-in for a guest: ' + JSON.stringify(r1));
+      // sign in from the results: create an account, come back to the results, the run is verified and ranked
+      const c = await p.evaluate(async () => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        [...document.querySelectorAll('#ui .res-online button')].find((b) => /Sign in/.test(b.textContent)).click();
+        const at = UI.current;
+        [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Create account').click();
+        document.querySelector('#acct-user').value = 'Racer_17'; document.querySelector('#acct-pass').value = 'secret pass 1'; document.querySelector('#acct-pass2').value = 'secret pass 1';
+        document.querySelector('#acct-submit').click();
+        for (let i = 0; i < 100 && UI.current !== 'results'; i++) await sleep(50);
+        for (let i = 0; i < 100 && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
+        return { at, back: UI.current, name: Online.st.name, res: Object.assign({}, Online.results.classic), text: (document.querySelector('#ui .res-online') || {}).textContent, line: (document.querySelector('#ui .online-line') || {}).textContent };
+      });
+      const row = [...M.db.modeScores.values()][0];
+      ok(c.at === 'account' && c.back === 'results' && c.name === 'Racer_17' && c.res.status === 'sent' && c.res.score === r1.score && row && row.score === r1.score && row.board === 'classic' && /#1Yourglobalrank/.test(c.text.replace(/\s+/g, '')) && !/null/.test(c.text) && /Racer_17/.test(c.text) && /verified/.test(c.line),
+        'created an account from the results; the run was verified at its own score and the ranking refreshed: ' + JSON.stringify([c, row && row.score]));
+      // Restart never waits for the board: the board answers slowly, Restart is pressed at once
+      slowBoard = 3000;
+      const rs = await p.evaluate(async () => {
+        Online.boards = {}; UI.show('results', { run: Main.run, sum: Main.lastSummary });
+        const t0 = performance.now(); document.querySelector('#res-retry').click(); return { ms: performance.now() - t0, state: Main.state, screen: UI.current };
+      });
+      slowBoard = 0;
+      ok(rs.ms < 200 && ['playing', 'countdown'].includes(rs.state), 'Restart starts a run at once while the board is still loading: ' + JSON.stringify(rs));
+      await p.evaluate(() => Main.quitToMenu());
+      // the same account on a second device (a fresh browser profile): signed in by username, the same verified score
+      const m2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await m2.route('http://localhost:8787/**', async (route) => { const rq = route.request(), u = new URL(rq.url()); const r = M.handle(rq.method(), u.pathname + u.search, rq.headers(), rq.postData() || ''); await route.fulfill({ status: r.status, headers: r.headers, body: r.body }); });
+      try {
+        const q = await m2.newPage(); q.on('pageerror', (e) => perr.push(e.message));
+        await q.goto(url + '?online=local');
+        await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        const d2 = await q.evaluate(async () => {
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          Save.data.settings.tutorialDone = true; document.querySelector('#nav-account').click();
+          document.querySelector('#acct-user').value = 'racer_17'; document.querySelector('#acct-pass').value = 'secret pass 1'; document.querySelector('#acct-submit').click();
+          for (let i = 0; i < 100 && !(Online.my && Online.my.classic); i++) await sleep(50);
+          for (let i = 0; i < 40 && !/Classic/.test((document.querySelector('#ui .my-scores') || {}).textContent || ''); i++) await sleep(50);
+          UI.show('menu'); const chip = document.querySelector('#ui .acct-chip').textContent;
+          return { my: Online.my.classic, mine: (document.querySelector('#ui .my-scores') || {}).textContent, chip, local: Save.data.records.classic ? Save.data.records.classic.best : 0 };
+        });
+        ok(d2.my && d2.my.score === r1.score && d2.my.rank === 1 && /Racer_17/.test(d2.chip) && /Signed in/.test(d2.chip) && d2.local === 0, 'a second device signed in by username sees the account and its verified score (and keeps its own local records): ' + JSON.stringify(d2));
+      } finally { await m2.close(); }
+      ok(perr.length === 0, 'no page errors: ' + JSON.stringify(perr));
+    } finally { await m.close(); }
+  });
   await t('leaderboard phase 2: a Daily run played in the game verifies to the same score and statistics headlessly', async () => {
     const { verify } = require('../server/verify');
     const runs = [];
@@ -3587,7 +3677,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const cdp = await p.context().newCDPSession(p);
       const pos = await p.evaluate(() => { Main.startRun('classic', { instant: true }); step(20); Physics._die(Main.run.st, Main.ev, 'crash'); Main.die(Main.run, 'crash', [0, 0, 0]); step(40);
         UI.show('results', { run: Main.run, sum: { score: 0, dist: 0, time: 0, maxSpeed: 0, xp: 0, nearMisses: 0, perfects: 0, shards: 0, bestCombo: 0 } });
-        const b = [...document.querySelectorAll('#ui button')].find((q) => q.textContent === 'Retry').getBoundingClientRect(); UI.show(null); return [b.left + b.width / 2, b.top + b.height / 2]; });
+        const b = [...document.querySelectorAll('#ui button')].find((q) => q.textContent === 'Restart').getBoundingClientRect(); UI.show(null); return [b.left + b.width / 2, b.top + b.height / 2]; });
       const s0 = await p.evaluate(() => Main.state);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pos[0], y: pos[1] }] });
       await p.evaluate(() => step(40)); const s1 = await p.evaluate(() => [Main.state, UI.current]);

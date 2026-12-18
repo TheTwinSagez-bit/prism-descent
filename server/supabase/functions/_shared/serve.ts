@@ -41,6 +41,38 @@ export function makeStore(url: string, serviceKey: string) {
       const row = Array.isArray(data) ? data[0] : data;
       return { best: row.best, rank: Number(row.rank) };
     },
+    async recordMode(r: Record<string, unknown>) {
+      const { data, error } = await db.rpc('record_mode_score', {
+        p_user: r.user_id, p_board: r.board, p_gen: r.gen, p_score: r.score, p_dist: r.dist, p_time: r.time_s,
+        p_seed: r.seed, p_version: r.version, p_hash: r.inputs_hash, p_flagged: r.flagged,
+      });
+      if (error) throw down(error.message, error.code);
+      const row = Array.isArray(data) ? data[0] : data;
+      return { best: row.best, rank: Number(row.rank) };
+    },
+    async allowSignup(ipHash: string, perIp: number, total: number) {
+      const { data, error } = await db.rpc('allow_signup', { p_ip: ipHash, p_per_ip: perIp, p_total: total });
+      if (error) throw down(error.message, error.code);
+      return data === true;
+    },
+    // a confirmed account (no e-mail is sent: the address is on a reserved, undeliverable domain), then its display name;
+    // a name another player already shows (any case) undoes the account
+    async createUser(email: string, password: string, name: string) {
+      const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
+      if (error) {
+        const code = String((error as { code?: string }).code || ''), st = Number((error as { status?: number }).status) || 0;
+        if (code === 'email_exists' || code === 'user_already_exists' || (st === 422 && /already/i.test(error.message))) return { taken: true };
+        throw down(error.message);
+      }
+      const id = data.user!.id;
+      const { error: e2 } = await db.rpc('name_new_account', { p_user: id, p_name: name });
+      if (e2) {
+        await db.auth.admin.deleteUser(id);
+        if (e2.code === '23505') return { taken: true };
+        throw down(e2.message, e2.code);
+      }
+      return { id };
+    },
     async deleteUser(uid: string) {
       const { error } = await db.auth.admin.deleteUser(uid);
       if (error) throw new Error(error.message);
@@ -64,11 +96,18 @@ export function serverKey(env: { get(k: string): string | undefined }): string {
   return env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 }
 
-// verify: the game's verifier (from game.mjs) for submit-daily; delete-account checks no runs and leaves it out
+// verify: the game's verifier (from game.mjs) for submit-daily; verifyRun: the all-mode verifier (submit-run, 1.17);
+// delete-account and create-account check no runs and leave both out
 // deno-lint-ignore no-explicit-any
-export function handlers(verify: (sub: any, now: number) => any = () => ({ ok: false, reason: 'unavailable' })) {
+export function handlers(verify: (sub: any, now: number) => any = () => ({ ok: false, reason: 'unavailable' }), verifyRun?: (sub: any, now: number) => any) {
   const store = makeStore(Deno.env.get('SUPABASE_URL')!, serverKey(Deno.env));
-  return createHandlers({ verify, store, hash: sha256 });
+  return createHandlers(verifyRun ? { verify, verifyRun, store, hash: sha256 } : { verify, store, hash: sha256 });
+}
+
+// the caller's address as the platform's proxy reports it (the first x-forwarded-for entry); only used, hashed, for the
+// hourly limit on new accounts
+export function callerIp(req: Request): string {
+  return (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64);
 }
 
 // reads the body as text, stopping as soon as it passes the cap: a chunked body without content-length is not read in
@@ -102,16 +141,19 @@ function roleOf(req: Request): string {
   } catch (_e) { return ''; }
 }
 
-export function serve(run: (req: Request, body: string) => Promise<{ status: number; body: unknown }>) {
+// open: a function anyone may call without signing in (create-account); it is deployed without the gateway's JWT check
+// and reads at most `cap` bytes
+export function serve(run: (req: Request, body: string) => Promise<{ status: number; body: unknown }>, opt: { open?: boolean; cap?: number } = {}) {
+  const cap = opt.cap || 600000;
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
     if (req.method !== 'POST') return json(405, { error: 'POST only', message: 'POST only' });
-    if (roleOf(req) !== 'authenticated') return json(401, { error: 'not signed in', message: 'sign in first' });
+    if (!opt.open && roleOf(req) !== 'authenticated') return json(401, { error: 'not signed in', message: 'sign in first' });
     try {
       const len = Number(req.headers.get('content-length') || 0);
-      if (len > 600000) return json(413, { error: 'body too large', message: 'body too large' });
-      const body = await readCapped(req, 600000);
+      if (len > cap) return json(413, { error: 'body too large', message: 'body too large' });
+      const body = await readCapped(req, cap);
       if (body === null) return json(413, { error: 'body too large', message: 'body too large' });
       const r = await run(req, body);
       return json(r.status, r.body);

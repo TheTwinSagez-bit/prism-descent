@@ -13,14 +13,17 @@ function loadGame(srcDir = path.join(__dirname, '..', 'src')) {
   const ctx = { console, Math, JSON, Date };
   vm.createContext(ctx);
   const code = FILES.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n;\n') +
-    '\n;globalThis.__g = { VERSION, COURSE_GEN, DEFAULT_SAVE, createRun, Scoring, RunRec };';
+    '\n;globalThis.__g = { VERSION, COURSE_GEN, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };';
   vm.runInContext(code, ctx, { filename: 'prism-descent-logic.js' });
   ctx.__g.SIM_REV = simRev(srcDir);
   return ctx.__g;
 }
 
-const { openDays, makeVerifier } = require('./verify-core');
+const { openDays, makeVerifier, makeRunVerifier } = require('./verify-core');
 
 let cached = null;
-function verify(sub, now) { if (!cached) cached = makeVerifier(loadGame()); return cached(sub, now); }
-module.exports = { verify, makeVerifier, loadGame, openDays };
+let game = null; const theGame = () => game || (game = loadGame());
+function verify(sub, now) { if (!cached) cached = makeVerifier(theGame()); return cached(sub, now); }
+let cachedRun = null;
+function verifyRun(sub, now) { if (!cachedRun) cachedRun = makeRunVerifier(theGame()); return cachedRun(sub, now); }
+module.exports = { verify, verifyRun, makeVerifier, makeRunVerifier, loadGame, openDays };

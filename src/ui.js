@@ -36,7 +36,7 @@ const UI = {
     // close with their screen, as they have been seen (pass BU3: the results' ones followed the player into the menu)
     const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
-    UI.current = name; UI._inl = null;
+    UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -53,7 +53,7 @@ const UI = {
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
     if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      const main = name === 'results' && panel && (panel.querySelector('.res-main + .online-line') || panel.querySelector('.res-main')); // the Daily online line stays next to Retry (pass BX b-0)
+      const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
@@ -76,10 +76,13 @@ const UI = {
     return top || !navigator.userActivation || navigator.userActivation.hasBeenActive;
   },
   focus(node) { if (!node || !UI.canFocus()) return; try { node.focus({ preventScroll: true }); } catch (e) { /* ignore */ } },
+  // the account screen, coming back to `from` (the run's results, the online boards) once signed in or on Back
+  openAccount(from) { UI.show('account'); UI.ret = from || null; },
   back() {
     const c = UI.current;
     Sound.play('back');
     if (UI.modal) { UI.closeModal(); return; }
+    if (c === 'account' && UI.ret) { const r = UI.ret; UI.ret = null; r(); return; }
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
@@ -568,9 +571,11 @@ const SCREENS = {
     const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom' && k !== 'zen').map(([, r]) => r.best || 0)); // Zen keeps its own record
     const nav = [
       ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
+      ['daily', 'Daily Challenge', () => Main.startRun('daily')],
+      Online.enabled() ? ['online', 'Online leaderboards', () => UI.show('online')] : null,
       ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
       ['themes', 'Themes', () => UI.show('themes')], ['achievements', 'Achievements', () => UI.show('achievements')],
-      ['stats', 'Statistics', () => UI.show('stats')], ['boards', 'Leaderboards', () => UI.show('boards')],
+      ['stats', 'Statistics', () => UI.show('stats')], ['boards', 'Records', () => UI.show('boards')],
       ['settings', 'Settings', () => UI.show('settings')], ['howto', 'How to play', () => UI.show('howto')], ['credits', 'Credits', () => UI.show('credits')],
     ];
     const lastName = MODES[Main.lastMode || 'classic'].name;
@@ -581,7 +586,8 @@ const SCREENS = {
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
-          el('div', { class: 'nav' }, nav.map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : ''), id: 'nav-' + id, onclick: fn },
+          Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
+          el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
             el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
@@ -751,25 +757,128 @@ const SCREENS = {
     const n = el('div', { class: 'small online-line', role: 'status', 'aria-live': 'polite', style: { marginTop: '6px' } }); // read out as the send goes (pass CK b-P4)
     return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
   },
+  // the online board keys shown in Online leaderboards, in order (today's Daily, this week's Weekly, then the modes)
+  onlineKeys() { return [localDateKey(), 'weekly-' + isoWeekKey(), 'classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision']; },
+  // the account line: who is signed in, or a Sign in / Create account button (opens the account screen)
+  accountChip(opts = {}) {
+    const box = el('div', { class: 'acct-chip', role: 'status' });
+    return SCREENS.live(box, () => {
+      if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
+      if (Online.signedIn()) {
+        box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
+          el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
+          el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account'));
+      } else {
+        box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
+          el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
+          el('button', { class: 'btn sm primary', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Sign in / Create account'));
+      }
+    });
+  },
+  // sign in / create an account (username + password), or manage the signed-in account
+  account(data) {
+    const body = el('div', { class: 'acct' });
+    const msg = el('p', { class: 'small online-msg', role: 'status', 'aria-live': 'polite' });
+    const say = (r) => { msg.textContent = r.msg; msg.classList.toggle('bad', !r.ok); if (!r.ok) Sound.play('error'); };
+    let mode = data.tab === 'create' ? 'create' : 'signin', was = null;
+    const form = () => {
+      const user = el('input', { type: 'text', id: 'acct-user', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: '20', 'aria-label': 'Username', placeholder: 'Username' });
+      const pw = el('input', { type: 'password', id: 'acct-pass', autocomplete: mode === 'create' ? 'new-password' : 'current-password', maxlength: '64', 'aria-label': 'Password', placeholder: 'Password' });
+      const pw2 = mode === 'create' ? el('input', { type: 'password', id: 'acct-pass2', autocomplete: 'new-password', maxlength: '64', 'aria-label': 'Repeat password', placeholder: 'Repeat password' }) : null;
+      let busy = false;
+      const go = async () => {
+        if (busy) return;
+        if (pw2 && pw.value !== pw2.value) { say({ ok: false, msg: 'The passwords do not match.' }); return; }
+        busy = true; submit.disabled = true; msg.textContent = mode === 'create' ? 'Creating the account…' : 'Signing in…'; msg.classList.remove('bad');
+        const r = mode === 'create' ? await Online.createAccount(user.value, pw.value) : await Online.signIn(user.value, pw.value);
+        busy = false; submit.disabled = false; say(r);
+        // back to where the sign-in was asked for (the results of a run, the online boards) once it worked
+        if (r.ok) { Sound.play('record'); if (UI.ret) setTimeout(() => { if (UI.current === 'account' && UI.ret) UI.back(); }, 900); }
+      };
+      const submit = el('button', { class: 'btn primary', id: 'acct-submit', type: 'submit' }, mode === 'create' ? 'Create account' : 'Sign in');
+      const kids = [W.tabs([['signin', 'Sign in'], ['create', 'Create account']], mode, (m) => { mode = m; fill(); }),
+        el('form', { class: 'acct-form', onsubmit: (e) => { e.preventDefault(); e.stopPropagation(); go(); } },
+          el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Username' }), user),
+          el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Password' }), pw),
+          pw2 ? el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Repeat password' }), pw2) : null,
+          submit),
+        msg,
+        el('p', { class: 'small muted', text: mode === 'create'
+          ? 'No email needed. Usernames are 3–20 letters, digits, dashes or underscores and are shown on the boards; passwords are 8–64 characters. There is no password reset, so keep it somewhere safe. Sign in with the same username on any device to see your verified scores there.'
+          : 'Sign in with the username and password of your online account, on any device.' })];
+      // the earlier e-mail link sign-in stays for accounts made with it (team addresses only, until an e-mail service is set up)
+      if (!UI.linkBlocked()) {
+        const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
+        const send = async () => say(await Online.requestLink(email.value));
+        email.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send(); } });
+        kids.push(el('details', { class: 'acct-link' }, el('summary', { text: 'Made your account with an email link?' }), el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: send }, 'Email me a sign-in link'))));
+      }
+      return kids;
+    };
+    const fill = () => {
+      if (!Online.enabled()) { body.replaceChildren(el('p', { text: 'Online play is not available in this copy of the game (the one-file download, or a page opened from disk). Use the published game page to sign in. Playing never needs an account.' })); return; }
+      if (Online.signedIn()) { body.replaceChildren(SCREENS.accountChip(), SCREENS.onlinePanel(), SCREENS.myScores()); return; }
+      body.replaceChildren(el('p', { text: 'Optional. An account puts your runs on the online leaderboards; playing never needs one. The server re-plays your recorded inputs to verify every score, so only verified scores are ranked.' }), ...form());
+      if (!Input.isTouch()) setTimeout(() => { const u = $('#acct-user'); if (u && UI.current === 'account') UI.focus(u); }, 40);
+    };
+    SCREENS.live(body, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
+    return UI.wide('Online account', body);
+  },
+  // the signed-in player's verified bests on every board (from the server: the same on every device)
+  myScores() {
+    const box = el('div', { class: 'my-scores' });
+    let asked = false;
+    return SCREENS.live(box, () => {
+      if (!Online.signedIn()) { box.replaceChildren(); return; }
+      if (!asked && Online.uid()) { asked = true; Online.syncMine(); }
+      const keys = SCREENS.onlineKeys().filter((k) => Online.my[k]);
+      box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
+        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
+          : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : 'Loading…' }));
+    });
+  },
+  // the table of one online board; rows from the server only (a row marked run is this run's own, unverified score)
+  boardTable(rows, opts = {}) {
+    return el('table', { class: 'board-table' },
+      el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
+      el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : '') },
+        el('td', { text: r.gap ? '⋮' : r.rank ? String(r.rank) : '—' }),
+        el('td', null, r.gap ? '' : el('span', { class: 'bname', text: r.name }), r.me && !r.run ? ' (you)' : r.run ? ' (not verified)' : ''),
+        el('td', { text: r.gap ? '' : fmtNum(r.score) }),
+        opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
+        opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));
+  },
+  // one online board (top 50), with the player's own verified best
   onlineBoard(day) {
     const box = el('div', { class: 'online-board' });
-    const who = el('p', { class: 'small muted' });
+    const mine = el('p', { class: 'small' });
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force); const me = Online.signedIn() && Online.st.name ? Online.st.name.toLowerCase() : null; // names are unique (any case); the board has no account ids (BX b-7)
-        list.replaceChildren(rows.length ? el('table', null,
-          el('thead', null, el('tr', null, ['#', 'Player', 'Score', 'Distance', 'Time'].map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
-          el('tbody', null, rows.map((r, i) => el('tr', { class: me && r.name.toLowerCase() === me ? 'me' : '' }, el('td', { text: String(i + 1) }), el('td', null, el('span', { class: 'bname', text: r.name }), me && r.name.toLowerCase() === me ? ' (you)' : ''),
-            el('td', { text: fmtNum(r.score) }), el('td', { class: 'opt', text: fmtNum(r.dist) + ' m' }), el('td', { class: 'opt', text: fmtTime(r.time) })))))
-          : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
-      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
+        const rows = await Online.board(day, force), me = Online.meName();
+        list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)))
+          : el('p', { class: 'small muted', text: Online.isDay(day) ? 'No verified runs on today\'s course yet. Be the first!' : 'No verified runs on this board yet. Be the first!' }));
+      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
     };
-    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : UI.linkBlocked() ? 'Signing in is not possible here: ' + UI.linkBlocked() : 'Sign in to rank your Daily runs online (optional). ',
-      Online.signedIn() || UI.linkBlocked() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); }); // no sign-in prompt where a link cannot finish (pass CL b-P4)
-    box.append(el('h3', { text: 'Online — today\'s Daily board' }), who, list, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
+    SCREENS.live(mine, () => { const m = Online.my[day]; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
+      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
     return box;
+  },
+  // Online leaderboards: every ranked mode's verified board; anyone can look, signing in is only needed to be on it
+  online(data) {
+    const keys = SCREENS.onlineKeys(), cur = keys.includes(data.key) ? data.key : keys[0];
+    const short = (k) => (Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k));
+    const modeOf = (k) => (Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k);
+    return UI.wide('Online leaderboards',
+      el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
+      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
+      W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k })),
+      Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
+        el('button', { class: 'btn', onclick: () => UI.show('boards', { key: modeOf(cur) === 'timetrial' ? cur : modeOf(cur) }) }, 'My records on this device')));
   },
   onlinePanel() {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
@@ -778,15 +887,9 @@ const SCREENS = {
     const queueText = () => { const n = Online.st.queue.filter(Online.mine).length; return n ? `${n} ${n === 1 ? 'run' : 'runs'} waiting to be sent.` : ''; }; // this account's only (pass BZ b-6)
     const fill = () => {
       name = null; queued = null;
-      const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];
+      const kids = [el('p', { class: 'small muted', text: 'An account is used only for the online leaderboards; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player.' })];
       if (!Online.signedIn()) {
-        const blocked = UI.linkBlocked();
-        if (blocked) kids.push(el('p', { class: 'small', id: 'online-link-blocked', text: blocked }));
-        else {
-          const send = async () => say(await Online.requestLink(email.value));
-          const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send(); } } });
-          kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: send }, 'Email me a sign-in link'))));
-        }
+        kids.push(el('div', { class: 'row' }, el('button', { class: 'btn primary', id: 'online-signin', onclick: () => UI.openAccount() }, 'Sign in / Create account')));
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
@@ -810,11 +913,11 @@ const SCREENS = {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
     const cur = data.key || 'classic';
     const rows = Save.data.boards[cur] || [];
-    return UI.wide('Leaderboards',
-      el('p', { class: 'small muted', text: 'Your top 10 runs per ranked mode, stored on this device.' }),
+    return UI.wide('Records on this device',
+      el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
+        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
       W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
-      cur === 'daily' && Online.enabled() ? SCREENS.onlineBoard(localDateKey()) : null,
-      cur === 'daily' && Online.enabled() ? el('h3', { text: 'On this device — your top 10 Daily runs (all days)' }) : null, // not only today's (passes BY b-8, CA b-P4)
+      cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
@@ -908,7 +1011,7 @@ const SCREENS = {
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
         el('p', { class: 'small muted', text: 'Hazards always carry diagonal stripes and pulsing markers, so they can be recognised without relying on colour.' }));
     } else if (tab === 'online' && Online.enabled()) {
-      body.append(SCREENS.onlinePanel());
+      body.append(SCREENS.accountChip({ from: () => UI.show('settings', { tab: 'online' }) }), SCREENS.onlinePanel());
     } else if (tab === 'data') {
       const txt = el('textarea', { placeholder: 'Paste exported save data here', 'aria-label': 'Save data' });
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
@@ -984,34 +1087,101 @@ const SCREENS = {
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
+  // next one. Built at once with a loading line and filled in when the board arrives; nothing waits for it (Retry works
+  // at once). Every number comes from the server's board or this run's own score (said as not verified).
+  resultsOnline(run, sum) {
+    const key = Online.boardOf(run);
+    const box = el('section', { class: 'res-online', 'aria-label': 'Online ranking' });
+    const head = (sub) => el('div', { class: 'row res-on-head' }, el('h3', { text: 'Online ranking', style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: sub }));
+    if (!key) { box.append(head('No board'), el('p', { class: 'small muted', text: `${MODES[run.mode].name} has no online leaderboard. Ranked modes: Classic, Hardcore, Time Trial, Rooftop, No-Jump, Precision, Daily and Weekly.` })); return box; }
+    if (!Online.enabled()) { box.append(head('Offline copy'), el('p', { class: 'small muted online-off', text: 'Online rankings are unavailable in this copy of the game. Your personal best on this device is kept.' })); return box; }
+    const label = Online.label(key);
+    const why = run.seeded ? 'This run was on a chosen course (a seed link or Same seed), so it is not sent to the online board.'
+      : run.debugUsed ? 'Developer tools were used: this run is not sent online.'
+        : run.rec && run.rec.full ? 'This run was too long to record in full, so it cannot be verified.' : '';
+    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const tail = el('div', { class: 'res-on-foot' });
+    box.append(head(label), stand, table, tail);
+    const eligible = Online.eligible(run);
+    let seq = 0, lastRes = '';
+    const load = async (force) => {
+      const n = ++seq;
+      let S;
+      try { S = await Online.standing(key, sum.score, force); } catch (e) { S = null; }
+      if (n !== seq || !box.isConnected) return;
+      if (!S) {
+        stand.replaceChildren(el('p', { class: 'small online-off', text: 'Online rankings unavailable: you are offline or the service cannot be reached. Your run is kept on this device' + (eligible ? ' and sent when the service is back.' : '.') }),
+          el('button', { class: 'btn sm', onclick: () => load(true) }, 'Try again'));
+        table.replaceChildren(); return;
+      }
+      const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('span', { text: k }));
+      const st = [];
+      if (S.mine && S.mine.verified) st.push(big(S.mine.rank ? '#' + fmtNum(S.mine.rank) : '—', 'Your global rank', 'hl'), big(fmtNum(S.mine.score), 'Your verified best'));
+      else if (S.would) st.push(big('#' + fmtNum(S.would), 'This score would place (not verified)'));
+      else if (S.more) st.push(big('50+', 'This score would place below the top 50'));
+      if (S.next) st.push(big('+' + fmtNum(S.next.gap), `to pass ${S.next.name}`));
+      else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
+      else if (S.would === 1) st.push(big('1st', 'Would top this board'));
+      stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
+      // the top 10, then (when the player's place is further down) a gap and the rows around it
+      const rows = S.top.slice();
+      const inTop = S.near.some((r) => r.me) && S.near.filter((r) => r.me).every((r) => r.rank && r.rank <= 10);
+      if (inTop) {
+        for (const r of S.near) if (r.run && r.rank && r.rank <= 10) { rows.splice(r.rank - 1, 0, r); rows.length = Math.min(rows.length, 11); }
+      } else if (S.near.length) {
+        rows.push({ gap: true });
+        for (const r of S.near) if (!(r.rank && r.rank <= 10 && !r.me)) rows.push(r);
+      }
+      table.replaceChildren(rows.length ? SCREENS.boardTable(rows, { short: true }) : el('p', { class: 'small muted', text: 'No verified runs on this board yet' + (eligible ? '. Yours can be the first.' : '.') }));
+    };
+    // the account line and the run's own status; the board reloads when a send is verified (or the player signs in)
+    const line = eligible ? SCREENS.onlineLine(key) : null;
+    if (why) tail.append(el('p', { class: 'small muted', text: why }));
+    tail.append(SCREENS.accountChip({ from: () => UI.show('results', { run, sum }), why: eligible ? 'Sign in or create an account to verify and rank this run. It is kept until you do.' : undefined }));
+    if (line) box.insertBefore(line, stand);
+    SCREENS.live(table, () => {
+      Online.ownResults();
+      const r = Online.results[key], sig = (r ? r.status + '|' + r.best + '|' + r.rank : '') + '|' + Online.signedIn() + '|' + (Online.st.name || '') + '|' + JSON.stringify(Online.my[key] || null);
+      if (sig !== lastRes) { const first = !lastRes; lastRes = sig; load(!first); }
+    });
+    return box;
+  },
   results(d) {
     const { run, sum } = d;
-    const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : 'Crashed';
+    const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : run.result === 'quit' ? 'Run ended' : 'Crashed';
     const kv = (k, v) => el('div', null, el('b', { text: v }), el('span', { text: k }));
     const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel results' },
+    const recorded = run.mode !== 'practice' && !run.debugUsed;
+    const best = Math.max(sum.prevBest || 0, recorded ? sum.score : 0);
+    const pbText = run.mode === 'practice' ? 'Practice runs are not recorded.' : run.debugUsed ? 'Developer tools — not recorded.'
+      : sum.newBest ? (sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'Your first record for this mode.')
+        : sum.prevBest ? `${fmtNum(sum.prevBest - sum.score)} short of your best` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.';
+    const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
-      el('div', { class: 'row', style: { margin: '10px 0' } }, el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-      el('div', { class: 'small muted' }, run.mode === 'practice' ? 'Practice runs are not recorded.' : run.debugUsed ? 'Developer tools — not recorded.' : sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.', compare ? ' · ' + compare : ''),
-      // primary actions first, so Retry is always on screen (phones included)
+      el('div', { class: 'res-scores' },
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab', text: 'Personal best' }), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+      el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
+      // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       el('div', { class: 'row res-main' },
-        el('button', { class: 'btn primary big', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Retry'),
+        el('button', { class: 'btn primary big', id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Restart'),
         Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
-        el('button', { class: 'btn', onclick: () => Main.restart(true) }, 'Same seed'),
-        el('button', { class: 'btn', onclick: () => Main.quitToMenu() }, 'Menu')),
-      Online.eligible(run) ? SCREENS.onlineLine(run.dailyKey) : null,
+        el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu')),
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },
+        el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
-      el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to retry from the start (R: last checkpoint).' : ' to retry instantly.')));
+      el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };

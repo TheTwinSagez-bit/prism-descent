@@ -15,7 +15,7 @@ function buildServer(outPath = OUT) {
 function loadGame(window, document, localStorage, sessionStorage, navigator, location, self) {
 ${game}
 ;const SIM_REV = '${simRev()}';
-return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
+return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
 /* verify-core.js */
@@ -24,7 +24,8 @@ ${read('server/verify-core.js')}
 ${read('server/handler.js')}
 export const G = loadGame();
 export const verify = makeVerifier(G);
-export { openDays, createHandlers, LB_LIMITS };
+export const verifyRun = makeRunVerifier(G);
+export { openDays, createHandlers, LB_LIMITS, loginEmail };
 `;
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, out);
@@ -33,7 +34,7 @@ export { openDays, createHandlers, LB_LIMITS };
 /* eslint-disable */
 const module = undefined;
 ${read('server/handler.js')}
-export { createHandlers, LB_LIMITS };
+export { createHandlers, LB_LIMITS, loginEmail };
 `);
   return outPath;
 }

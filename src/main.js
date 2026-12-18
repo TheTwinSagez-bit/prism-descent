@@ -318,6 +318,7 @@ const Main = {
     }
     if (a === 'restart') {
       if (st === 'paused' && (scr !== 'pause' || UI.modal)) return false; // not from Settings / Customise / a dialog over a paused run (pass Y)
+      if (st === 'over' && scr !== 'results') return false; // the account screen opened from the results (1.17)
       if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
@@ -331,7 +332,7 @@ const Main = {
       if (a === 'jump') return false;
     }
     if (a === 'start') {
-      if (st === 'over' || st === 'dying') return Main.restart(false);
+      if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;

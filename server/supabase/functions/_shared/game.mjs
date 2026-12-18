@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.16.1';
+const VERSION = '1.17.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2396,6 +2396,8 @@ const MODES = {
   custom: { name: 'Custom', desc: 'Set every rule yourself, including the course seed. Keeps its own best, separate from records.', competitive: false, mul: 1,
     params: (S) => { const c = S.custom; return { v0: c.startSpeed, vmax: c.maxSpeed, accel: c.accel, gravity: c.gravity, jumpH: c.jumpH, width: c.width, obstacles: c.obstacles, jumps: c.jumps, moving: c.moving, segments: c.segments.slice(), fixedSpeed: c.accel === 0 && c.startSpeed === c.maxSpeed }; } },
 };
+// modes with an online board (each verified by the server re-playing the recorded run)
+const RANKED_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
@@ -2426,7 +2428,8 @@ const Modes = {
 // A run: physics + scoring. events -> callbacks for UI / audio / FX.
 function createRun(mode, S, seed, opts = {}) {
   const M = MODES[mode];
-  const weekKey = mode === 'weekly' ? isoWeekKey() : null; // fixed at the start: a run can end after Sunday midnight
+  // fixed at the start: a run can end after Sunday midnight; the leaderboard verifier passes the week it checks
+  const weekKey = mode === 'weekly' ? (opts.week || isoWeekKey()) : null;
   const params = Object.assign({}, M.params(S, weekKey));
   params.fastFall = S.controls.fastFall !== false; // also updated live from Settings (pause menu)
   params.jump = !params.forceNoJump && S.controls.manualJump !== false; // manual jumping: physics only, generation reads P.forceNoJump
@@ -2451,7 +2454,10 @@ function createRun(mode, S, seed, opts = {}) {
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
     log: [], sens: S.controls.sensitivity,
-    rec: mode === 'daily' ? { inputs: [], jump: false, sq: -1, cf: -1, full: false } : null, // ranked recording (RunRec)
+    // ranked recording (RunRec): every mode with an online board. A run on a chosen course (a seed link, Same seed,
+    // Replay seed) is played and recorded like any other but is not sent online (seeded): its course was not random
+    rec: RANKED_MODES.includes(mode) ? { inputs: [], jump: false, sq: -1, cf: -1, full: false } : null,
+    seeded: !!givenSeed && mode !== 'daily' && mode !== 'weekly',
   };
   run.cps.push({ s: st.s, x: 0, vs: st.vs, t: 0 });
   // per-course best: the rules plus the seed actually raced (none when the seed was random)
@@ -2552,7 +2558,7 @@ const RunSim = {
   clock(run) { run.time = Math.round(run.st.t * 1e6) / 1e6; run.dist = Math.max(0, run.st.s - 4); },
 };
 
-// Ranked-run recording (Daily Challenge; the online leaderboard verifies it by replaying it through RunSim).
+// Ranked-run recording (every mode with an online board; the online leaderboard verifies it by replaying it through RunSim).
 // One character per physics step: steering in 1/20 steps (-20..20) and two flags (1 = jump pressed, 2 = fast fall held),
 // as in tests/replay.js. The physics of a recorded run receives exactly the recorded (quantised) values. Whenever the
 // control settings that reach the physics change (steering sensitivity in 1/20 steps, Manual jump, Fast fall: they can
@@ -2735,8 +2741,8 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '77f4130726e60e29';
-return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
+;const SIM_REV = '34c1e894e6b8ee0b';
+return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
 /* verify-core.js */
@@ -2782,7 +2788,64 @@ function makeVerifier(G) {
     return out;
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, makeVerifier };
+// the Weekly Challenge weeks a player can be racing at time `now`: the ISO weeks of the open Daily days (local weeks
+// everywhere from UTC-12 to UTC+14, plus the same grace period)
+function openWeeks(G, now, graceH = 2) {
+  const weeks = new Set();
+  for (const d of openDays(now, graceH)) { const [y, m, dd] = d.split('-').map(Number); weeks.add(G.isoWeekKey(new Date(y, m - 1, dd))); }
+  return weeks;
+}
+// every ranked mode (1.17): sub = { mode, seed, tt (Time Trial seconds), week (Weekly), day (Daily), gen, sim, inputs,
+// clientScore }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
+// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'.
+const BOARD_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'weekly'];
+const SEED_RE = /^[A-HJ-NP-Z2-9]{8}$/; // the game's own random seeds (randomSeed): a chosen word is not a ranked course
+function makeRunVerifier(G) {
+  const daily = makeVerifier(G), base = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+  return function verifyRun(sub, now = Date.now()) {
+    const bad = (reason) => ({ ok: false, reason });
+    if (!sub || typeof sub !== 'object') return bad('malformed');
+    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) v.board = v.day; return v; }
+    const { mode, gen, inputs } = sub;
+    if (typeof mode !== 'string' || !BOARD_MODES.includes(mode)) return bad('bad mode');
+    if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
+    if (gen !== G.COURSE_GEN) return bad('course version');
+    const S = JSON.parse(JSON.stringify(base));
+    let board = mode, seed = null, week;
+    if (mode === 'timetrial') {
+      if (![30, 60, 90, 180].includes(sub.tt)) return bad('bad duration');
+      S.timeTrial = sub.tt; board = 'timetrial-' + sub.tt;
+    }
+    if (mode === 'weekly') {
+      week = sub.week;
+      if (typeof week !== 'string' || !/^\d{4}-W\d{2}$/.test(week)) return bad('bad week');
+      if (!openWeeks(G, now).has(week)) return bad('week closed');
+      board = 'weekly-' + week;
+    } else {
+      if (typeof sub.seed !== 'string' || !SEED_RE.test(sub.seed)) return bad('bad seed');
+      seed = sub.seed;
+    }
+    if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
+    const run = G.createRun(mode, S, seed, { week });
+    // a Time Trial ends when its clock runs out: no step after it may count (the game never simulates past it)
+    const cap = run.timeLimit ? Math.round(run.timeLimit * 120) : G.RunRec.MAX;
+    let steps = 0;
+    for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else steps++;
+    if (steps > cap) return bad('too long');
+    const played = G.RunRec.play(run, inputs);
+    if (played === null) return bad('bad inputs');
+    if (played < 1) return bad('empty recording');
+    if (!run.timeLimit && played >= G.RunRec.MAX && run.st.alive) return bad('too long');
+    if (run.timeLimit && played >= cap) run.time = run.timeLimit; // as the game ends it (main.js)
+    const score = G.Scoring.score(run);
+    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played,
+      ended: run.st.alive ? (run.timeLimit && played >= cap ? 'time' : 'quit') : run.st.cause };
+    for (const k of STATS) out[k] = run[k];
+    out.flagged = !Number.isFinite(sub.clientScore) || sub.clientScore !== score;
+    return out;
+  };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, BOARD_MODES };
 
 /* handler.js */
 // Leaderboard request handlers (phase 4), shared word for word by the Supabase Edge Functions (packaged into
@@ -2793,17 +2856,54 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, o
 //   store.allowSubmit(uid, n)   -> true (and logs this one) while the player has made fewer than n submissions in the last hour;
 //                               a refused call is not logged
 //   store.record(row)           -> { best, rank }: keeps the player's best verified score for the day, returns it and its rank
+//   store.recordMode(row)       -> { best, rank }: the same for a mode board (1.17)
+//   store.allowSignup(ipHash, perIp, total) -> true (and logs it) while fewer new accounts than the limits were made in the last hour
+//   store.createUser(email, password, name) -> { id } for a new confirmed account named name, or { taken: true }
 //   store.deleteUser(uid)       removes the account; profile, scores and submission log go with it
 //   hash(text)                  -> hex SHA-256
 // Each handler returns { status, body } with the same codes and JSON as server/mock.js.
-const LB_LIMITS = { bodyBytes: 600000, submitsPerHour: 30 };
-function createHandlers({ verify, store, hash, now = () => Date.now(), limits = LB_LIMITS }) {
+const LB_LIMITS = { bodyBytes: 600000, submitsPerHour: 30, signupsPerIpHour: 5, signupsPerHour: 200 };
+// username accounts (1.17): the sign-in name is also the first display name. Supabase Auth signs in by e-mail address,
+// so each username maps to an address on a reserved, undeliverable domain (RFC 2606 .invalid): no e-mail is ever sent
+const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
+const RESERVED_NAME = /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i;
+function loginEmail(username) { return String(username).toLowerCase() + '@players.prism-descent.invalid'; }
+function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reason: 'unavailable' }), store, hash, now = () => Date.now(), limits = LB_LIMITS }) {
   const err = (status, msg) => ({ status, body: { error: msg, message: msg } });
   const bearer = (h) => { const m = /^Bearer (\S+)$/.exec(h || ''); return m ? m[1] : null; };
   async function who(auth) { const t = bearer(auth); return t ? store.user(t) : null; }
-  async function submitDaily(auth, bodyText) {
+  // every ranked mode (1.17): the Daily Challenge as before, the other modes on their own boards
+  async function submitRun(auth, bodyText) {
     if (typeof bodyText !== 'string' || bodyText.length > limits.bodyBytes) return err(413, 'body too large');
     const me = await who(auth); if (!me) return err(401, 'not signed in');
+    let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
+    if (!b || typeof b !== 'object') return err(400, 'bad json');
+    if (b.mode == null || b.mode === 'daily') return submitDaily(auth, bodyText, me);
+    if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
+    const v = verifyRun({ mode: b.mode, seed: b.seed, tt: b.tt, week: b.week, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore }, now());
+    if (!v.ok && v.reason === 'update') return { status: 409, body: { error: 'update', message: 'the leaderboard runs another game version', version: v.version } };
+    if (!v.ok) return err(422, v.reason);
+    const r = await store.recordMode({ user_id: me.id, board: v.board, gen: String(b.gen), score: v.score, dist: v.dist, time_s: v.time, seed: v.seed,
+      version: String(b.version || '').slice(0, 20), inputs_hash: await hash(String(b.inputs)), flagged: !!v.flagged });
+    return { status: 200, body: { ok: true, board: v.board, score: v.score, dist: v.dist, time_s: v.time, best: r.best, rank: r.rank, flagged: !!v.flagged } };
+  }
+  // a new username account (no e-mail): limited per caller address (hashed with the day, kept a day) and in total
+  async function createAccount(bodyText, ip) {
+    if (typeof bodyText !== 'string' || bodyText.length > 2000) return err(413, 'body too large');
+    let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
+    if (!b || typeof b !== 'object') return err(400, 'bad json');
+    const name = typeof b.username === 'string' ? b.username.trim() : '';
+    if (!USERNAME_RE.test(name) || RESERVED_NAME.test(name)) return err(400, 'bad username');
+    if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 64) return err(400, 'bad password');
+    const day = new Date(now()).toISOString().slice(0, 10);
+    if (!(await store.allowSignup(await hash('signup|' + day + '|' + String(ip || '')), limits.signupsPerIpHour, limits.signupsPerHour))) return err(429, 'too many new accounts');
+    const r = await store.createUser(loginEmail(name), b.password, name);
+    if (!r || r.taken) return err(409, 'username taken');
+    return { status: 200, body: { ok: true, username: name } };
+  }
+  async function submitDaily(auth, bodyText, known) {
+    if (typeof bodyText !== 'string' || bodyText.length > limits.bodyBytes) return err(413, 'body too large');
+    const me = known || await who(auth); if (!me) return err(401, 'not signed in');
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
     if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
@@ -2812,17 +2912,18 @@ function createHandlers({ verify, store, hash, now = () => Date.now(), limits = 
     if (!v.ok) return err(422, v.reason);
     const r = await store.record({ user_id: me.id, day_key: v.day, score: v.score, dist: v.dist, time_s: v.time, gen: String(b.gen),
       version: String(b.version || '').slice(0, 20), inputs_hash: await hash(String(b.inputs)), flagged: !!v.flagged });
-    return { status: 200, body: { ok: true, day: v.day, score: v.score, dist: v.dist, time_s: v.time, best: r.best, rank: r.rank, flagged: !!v.flagged } };
+    return { status: 200, body: { ok: true, day: v.day, board: v.day, score: v.score, dist: v.dist, time_s: v.time, best: r.best, rank: r.rank, flagged: !!v.flagged } };
   }
   async function deleteAccount(auth) {
     const me = await who(auth); if (!me) return err(401, 'not signed in');
     await store.deleteUser(me.id);
     return { status: 200, body: { ok: true } };
   }
-  return { submitDaily, deleteAccount };
+  return { submitDaily, submitRun, createAccount, deleteAccount };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { createHandlers, LB_LIMITS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { createHandlers, LB_LIMITS, loginEmail, USERNAME_RE };
 
 export const G = loadGame();
 export const verify = makeVerifier(G);
-export { openDays, createHandlers, LB_LIMITS };
+export const verifyRun = makeRunVerifier(G);
+export { openDays, createHandlers, LB_LIMITS, loginEmail };

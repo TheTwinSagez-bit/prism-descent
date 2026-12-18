@@ -655,6 +655,43 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   }
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
+  // ---- 1.17: username accounts, every ranked mode's board, where a score stands, the account's own scores
+  {
+    tabs.length = 0; mem.clear(); deliver = true; hook = null; const sent = [];
+    const U = tab('http://localhost:8000/index.html?online=local');
+    ok(!(await U.O.createAccount('a b', 'longenough')).ok && !(await U.O.createAccount('fine_name', 'short')).ok, 'username / password rules are checked before any request');
+    const c = await U.O.createAccount('Tester_9', 'a fine password'); await settle();
+    ok(c.ok && U.O.signedIn() && U.O.uid() && U.O.st.name === 'Tester_9', 'create account signs in and names the player: ' + c.msg + ' / ' + U.O.st.name);
+    ok((await U.O.createAccount('tester_9', 'a fine password')).msg.includes('taken'), 'a taken username says so');
+    await U.O.signOut(); ok(!U.O.signedIn(), 'signed out');
+    ok(!(await U.O.signIn('Tester_9', 'wrong password')).ok && !U.O.signedIn(), 'a wrong password does not sign in');
+    // a guest's Classic run waits on this device, then goes to submit-run once signed in
+    hook = async (u, o) => { if (u.pathname === '/functions/v1/submit-run') sent.push(JSON.parse(o.body)); return null; };
+    const run = { mode: 'classic', day: today(), seed: 'ABCDEFGH', competitive: true, rec: { inputs: ['*D3', 'A', 'A'], full: false } };
+    ok(U.O.eligible(run) && U.O.boardOf(run) === 'classic' && U.O.submit(run, 77), 'a Classic run is eligible and queued while signed out');
+    ok(U.O.statusText('classic').includes('Sign in'), 'the results line asks a guest to sign in: ' + U.O.statusText('classic'));
+    ok(!U.O.eligible(Object.assign({}, run, { seeded: true })) && U.O.boardOf({ mode: 'zen' }) === null && U.O.boardOf({ mode: 'timetrial', timeLimit: 60 }) === 'timetrial-60' && U.O.boardOf({ mode: 'weekly', weekKey: '2026-W51' }) === 'weekly-2026-W51', 'board keys; chosen-course runs and unranked modes are not sent');
+    const si = await U.O.signIn('TESTER_9', 'a fine password'); await settle(); await settle();
+    ok(si.ok && sent.length === 1 && sent[0].mode === 'classic' && sent[0].seed === 'ABCDEFGH' && sent[0].clientScore === 77 && !('day' in sent[0]), 'signing in sends the waiting run to submit-run: ' + JSON.stringify(sent.map((x) => x.mode)));
+    // the mock re-plays the three-step recording: a crash-free short run is still verified (or refused with a reason); either way the result is keyed by board
+    ok(U.O.results.classic && ['sent', 'rejected'].includes(U.O.results.classic.status), 'the answer is kept under its board: ' + JSON.stringify(U.O.results.classic));
+    // standing: rows from the board only; a guest's run "would place", with the points to the next row
+    hook = async (u) => (u.pathname === '/rest/v1/mode_board' && /score=gt/.test(u.search) ? resp(200, [{ display_name: 'P51', score: 120 }]) : u.pathname === '/rest/v1/mode_board' ? resp(200, Array.from({ length: 12 }, (_, i) => ({ display_name: 'P' + (i + 1), score: 1000 - i * 50, dist: 1, time_s: 1 }))) : null);
+    await U.O.signOut();
+    const g = await U.O.standing('hardcore', 830, true);
+    ok(g.top.length === 10 && g.would === 5 && g.next && g.next.name === 'P4' && g.next.gap === 21 && g.near.some((r) => r.run && r.score === 830) && !g.mine, 'a guest sees where the run would place and the points to the next player: ' + JSON.stringify({ would: g.would, next: g.next }));
+    U.O.boards = {};
+    const low = await U.O.standing('hardcore', 10, true);
+    ok(low.would === 13 && low.next.name === 'P12', 'a score below every row places after them: ' + JSON.stringify({ would: low.would, next: low.next }));
+    hook = null;
+    // a signed-in player's verified bests come from my_scores (the same on every device)
+    await U.O.signIn('Tester_9', 'a fine password'); await settle();
+    const other = tab('http://localhost:8000/index.html?online=local');
+    await other.O.signIn('tester_9', 'a fine password'); await settle(); await other.O.syncMine();
+    ok(JSON.stringify(other.O.my) === JSON.stringify(U.O.my), 'two sign-ins of one account see the same verified scores: ' + JSON.stringify(other.O.my));
+    await U.O.deleteAccount(); hook = null; for (const t of tabs) t.listeners = {};
+  }
+
   finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

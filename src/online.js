@@ -1,4 +1,5 @@
-// Online Daily leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md). Entirely optional: playing never needs
+// Online leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md): the Daily Challenge board and, since 1.17, a
+// board for every other ranked mode (Classic, Hardcore, Time Trial per duration, Rooftop, No-Jump, Precision, Weekly). Entirely optional: playing never needs
 // it, and with no backend configured it stays off and nothing online is shown. It talks to a Supabase project (or the
 // local mock, server/mock.js) with plain fetch, only when the player opens the online board, signs in, or finishes a
 // Daily run while online play is set up. Every failure falls back silently to offline; queued runs wait in localStorage.
@@ -68,6 +69,7 @@ const Online = {
     // the account is looked up whenever it is unknown, queued runs or not: sending waits for it (pass CB b-L1)
     if (!took && Online.signedIn() && !Online.st.session.uid) setTimeout(() => Online.whoami(), 1500); // an earlier look-up failed
     else if (Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 1500); // (it then schedules any later retry itself)
+    if (!took && Online.signedIn() && Online.st.session.uid) setTimeout(() => Online.syncMine(), 2000); // this account's verified bests, from any device
     return true;
   },
   enabled() { return !!Online.api; },
@@ -183,6 +185,7 @@ const Online = {
       else if (/^eyJ/.test(A.key)) h.authorization = 'Bearer ' + A.key;
       if (extra) Object.assign(h, extra);
       const r = await fetch(A.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', cache: 'no-store' });
+      Online.lastOk = Date.now(); // the service answered (the boards say when they are unavailable)
       const txt = await r.text(); let data = null;
       try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = null; }
       return { status: r.status, data };
@@ -235,6 +238,64 @@ const Online = {
     const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
     Online.save();
+  },
+
+  // ---- username accounts (1.17): created by the create-account Edge Function (no e-mail address; the sign-in name maps
+  // to an address on a reserved, undeliverable domain), then signed in with Supabase Auth's password grant
+  USER_RE: /^[A-Za-z0-9_-]{3,20}$/,
+  loginEmail(u) { return String(u).trim().toLowerCase() + '@players.prism-descent.invalid'; },
+  checkUser(u, pw) {
+    u = String(u || '').trim();
+    if (!Online.USER_RE.test(u)) return 'Usernames are 3–20 letters, digits, dashes or underscores.';
+    if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
+    if (typeof pw !== 'string' || pw.length < 8) return 'Use a password of at least 8 characters.';
+    if (pw.length > 64) return 'Use a password of at most 64 characters.';
+    return '';
+  },
+  async signIn(username, password) {
+    const bad = Online.checkUser(username, password); if (bad) return { ok: false, msg: bad };
+    try {
+      const r = await Online.req('POST', '/auth/v1/token?grant_type=password', { email: Online.loginEmail(username), password });
+      if (r.status === 200 && r.data && r.data.access_token) {
+        Online.results = {}; Online.boards = {}; Online.my = {};
+        Online.setSession(r.data, true); Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
+        Online.whoami();
+        return { ok: true, msg: 'Signed in.' };
+      }
+      if (r.status === 400 || r.status === 401) return { ok: false, msg: 'Wrong username or password.' };
+      if (r.status === 429) return { ok: false, msg: 'Too many attempts. Try again in a few minutes.' };
+      return { ok: false, msg: 'The online service could not sign you in. Try again later.' };
+    } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }
+  },
+  async createAccount(username, password) {
+    const bad = Online.checkUser(username, password); if (bad) return { ok: false, msg: bad };
+    try {
+      const r = await Online.req('POST', '/functions/v1/create-account', { username: String(username).trim(), password });
+      if (r.status === 200 && r.data && r.data.ok) return Online.signIn(username, password).then((x) => (x.ok ? { ok: true, msg: 'Account created. You are signed in.' } : { ok: false, msg: 'Account created; signing in failed: ' + x.msg }));
+      if (r.status === 409) return { ok: false, msg: 'That username is taken. Choose another.' };
+      if (r.status === 429) return { ok: false, msg: 'Too many new accounts from this network. Try again in an hour.' };
+      if (r.status === 400) return { ok: false, msg: 'Usernames are 3–20 letters, digits, dashes or underscores; passwords 8–64 characters.' };
+      return { ok: false, msg: 'The online service could not create the account. Try again later.' };
+    } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }
+  },
+  // the signed-in player's own verified bests and ranks on every board (my_scores), so they follow the account to any
+  // device: { boardKey: { score, rank } } for this course version
+  my: {},
+  async syncMine() {
+    if (!Online.enabled() || !Online.signedIn() || !Online.uid() || Online._syncing) return false;
+    Online._syncing = true; const sid = Online.st.session.sid;
+    try {
+      // a plain request: a refused token here never signs anyone out (the sends and the look-up deal with that); an
+      // expiring session is refreshed first as for any other request
+      if (Online.st.session.exp && Date.now() > Online.st.session.exp - 60e3) await Online.refresh();
+      if (!(Online.st.session && Online.st.session.sid === sid)) return false;
+      const r = await Online.req('POST', '/rest/v1/rpc/my_scores', {}, true);
+      if (!(Online.st.session && Online.st.session.sid === sid) || r.status !== 200 || !Array.isArray(r.data)) return false;
+      const m = {};
+      for (const x of r.data) if (x && typeof x.board === 'string' && x.gen === COURSE_GEN) m[x.board] = { score: Math.max(0, Math.floor(Number(x.score) || 0)), rank: Math.max(1, Math.floor(Number(x.rank) || 1)) };
+      Online.my = m; Online.myAt = Date.now(); Online.emit();
+      return true;
+    } catch (e) { return false; } finally { Online._syncing = false; }
   },
 
   // ---- sign-in by email link. The link returns to the game with the session in the URL fragment.
@@ -293,7 +354,7 @@ const Online = {
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       // the name look-up failed: asked again later (the board's "(you)" and the name field need it: pass CE b-L4)
       else if (p.status !== 200) Online.nameLater(sid, 0);
-      Online._who = false; Online.save(); Online.emit(); Online.flush();
+      Online._who = false; Online.save(); Online.emit(); Online.flush(); Online.syncMine();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
   },
@@ -339,7 +400,7 @@ const Online = {
     }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
-    Online.results = {}; Online.boards = {}; Online.st.pending = 0;
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0;
     // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
     // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
@@ -361,40 +422,63 @@ const Online = {
     const cur = Online.st.session;
     if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
     Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
-    Online.results = {}; Online.boards = {}; Online.save(); Online.emit();
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
 
-  // ---- Daily submissions: the best run of each day waits in the queue until it is sent (signed in and online)
-  eligible(run) { return Online.enabled() && run && run.mode === 'daily' && run.rec && !run.rec.full && !run.debugUsed && run.rec.inputs.length > 1; },
+  // ---- submissions: the best run of each board waits in the queue until it is sent (signed in and online). A board key
+  // is the day ('2026-12-18') for the Daily Challenge, else the mode, 'timetrial-<s>' or 'weekly-<week>'
+  // (a run on a chosen course, a seed link or Same seed, is not ranked: run.seeded)
+  RANKED: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'], // as RANKED_MODES (modes.js)
+  boardOf(run) {
+    if (!run) return null;
+    if (run.mode === 'daily') return run.dailyKey;
+    if (!(typeof RANKED_MODES !== 'undefined' ? RANKED_MODES : Online.RANKED).includes(run.mode)) return null;
+    if (run.mode === 'weekly') return 'weekly-' + run.weekKey;
+    if (run.mode === 'timetrial') return 'timetrial-' + run.timeLimit;
+    return run.mode;
+  },
+  isDay(k) { return /^\d{4}-\d{2}-\d{2}$/.test(String(k)); },
+  kOf(e) { return e.board || e.day; }, // a queued run's board (runs queued before 1.17 are all Daily)
+  label(k) {
+    if (Online.isDay(k)) return k === localDateKey() ? "Today's Daily Challenge" : 'Daily Challenge ' + k;
+    if (/^weekly-/.test(k)) return 'Weekly Challenge ' + k.slice(7).replace(/^\d{4}-/, '');
+    return Modes.label(k);
+  },
+  eligible(run) { return Online.enabled() && run && !!Online.boardOf(run) && run.competitive !== false && !run.seeded && run.rec && !run.rec.full && !run.debugUsed && run.rec.inputs.length > 1; },
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
+  // a queued run still worth sending: a Daily run of today or yesterday; another mode's run for a week (the Weekly board
+  // closes with its week on the server)
+  fresh(x) { if (!x.board) return Online.recent(x.day); const w = new Date(); w.setDate(w.getDate() - 7); return x.day >= localDateKey(w); },
   // results (sent / below / kept…) belong to the sign-in they were made under: another account's verified best must
   // not keep this account's run from being sent (another tab signed in, or a refresh adopted it: pass CD b-L1)
   ownResults() {
     // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
     // send) are kept when someone signs in
     const s = Online.st && Online.st.session, k = s ? String(s.sid || '') : '';
-    if (Online._resK && k !== Online._resK) { Online.results = {}; Online.boards = {}; }
+    if (Online._resK && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; }
     Online._resK = k;
   },
   submit(run, score) {
     if (!Online.eligible(run)) return false;
     Online.ownResults();
-    const e = { day: run.dailyKey, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
+    const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
+    if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
+    const K = Online.kOf(e);
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
     // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
     // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
-    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
-    const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
-    const res = Online.results[e.day];
+    const same = (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
+    const q = Online.st.queue.filter(Online.fresh), old = q.find(same);
+    const res = Online.results[K];
     // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
     // may be refused by an updated server, and the new one would be lost with it (pass CH b-F1)
-    if (old && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[e.day] = Object.assign({}, res, { status: 'kept', run: score }); }
+    if (old && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[K] = Object.assign({}, res, { status: 'kept', run: score }); }
     else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
-       Online.results[e.day] = Object.assign({}, res, { status: 'below', run: score }); }
-    else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online.results[e.day] = { status: 'queued', run: score }; }
-    Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
+       Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
+    else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online.results[K] = { status: 'queued', run: score }; }
+    Online.st.queue = Online.st.queue.filter(Online.fresh);
     Online.save(); Online.emit(); Online.flush();
     return true;
   },
@@ -402,7 +486,7 @@ const Online = {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
     Online.ownResults();
     if (!Online.lease()) { Online.wakeAt(Number((Store.get(Online.LOCK, null) || {}).until) || 0); return; } // another tab is sending: look again when its lock ends (pass CB b-L3)
-    Online.busy = true;
+    Online.busy = true; let sent = false;
     try {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
       const mine = Online.mine;
@@ -411,7 +495,7 @@ const Online = {
       const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at)); };
       for (;;) {
         if (!Online.signedIn()) break;
-        Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
+        Online.st.queue = Online.st.queue.filter(Online.fresh);
         const e = Online.st.queue.find((x) => mine(x) && !(Number(x.retryAt) > Date.now())); if (!e) break;
         if (!Online.uid()) { Online.whoami(); break; } // the account is not known yet: look it up (once), sending follows it (pass CB b-L1)
         if (!Online.lease()) break;
@@ -419,7 +503,11 @@ const Online = {
         // a refresh may adopt another tab's session for a different account: never send this run with it (pass BZ b-5)
         if (e.uid && Online.st.session && Online.st.session.exp && Date.now() > Online.st.session.exp - 60e3) { await Online.refresh(); if (Online.uid() !== e.uid) break; }
         const sid0 = Online.st.session && Online.st.session.sid;
-        try { r = await Online.authed('POST', '/functions/v1/submit-daily', Object.assign({ day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }, e.sim ? { sim: e.sim } : {})); } catch (x) { r = null; }
+        const K = Online.kOf(e);
+        const body = e.board ? { mode: e.mode, seed: e.seed, tt: e.tt, week: e.week, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }
+          : { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore };
+        if (e.sim) body.sim = e.sim;
+        try { r = await Online.authed('POST', e.board ? '/functions/v1/submit-run' : '/functions/v1/submit-daily', body); } catch (x) { r = null; }
         // the answer belongs to the sign-in that sent it: if another one was stored meanwhile (another tab), it is not
         // written into that sign-in's results (pass CE b-L1)
         Online.ownResults(); const R = Online.st.session && Online.st.session.sid === sid0 ? Online.results : {};
@@ -427,7 +515,7 @@ const Online = {
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
-          || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
+          || Online.st.queue.find((x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
         // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any
         // other 5xx from the gateway or runtime (502/503/504 pages, a boot error during a redeploy: pass CO b-2)
@@ -435,35 +523,36 @@ const Online = {
         if (counted) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
         if (!r || (r.status >= 500 && (!counted || e.fails < Online.MAX_FAILS)) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
-          if (R[e.day]) { R[e.day].status = 'queued'; delete R[e.day].wait; }
+          if (R[K]) { R[K].status = 'queued'; delete R[K].wait; }
           break;
         }
         if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
-        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[e.day]) R[e.day].status = 'queued'; break; } // (pass CA b-2)
+        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[K]) R[K].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
         // the server runs other game logic (pass CG b1): a server behind this page keeps the run until it is updated (or the
         // day closes); a page behind the server can never be ranked: the player is told to reload
         if (r.status === 409 && r.data && r.data.error === 'update') {
           // the day's result shown is another run's (one of this version, waiting or sent): it is not overwritten (pass CJ b-F4)
-          const other = R[e.day] && R[e.day].run !== e.clientScore;
+          const other = R[K] && R[K].run !== e.clientScore;
           if (Online.newer(e.version, r.data.version)) {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
-            if (!other) R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' });
+            if (!other) R[K] = Object.assign({}, R[K], { status: 'queued', run: e.clientScore, wait: 'update' });
             continue; // its wait set, other runs due now are still tried (one the server's version accepts: pass CK b-P4-1)
           }
           drop(e); Online.save();
-          if (!other) R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
+          if (!other) R[K] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
           continue;
         }
         drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
-        if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
+        if (r.status >= 500) { R[K] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
-        R[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+        R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
-        delete Online.boards[e.day];
+        delete Online.boards[K];
+        if (r.status === 200 && d.ok) sent = true;
       }
-    } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); Online.wake(); }
+    } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); Online.wake(); if (sent) Online.syncMine(); } // the ranks of every board follow a verified run
   },
   // a run waiting after a failed send is tried again when its wait ends, without needing a page load, another run or
   // a tab event (pass BY b-1); one timer, at most every 30 min (the longest wait)
@@ -487,28 +576,74 @@ const Online = {
     clearTimeout(Online._wakeT); Online._wakeAtT = t;
     Online._wakeT = setTimeout(() => { Online._wakeT = null; Online.flush(); }, clamp(t - Date.now() + 250, 250, 1800e3));
   },
+  // one board's rows (the public views: display names and scores only), best first; anyone may read them
+  boardPath(k) {
+    return (Online.isDay(k) ? '/rest/v1/daily_board?day_key=eq.' : '/rest/v1/mode_board?board=eq.') + encodeURIComponent(k) + '&gen=eq.' + encodeURIComponent(COURSE_GEN);
+  },
+  rowsOf(data) { return data.map((x) => ({ name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 })); },
   async board(day, force) {
     const c = Online.boards[day];
     if (c && !force && Date.now() - c.at < 30e3) return c.rows;
-    const r = await Online.req('GET', '/rest/v1/daily_board?day_key=eq.' + encodeURIComponent(day) + '&gen=eq.' + encodeURIComponent(COURSE_GEN) + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
+    const r = await Online.req('GET', Online.boardPath(day) + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
     if (r.status !== 200 || !Array.isArray(r.data)) throw new Error('board ' + r.status);
-    const rows = r.data.slice(0, 50).map((x) => ({ name: cpSlice(x.display_name || '?', 24), score: Math.max(0, Math.floor(Number(x.score) || 0)), dist: Math.floor(Number(x.dist) || 0), time: Number(x.time_s) || 0 }));
+    const rows = Online.rowsOf(r.data.slice(0, 50));
     Online.boards[day] = { rows, at: Date.now() };
     return rows;
   },
-  // the results-screen line for a finished Daily run
+  meName() { return Online.signedIn() && Online.st.name ? Online.st.name.toLowerCase() : null; }, // names are unique (any case)
+  // where a score stands on board k, from the real board only (nothing is made up): the top 10, the player's own
+  // verified row when signed in, and the rows next to the position. score: this run's score (a guest's, or a run not sent).
+  //   { top, mine: { rank, score, verified } | null, near: [{ rank, name, score, me, run }], next: { name, score, gap } | null,
+  //     would: rank this score would take (unverified, said as such) | null, total: rows read, more: the board may hold more }
+  async standing(k, score, force) {
+    const rows = await Online.board(k, force), me = Online.meName();
+    const out = { top: rows.slice(0, 10).map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)), mine: null, near: [], next: null, would: null, total: rows.length, more: rows.length >= 50 };
+    const at = me ? rows.findIndex((r) => r.name.toLowerCase() === me) : -1;
+    const res = Online.results[k], my = Online.my[k];
+    if (at >= 0) out.mine = { rank: at + 1, score: rows[at].score, verified: true };
+    else if (res && res.status === 'sent' && Number.isFinite(res.best)) out.mine = { rank: res.rank || null, score: res.best, verified: true };
+    else if (my) out.mine = { rank: my.rank, score: my.score, verified: true };
+    const ref = out.mine ? out.mine.score : score;
+    if (!Number.isFinite(ref)) return out;
+    if (at >= 0) {
+      for (let i = Math.max(0, at - 2); i <= Math.min(rows.length - 1, at + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: i === at }, rows[i]));
+      if (at > 0) out.next = { name: rows[at - 1].name, score: rows[at - 1].score, gap: rows[at - 1].score - rows[at].score + 1 };
+    } else {
+      // where ref would sit among the rows read (ties: an earlier verified run stays ahead)
+      let pos = rows.findIndex((r) => r.score < ref); if (pos < 0) pos = rows.length;
+      if (pos < rows.length || !out.more) {
+        if (!out.mine) out.would = pos + 1;
+        for (let i = Math.max(0, pos - 2); i < Math.min(rows.length, pos + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: false }, rows[i]));
+        out.near.splice(Math.min(2, pos), 0, { rank: out.mine ? out.mine.rank : pos + 1, name: out.mine ? Online.st.name || 'You' : 'This run', score: ref, me: true, run: !out.mine });
+        if (pos > 0) out.next = { name: rows[pos - 1].name, score: rows[pos - 1].score, gap: rows[pos - 1].score - ref + 1 };
+      } else {
+        // below the 50 read: the two rows just above it, asked for directly
+        try {
+          const r = await Online.req('GET', Online.boardPath(k) + '&score=gt.' + Math.floor(ref) + '&order=score.asc,verified_at.desc&limit=2&select=display_name,score,dist,time_s');
+          if (r.status === 200 && Array.isArray(r.data) && r.data.length) {
+            const above = Online.rowsOf(r.data).reverse();
+            for (const a of above) out.near.push(Object.assign({ rank: null, me: false }, a));
+            out.next = { name: above[above.length - 1].name, score: above[above.length - 1].score, gap: above[above.length - 1].score - ref + 1 };
+          }
+        } catch (e) { /* the top 10 is still shown */ }
+        out.near.push({ rank: out.mine ? out.mine.rank : null, name: out.mine ? Online.st.name || 'You' : 'This run', score: ref, me: true, run: !out.mine });
+      }
+    }
+    return out;
+  },
+  // the results-screen line for a finished ranked run (day: its board key)
   statusText(day) {
     Online.ownResults();
     const r = Online.results[day];
     if (!r) return '';
+    const when = Online.isDay(day) ? 'today' : 'on this board';
     // the rank is the player's best run's: said with the best when this run is below it (pass CE b-L3)
-    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best today ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.flagged ? ' · flagged for review' : ''}`;
-    if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
-    if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
+    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best ${when} ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} ${when}` : ''}${r.flagged ? ' · flagged for review' : ''}`;
+    if (r.status === 'below') return `Online: your verified best ${when} is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
+    if (r.status === 'kept') return `Online: a better run ${Online.isDay(day) ? 'of today' : 'on this board'} is waiting to be sent`;
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
     if (r.wait === 'update') return 'Online: waiting for the leaderboard to update to this version (the run is kept)';
-    if (Online.signedIn()) return 'Online: waiting to send this run (it is sent when the service is reachable)';
-    // where an emailed link cannot finish, no prompt to sign in here (pass CL b-P4)
-    return typeof UI !== 'undefined' && UI.linkBlocked && UI.linkBlocked() ? 'Online: this run is not ranked; sign-in links cannot finish here (Settings → Online says why)' : 'Online: sign in (Settings → Online) to rank this run';
+    if (Online.signedIn()) return r.status === 'queued' && Online.busy ? 'Online: sending this run for verification…' : 'Online: waiting to send this run (it is sent when the service is reachable)';
+    return 'Online: not ranked yet. Sign in or create an account to send this run for verification (it is kept on this device for now).';
   },
 };

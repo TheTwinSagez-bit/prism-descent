@@ -77,9 +77,38 @@ reset role;
 insert into auth.users (id, email) values ('99999999-aaaa-4000-8000-000000000002', 'd@example.invalid');
 insert into auth.users (id, email) values ('99999999-0000-4000-8000-000000000001', 'c@example.invalid');
 insert into r select 'sign-up survives a default-name clash (BV4)', (select display_name = 'P-9999999900004000' from public.profiles where id = '99999999-0000-4000-8000-000000000001');
+-- 1.17: mode boards, the first name of a username account, the sign-up limit, the player's own scores
+set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$ begin begin insert into public.mode_scores (user_id, board, gen, score, dist, time_s, seed, inputs_hash) values (auth.uid(), 'classic', '1.9', 1, 1, 1, 'ABCDEFGH', 'x'); insert into r values ('players cannot write mode scores', false); exception when insufficient_privilege then insert into r values ('players cannot write mode scores', true); end; end $$;
+do $$ begin begin perform public.record_mode_score(auth.uid(), 'classic', '1.9', 1, 1, 1, 'ABCDEFGH', '', 'x', false); insert into r values ('players cannot call the mode score function', false); exception when insufficient_privilege then insert into r values ('players cannot call the mode score function', true); end; end $$;
+do $$ begin begin perform public.allow_signup('x', 5, 200); insert into r values ('players cannot call the sign-up limit', false); exception when insufficient_privilege then insert into r values ('players cannot call the sign-up limit', true); end; end $$;
+do $$ begin begin perform public.name_new_account(auth.uid(), 'Stolen'); insert into r values ('players cannot name accounts', false); exception when insufficient_privilege then insert into r values ('players cannot name accounts', true); end; end $$;
+reset role;
+insert into auth.users (id, email) values ('44444444-4444-4444-4444-444444444444', 'neo@players.prism-descent.invalid');
+set role service_role;
+insert into r select 'mode score stored and ranked', (select best = 800 and rank = 1 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'classic', '1.9', 800, 300, 40, 'ABCDEFGH', '1.17.0', 'm1', false));
+insert into r select 'a lower mode score keeps the best', (select best = 800 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'classic', '1.9', 100, 30, 4, 'HGFEDCBA', '1.17.0', 'm2', false));
+insert into r select 'second player ranked below on the mode board', (select best = 500 and rank = 2 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'classic', '1.9', 500, 200, 30, 'ABCDEFGH', '1.17.0', 'm3', false));
+insert into r select 'boards are separate per mode, duration and week', (select rank = 1 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'timetrial-60', '1.9', 50, 20, 60, 'ABCDEFGH', '1.17.0', 'm4', false)) and (select rank = 1 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'weekly-2026-W51', '1.9', 60, 20, 6, 'WEEKLY', '1.17.0', 'm5', false));
+do $$ begin begin perform public.record_mode_score('22222222-2222-2222-2222-222222222222', 'zen', '1.9', 50, 20, 60, 'ABCDEFGH', '1.17.0', 'm6', false); insert into r values ('unknown boards are refused', false); exception when check_violation then insert into r values ('unknown boards are refused', true); end; end $$;
+insert into r select 'sign-up limit: 2 per caller', (select bool_and(public.allow_signup('ip1', 2, 3)) from generate_series(1, 2)) and not public.allow_signup('ip1', 2, 3);
+insert into r select 'sign-up limit: 3 in total', public.allow_signup('ip2', 2, 3) and not public.allow_signup('ip3', 2, 3);
+do $$ begin perform public.name_new_account('44444444-4444-4444-4444-444444444444', 'Neo_1'); insert into r values ('a new account gets its username as display name', (select display_name = 'Neo_1' from public.profiles where id = '44444444-4444-4444-4444-444444444444')); end $$;
+do $$ begin begin perform public.name_new_account('44444444-4444-4444-4444-444444444444', 'prism ace'); insert into r values ('a username another player shows is refused', false); exception when unique_violation then insert into r values ('a username another player shows is refused', true); end; end $$;
+reset role;
+set role anon;
+insert into r select 'anon reads a mode board in order, names and scores only', (select string_agg(display_name || ':' || score, ',' order by score desc, verified_at) = 'Prism Ace:800,Player-22222222:500' from public.mode_board where board = 'classic' and gen = '1.9')
+  and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'mode_board' and column_name in ('user_id', 'flagged', 'inputs_hash', 'seed'));
+do $$ begin begin perform * from public.mode_scores; insert into r values ('mode scores table not readable', false); exception when insufficient_privilege then insert into r values ('mode scores table not readable', true); end; end $$;
+do $$ begin begin perform public.my_scores(); insert into r values ('my_scores needs an account', false); exception when insufficient_privilege then insert into r values ('my_scores needs an account', true); end; end $$;
+do $$ begin begin perform * from public.signup_log; insert into r values ('sign-up log is private', false); exception when insufficient_privilege then insert into r values ('sign-up log is private', true); end; end $$;
+reset role;
+set role authenticated; set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+insert into r select 'my_scores: only the caller''s own scores, with ranks', (select string_agg(board || ':' || score || '#' || rank, ',' order by board) from public.my_scores() where board not like '2%') = 'classic:500#2,timetrial-60:50#1,weekly-2026-W51:60#1';
+reset role;
 -- deleting the account removes its profile, scores and log
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
-insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');
+insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.mode_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');
 -- the trigger functions are not callable through the API (Supabase security advisor); the triggers still fire (above)
 insert into r select 'trigger functions are not executable by anon or authenticated', not (has_function_privilege('anon', 'public.handle_new_user()', 'execute') or has_function_privilege('authenticated', 'public.handle_new_user()', 'execute') or has_function_privilege('anon', 'public.profiles_reserved_names()', 'execute') or has_function_privilege('authenticated', 'public.profiles_reserved_names()', 'execute'));
 -- a check that comes out NULL (e.g. a row the role cannot see) is a failure, not a pass that is left uncounted

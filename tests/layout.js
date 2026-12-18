@@ -308,20 +308,31 @@ function audit(o) {
     await ctx.close();
     return r.m || r.p ? ['Fullscreen buttons shown without a Fullscreen API: ' + JSON.stringify(r)] : [];
   });
-  // the Online settings tab (shown only with the online service on: the local mock here), portrait and landscape
-  for (const [w, h] of [[390, 844], [844, 390]]) await extra(`online-tab-${w}x${h}`, async () => {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true });
+  // the online screens (shown only with the online service on: the local mock here, not running, so boards say they are
+  // unavailable): the menu's account line and buttons, the account screen, Online leaderboards, Settings → Online and the
+  // results of a ranked run with its online side, on a phone (portrait, landscape, small) and a desktop
+  for (const [w, h, phone] of [[390, 844, 1], [844, 390, 1], [360, 640, 1], [1280, 720, 0]]) await extra(`online-${w}x${h}`, async () => {
+    const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } });
     const page = await ctx.newPage();
-    try { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } catch (e) { /* older Chromium */ }
+    try { if (phone) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } } catch (e) { /* older Chromium */ }
     await page.goto('file://' + FILE + '?online=local');
     await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
-    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; UI.show('settings', { tab: 'online' }); });
-    await page.waitForTimeout(400);
-    const probs = await page.evaluate(audit, { touch: true, touchOnly: true });
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-tab-${w}x${h}.png`) });
-    const tab = await page.evaluate(() => !!document.querySelector('#ui input[type=email]'));
+    const probs = [];
+    const screens = [["UI.show('menu')", '#nav-account', '#nav-online', '#nav-daily'], ["UI.show('settings', { tab: 'online' })", '#online-signin'], ["UI.show('account')", '#acct-user', '#acct-submit'],
+      ["UI.show('account', { tab: 'create' })", '#acct-pass2'], ["UI.show('online')", '#online-play', '.online-board'],
+      ["Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); Main.update(1 / 60); Main.endRun('crash')", '#res-retry', '#res-menu', '.res-online', '.res-online #nav-account, .res-online .acct-chip .btn']];
+    for (const [js, ...want] of screens) {
+      await page.evaluate(new Function('Save.data.settings.tutorialDone = true; UI.toast = () => {};' + js));
+      await page.waitForTimeout(500);
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => js.slice(0, 40) + ': ' + x));
+      for (const sel of want) if (!(await page.evaluate((q) => !!document.querySelector('#ui ' + q.split(', ').join(', #ui ')), sel))) probs.push(js.slice(0, 40) + ': missing ' + sel);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-${screens.findIndex((x) => x[0] === js)}.png`) });
+    }
+    // Restart is on screen without scrolling at the top of the results, whatever the online side holds
+    const rr = await page.evaluate(() => { const b = document.querySelector('#res-retry').getBoundingClientRect(); return b.bottom <= innerHeight + 0.5 && b.top >= -0.5; });
+    if (!rr) probs.push('Restart is not on screen on the results');
     await ctx.close();
-    return tab ? probs : ['the Online tab did not open'].concat(probs);
+    return probs;
   });
   // embedded in a page on a phone (an iframe that fills a mobile page, as an in-app browser or a site embed shows it)
   await extra('embedded-390x844', async () => {

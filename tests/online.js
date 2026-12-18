@@ -109,5 +109,59 @@ ok(del.status === 200 && call('GET', '/auth/v1/user', tokA).status === 401 && ca
 const A3 = signIn('a@example.com'), uidA3 = call('GET', '/auth/v1/user', A3.access).data.id;
 ok(uidA3 !== uidA, 'signing in again after deletion is a new account');
 
+// --- 1.17: username accounts, a board for every ranked mode, the player's own scores
+{
+  const mk = (u, pw) => call('POST', '/functions/v1/create-account', null, { username: u, password: pw });
+  const login = (u, pw) => call('POST', '/auth/v1/token?grant_type=password', null, { email: u.toLowerCase() + '@players.prism-descent.invalid', password: pw });
+  ok(mk('Runner_1', 'correct horse').status === 200, 'a username account is created without an e-mail address');
+  call('PATCH', '/rest/v1/profiles?id=eq.' + uidB, B.access, { display_name: 'Bobby' });
+  ok(mk('runner_1', 'other pass 1').status === 409 && mk('bobby', 'whatever12').status === 409, 'a username taken (any case, or shown by another player) is refused');
+  ok(mk('a b', 'whatever12').status === 400 && mk('Player-ABCDEF12', 'whatever12').status === 400 && mk('okname', 'short').status === 400, 'bad usernames and short passwords are refused');
+  ok(login('Runner_1', 'wrong pass').status === 400, 'a wrong password is refused');
+  const L = login('RUNNER_1', 'correct horse'); ok(L.status === 200 && L.data.access_token, 'signing in by username (any case) and password');
+  const tok = L.data.access_token, wk = G.isoWeekKey(new Date(clock));
+  ok(call('GET', '/rest/v1/profiles?id=eq.' + L.data.user.id + '&select=display_name', tok).data[0].display_name === 'Runner_1', 'the username is the display name');
+  function recordMode(mode, extra, steps) {
+    const S2 = JSON.parse(JSON.stringify(S)); if (extra.tt) S2.timeTrial = extra.tt;
+    const run = G.createRun(mode, S2, extra.seed || null, { week: extra.week }), st = run.st, ev = [], fx = [], rng = G.RNG('m-' + mode), out = ['*' + String.fromCharCode(0x30 + 20, 0x33)];
+    const cap = run.timeLimit ? run.timeLimit * 120 : steps;
+    for (let i = 0; i < Math.min(steps, cap) && st.alive; i++) {
+      const jump = G.Bot.wantJump(st, run.P); if (jump) G.Physics.requestJump(st); st.drop = false;
+      const q = G.RunRec.quant(G.Bot.steer(st, run.P, true) + (rng.next() - 0.5) * 0.4);
+      out.push(G.RunRec.enc(q, jump ? 1 : 0)); G.RunSim.step(run, q / 20, { lethal: run.lethal, sens: 1 }, ev, fx); fx.length = 0;
+      G.Track.ensure(st.s + 200); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+    }
+    G.RunSim.clock(run); if (run.timeLimit && st.alive && out.length - 1 >= cap) run.time = run.timeLimit;
+    return { inputs: out.join(''), score: G.Scoring.score(run) };
+  }
+  const subRun = (t, body) => call('POST', '/functions/v1/submit-run', t, Object.assign({ gen: G.COURSE_GEN, version: G.VERSION, sim: G.SIM_REV }, body));
+  const c1 = recordMode('classic', { seed: 'ABCDEFGH' }, 120 * 25);
+  const rc = subRun(tok, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score });
+  ok(rc.status === 200 && rc.data.board === 'classic' && rc.data.score === c1.score && rc.data.rank === 1 && !rc.data.flagged, 'a Classic run is verified and ranked on the Classic board: ' + JSON.stringify(rc.data));
+  const t1 = recordMode('timetrial', { seed: 'HGFEDCBA', tt: 30 }, 120 * 40);
+  const rt = subRun(tok, { mode: 'timetrial', tt: 30, seed: 'HGFEDCBA', inputs: t1.inputs, clientScore: t1.score });
+  ok(rt.status === 200 && rt.data.board === 'timetrial-30' && rt.data.score === t1.score, 'a Time Trial run goes on its duration\'s board: ' + JSON.stringify(rt.data));
+  const w1 = recordMode('weekly', { week: wk }, 120 * 20);
+  const rw = subRun(tok, { mode: 'weekly', week: wk, inputs: w1.inputs, clientScore: w1.score });
+  ok(rw.status === 200 && rw.data.board === 'weekly-' + wk && rw.data.score === w1.score, 'a Weekly run goes on its week\'s board: ' + JSON.stringify(rw.data));
+  ok(subRun(tok, { mode: 'classic', seed: 'my-word', inputs: c1.inputs, clientScore: c1.score }).data.error === 'bad seed', 'a chosen (non-random) seed is not ranked');
+  ok(subRun(tok, { mode: 'zen', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: 1 }).status === 422, 'modes without a board are refused');
+  ok(subRun(tok, { mode: 'weekly', week: '2020-W01', inputs: w1.inputs, clientScore: w1.score }).data.error === 'week closed', 'a closed week is refused');
+  ok(subRun(tok, { mode: 'timetrial', tt: 30, seed: 'HGFEDCBA', inputs: t1.inputs + t1.inputs.slice(4, 400), clientScore: 1 }).status === 422, 'a Time Trial recording past its clock is refused');
+  ok(subRun(null, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score }).status === 401, 'submitting needs an account');
+  const forged = subRun(B.access, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score + 9999 });
+  ok(forged.status === 200 && forged.data.score === c1.score && forged.data.flagged, 'a forged claim is replaced by the verified score and flagged');
+  const bd = call('GET', '/rest/v1/mode_board?board=eq.classic&gen=eq.' + G.COURSE_GEN + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
+  ok(bd.status === 200 && bd.data.length === 2 && bd.data[0].display_name === 'Runner_1' && !('user_id' in bd.data[0]), 'guests read a mode board: names and scores only');
+  const above = call('GET', '/rest/v1/mode_board?board=eq.classic&gen=eq.' + G.COURSE_GEN + '&score=gt.0&order=score.asc&limit=1&select=display_name,score');
+  ok(above.data.length === 1, 'score filters for the rows next to a position');
+  const mine = call('POST', '/rest/v1/rpc/my_scores', tok, {});
+  ok(mine.status === 200 && ['classic', 'timetrial-30', 'weekly-' + wk].every((k) => mine.data.some((x) => x.board === k && x.rank === 1)), 'my_scores returns the account\'s verified bests on every board: ' + JSON.stringify(mine.data));
+  ok(call('POST', '/rest/v1/rpc/my_scores', null, {}).status === 401, 'my_scores needs an account');
+  // the same account on a second device sees the same scores
+  const L2 = login('runner_1', 'correct horse'); ok(call('POST', '/rest/v1/rpc/my_scores', L2.data.access_token, {}).data.length === mine.data.length, 'a second sign-in (another device) gets the same verified scores');
+  ok(call('POST', '/functions/v1/delete-account', tok, {}).status === 200 && call('GET', '/rest/v1/mode_board?board=eq.classic').data.every((x) => x.display_name !== 'Runner_1') && login('Runner_1', 'correct horse').status === 400, 'deleting a username account removes its mode scores and sign-in');
+}
+
 console.log(`online: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

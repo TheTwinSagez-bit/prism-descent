@@ -40,4 +40,61 @@ function makeVerifier(G) {
     return out;
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, makeVerifier };
+// the Weekly Challenge weeks a player can be racing at time `now`: the ISO weeks of the open Daily days (local weeks
+// everywhere from UTC-12 to UTC+14, plus the same grace period)
+function openWeeks(G, now, graceH = 2) {
+  const weeks = new Set();
+  for (const d of openDays(now, graceH)) { const [y, m, dd] = d.split('-').map(Number); weeks.add(G.isoWeekKey(new Date(y, m - 1, dd))); }
+  return weeks;
+}
+// every ranked mode (1.17): sub = { mode, seed, tt (Time Trial seconds), week (Weekly), day (Daily), gen, sim, inputs,
+// clientScore }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
+// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'.
+const BOARD_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'weekly'];
+const SEED_RE = /^[A-HJ-NP-Z2-9]{8}$/; // the game's own random seeds (randomSeed): a chosen word is not a ranked course
+function makeRunVerifier(G) {
+  const daily = makeVerifier(G), base = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+  return function verifyRun(sub, now = Date.now()) {
+    const bad = (reason) => ({ ok: false, reason });
+    if (!sub || typeof sub !== 'object') return bad('malformed');
+    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) v.board = v.day; return v; }
+    const { mode, gen, inputs } = sub;
+    if (typeof mode !== 'string' || !BOARD_MODES.includes(mode)) return bad('bad mode');
+    if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
+    if (gen !== G.COURSE_GEN) return bad('course version');
+    const S = JSON.parse(JSON.stringify(base));
+    let board = mode, seed = null, week;
+    if (mode === 'timetrial') {
+      if (![30, 60, 90, 180].includes(sub.tt)) return bad('bad duration');
+      S.timeTrial = sub.tt; board = 'timetrial-' + sub.tt;
+    }
+    if (mode === 'weekly') {
+      week = sub.week;
+      if (typeof week !== 'string' || !/^\d{4}-W\d{2}$/.test(week)) return bad('bad week');
+      if (!openWeeks(G, now).has(week)) return bad('week closed');
+      board = 'weekly-' + week;
+    } else {
+      if (typeof sub.seed !== 'string' || !SEED_RE.test(sub.seed)) return bad('bad seed');
+      seed = sub.seed;
+    }
+    if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
+    const run = G.createRun(mode, S, seed, { week });
+    // a Time Trial ends when its clock runs out: no step after it may count (the game never simulates past it)
+    const cap = run.timeLimit ? Math.round(run.timeLimit * 120) : G.RunRec.MAX;
+    let steps = 0;
+    for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else steps++;
+    if (steps > cap) return bad('too long');
+    const played = G.RunRec.play(run, inputs);
+    if (played === null) return bad('bad inputs');
+    if (played < 1) return bad('empty recording');
+    if (!run.timeLimit && played >= G.RunRec.MAX && run.st.alive) return bad('too long');
+    if (run.timeLimit && played >= cap) run.time = run.timeLimit; // as the game ends it (main.js)
+    const score = G.Scoring.score(run);
+    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played,
+      ended: run.st.alive ? (run.timeLimit && played >= cap ? 'time' : 'quit') : run.st.cause };
+    for (const k of STATS) out[k] = run[k];
+    out.flagged = !Number.isFinite(sub.clientScore) || sub.clientScore !== score;
+    return out;
+  };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, BOARD_MODES };
