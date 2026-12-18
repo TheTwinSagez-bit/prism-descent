@@ -3,7 +3,7 @@
 Prism Descent is developed in continuous release cycles: audit → prioritise → implement → test → document → release → verify → reassess. The standing rules are in CLAUDE.md. This file says where things stand and what to do next.
 
 ## Current state
-- **Latest release:** v1.15.0, "Mid-ground towers" — after v1.14.1, "Review fixes: warning colours, streaks, online robustness, touch targets" — after v1.14.0, "Depth & Feedback: lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home screen" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
+- **Latest release:** v1.17.0, "Online for every ranked mode" (verified on the published site; see CHANGELOG). Before it: v1.15.0, "Mid-ground towers" — after v1.14.1, "Review fixes: warning colours, streaks, online robustness, touch targets" — after v1.14.0, "Depth & Feedback: lighting depth, readable hazards, pickup chains, speed streaks, earlier sectors, iPhone home screen" (see RELEASE_HISTORY.md). `main` is production, and GitHub Pages deploys every push.
 - **Open defects:** no P0 or P1. The P2/P3 list is in KNOWN_ISSUES.md.
 - **Tests:** `bash tests/run-all.sh` covers unit, reach, tunnels, stress, browser and deploy. Run the heavy suites one at a time.
 - **Pages deploys:** if `deploy-pages` fails with "Fetching artifact metadata failed" (a GitHub-side error), do **not** use "re-run failed jobs": a re-run finds two `github-pages` artifacts and fails again. Start a fresh run with `gh api -X POST repos/TheTwinSagez-bit/prism-descent/actions/workflows/deploy.yml/dispatches -f ref=main`.

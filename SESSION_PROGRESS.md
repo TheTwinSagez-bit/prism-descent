@@ -1,5 +1,13 @@
 # Session progress
 
+## Session 2026-12-18 d (owner: online visibility; results screen with online ranking)
+- **Built v1.17.0:** the menu account bar, Daily Challenge and Online leaderboards buttons, username accounts through the new `create-account` function (this removes the e-mail restriction with no owner step), verified boards for every ranked mode (`submit-run`), the redesigned results screen with live ranking, and `my_scores` sync.
+- **Live project:** two migrations applied. Four functions deployed (`submit-run` and `submit-daily` pinned to `d8320e3`).
+- **Verified:** the API check passed 39/39; the published site passed 13/13 in Chromium (CHANGELOG 1.17.0). The session's network was given the Pages host with the owner's approval.
+- **Defect found and fixed before release:** Space on the desktop menu opened the account screen. CI's deploy test caught it.
+- **Not verified:** real phones; the owner's cross-device check.
+- **Next:** regression pass CP on 1.17.0.
+
 ## Session 2026-12-18 c (owner: "complete the Supabase integration")
 - **Supabase access verified first (read-only):** one project, Prism Descent (`efcumtwepvqtwzhyepdy`), organisation Sagez Games, free plan, healthy, empty. No other project exists or was touched; no paid tool was used.
 - **Found:** Supabase retires the legacy `anon`/`service_role` keys at the end of 2026, and publishable keys are not JWTs: the client and the functions were changed first (tested).

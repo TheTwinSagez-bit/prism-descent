@@ -29,7 +29,16 @@ The online features are now part of the main menu and the results screen, and ev
   - Security: players cannot write mode scores or read the score tables.
   - Sync and deletion: `my_scores` returned every board for the signed-in player (what a second device sees). Deleting the account removed its scores.
   - Clean-up: the database was left empty afterwards.
-- **Not verified here:** real phones (no device in this environment) and the owner's own cross-device check.
+- **The published game itself** (https://thetwinsagez-bit.github.io/prism-descent/, v1.17.0 as served by GitHub Pages, opened in Chromium from the development container against the live project; `tools/public-check.js`): 13/13 passed.
+  - **Menu (desktop):** shows Sign in / Create account, Daily Challenge and Online leaderboards; Play keeps the first focus.
+  - **Guest:** read the live boards with no account (a tab for every ranked mode). A guest's Classic results showed the score, the personal best, Restart, Main menu and a sign-in offer.
+  - **From the results:** an account created there came straight back to the results, and the server verified the run at the game's own score and ranked it #1. Restart started at once while the board reloaded (5 ms).
+  - **Daily and menu:** a Daily run was verified and ranked, and the menu showed the name with "Signed in · verified scores sync to any device".
+  - **Second device:** a fresh browser profile at phone size with touch showed the menu buttons, signed in by username and listed the same verified bests. Its results screen kept Restart on screen with the online panel.
+  - **Clean-up:** the account was deleted through the game.
+  - **Errors:** no page errors and no failed or CORS-refused requests. The database was empty afterwards.
+- **Suites:** CI green on `987e81b` (logic, browser, layout, deploy). A local fresh-clone run passed every logic suite before the container restarted mid-browser-suite; the browser and layout suites passed in CI.
+- **Not verified here:** real phones (no device in this environment; phone sizes were emulated in Chromium) and the owner's own cross-device check.
 
 ## [1.16.1] — 2026-12-18 — Online leaderboard switched on
 
