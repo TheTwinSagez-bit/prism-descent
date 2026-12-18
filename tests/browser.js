@@ -14,7 +14,7 @@ const LIMIT = Number(process.env.TEST_TIMEOUT || 150000);
 const log = (line) => { results.push(line); console.log(line); };
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // local debugging: run only matching tests (and boot)
 // the long rendered simulations and on-screen pixel measurements (minutes each on the CI runner)
-const HEAVY = /mid-ground towers|instant start shows towers|moving platforms: chevrons|warning diamonds on screen|^soak:/;
+const HEAVY = /mid-ground towers|instant start shows towers|moving platforms: chevrons|warning diamonds on screen|^soak:|^bloom on High/;
 // CI runs the suite as two parallel jobs (v1.15.1's single job reached 55 of its 60 minutes): SHARD=heavy runs the tests
 // above, SHARD=rest the others; unset runs everything (boot runs in both)
 const SHARD = process.env.SHARD || '';
@@ -2323,6 +2323,30 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); return out;
     });
     ok(r.every(([u, d]) => u > 50 && Math.abs(u - d) <= 2.01) && r[1][0] > r[0][0], 'drawD follows the drawn distance on Low and High: ' + JSON.stringify(r));
+  });
+  // A2 assessment: High's bloom washed the near track out to white (tile detail lost); it now blooms coloured light and
+  // screen-blends, so the track keeps its panels while edges and the trail still glow
+  await t('bloom on High keeps the track readable: few clipped-white pixels, and bloom still adds glow (A2)', async () => {
+    const r = await page.evaluate(async () => {
+      const G = Save.data.settings.gfx, p0 = G.preset; Main.setTheme(PRESETS[0], false);
+      const shot = async () => { const img = new Image(); img.src = Render.screenshot(); await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height }; };
+      const L0 = Main.loop; Main.loop = () => requestAnimationFrame(Main.loop);
+      try {
+        G.preset = 'high'; Main.applySettings();
+        Main.startRun('classic', { instant: true, skipTutorial: true, seed: 'BASELINE-1' }); Main.autopilot = true; Main.run.invincible = true;
+        let n = 0; while (Main.run.st.s < 600 && n++ < 100000) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); }
+        const on = await shot(); Render.gfx.bloom = false; const off = await shot(); Render.gfx.bloom = true;
+        // the lower half of the picture (the near track)
+        let clip = 0, tot = 0, lift = 0;
+        for (let y = on.h >> 1; y < on.h; y += 2) for (let x = 0; x < on.w; x += 2) { const o = (y * on.w + x) * 4; tot++;
+          if (on.d[o] > 248 && on.d[o + 1] > 248 && on.d[o + 2] > 248) clip++; }
+        for (let o = 0; o < on.d.length; o += 16) lift += Math.max(0, on.d[o] + on.d[o + 1] + on.d[o + 2] - off.d[o] - off.d[o + 1] - off.d[o + 2]);
+        return { clip: +(clip / tot).toFixed(3), lift: Math.round(lift / (on.d.length / 16)) };
+      } finally { Main.loop = L0; Main.autopilot = false; Main.endRun('time'); G.preset = p0; Main.applySettings(); }
+    });
+    ok(r.clip < 0.05, 'under 5 % of the near track clipped to white on High: ' + JSON.stringify(r));
+    ok(r.lift >= 3, 'bloom still brightens the picture on average: ' + JSON.stringify(r));
   });
   await t('lighting depth: the ball light follows the ball and goes out with it (refinement A1)', async () => {
     const r = await ev(() => {

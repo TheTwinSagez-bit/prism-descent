@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [Unreleased]
+
+### Changed
+- **Bloom on High and Ultra keeps the track readable (refinement A2 assessment):** the glow pass took every pixel brighter than its threshold, pale track tiles included, and added it on top, so on High the near track washed out to plain white and lost its panels and edges (the "flat, bright track" of the owner's review, worst exactly where bloom is on). It now blooms coloured light (neon edges, shards, trail, streaks, the sky's glow) fully and pale, nearly white surfaces at a quarter, and adds the glow as a screen blend, which lifts dark and mid tones and never clips to white. Measured (seed BASELINE-1, Classic, 600 m, desktop 1280×720): near-track pixels clipped to white 35 % → 0 %; bloom still brightens the picture on average. Medium (the Automatic default, no bloom) is unchanged: its screenshots already show clear panels and edge glow, so A2's restrained glow for Medium is not added. Shader-only change at quarter resolution; frame cost not re-measured. A browser test covers both numbers and fails on 1.15.3.
+
 ## [1.15.3] — 2026-12-18 — Online sign-in safety
 
 Regression pass CK on v1.15.2: **not clean**. The UI/online reviewer found two latent P2s (online leaderboard, still off); the game-core reviewer found no P0–P2. The count of consecutive clean passes starts again. Every P2 and P3 is fixed below with a test that fails on 1.15.2; the P4s are fixed or listed in KNOWN_ISSUES.md.
