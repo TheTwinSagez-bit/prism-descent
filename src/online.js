@@ -16,6 +16,7 @@ const Online = {
   // link), queue: [{ day, gen, version, inputs, clientScore, at, uid (the account it was played under, '' if none), fails }] }
   st: null,
   seen: 'null', // the stored session as this tab last read or wrote it (another tab's sign-in is kept: pass BV2)
+  seenQ: [], // the queue's runs as this tab last read or wrote them (pass CK b-P3)
   seenPending: 0, // the same for the sign-in link marker (a marker this tab cleared stays cleared: pass BW F1)
   tab: Math.random().toString(36).slice(2), // this tab's id for the cross-tab send lock (BW F2)
   MAX_FAILS: 4, // server errors before a queued run is given up (a run the server cannot check is not retried forever: BV6)
@@ -78,14 +79,20 @@ const Online = {
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
     return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
   },
-  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; },
+  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid); },
+  qid(e) { return e.day + '|' + e.at + '|' + e.clientScore; }, // a queued run's identity (its uid may be filled in later)
   // writes this tab's state; a session another tab stored since this tab last looked wins over this tab's unchanged one
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
     const d = Online.read(), mine = JSON.stringify(Online.st.session), theirs = JSON.stringify(d.session);
     if (theirs !== Online.seen && mine === Online.seen) { Online.st.session = d.session; Online.st.name = d.name; }
     if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
-    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0;
+    // the queue is merged, not overwritten: a run another tab queued since this tab last looked (its storage event not
+    // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
+    const seenQ = new Set(Online.seenQ || []), ownQ = new Set(Online.st.queue.map(Online.qid)), theirQ = new Set(d.queue.map(Online.qid));
+    Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)))
+      .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
+    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
   // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
   // refreshed the same one first): that one is adopted instead of being erased (BW F4). True when s was dropped.
@@ -132,7 +139,10 @@ const Online = {
   // later instead of waiting for a reload (pass CA b-2). Auth endpoints may refuse an expired token with 403.
   async authed(method, path, body, extra) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
-    const uid0 = Online.uid(), switched = () => uid0 && Online.uid() !== uid0;
+    // switched: the stored sign-in is another one now (by its local id, which a refresh keeps): compared by account it
+    // was never "switched" while the account was still unknown, and a delete could go out with another account's token
+    // (pass CK b-P2-2)
+    const sid0 = s.sid, switched = () => !Online.st.session || Online.st.session.sid !== sid0;
     if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
     let r = await Online.req(method, path, body, true, extra);
     if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
@@ -154,14 +164,17 @@ const Online = {
     const s = Online.st.session; if (!s || !s.refresh) return 'none';
     if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
-    if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data); return 'ok'; }
+    // another tab may have stored another sign-in while the request was out: the answer belongs to s only, so it is
+    // dropped rather than written over that sign-in (A's tokens tagged with B's sign-in id: pass CK b-P2-1)
+    const now = Online.st.session; if (!now || now.sid !== s.sid) return 'failed';
+    if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data, false, s); return 'ok'; }
     // only a refused token signs out; "too many requests" (shared networks) and other answers keep the session (pass BZ b-3)
     if (r.status === 400 || r.status === 401 || r.status === 403) return Online.dropSession(s) ? 'refused' : 'ok';
     return 'failed';
   },
   // fresh: a new sign-in (a new local sign-in id, sid); otherwise a refresh of the same sign-in, which keeps uid and sid
-  setSession(d, fresh) {
-    const prev = fresh ? null : Online.st.session;
+  setSession(d, fresh, of) { // of: the session being refreshed (its uid and sid are kept)
+    const prev = fresh ? null : of || Online.st.session;
     const uid = (d.user && d.user.id) || (prev && prev.uid) || '';
     const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
@@ -273,8 +286,11 @@ const Online = {
     // the account being deleted is the one signed in when the request is made: another tab may sign in elsewhere while
     // it is out, and that account's runs and sign-in must stay (pass CJ b-F1)
     const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
+    // only an account the server has named: the request deletes whatever account its token belongs to (pass CK b-P2-2)
+    if (!uid) { Online.whoami(); return { ok: false, msg: 'The account is still being checked with the online service. Try again in a moment.' }; }
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
+      if (r.switched) return { ok: false, msg: 'Another sign-in was made in another tab: nothing was deleted.' };
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
@@ -327,7 +343,8 @@ const Online = {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
       const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
-      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))); };
+      // ... by day and time played: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2)
+      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at)); };
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
@@ -345,7 +362,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
           || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
@@ -364,7 +381,7 @@ const Online = {
           if (Online.newer(e.version, r.data.version)) {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
             if (!other) R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' });
-            break;
+            continue; // its wait set, other runs due now are still tried (one the server's version accepts: pass CK b-P4-1)
           }
           drop(e); Online.save();
           if (!other) R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };

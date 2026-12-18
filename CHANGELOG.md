@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [1.15.3] — 2026-12-18 — Online sign-in safety
+
+Regression pass CK on v1.15.2: **not clean**. The UI/online reviewer found two latent P2s (online leaderboard, still off); the game-core reviewer found no P0–P2. The count of consecutive clean passes starts again. Every P2 and P3 is fixed below with a test that fails on 1.15.2; the P4s are fixed or listed in KNOWN_ISSUES.md.
+
+### Fixed (regression pass CK, reviewer B: UI, online, server)
+- **Online, latent (P2):** a token refresh that answered after another tab had signed in to a second account wrote the first account's tokens over the second sign-in, so the second account's runs were sent as the first and the second sign-in was lost. A refresh's answer now belongs only to the sign-in it refreshed; if another sign-in has been stored meanwhile, the answer is dropped.
+- **Online, latent (P2):** "Delete online account" while the account had not yet been named by the server could delete another tab's account: the request went out with whichever sign-in a token refresh found. Deletion now waits until the account is known, and any authenticated request is withheld if the stored sign-in changed (compared by its local sign-in id, not by account).
+- **Online, latent (P3):** a tab that had not yet seen another tab's newly queued run erased it with its next save (the whole queue was written over). The queue is now merged on every save: runs another tab added stay, runs this tab removed go.
+- **Online (P3):** sign-in by email link cannot finish in the iPhone/iPad Home Screen app (its own storage) or in a page embedded from another site (partitioned storage): the link opens in the browser. The Online panel now says so there instead of offering a sign-in that cannot work. (A typed one-time code would make sign-in work there; not done, as it changes the owner's Supabase setup.)
+- **Studio (P3):** "Reset everything" and "Load a code" with fewer gradient stops left the picker on a stop that no longer existed (a HEX edit there changed nothing but added an undo step); the picker moves off it.
+- **Online (P4):** after a server-behind answer for one run, other runs due now are still tried; a sent run is identified by its day and time played (another tab's account look-up could fill in its account meanwhile, and it was sent twice).
+- **Accessibility (P4):** dialogs have accessible names; the results screen's online line is a live region; the hue slider has its range and a spoken value; Enter in the sign-in email field sends the link.
+- **Owner docs (P4):** `db push` for a release with a new migration runs from the release commit before it reaches `main` (a push to `main` deploys Pages at once).
+
+### Fixed (regression pass CK, reviewer A: game core; no P0–P2)
+- **CI (P3):** with the browser suite in two shards, the final "no console errors" check ran only in one of them, so console errors during the long render tests went unchecked; it runs in both.
+- **Far track edges (P4):** the glowing edges' relief from fog made each newly added row's border appear at about 40 % strength at the end of the drawn track; the relief now fades out over the last fifth of the drawn distance.
+- **P4s:** `Render.applyGfx` re-applied a sky gradient that was never stored (harmless today: the caller re-applied the theme right after); `tools/shots.js` broke its own blur handling; the warning-diamond test left Whiteout selected for later tests; two no-op conditionals removed.
+
+### Tests
+- New `tests/onlinerace.js` (7 cases, in `run-all.sh` and CI): the refresh race, deletion with the account unknown and known, and the queue merge in both directions; 6 of the 7 fail on 1.15.2 (the remaining one, deletion with a known account, was already refused there for another reason). Browser: Reset everything with fewer stops (fails on 1.15.2); the shaders get the drawn distance.
+
 ## [1.15.2] — 2026-12-18 — Moving-platform cues
 
 Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean pass of the two v2.0.0 needs). Regression pass CJ on this release's candidate (42c5ae4): no P0–P2 from either reviewer either. The P3s and P4s of both passes are fixed below, each with a test that fails without its fix.

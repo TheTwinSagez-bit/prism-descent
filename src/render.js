@@ -94,7 +94,7 @@ const Render = {
       return g;
     };
     const U = Render.U = {
-      time: { value: 0 }, fogD: { value: 0.01 }, cFog: { value: new THREE.Color() }, cAmb: { value: new THREE.Color() }, cSun: { value: new THREE.Color() },
+      time: { value: 0 }, fogD: { value: 0.01 }, drawD: { value: 160 }, cFog: { value: new THREE.Color() }, cAmb: { value: new THREE.Color() }, cSun: { value: new THREE.Color() },
       sunDir: { value: new THREE.Vector3(0.3, 0.9, 0.35).normalize() }, cSky: { value: new THREE.Color() }, cHor: { value: new THREE.Color() },
       cA: { value: new THREE.Color() }, cB: { value: new THREE.Color() }, cGrid: { value: new THREE.Color() }, cBorder: { value: new THREE.Color() },
       cUnder: { value: new THREE.Color() }, cGlow: { value: new THREE.Color() }, cRamp: { value: new THREE.Color() }, cBoost: { value: new THREE.Color() },
@@ -122,7 +122,7 @@ const Render = {
       fragmentShader: `
         uniform vec3 cA,cB,cGrid,cBorder,cUnder,cGlow,cRamp,cBoost,cHaz,cHaz2,cFog,cAmb,cSun,cSky,cMoving,cTrail2; uniform vec3 sunDir;
         uniform vec3 cTunExt,cTunInt,cRoof,cRoofGrid,cTunLight,cTunEdge,cRoofEdge;
-        uniform float glowAmt, fogD, time, reflect, lightAmt, depthQ, mvScroll; uniform vec3 ballP, cBallL;
+        uniform float glowAmt, fogD, drawD, time, reflect, lightAmt, depthQ, mvScroll; uniform vec3 ballP, cBallL;
         varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV; varying vec3 vW;
         ${GLSL_FOG}
         ${GLSL_BALL_LIGHT}
@@ -192,7 +192,10 @@ const Render = {
             }
           }
           // glowing edges carry further through the fog than the surface, so the track's outline reads far ahead
-          col = mix(col, cFog, fogF(vDist, fogD) * (1.0 - depthQ * 0.4 * edgeLit * min(glowAmt * 1.5, 1.0)));
+          // the edges' relief from fog fades out toward the end of the drawn track, so a new row's border does not appear
+          // at 40 % strength (pass CK a-P4)
+          float farE = 1.0 - smoothstep(0.78, 0.97, vDist / drawD);
+          col = mix(col, cFog, fogF(vDist, fogD) * (1.0 - depthQ * 0.4 * edgeLit * min(glowAmt * 1.5, 1.0) * farE));
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -205,7 +208,7 @@ const Render = {
         void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0); vL = position; vD = iData; vW = wp.xyz;
           vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vec4 mv = viewMatrix * wp; vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `
-        uniform vec3 cHaz,cHaz2,cMoving,cHazEdge,cHazGlow,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float hazGlow, fogD, time;
+        uniform vec3 cHaz,cHaz2,cMoving,cHazEdge,cHazGlow,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float hazGlow, fogD, drawD, time;
         uniform float lightAmt, depthQ; uniform vec3 ballP, cBallL;
         varying vec3 vL; varying vec3 vN; varying vec4 vD; varying float vDist; varying vec3 vW;
         ${GLSL_FOG}
@@ -227,7 +230,7 @@ const Render = {
           float rim = 1.0 - abs(dot(vN, normalize(cameraPosition - vW)));
           col += cHazGlow * (rim * rim * 0.45 * depthQ);
           col = ballLight(col, vW);
-          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - 0.35 * edge)); // hazard outlines carry through fog on every preset (D1)
+          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - 0.35 * edge * (1.0 - smoothstep(0.78, 0.97, vDist / drawD)))); // hazard outlines carry through fog on every preset (D1), fading in at the far end (pass CK a-P4)
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -978,7 +981,7 @@ const Render = {
   applyTheme(colors, ranges, gradient) {
     Render.dirty = true;
     if (!Render.ok) return;
-    Render.colors = colors; Render.ranges = ranges;
+    Render.colors = colors; Render.ranges = ranges; Render.gradient = gradient; // applyGfx re-applies all three (pass CK a-P4)
     const U = Render.U, c = colors;
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
@@ -993,7 +996,7 @@ const Render = {
     U.cBallL.value.set(c.ballGlow);
     Render.S.outline.material.color.set(c.ballOutline); Render.S.outline.material.opacity = Math.min(1, ranges.ballAlpha + 0.2);
     Render.S.glow.material.color.set(c.ballGlow); Render.S.glow.material.opacity = Math.min(1, ranges.ballGlowAmt * 0.8);
-    const sh = Color.lum(c.trackPrimary) > 0.5 ? '#000000' : '#000000';
+    const sh = '#000000';
     Render.S.shadow.material.color.set(sh);
     Render.TU.c1.value.set(c.trail); Render.TU.c2.value.set(c.trail2);
     const g = gradient && gradient.length >= 2 ? gradient : [{ p: 0, c: c.horizon }, { p: 1, c: c.sky }];
@@ -1204,7 +1207,7 @@ const Render = {
   _applyFog() {
     if (!Render.U) return;
     const dist = Render.drawDist || (Render.gfx && Render.gfx.dist) || 160;
-    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist);
+    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist); Render.U.drawD.value = dist;
   },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {

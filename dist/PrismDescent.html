@@ -396,7 +396,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.15.2';
+const VERSION = '1.15.3';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3018,7 +3018,7 @@ const Render = {
       return g;
     };
     const U = Render.U = {
-      time: { value: 0 }, fogD: { value: 0.01 }, cFog: { value: new THREE.Color() }, cAmb: { value: new THREE.Color() }, cSun: { value: new THREE.Color() },
+      time: { value: 0 }, fogD: { value: 0.01 }, drawD: { value: 160 }, cFog: { value: new THREE.Color() }, cAmb: { value: new THREE.Color() }, cSun: { value: new THREE.Color() },
       sunDir: { value: new THREE.Vector3(0.3, 0.9, 0.35).normalize() }, cSky: { value: new THREE.Color() }, cHor: { value: new THREE.Color() },
       cA: { value: new THREE.Color() }, cB: { value: new THREE.Color() }, cGrid: { value: new THREE.Color() }, cBorder: { value: new THREE.Color() },
       cUnder: { value: new THREE.Color() }, cGlow: { value: new THREE.Color() }, cRamp: { value: new THREE.Color() }, cBoost: { value: new THREE.Color() },
@@ -3046,7 +3046,7 @@ const Render = {
       fragmentShader: `
         uniform vec3 cA,cB,cGrid,cBorder,cUnder,cGlow,cRamp,cBoost,cHaz,cHaz2,cFog,cAmb,cSun,cSky,cMoving,cTrail2; uniform vec3 sunDir;
         uniform vec3 cTunExt,cTunInt,cRoof,cRoofGrid,cTunLight,cTunEdge,cRoofEdge;
-        uniform float glowAmt, fogD, time, reflect, lightAmt, depthQ, mvScroll; uniform vec3 ballP, cBallL;
+        uniform float glowAmt, fogD, drawD, time, reflect, lightAmt, depthQ, mvScroll; uniform vec3 ballP, cBallL;
         varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV; varying vec3 vW;
         ${GLSL_FOG}
         ${GLSL_BALL_LIGHT}
@@ -3116,7 +3116,10 @@ const Render = {
             }
           }
           // glowing edges carry further through the fog than the surface, so the track's outline reads far ahead
-          col = mix(col, cFog, fogF(vDist, fogD) * (1.0 - depthQ * 0.4 * edgeLit * min(glowAmt * 1.5, 1.0)));
+          // the edges' relief from fog fades out toward the end of the drawn track, so a new row's border does not appear
+          // at 40 % strength (pass CK a-P4)
+          float farE = 1.0 - smoothstep(0.78, 0.97, vDist / drawD);
+          col = mix(col, cFog, fogF(vDist, fogD) * (1.0 - depthQ * 0.4 * edgeLit * min(glowAmt * 1.5, 1.0) * farE));
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -3129,7 +3132,7 @@ const Render = {
         void main(){ vec4 wp = modelMatrix * instanceMatrix * vec4(position,1.0); vL = position; vD = iData; vW = wp.xyz;
           vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vec4 mv = viewMatrix * wp; vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `
-        uniform vec3 cHaz,cHaz2,cMoving,cHazEdge,cHazGlow,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float hazGlow, fogD, time;
+        uniform vec3 cHaz,cHaz2,cMoving,cHazEdge,cHazGlow,cFog,cAmb,cSun; uniform vec3 sunDir; uniform float hazGlow, fogD, drawD, time;
         uniform float lightAmt, depthQ; uniform vec3 ballP, cBallL;
         varying vec3 vL; varying vec3 vN; varying vec4 vD; varying float vDist; varying vec3 vW;
         ${GLSL_FOG}
@@ -3151,7 +3154,7 @@ const Render = {
           float rim = 1.0 - abs(dot(vN, normalize(cameraPosition - vW)));
           col += cHazGlow * (rim * rim * 0.45 * depthQ);
           col = ballLight(col, vW);
-          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - 0.35 * edge)); // hazard outlines carry through fog on every preset (D1)
+          col = mix(col, cFog, fogF(vDist, fogD) * 0.85 * (1.0 - 0.35 * edge * (1.0 - smoothstep(0.78, 0.97, vDist / drawD)))); // hazard outlines carry through fog on every preset (D1), fading in at the far end (pass CK a-P4)
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
@@ -3902,7 +3905,7 @@ const Render = {
   applyTheme(colors, ranges, gradient) {
     Render.dirty = true;
     if (!Render.ok) return;
-    Render.colors = colors; Render.ranges = ranges;
+    Render.colors = colors; Render.ranges = ranges; Render.gradient = gradient; // applyGfx re-applies all three (pass CK a-P4)
     const U = Render.U, c = colors;
     const set = (u, k) => u.value.set(c[k]);
     set(U.cA, 'trackPrimary'); set(U.cB, 'trackSecondary'); set(U.cGrid, 'trackGrid'); set(U.cBorder, 'trackBorder'); set(U.cUnder, 'trackUnder');
@@ -3917,7 +3920,7 @@ const Render = {
     U.cBallL.value.set(c.ballGlow);
     Render.S.outline.material.color.set(c.ballOutline); Render.S.outline.material.opacity = Math.min(1, ranges.ballAlpha + 0.2);
     Render.S.glow.material.color.set(c.ballGlow); Render.S.glow.material.opacity = Math.min(1, ranges.ballGlowAmt * 0.8);
-    const sh = Color.lum(c.trackPrimary) > 0.5 ? '#000000' : '#000000';
+    const sh = '#000000';
     Render.S.shadow.material.color.set(sh);
     Render.TU.c1.value.set(c.trail); Render.TU.c2.value.set(c.trail2);
     const g = gradient && gradient.length >= 2 ? gradient : [{ p: 0, c: c.horizon }, { p: 1, c: c.sky }];
@@ -4128,7 +4131,7 @@ const Render = {
   _applyFog() {
     if (!Render.U) return;
     const dist = Render.drawDist || (Render.gfx && Render.gfx.dist) || 160;
-    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist);
+    Render.U.fogD.value = Math.max((Render.themeFog || 0.01) * (Render.fogMul || 1), 1.3 / dist); Render.U.drawD.value = dist;
   },
   // ------------------------------------------------------------------ post-processing (bloom, motion blur)
   _initPost() {
@@ -5040,6 +5043,7 @@ const Online = {
   // link), queue: [{ day, gen, version, inputs, clientScore, at, uid (the account it was played under, '' if none), fails }] }
   st: null,
   seen: 'null', // the stored session as this tab last read or wrote it (another tab's sign-in is kept: pass BV2)
+  seenQ: [], // the queue's runs as this tab last read or wrote them (pass CK b-P3)
   seenPending: 0, // the same for the sign-in link marker (a marker this tab cleared stays cleared: pass BW F1)
   tab: Math.random().toString(36).slice(2), // this tab's id for the cross-tab send lock (BW F2)
   MAX_FAILS: 4, // server errors before a queued run is given up (a run the server cannot check is not retried forever: BV6)
@@ -5102,14 +5106,20 @@ const Online = {
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
     return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
   },
-  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; },
+  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid); },
+  qid(e) { return e.day + '|' + e.at + '|' + e.clientScore; }, // a queued run's identity (its uid may be filled in later)
   // writes this tab's state; a session another tab stored since this tab last looked wins over this tab's unchanged one
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
     const d = Online.read(), mine = JSON.stringify(Online.st.session), theirs = JSON.stringify(d.session);
     if (theirs !== Online.seen && mine === Online.seen) { Online.st.session = d.session; Online.st.name = d.name; }
     if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
-    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0;
+    // the queue is merged, not overwritten: a run another tab queued since this tab last looked (its storage event not
+    // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
+    const seenQ = new Set(Online.seenQ || []), ownQ = new Set(Online.st.queue.map(Online.qid)), theirQ = new Set(d.queue.map(Online.qid));
+    Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)))
+      .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
+    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
   // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
   // refreshed the same one first): that one is adopted instead of being erased (BW F4). True when s was dropped.
@@ -5156,7 +5166,10 @@ const Online = {
   // later instead of waiting for a reload (pass CA b-2). Auth endpoints may refuse an expired token with 403.
   async authed(method, path, body, extra) {
     const s = Online.st.session; if (!s) return { status: 401, data: null };
-    const uid0 = Online.uid(), switched = () => uid0 && Online.uid() !== uid0;
+    // switched: the stored sign-in is another one now (by its local id, which a refresh keeps): compared by account it
+    // was never "switched" while the account was still unknown, and a delete could go out with another account's token
+    // (pass CK b-P2-2)
+    const sid0 = s.sid, switched = () => !Online.st.session || Online.st.session.sid !== sid0;
     if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
     let r = await Online.req(method, path, body, true, extra);
     if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
@@ -5178,14 +5191,17 @@ const Online = {
     const s = Online.st.session; if (!s || !s.refresh) return 'none';
     if (s0 && s.refresh !== s0.refresh && s.access && !(s.exp < Date.now() + 30e3)) return 'ok';
     let r; try { r = await Online.req('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: s.refresh }); } catch (e) { return 'failed'; }
-    if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data); return 'ok'; }
+    // another tab may have stored another sign-in while the request was out: the answer belongs to s only, so it is
+    // dropped rather than written over that sign-in (A's tokens tagged with B's sign-in id: pass CK b-P2-1)
+    const now = Online.st.session; if (!now || now.sid !== s.sid) return 'failed';
+    if (r.status === 200 && r.data && r.data.access_token) { Online.setSession(r.data, false, s); return 'ok'; }
     // only a refused token signs out; "too many requests" (shared networks) and other answers keep the session (pass BZ b-3)
     if (r.status === 400 || r.status === 401 || r.status === 403) return Online.dropSession(s) ? 'refused' : 'ok';
     return 'failed';
   },
   // fresh: a new sign-in (a new local sign-in id, sid); otherwise a refresh of the same sign-in, which keeps uid and sid
-  setSession(d, fresh) {
-    const prev = fresh ? null : Online.st.session;
+  setSession(d, fresh, of) { // of: the session being refreshed (its uid and sid are kept)
+    const prev = fresh ? null : of || Online.st.session;
     const uid = (d.user && d.user.id) || (prev && prev.uid) || '';
     const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
@@ -5297,8 +5313,11 @@ const Online = {
     // the account being deleted is the one signed in when the request is made: another tab may sign in elsewhere while
     // it is out, and that account's runs and sign-in must stay (pass CJ b-F1)
     const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
+    // only an account the server has named: the request deletes whatever account its token belongs to (pass CK b-P2-2)
+    if (!uid) { Online.whoami(); return { ok: false, msg: 'The account is still being checked with the online service. Try again in a moment.' }; }
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
+      if (r.switched) return { ok: false, msg: 'Another sign-in was made in another tab: nothing was deleted.' };
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
@@ -5351,7 +5370,8 @@ const Online = {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
       const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
-      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))); };
+      // ... by day and time played: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2)
+      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at)); };
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter((x) => Online.recent(x.day));
@@ -5369,7 +5389,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
           || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
@@ -5388,7 +5408,7 @@ const Online = {
           if (Online.newer(e.version, r.data.version)) {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
             if (!other) R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' });
-            break;
+            continue; // its wait set, other runs due now are still tried (one the server's version accepts: pass CK b-P4-1)
           }
           drop(e); Online.save();
           if (!other) R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
@@ -5561,7 +5581,7 @@ const Input = {
     const playing = (typeof Main !== 'undefined') && Main.playing();
     if (edge(0)) { if (!playing && (typeof UI !== 'undefined') && UI.padActivate()) { /* clicked focused control */ } else Input.onAction && Input.onAction('start'); }
     if (edge(9)) Input.onAction && Input.onAction('pause');
-    if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
+    if (edge(1)) Input.onAction && Input.onAction('pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');
     if (playing) Input.pad.drop = btn(13) || (gp.axes[1] || 0) > 0.6;
@@ -5948,8 +5968,8 @@ const UI = {
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
-      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
-        el('div', { class: 'panel dialog' }, el('p', { text: msg }),
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
+        el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
       UI._openModal(m, () => close(false));
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
@@ -5960,7 +5980,7 @@ const UI = {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
-      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
           el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
       UI._openModal(m, () => close(null));
@@ -5976,6 +5996,15 @@ const UI = {
   standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
+  // where an emailed sign-in link cannot finish: it opens in the browser, whose storage this page does not share — the
+  // iPhone / iPad Home Screen app (its own storage) and a page embedded from another site (partitioned storage) (pass CK b-P3)
+  linkBlocked() {
+    const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios && UI.standalone()) return 'Sign-in links open in Safari, and the Home Screen app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
+    if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
+    return '';
+  },
   iosBrowser() {
     // Safari itself only: not Chrome / Firefox / Edge / Opera / Google app / in-app browsers, not inside an embed (it would add
     // the host page), not the one-file copy (no manifest or offline cache) (pass BY b-2)
@@ -6523,7 +6552,7 @@ const SCREENS = {
   // a line that follows the online state while it is on screen
   live(node, fill) { fill(); const off = Online.on(() => { if (!node.isConnected) return off(); fill(); }); return node; },
   onlineLine(day) {
-    const n = el('div', { class: 'small online-line', style: { marginTop: '6px' } });
+    const n = el('div', { class: 'small online-line', role: 'status', 'aria-live': 'polite', style: { marginTop: '6px' } }); // read out as the send goes (pass CK b-P4)
     return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
   },
   onlineBoard(day) {
@@ -6555,8 +6584,13 @@ const SCREENS = {
       name = null; queued = null;
       const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];
       if (!Online.signedIn()) {
-        const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
-        kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: async () => say(await Online.requestLink(email.value)) }, 'Email me a sign-in link'))));
+        const blocked = UI.linkBlocked();
+        if (blocked) kids.push(el('p', { class: 'small', id: 'online-link-blocked', text: blocked }));
+        else {
+          const send = async () => say(await Online.requestLink(email.value));
+          const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send(); } } });
+          kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: send }, 'Email me a sign-in link'))));
+        }
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
@@ -7040,7 +7074,7 @@ const Studio = {
       el('h3', { text: 'Whole theme' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: () => Studio.randomize(COLOR_KEYS) }, 'Randomise everything'),
-        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.target); Studio.apply(); Studio.render(); } } }, 'Reset everything')),
+        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.valid(Studio.target)); Studio.apply(); Studio.render(); } } }, 'Reset everything')), // the picked stop may be gone (pass CK b-P3)
       W.slider('Rainbow cycling speed', t.rainbow.speed, 0.05, 3, 0.05, (v) => { Studio.record(); t.rainbow.speed = v; Studio.apply(); }, (v) => '×' + v.toFixed(2)),
       el('p', { class: 'small muted', text: `${t.rainbow.keys.length} colour${t.rainbow.keys.length === 1 ? '' : 's'} cycling. Toggle rainbow for the selected colour in the picker above.` }),
       W.toggle('Automatic contrast protection', Save.data.settings.access.contrastProtect, (v) => { Save.data.settings.access.contrastProtect = v; Save.touch(); Main.refreshColors(); Studio.render(); }),
@@ -7051,7 +7085,7 @@ const Studio = {
     const tg = Studio.target;
     const hex = Studio.get();
     const sv = el('div', { class: 'sv' }, el('canvas', { width: 240, height: 140 }), el('span', { class: 'dot' }));
-    const hue = el('div', { class: 'hue', role: 'slider', 'aria-label': 'Hue', tabindex: '0' }, el('span', { class: 'dot' }));
+    const hue = el('div', { class: 'hue', role: 'slider', 'aria-label': 'Hue', 'aria-valuemin': '0', 'aria-valuemax': '360', tabindex: '0' }, el('span', { class: 'dot' }));
     const hexIn = el('input', { type: 'text', value: hex, maxlength: 7, 'aria-label': 'HEX colour', 'data-role': 'hex' });
     const rgbIn = ['R', 'G', 'B'].map((c, i) => el('input', { type: 'number', min: 0, max: 255, value: Color.rgb(hex)[i], 'aria-label': c, 'data-role': 'rgb' + i }));
     const bright = el('input', { type: 'range', min: -60, max: 60, step: 1, value: 0, 'aria-label': 'Brightness' });
@@ -7113,7 +7147,7 @@ const Studio = {
     const P = Studio.pk; if (!P) return;
     const d = P.sv.querySelector('.dot'); d.style.left = Studio.hsv[1] * 100 + '%'; d.style.top = (1 - Studio.hsv[2]) * 100 + '%';
     const hd = P.hue.querySelector('.dot'); hd.style.left = Studio.hsv[0] / 360 * 100 + '%';
-    P.hue.setAttribute('aria-valuenow', Math.round(Studio.hsv[0]));
+    P.hue.setAttribute('aria-valuenow', Math.round(Studio.hsv[0])); P.hue.setAttribute('aria-valuetext', Math.round(Studio.hsv[0]) + ' degrees');
   },
   // update small bits without rebuilding (live while dragging)
   refreshBits() {
@@ -7252,7 +7286,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
-        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.target); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.valid(Studio.target)); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
         catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
       } }, 'Load')),
     ];

@@ -21,7 +21,8 @@ const SHARD = process.env.SHARD || '';
 if (SHARD && SHARD !== 'heavy' && SHARD !== 'rest') { console.log('SHARD must be heavy or rest'); process.exit(2); }
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
-  if (SHARD && !/^boot:/.test(name) && HEAVY.test(name) !== (SHARD === 'heavy')) return;
+  // boot and the final console-error check run in both shards (each shard is its own browser: pass CK a-P3)
+  if (SHARD && !/^boot:|^no console errors overall$/.test(name) && HEAVY.test(name) !== (SHARD === 'heavy')) return;
   const t0 = Date.now();
   // the long rendered simulations (thousands of software-rendered frames) took 50-95 s here and over 150 s on the CI
   // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
@@ -225,6 +226,23 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.f3.kind === 'color' && r.f3.n === r.f3.n0 && r.f3.ok, 'undo that removes the picked stop moves the picker off it: ' + JSON.stringify(r.f3));
     ok(r.f5a.n < 3 || (r.f5a.kind === 'grad' && r.f5a.picked === r.f5a.want), 'removing another stop keeps the picked one: ' + JSON.stringify(r.f5a));
     ok(r.f5b.kind === 'color' && r.f5b.key === 'ballPrimary' && !r.f5b.picker, 'a sphere stop is not edited under another pattern: ' + JSON.stringify(r.f5b));
+  });
+  // pass CK b-P3: "Reset everything" (and loading a code) with fewer gradient stops moves the picker off a stop that is gone
+  await t('studio: Reset everything moves the picker off a removed stop (pass CK b-P3)', async () => {
+    const r = await page.evaluate(async () => {
+      const P = (n) => PRESETS.find((x) => x.name === n), conf = UI.confirm; UI.confirm = async () => true;
+      try {
+        UI.show('menu'); Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio'); Studio.render();
+        const add = () => [...document.querySelectorAll('#ui button')].find((b) => b.textContent === '+ Add stop');
+        while (Studio.draft.gradient.length < 6 && add() && !add().disabled) { add().click(); }
+        const n = Studio.draft.gradient.length; Studio.select({ kind: 'grad', i: n - 1 }); Studio.render();
+        [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Reset everything').click();
+        await new Promise((res) => setTimeout(res, 50));
+        const out = { n, after: Studio.draft.gradient.length, kind: Studio.target.kind, i: Studio.target.i, real: Studio.get() === Studio.base };
+        Studio.doUndo(); Studio.close(); UI.show('menu'); return out;
+      } finally { UI.confirm = conf; }
+    });
+    ok(r.n > r.after && (r.kind !== 'grad' || r.i < r.after) && r.real, 'the picker is on a colour that exists after Reset everything: ' + JSON.stringify(r));
   });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
@@ -2292,6 +2310,20 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  // pass CK a-P4: the tile and obstacle shaders know the drawn distance (the edges' fog relief fades out before its end)
+  await t('far track edges: the shaders get the drawn distance (pass CK a-P4)', async () => {
+    const r = await page.evaluate(() => {
+      const out = [];
+      for (const preset of ['low', 'high']) {
+        Save.data.settings.gfx.preset = preset; Main.applySettings();
+        Main.startRun('classic', { instant: true, skipTutorial: true, seed: 'EDGE-FAR' }); Main.run.invincible = true;
+        for (let i = 0; i < 120; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = 40; Main.update(1 / 60); } out.push([Render.U.drawD.value, Render.drawDist]);
+        Main.endRun('time');
+      }
+      Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); return out;
+    });
+    ok(r.every(([u, d]) => u > 50 && Math.abs(u - d) <= 2.01) && r[1][0] > r[0][0], 'drawD follows the drawn distance on Low and High: ' + JSON.stringify(r));
+  });
   await t('lighting depth: the ball light follows the ball and goes out with it (refinement A1)', async () => {
     const r = await ev(() => {
       Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Save.data.settings.tutorialDone = true;
@@ -2348,6 +2380,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('warning diamonds on screen: two-tone reads at least as well as the flat theme colour (pass CA a-1)', async () => {
+    // the theme and Practice setup are put back afterwards: later tests started from Whiteout (pass CK a-P4)
+    await page.evaluate(() => { window.__dia0 = { theme: Main.theme, practice: JSON.stringify(Save.data.settings.practice), preset: Save.data.settings.gfx.preset }; });
     for (const [theme, seg] of [['prism', 'slalom'], ['lavender-dusk', 'hurdles'], ['whiteout', 'hurdles']]) {
       const r = await page.evaluate(async ([theme, seg]) => {
         Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Main.setTheme(PRESET_BY_ID[theme], false);
@@ -2392,6 +2426,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       }, [theme, seg]);
       ok(r.n >= 8 && r.two >= r.flat * 0.85 && r.two >= 2 && r.lo2 <= r.loF + 1, `${theme}/${seg}: two-tone median ${r.two.toFixed(2)} vs flat ${r.flat.toFixed(2)}, under 1.5:1 ${r.lo2} vs ${r.loF} (n ${r.n})`);
     }
+    await page.evaluate(() => { const o = window.__dia0; Main.setTheme(o.theme, false); Save.data.settings.practice = JSON.parse(o.practice); Save.data.settings.gfx.preset = o.preset; Main.applySettings(); delete window.__dia0; });
   });
   // refinement B2 (+ pass CB a-P3-1/P3-2/P4-1): one seeded run per test, each within the time limit
   const midRun = (seed, preset, mode) => page.evaluate(([seed, preset, mode]) => {

@@ -187,7 +187,7 @@ const Studio = {
       el('h3', { text: 'Whole theme' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: () => Studio.randomize(COLOR_KEYS) }, 'Randomise everything'),
-        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.target); Studio.apply(); Studio.render(); } } }, 'Reset everything')),
+        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.valid(Studio.target)); Studio.apply(); Studio.render(); } } }, 'Reset everything')), // the picked stop may be gone (pass CK b-P3)
       W.slider('Rainbow cycling speed', t.rainbow.speed, 0.05, 3, 0.05, (v) => { Studio.record(); t.rainbow.speed = v; Studio.apply(); }, (v) => '×' + v.toFixed(2)),
       el('p', { class: 'small muted', text: `${t.rainbow.keys.length} colour${t.rainbow.keys.length === 1 ? '' : 's'} cycling. Toggle rainbow for the selected colour in the picker above.` }),
       W.toggle('Automatic contrast protection', Save.data.settings.access.contrastProtect, (v) => { Save.data.settings.access.contrastProtect = v; Save.touch(); Main.refreshColors(); Studio.render(); }),
@@ -198,7 +198,7 @@ const Studio = {
     const tg = Studio.target;
     const hex = Studio.get();
     const sv = el('div', { class: 'sv' }, el('canvas', { width: 240, height: 140 }), el('span', { class: 'dot' }));
-    const hue = el('div', { class: 'hue', role: 'slider', 'aria-label': 'Hue', tabindex: '0' }, el('span', { class: 'dot' }));
+    const hue = el('div', { class: 'hue', role: 'slider', 'aria-label': 'Hue', 'aria-valuemin': '0', 'aria-valuemax': '360', tabindex: '0' }, el('span', { class: 'dot' }));
     const hexIn = el('input', { type: 'text', value: hex, maxlength: 7, 'aria-label': 'HEX colour', 'data-role': 'hex' });
     const rgbIn = ['R', 'G', 'B'].map((c, i) => el('input', { type: 'number', min: 0, max: 255, value: Color.rgb(hex)[i], 'aria-label': c, 'data-role': 'rgb' + i }));
     const bright = el('input', { type: 'range', min: -60, max: 60, step: 1, value: 0, 'aria-label': 'Brightness' });
@@ -260,7 +260,7 @@ const Studio = {
     const P = Studio.pk; if (!P) return;
     const d = P.sv.querySelector('.dot'); d.style.left = Studio.hsv[1] * 100 + '%'; d.style.top = (1 - Studio.hsv[2]) * 100 + '%';
     const hd = P.hue.querySelector('.dot'); hd.style.left = Studio.hsv[0] / 360 * 100 + '%';
-    P.hue.setAttribute('aria-valuenow', Math.round(Studio.hsv[0]));
+    P.hue.setAttribute('aria-valuenow', Math.round(Studio.hsv[0])); P.hue.setAttribute('aria-valuetext', Math.round(Studio.hsv[0]) + ' degrees');
   },
   // update small bits without rebuilding (live while dragging)
   refreshBits() {
@@ -399,7 +399,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
-        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.target); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.valid(Studio.target)); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
         catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
       } }, 'Load')),
     ];

@@ -15,7 +15,7 @@ const DIST = [0, 600, 2000, 5000];
     const p = await ctx.newPage(); p.on('console', (m) => { if (m.type() === 'error' || (/shader|WebGL: /i.test(m.text()) && !/ReadPixels/.test(m.text()))) console.error('[page]', m.text().slice(0, 300)); }); p.on('pageerror', (e) => console.error('[pageerror]', e.message));
     await p.goto('file://' + path.resolve(FILE));
     await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 60000 });
-    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Main.autoPause = false;
+    await p.evaluate(() => { Save.data.settings.tutorialDone = true; Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Main.autoPause = () => {}; /* a function: blur and visibility handlers call it (pass CK a-P4) */
       Main.startRun('classic', { instant: true, seed: 'BASELINE-1' }); Main.autopilot = true; Main.run.invincible = true; });
     res[tag] = {};
     for (const d of DIST) {

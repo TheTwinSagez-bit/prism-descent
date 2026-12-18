@@ -60,11 +60,13 @@ npx supabase --workdir server db push
 npx supabase --workdir server functions deploy submit-daily
 npx supabase --workdir server functions deploy delete-account
 ```
-Run these from a checkout of `main` at the release commit (`git checkout <release commit>`), not from a branch with
-unreleased work, and note the commit you deployed (`git rev-parse HEAD`) for next time. Order (pass CJ b-F6):
+Run them from a checkout of exactly the commit being released, not from a branch with other unreleased work, and note
+the commit you deployed (`git rev-parse HEAD`) for next time. Order (passes CJ b-F6, CK b-P4):
 1. `db push` first, before the release reaches Pages, whenever a migration adds something the new page asks for (a
-   column, a view field, a function): the new page's requests would otherwise fail until it is applied. Migrations
-   only add or replace, so the page still being served keeps working with them.
+   column, a view field, a function): the new page's requests would otherwise fail until it is applied. A push to
+   `main` deploys Pages at once, so run it from the release commit **before** that commit is pushed or merged to
+   `main` (`git checkout <release commit>` on the release branch). Migrations only add or replace, so the page still
+   being served keeps working with them.
 2. The functions about 10 minutes after the release's Pages deployment has finished: a page still cached by a browser
    is then rarely older than the server. Until the server is
 updated, it answers runs from the new page with "update" (HTTP 409) and the game keeps them waiting, trying again every

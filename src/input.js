@@ -107,7 +107,7 @@ const Input = {
     const playing = (typeof Main !== 'undefined') && Main.playing();
     if (edge(0)) { if (!playing && (typeof UI !== 'undefined') && UI.padActivate()) { /* clicked focused control */ } else Input.onAction && Input.onAction('start'); }
     if (edge(9)) Input.onAction && Input.onAction('pause');
-    if (edge(1)) Input.onAction && Input.onAction(playing ? 'pause' : 'pause');
+    if (edge(1)) Input.onAction && Input.onAction('pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');
     if (playing) Input.pad.drop = btn(13) || (gp.axes[1] || 0) > 0.6;

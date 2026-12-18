@@ -161,8 +161,8 @@ const UI = {
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
-      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
-        el('div', { class: 'panel dialog' }, el('p', { text: msg }),
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
+        el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
       UI._openModal(m, () => close(false));
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
@@ -173,7 +173,7 @@ const UI = {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
       const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
-      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true' },
+      const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
           el('div', { class: 'row end', style: { marginTop: '12px' } }, el('button', { class: 'btn', onclick: () => close(null) }, 'Cancel'), el('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, okLabel))));
       UI._openModal(m, () => close(null));
@@ -189,6 +189,15 @@ const UI = {
   standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
+  // where an emailed sign-in link cannot finish: it opens in the browser, whose storage this page does not share — the
+  // iPhone / iPad Home Screen app (its own storage) and a page embedded from another site (partitioned storage) (pass CK b-P3)
+  linkBlocked() {
+    const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios && UI.standalone()) return 'Sign-in links open in Safari, and the Home Screen app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
+    if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
+    return '';
+  },
   iosBrowser() {
     // Safari itself only: not Chrome / Firefox / Edge / Opera / Google app / in-app browsers, not inside an embed (it would add
     // the host page), not the one-file copy (no manifest or offline cache) (pass BY b-2)
@@ -736,7 +745,7 @@ const SCREENS = {
   // a line that follows the online state while it is on screen
   live(node, fill) { fill(); const off = Online.on(() => { if (!node.isConnected) return off(); fill(); }); return node; },
   onlineLine(day) {
-    const n = el('div', { class: 'small online-line', style: { marginTop: '6px' } });
+    const n = el('div', { class: 'small online-line', role: 'status', 'aria-live': 'polite', style: { marginTop: '6px' } }); // read out as the send goes (pass CK b-P4)
     return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
   },
   onlineBoard(day) {
@@ -768,8 +777,13 @@ const SCREENS = {
       name = null; queued = null;
       const kids = [el('p', { text: 'Optional. An account is used only for the online Daily Challenge board; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player. Your email is used only to send sign-in links.' })];
       if (!Online.signedIn()) {
-        const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200' });
-        kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: async () => say(await Online.requestLink(email.value)) }, 'Email me a sign-in link'))));
+        const blocked = UI.linkBlocked();
+        if (blocked) kids.push(el('p', { class: 'small', id: 'online-link-blocked', text: blocked }));
+        else {
+          const send = async () => say(await Online.requestLink(email.value));
+          const email = el('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Email', autocomplete: 'email', maxlength: '200', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send(); } } });
+          kids.push(W.field('Sign in with an email link', el('div', { class: 'row' }, email, el('button', { class: 'btn', onclick: send }, 'Email me a sign-in link'))));
+        }
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
