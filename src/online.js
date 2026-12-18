@@ -6,7 +6,7 @@
 // ONLINE_CONFIG holds the Supabase project URL and its publishable key; both are public by design (the key only allows
 // what row-level security allows). ?online=local points the game at the mock on http://localhost:8787 for testing; it is honoured only
 // on a page opened from a file or from this computer (localhost), never on the published site (pass BV1).
-const ONLINE_CONFIG = { url: '', anonKey: '' };
+const ONLINE_CONFIG = { url: 'https://efcumtwepvqtwzhyepdy.supabase.co', anonKey: 'sb_publishable_IjTl077URXMu6LhqwFqUXQ_0cJwvGup' };
 
 const Online = {
   KEY: 'prism-descent-online',

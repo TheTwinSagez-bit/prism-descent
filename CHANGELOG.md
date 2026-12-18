@@ -4,6 +4,14 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.16.1] — 2026-12-18 — Online leaderboard switched on
+
+The owner set the project's sign-in Site URL and redirect URL, so the online Daily leaderboard is now on in the published game (`ONLINE_CONFIG`: the project URL and its publishable key, both public by design). Settings → Online offers sign-in by e-mail link; Leaderboards → Daily shows the online board. Playing needs no account, and the game behaves as before when offline; the standalone one-file copy stays offline. Game logic unchanged (`SIM_REV` `77f4130726e60e29`, the server's).
+
+### Verified
+- **In a real browser against the live project** (Chromium, the built 1.16.1 page served on localhost, normal TLS through the container's proxy; a throwaway account signed in with a password outside the page, as the e-mail link cannot be opened here): the page turned online on and the server confirmed the account; a Daily run played in the page was sent by the page itself and verified by the server at the page's own score (585, rank 1, not flagged); the in-game online board showed it; a rename and the account deletion went through the page's own code; no CORS or request errors. 7/7. The database was left empty.
+- **Not verified here:** the e-mail sign-in link itself (it needs a real inbox: the owner's first sign-in is the check), and phones (no real device here).
+
 ## [1.16.0] — 2026-12-18 — Live leaderboard backend
 
 The owner created the free-plan Supabase project **Prism Descent** (`efcumtwepvqtwzhyepdy`, organisation Sagez Games) and connected the Supabase connector. The leaderboard backend is now live and verified end to end. The game's online features stay off on the published site until the owner sets the project's sign-in Site URL (one dashboard step the connector cannot make; `server/supabase/README.md`). Gameplay, offline play and the game logic (`SIM_REV` `79250fb0f0cfe5ec`) are unchanged.

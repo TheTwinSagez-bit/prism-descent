@@ -15,11 +15,12 @@ ca-central-1). Set up through the Supabase connector, with no paid feature and n
   table and function, rename, reserved names, account deletion through the function); a full 30-minute recording
   (215,993 inputs) verified with the same score as the local verifier three times, 1.05–1.84 s round trip; Supabase's
   security advisor shows only the intended `daily_board` owner-rights view and the RLS tables with no policies;
-- the game's `ONLINE_CONFIG` stays **empty on `main`** until the owner finishes the dashboard steps below, because the
-  sign-in link would otherwise land on Supabase's default Site URL (`localhost:3000`).
+- the owner set the Site URL and redirect URL (2026-12-18); the game's `ONLINE_CONFIG` holds the project URL and its
+  publishable key since 1.16.1, so online play is on in the published game (verified in a real browser against the
+  project: CHANGELOG 1.16.1).
 
 ### Owner steps still needed (the connector cannot change Auth settings)
-1. **Dashboard → Authentication → URL Configuration:** Site URL `https://thetwinsagez-bit.github.io/prism-descent/`, and
+1. ✅ (owner, 2026-12-18) **Dashboard → Authentication → URL Configuration:** Site URL `https://thetwinsagez-bit.github.io/prism-descent/`, and
    add the same address under Redirect URLs. Then tell Claude: it fills `ONLINE_CONFIG` (project URL and the
    `sb_publishable_…` key, both public by design) and releases.
 2. **Who can sign in:** Supabase's built-in mailer sends sign-in e-mails only to the addresses of the organisation's

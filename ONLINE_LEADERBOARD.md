@@ -1,6 +1,6 @@
 # Online leaderboard — design (v1.13.0, Daily Challenge first)
 
-Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0. Since v1.16.0 (2026-12-18) the backend is live** on the owner's free-plan Supabase project and verified end to end from the development container (`server/supabase/README.md` → *Live project*). The game's `ONLINE_CONFIG` is filled in once the owner sets the sign-in Site URL; the owner's own cross-device check (phone and computer, real sign-in e-mails) and phase 5 follow. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
+Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0. Since v1.16.0 (2026-12-18) the backend is live** on the owner's free-plan Supabase project and verified end to end from the development container (`server/supabase/README.md` → *Live project*). Since v1.16.1 the owner has set the sign-in Site URL and online play is on in the published game; the owner's own cross-device check (phone and computer, real sign-in e-mails) and phase 5 follow. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
 
 ## Goals and non-negotiables
 - Solo play stays account-free and fully offline. The online code is part of the page but does nothing (no request, nothing shown) until the owner configures it; it is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
@@ -52,10 +52,10 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 
 ## Owner steps (needed before going live; nothing is done without approval)
 1. Create a free Supabase account and project. Only the owner can do this. ✅ 2026-12-18.
-2. Paste the project URL and the public publishable key into the repository's config. These two values are meant to be public; server keys never leave the platform. (Claude does this once step 4 is done.)
+2. Paste the project URL and the public publishable key into the repository's config. These two values are meant to be public; server keys never leave the platform. ✅ v1.16.1.
 3. Run the SQL migrations and deploy the Edge Functions. ✅ 2026-12-18, through the Supabase connector.
    After that, every release that changes anything under `server/supabase/` (the game logic in `game.mjs`, its `SIM_REV`, or server code; see `server/supabase/README.md`) needs the Edge Functions deployed again; until then the game keeps Daily runs waiting instead of losing them (pass CG b1).
-4. Set the Auth Site URL and Redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/` (dashboard → Authentication → URL Configuration; the connector cannot). ⬜
+4. Set the Auth Site URL and Redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/` (dashboard → Authentication → URL Configuration; the connector cannot). ✅ 2026-12-18 (owner)
 5. For players outside the project team: custom SMTP (the built-in mailer sends only to team addresses) and, before announcing, CAPTCHA. ⬜ owner decision.
 
 ## Phases

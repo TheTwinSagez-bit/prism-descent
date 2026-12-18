@@ -260,7 +260,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 ## Online leaderboard (v1.13.0)
 | Item | Status |
 |---|---|
-| The online Daily board is not switched on in the game yet | backend live and verified since 1.16.0; `ONLINE_CONFIG` is filled in once the owner sets the Site URL (`server/supabase/README.md` → owner steps); the game is unchanged while it is off |
+| The online Daily board is on since 1.16.1 | e-mail sign-in links verified only by the owner's own sign-in (no inbox here); players outside the project team need custom SMTP (below) |
 | Edge Function CPU time on Supabase's free plan | ✅ measured live 2026-12-18: a full 30-minute recording verified three times, 1.05–1.84 s per round trip (network, database and verification), no CPU-limit error; under Deno on the development container it took 0.33–0.53 s (v1.13.1) |
 | Sign-in e-mails use Supabase's built-in mailer: team addresses only, small hourly limit for the project | owner decision: custom SMTP for other players (needs an account with an e-mail provider); until then other addresses get a clear message (1.16.0) |
 | Bot-perfect plausibility check (design) | not implemented: re-simulation stops forged scores, not perfect bot inputs |
