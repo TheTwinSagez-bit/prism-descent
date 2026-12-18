@@ -1,8 +1,8 @@
 // Supabase wiring for the leaderboard Edge Functions (phase 4): the service-role client, the store the shared handlers
-// use (see server/handler.js), CORS and JSON responses. SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the
-// platform to every Edge Function; nothing here needs a secret of its own.
+// use (see server/handler.js), CORS and JSON responses. SUPABASE_URL and the server keys (SUPABASE_SECRET_KEYS, legacy
+// SUPABASE_SERVICE_ROLE_KEY) are provided by the platform to every Edge Function; nothing here needs a secret of its own.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { createHandlers, verify } from './game.mjs';
+import { createHandlers } from './handler.mjs';
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -53,8 +53,21 @@ async function sha256(text: string) {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-export function handlers() {
-  const store = makeStore(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+// the server key: the project's secret key (sb_secret_…, in SUPABASE_SECRET_KEYS) when the platform provides one, else
+// the legacy service-role key, which Supabase retires at the end of 2026. Both come from the platform, never the repo.
+export function serverKey(env: { get(k: string): string | undefined }): string {
+  try {
+    const keys = JSON.parse(env.get('SUPABASE_SECRET_KEYS') || '{}');
+    const k = keys && (keys.default || Object.values(keys).find((v) => typeof v === 'string'));
+    if (typeof k === 'string' && k) return k;
+  } catch (_e) { /* fall back */ }
+  return env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+}
+
+// verify: the game's verifier (from game.mjs) for submit-daily; delete-account checks no runs and leaves it out
+// deno-lint-ignore no-explicit-any
+export function handlers(verify: (sub: any, now: number) => any = () => ({ ok: false, reason: 'unavailable' })) {
+  const store = makeStore(Deno.env.get('SUPABASE_URL')!, serverKey(Deno.env));
   return createHandlers({ verify, store, hash: sha256 });
 }
 

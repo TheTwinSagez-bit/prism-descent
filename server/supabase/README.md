@@ -1,8 +1,33 @@
-# Online Daily leaderboard: Supabase setup (owner steps)
+# Online Daily leaderboard: Supabase setup
 
-Everything here is optional. The game plays fully offline without it, and the online features stay hidden until the
-two public values in step 3 are filled in. Supabase's free plan is expected to be enough (not yet checked on a live project); nothing here needs a paid plan. Only the
-owner can create the account and project (steps 1–2); nothing has been created on the owner's behalf.
+## Live project (2026-12-18, v1.16.0)
+The owner created the project **Prism Descent** (ref `efcumtwepvqtwzhyepdy`, organisation Sagez Games, free plan,
+ca-central-1). Set up through the Supabase connector, with no paid feature and no secret in the repository:
+- all three migrations applied (`list_migrations`: `daily_leaderboard`, `board_by_course`, `trigger_fn_grants`);
+- Edge Functions `submit-daily` and `delete-account` deployed (version 1, `verify_jwt` on). The deployed
+  `submit-daily/index.ts` imports `_shared/game.mjs` from this repository on GitHub, pinned to commit
+  `84f9424e3355c32cebbfd144a70f8ec5a7f6a789`, the same game logic the live 1.15.6 page runs (`SIM_REV` `79250fb0f0cfe5ec`;
+  the file there was checked byte-identical to the build). The repository copy imports `../_shared/game.mjs`
+  locally (used by the CLI and the tests); both forms load the same bytes;
+- live checks (`node`-driven HTTPS from the development container, a throwaway account created and deleted each time;
+  details in CHANGELOG 1.16.0): 22 end-to-end checks passed (sign-in, verified submit, inflated claim flagged,
+  tampered recording refused, other game logic answered 409, closed day refused, public board, RLS refusals for every
+  table and function, rename, reserved names, account deletion through the function); a full 30-minute recording
+  (215,993 inputs) verified with the same score as the local verifier three times, 1.05–1.84 s round trip; Supabase's
+  security advisor shows only the intended `daily_board` owner-rights view and the RLS tables with no policies;
+- the game's `ONLINE_CONFIG` stays **empty on `main`** until the owner finishes the dashboard steps below, because the
+  sign-in link would otherwise land on Supabase's default Site URL (`localhost:3000`).
+
+### Owner steps still needed (the connector cannot change Auth settings)
+1. **Dashboard → Authentication → URL Configuration:** Site URL `https://thetwinsagez-bit.github.io/prism-descent/`, and
+   add the same address under Redirect URLs. Then tell Claude: it fills `ONLINE_CONFIG` (project URL and the
+   `sb_publishable_…` key, both public by design) and releases.
+2. **Who can sign in:** Supabase's built-in mailer sends sign-in e-mails only to the addresses of the organisation's
+   team, with a small hourly limit for the whole project. That is enough for the owner to verify the board across
+   devices. For other players, set up **custom SMTP** (Authentication → Emails → SMTP; providers with a free tier
+   exist, but that means creating an account with one, which is the owner's decision) and review Authentication →
+   Rate Limits. Until then, other players see "Online sign-in is not open to this address yet" and can still view the
+   board. CAPTCHA (step 4 below) is advised before announcing the board publicly.
 
 What is in this folder:
 - `migrations/…_daily_leaderboard.sql`: tables (`profiles`, `daily_scores`, `submit_log`), the public `daily_board` view,
@@ -25,9 +50,10 @@ What is in this folder:
    npx supabase --workdir server functions deploy submit-daily
    npx supabase --workdir server functions deploy delete-account
    ```
-   The Edge Functions get `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the platform automatically: no secret has
-   to be set by hand, and the service-role key must never be put in the repository.
-3. In the Supabase dashboard → Project Settings → API, copy the **Project URL** and the legacy **anon public** key (a JWT; the newer `sb_publishable_…` keys have not been tested with this client and the functions' JWT check) into
+   The Edge Functions get `SUPABASE_URL` and the server keys (`SUPABASE_SECRET_KEYS`, and the legacy
+   `SUPABASE_SERVICE_ROLE_KEY` until Supabase retires it) from the platform automatically: no secret has to be set by
+   hand, and no server key may ever be put in the repository. `serve.ts` uses the new secret key when present.
+3. In the Supabase dashboard → Project Settings → API Keys, copy the **Project URL** and the **publishable** key (`sb_publishable_…`; since 1.16.0 the client sends it only in the `apikey` header, as Supabase requires, and the legacy `anon` JWT key, which Supabase retires at the end of 2026, still works) into
    `ONLINE_CONFIG` at the top of `src/online.js` (both values are designed to be public), run `node tools/build.js`,
    run the tests and push.
 4. **Before announcing the board, protect the sign-in e-mails (pass BW F8).** The anon key is public, so a script can
@@ -53,6 +79,11 @@ What is in this folder:
    of retrying it for ever.
 
 ## Every release afterwards: keep the server on the game's logic (passes CG b1, CH b-F4)
+With the Supabase connector (how the live project was set up), Claude redeploys `submit-daily` with its game-logic
+import pinned to the release commit (after that commit is on GitHub, and its `game.mjs` checked byte-identical), and
+`delete-account` from `_shared/serve.ts` and `_shared/handler.mjs` (it needs no game logic). The CLI route below works
+as well.
+
 GitHub Pages deploys the game on every push to `main`, but the Edge Functions only change when they are deployed by
 hand. Redeploy both functions whenever anything under `server/supabase/functions/` changed since the commit you last
 deployed (this includes the generated `_shared/game.mjs`, which carries the game logic and `SIM_REV`, its revision, as

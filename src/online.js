@@ -3,8 +3,8 @@
 // local mock, server/mock.js) with plain fetch, only when the player opens the online board, signs in, or finishes a
 // Daily run while online play is set up. Every failure falls back silently to offline; queued runs wait in localStorage.
 // The server re-simulates each submitted recording (server/verify.js) and its score is the one that counts.
-// The owner fills in ONLINE_CONFIG (phase 4); both values are public by design (the anon key only allows what row-level
-// security allows). ?online=local points the game at the mock on http://localhost:8787 for testing; it is honoured only
+// ONLINE_CONFIG holds the Supabase project URL and its publishable key; both are public by design (the key only allows
+// what row-level security allows). ?online=local points the game at the mock on http://localhost:8787 for testing; it is honoured only
 // on a page opened from a file or from this computer (localhost), never on the published site (pass BV1).
 const ONLINE_CONFIG = { url: '', anonKey: '' };
 
@@ -177,7 +177,10 @@ const Online = {
     const tm = ctl ? setTimeout(() => ctl.abort(), Online.TIMEOUT) : 0;
     try {
       const h = { apikey: A.key, 'content-type': 'application/json' };
-      h.authorization = 'Bearer ' + (auth && Online.signedIn() ? Online.st.session.access : A.key);
+      // the player's token when signed in; otherwise only a legacy anon key (a JWT) goes in Authorization. Supabase's
+      // publishable keys (sb_publishable_…) are not JWTs and are refused there, so they travel in apikey alone.
+      if (auth && Online.signedIn()) h.authorization = 'Bearer ' + Online.st.session.access;
+      else if (/^eyJ/.test(A.key)) h.authorization = 'Bearer ' + A.key;
       if (extra) Object.assign(h, extra);
       const r = await fetch(A.url + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit', cache: 'no-store' });
       const txt = await r.text(); let data = null;
@@ -241,6 +244,11 @@ const Online = {
     try {
       const r = await Online.req('POST', '/auth/v1/otp?redirect_to=' + encodeURIComponent(Online.redirectUrl()), { email, create_user: true });
       if (r.status === 200) { Online.st.pending = Date.now(); Online.save(); return { ok: true, msg: 'Check your email: the link signs you in here.' }; }
+      // Supabase's own error codes: its built-in mailer sends only to the project team's addresses until the owner sets
+      // up an e-mail service, and has a small hourly limit for the whole project
+      const code = r.data && typeof r.data === 'object' ? String(r.data.error_code || r.data.code || '') : '';
+      if (code === 'email_address_not_authorized') return { ok: false, msg: 'Online sign-in is not open to this address yet. The online board can still be viewed.' };
+      if (code === 'over_email_send_rate_limit') return { ok: false, msg: 'Too many sign-in emails were sent recently. Try again in an hour.' };
       if (r.status === 429) return { ok: false, msg: 'Too many requests. Try again in a minute.' };
       return { ok: false, msg: 'The online service refused the request.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }

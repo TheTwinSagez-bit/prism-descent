@@ -1,6 +1,6 @@
 # Online leaderboard — design (v1.13.0, Daily Challenge first)
 
-Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0, off** until the owner creates the Supabase project and fills in `ONLINE_CONFIG` (`server/supabase/README.md`). Phase 4's live verification and phase 5 wait for that. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
+Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in v1.13.0. Since v1.16.0 (2026-12-18) the backend is live** on the owner's free-plan Supabase project and verified end to end from the development container (`server/supabase/README.md` → *Live project*). The game's `ONLINE_CONFIG` is filled in once the owner sets the sign-in Site URL; the owner's own cross-device check (phone and computer, real sign-in e-mails) and phase 5 follow. Owner decision of 2026-12-16 (AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*). Nothing online ships until it is built, tested and released.
 
 ## Goals and non-negotiables
 - Solo play stays account-free and fully offline. The online code is part of the page but does nothing (no request, nothing shown) until the owner configures it; it is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
@@ -51,15 +51,16 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 - Browser storage: the session tokens and the save live in this site's localStorage. On GitHub Pages every project of the same account (`thetwinsagez-bit.github.io/…`) shares that origin, so another page published there could read them; publish nothing untrusted under the same account, or move the game to its own domain before going live.
 
 ## Owner steps (needed before going live; nothing is done without approval)
-1. Create a free Supabase account and project. Only the owner can do this.
-2. Paste the project URL and the public anon key into the repository's config. These two values are meant to be public. The service-role key stays only in the Edge Function's secrets.
-3. Run the provided SQL migration and deploy the Edge Function with the Supabase CLI (exact commands are provided with the release).
+1. Create a free Supabase account and project. Only the owner can do this. ✅ 2026-12-18.
+2. Paste the project URL and the public publishable key into the repository's config. These two values are meant to be public; server keys never leave the platform. (Claude does this once step 4 is done.)
+3. Run the SQL migrations and deploy the Edge Functions. ✅ 2026-12-18, through the Supabase connector.
    After that, every release that changes anything under `server/supabase/` (the game logic in `game.mjs`, its `SIM_REV`, or server code; see `server/supabase/README.md`) needs the Edge Functions deployed again; until then the game keeps Daily runs waiting instead of losing them (pass CG b1).
-4. Set the Auth redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/`.
+4. Set the Auth Site URL and Redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/` (dashboard → Authentication → URL Configuration; the connector cannot). ⬜
+5. For players outside the project team: custom SMTP (the built-in mailer sends only to team addresses) and, before announcing, CAPTCHA. ⬜ owner decision.
 
 ## Phases
 1. Headless scoring refactor + golden score test (no visible change). ✅ v1.12.41 (`RunSim`, `tests/score.js`).
 2. Input recording for Daily runs + verifier as a Node module + tests (verifier result equals the client result for recorded runs). ✅ v1.12.41 (`RunRec`, `Main.record`, `server/verify.js`, `tests/verify.js`, browser end-to-end check). Recording format: one character per 1/120 s step, `chr(0x30 + (steer+20) + 41*flags)` with steer in −20..20 and flags 1 = jump, 2 = fast fall; a token `'*' + chr(0x30+sens*20) + chr(0x30+cf)` (cf 1 = Manual jump on, 2 = Fast fall on) starts the recording and follows every settings change. About 7 KB a minute before compression.
 3. Client online layer (inactive until configured, offline-safe) + mock backend + browser tests (sign-in, submit, offline queue, board display, unreachable service). ✅ v1.13.0 (`src/online.js`, `server/mock.js`, `tests/online.js`, browser checks); off until configured.
-4. Supabase SQL and Edge Function packaged; owner setup; live verification. Package ✅ v1.13.0 (`server/supabase/`, `tests/supabase.js`, `tests/supabase-sql.sh`); owner setup and live verification ⬜.
+4. Supabase SQL and Edge Function packaged; owner setup; live verification. Package ✅ v1.13.0 (`server/supabase/`, `tests/supabase.js`, `tests/supabase-sql.sh`); project ✅ and backend live-verified ✅ v1.16.0; Site URL and the owner's cross-device check ⬜.
 5. Website and documentation update: the Google Site's "No accounts, no servers" statement changes to "No account needed to play; optional sign-in for online leaderboards".

@@ -260,9 +260,9 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 ## Online leaderboard (v1.13.0)
 | Item | Status |
 |---|---|
-| The online Daily board is not live: no Supabase project exists | waits for the owner (steps in `server/supabase/README.md`); the game is unchanged while it is off |
-| Edge Function CPU time on Supabase's free plan | not measured on a live project; under Deno on the development container a 30-minute recording took 0.33–0.53 s, a 20-minute one 0.21–0.24 s (v1.13.1); a run the server keeps failing on is given up after four errors |
-| Sign-in e-mails use Supabase's built-in mailer (low hourly limit on the free plan) | owner decision when going live |
+| The online Daily board is not switched on in the game yet | backend live and verified since 1.16.0; `ONLINE_CONFIG` is filled in once the owner sets the Site URL (`server/supabase/README.md` → owner steps); the game is unchanged while it is off |
+| Edge Function CPU time on Supabase's free plan | ✅ measured live 2026-12-18: a full 30-minute recording verified three times, 1.05–1.84 s per round trip (network, database and verification), no CPU-limit error; under Deno on the development container it took 0.33–0.53 s (v1.13.1) |
+| Sign-in e-mails use Supabase's built-in mailer: team addresses only, small hourly limit for the project | owner decision: custom SMTP for other players (needs an account with an e-mail provider); until then other addresses get a clear message (1.16.0) |
 | Bot-perfect plausibility check (design) | not implemented: re-simulation stops forged scores, not perfect bot inputs |
 | Phase 5 (website statement "No accounts, no servers") | to change only when the board goes live |
 | Sign-in e-mails can be requested by anyone with the public key (pass BW F8) | owner step before announcing the board: CAPTCHA or custom SMTP (`server/supabase/README.md` step 4); the CAPTCHA token is not sent by the client yet |
@@ -369,7 +369,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Developer tool "Spawn next": with towers on the track is generated 340 m further ahead, so a forced segment arrives later (pass CD a-P4-3) | developer tool only | open |
 | Online board at 375–390 px: a 12-character name with " (you)" and a score of 1,000,000 or more pushes the score column out of view (pass CD b-P4-3) | scrolls sideways; realistic Daily scores fit | open (latent) |
 | `tests/layout.js` does not check horizontal reach inside `.scroll` boxes, so column clipping in scrolling tables is not caught (pass CD b) | test gap | open |
-| `serve.ts` (Edge Function wrapper) is only type-checked (Deno), never executed in the tests | its status mapping is checked by reading | open until a live Supabase project exists |
+| `serve.ts` (Edge Function wrapper) is only type-checked (Deno) in the automated tests | ✅ 1.16.0: executed live (401/400/409/422/200 paths, deletion); `serverKey` is unit-tested under Deno |
 | A board already on screen is not refreshed after a submission (the next opening fetches it) (pass CB b-L10) | latent | documented in ONLINE_LEADERBOARD.md |
 | All drawn towers change shape together at a biome blend, as the skyline does (pass CB a-P4-3) | cosmetic | accepted |
 | Online client: the real auth service's status codes (401 vs 403) are not verified against a live project (pass CA b) | latent | 403 from the auth service is now handled like 401; to confirm on go-live |

@@ -4,6 +4,24 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.16.0] — 2026-12-18 — Live leaderboard backend
+
+The owner created the free-plan Supabase project **Prism Descent** (`efcumtwepvqtwzhyepdy`, organisation Sagez Games) and connected the Supabase connector. The leaderboard backend is now live and verified end to end. The game's online features stay off on the published site until the owner sets the project's sign-in Site URL (one dashboard step the connector cannot make; `server/supabase/README.md`). Gameplay, offline play and the game logic (`SIM_REV` `79250fb0f0cfe5ec`) are unchanged.
+
+### Live backend (Supabase, free plan; no paid feature, no secret in the repository)
+- **Database:** the three migrations applied (tables, owner-rights board view, row-level security, the rate limit and score functions); a new migration removes the API's access to the two trigger functions (Supabase security advisor). 14 row-level-security checks were run on the live database inside a rolled-back transaction: all passed.
+- **Edge Functions** `submit-daily` and `delete-account` deployed with JWT verification. The deployed `submit-daily` takes the game logic from this repository pinned to commit `84f9424` (byte-identical to the build, the logic of the live 1.15.6 page); `delete-account` now loads only the request handlers (new generated `_shared/handler.mjs`).
+- **Live end-to-end checks** (HTTPS from the development container; throwaway accounts with `.invalid` addresses, deleted afterwards; the database was left empty): 22/22 passed — sign-in; a verified run (score equal to the local verifier); an inflated client claim stored at the server's score and flagged; a lower run keeping the best; a tampered recording refused (422); other game logic answered 409; a closed day refused; bad JSON 400; the public board with names and scores only; no reads of scores, no score inserts and no calls to the internal functions for players or the public key; renaming one's own profile; reserved names refused; account deletion through the game's own function, its scores gone from the board. A full 30-minute recording (215,993 inputs) verified live three times with the local verifier's score, 1.05–1.84 s per round trip; no CPU-limit error in the function logs (cold boot 31–35 ms).
+- The project signs player tokens with ES256 (asymmetric keys); the functions' JWT check accepts them (verified live).
+
+### Changed
+- **Publishable keys (Supabase's legacy `anon` / `service_role` keys stop working at the end of 2026):** the client now sends the public key only in the `apikey` header and a player's own token as the bearer; a `sb_publishable_…` key is never sent as a bearer (Supabase refuses that). A legacy JWT key still works as before. The Edge Functions use the platform's new secret key (`SUPABASE_SECRET_KEYS`) when present, else the legacy service-role key.
+- **Sign-in messages:** Supabase's built-in mailer sends only to the project team's addresses until the owner sets up an e-mail service; such a refusal now says "Online sign-in is not open to this address yet" (the board can still be viewed), and its project-wide e-mail limit says to try again in an hour.
+
+### Tests
+- `tests/onlineclient.js` 93 (+5): request headers with a publishable key, a legacy key and a signed-in player (fails on 1.15.6); the shipped configuration is a publishable key (never a secret key); a configured published page talks to the configured project, the one-file copy stays offline; mailer refusals. The tests no longer depend on the shipped `ONLINE_CONFIG`.
+- `tests/supabase.js` 29 with Deno (+3): `serverKey` prefers the new secret key; `handler.mjs` is current; `delete-account` does not import the game logic. `tests/supabase-sql.sh` 30 (+1): the trigger functions are not executable by anon or signed-in roles. CI also checks `handler.mjs` is in sync with the build.
+
 ## [1.15.6] — 2026-12-18 — Pass CN fixes (second consecutive clean pass)
 
 Regression pass CN on v1.15.5: **no P0–P2 from either reviewer** (the game-core reviewer found nothing above P4). With pass CM this is the second consecutive clean pass, which meets the two-pass condition for v2.0.0; v2.0.0 still waits for the owner's live verification of the online leaderboard (ROADMAP.md).

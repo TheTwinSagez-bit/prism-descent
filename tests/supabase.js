@@ -42,6 +42,10 @@ function record(seed, maxSteps, crash) {
   // ---- the packaged module is current
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-sb-')), fresh = buildServer(path.join(tmp, 'game.mjs'));
   ok(fs.readFileSync(fresh, 'utf8') === fs.readFileSync(OUT, 'utf8'), 'game.mjs is out of date: run node tools/build.js');
+  ok(fs.readFileSync(path.join(tmp, 'handler.mjs'), 'utf8') === fs.readFileSync(path.join(path.dirname(OUT), 'handler.mjs'), 'utf8'), 'handler.mjs is out of date: run node tools/build.js');
+  // delete-account deploys without the game logic: only submit-daily may import game.mjs
+  const fnDir = path.join(__dirname, '..', 'server/supabase/functions');
+  ok(!/from\s+['"][^'"]*game\.mjs/.test(fs.readFileSync(path.join(fnDir, '_shared/serve.ts'), 'utf8') + fs.readFileSync(path.join(fnDir, 'delete-account/index.ts'), 'utf8')), 'delete-account must not import game.mjs');
   const M = await import(require('url').pathToFileURL(OUT).href);
   ok(M.G.VERSION === G.VERSION && M.G.COURSE_GEN === G.COURSE_GEN, 'packaged version ' + M.G.VERSION);
 
@@ -105,6 +109,11 @@ function record(seed, maxSteps, crash) {
     const fns = path.join(__dirname, '..', 'server/supabase/functions');
     try { execFileSync(deno, ['check', path.join(fns, 'submit-daily/index.ts'), path.join(fns, 'delete-account/index.ts')], { stdio: 'pipe' }); ok(true); }
     catch (e) { ok(false, 'deno check: ' + (e.stderr || e.stdout || e.message).toString().slice(0, 600)); }
+    // the server key: the platform's new secret key first, the legacy service-role key only as a fallback
+    const kp = path.join(tmp, 'keys.mjs');
+    fs.writeFileSync(kp, `const { serverKey } = await import(${JSON.stringify(require('url').pathToFileURL(path.join(fns, '_shared/serve.ts')).href)});\nconst E = (o) => ({ get: (k) => o[k] });\nconsole.log(JSON.stringify([serverKey(E({ SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', SUPABASE_SERVICE_ROLE_KEY: 'legacy' })), serverKey(E({ SUPABASE_SECRET_KEYS: '{"other":"sb_secret_o"}' })), serverKey(E({ SUPABASE_SERVICE_ROLE_KEY: 'legacy' })), serverKey(E({ SUPABASE_SECRET_KEYS: 'not json', SUPABASE_SERVICE_ROLE_KEY: 'legacy' })), serverKey(E({}))]));\n`);
+    const keys = JSON.parse(execFileSync(deno, ['run', '--allow-read', '--allow-env', '--allow-net', '--allow-sys', kp], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim().split('\n').pop());
+    ok(JSON.stringify(keys) === JSON.stringify(['sb_secret_x', 'sb_secret_o', 'legacy', 'legacy', '']), 'serverKey: ' + JSON.stringify(keys));
   } else console.log('supabase: no Deno binary found; Deno checks skipped (set DENO=/path/to/deno)');
   fs.rmSync(tmp, { recursive: true, force: true });
   finished = true;

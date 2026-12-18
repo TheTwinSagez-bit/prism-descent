@@ -80,6 +80,8 @@ insert into r select 'sign-up survives a default-name clash (BV4)', (select disp
 -- deleting the account removes its profile, scores and log
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
 insert into r select 'account deletion cascades', (select count(*) = 0 from public.daily_scores where user_id = '22222222-2222-2222-2222-222222222222') and (select count(*) = 0 from public.profiles where id = '22222222-2222-2222-2222-222222222222');
+-- the trigger functions are not callable through the API (Supabase security advisor); the triggers still fire (above)
+insert into r select 'trigger functions are not executable by anon or authenticated', not (has_function_privilege('anon', 'public.handle_new_user()', 'execute') or has_function_privilege('authenticated', 'public.handle_new_user()', 'execute') or has_function_privilege('anon', 'public.profiles_reserved_names()', 'execute') or has_function_privilege('authenticated', 'public.profiles_reserved_names()', 'execute'));
 -- a check that comes out NULL (e.g. a row the role cannot see) is a failure, not a pass that is left uncounted
 select (case when ok then 'ok   ' else 'FAIL ' end) || name from r;
 select 'supabase-sql: ' || count(*) filter (where ok) || ' passed, ' || count(*) filter (where ok is not true) || ' failed' from r;

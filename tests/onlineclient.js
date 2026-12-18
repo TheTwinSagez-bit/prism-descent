@@ -14,7 +14,9 @@ let pass = 0, fail = 0, finished = false;
 process.on('exit', () => { if (!finished) { console.log('FAIL the test stopped before the end (a request never answered?)'); process.exitCode = 1; } });
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const SRC = path.join(__dirname, '..', 'src');
-const code = ['util.js', 'online.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n') + '\n;globalThis.__x = { Online, Store, VERSION };';
+// the shipped ONLINE_CONFIG (the live project) is replaced: a tab gets the config it is given (opts.cfg), else none
+const shipped = /^const ONLINE_CONFIG = (\{[^\n]*\});$/m.exec(fs.readFileSync(path.join(SRC, 'online.js'), 'utf8'));
+const code = ['util.js', 'online.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n;\n').replace(/^const ONLINE_CONFIG = \{[^\n]*\};$/m, "const ONLINE_CONFIG = globalThis.__cfg || { url: '', anonKey: '' };") + '\n;globalThis.__x = { Online, Store, VERSION };';
 
 const M = createMock({});
 let failSubmits = 0, submits = [], hook = null; // hook(url, init) may answer a request itself
@@ -48,6 +50,7 @@ function tab(href, opts = {}) {
     URL, URLSearchParams, AbortController, TextEncoder, TextDecoder, location: loc, window: win, localStorage: storage(t),
     history: { replaceState: (s, x, url) => { loc.hash = ''; loc.href = String(url); } }, fetch: fetchMock,
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
+  if (opts.cfg) ctx.__cfg = opts.cfg;
   if (opts.sim !== undefined) ctx.SIM_REV = opts.sim; // the build's game-logic revision (pass CG b1)
   vm.createContext(ctx); vm.runInContext(code, ctx, { filename: 'client.js' });
   t.O = ctx.__x.Online; t.loc = loc; tabs.push(t); allTabs.push(t);
@@ -66,6 +69,16 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   // BV1: the test switch is honoured only on a local page
   const web = tab('https://example.github.io/prism-descent/?online=local');
   ok(!web.on && !web.O.enabled(), '?online=local is ignored on the published site');
+  // the shipped configuration: the live project's URL and a publishable key (public by design, never a secret key)
+  {
+    const cfg = shipped && Function('return ' + shipped[1])();
+    ok(cfg && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(cfg.url) && /^sb_publishable_/.test(cfg.anonKey), 'shipped ONLINE_CONFIG: ' + (shipped && shipped[1]));
+    const site = tab('https://example.github.io/prism-descent/?online=local', { cfg });
+    ok(site.on && site.O.api.url === cfg.url && !site.O.api.local, 'the published site talks to the configured project, ?online=local or not');
+    const file = tab('file:///g/index.html', { cfg });
+    ok(!file.on, 'the one-file copy opened from disk stays offline even when configured');
+    site.listeners = {}; file.listeners = {};
+  }
   const lh = tab('http://localhost:8000/index.html?online=local');
   ok(lh.on && lh.O.enabled(), '?online=local works on localhost');
   ok(!tab('file:///g/index.html').on, 'off with no parameter (empty ONLINE_CONFIG)');
@@ -603,6 +616,31 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;
+  // the headers: a publishable key (not a JWT) travels only in apikey; a signed-in request carries the player's token;
+  // a legacy anon key (a JWT) is still also sent as the bearer
+  {
+    const K = tab('http://localhost:8000/index.html?online=local'), seen = [], keep = K.O.api.key, sess = K.O.st.session;
+    hook = async (u, o, h) => { seen.push([h.apikey, h.authorization]); return resp(200, []); };
+    K.O.api.key = 'sb_publishable_test'; K.O.st.session = null;
+    await K.O.req('GET', '/rest/v1/daily_board?select=score');
+    K.O.st.session = { access: 'accK', refresh: 'r', exp: Date.now() + 3e6, uid: 'uK', sid: 'sK' };
+    await K.O.req('GET', '/rest/v1/profiles?select=display_name', undefined, true);
+    await K.O.req('GET', '/rest/v1/daily_board?select=score');
+    K.O.api.key = 'eyJhbGciOiJIUzI1NiJ9.e30.x'; K.O.st.session = null;
+    await K.O.req('GET', '/rest/v1/daily_board?select=score');
+    ok(JSON.stringify(seen) === JSON.stringify([['sb_publishable_test', undefined], ['sb_publishable_test', 'Bearer accK'], ['sb_publishable_test', undefined], ['eyJhbGciOiJIUzI1NiJ9.e30.x', 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.x']]), 'request headers: ' + JSON.stringify(seen));
+    K.O.api.key = keep; K.O.st.session = sess; hook = null; K.listeners = {};
+  }
+  // Supabase's mailer refusals get their own messages (built-in mailer: team addresses only, small hourly limit)
+  {
+    const K = tab('http://localhost:8000/index.html?online=local'), out = [];
+    for (const [st, body] of [[400, { code: 400, error_code: 'email_address_not_authorized', msg: 'Email address not authorized' }], [429, { code: 429, error_code: 'over_email_send_rate_limit' }], [429, {}], [500, {}]]) {
+      hook = async (u) => (u.pathname === '/auth/v1/otp' ? resp(st, body) : null);
+      out.push((await K.O.requestLink('someone@example.com')).msg);
+    }
+    ok(/not open to this address/.test(out[0]) && /in an hour/.test(out[1]) && /in a minute/.test(out[2]) && /refused/.test(out[3]), 'mailer refusals: ' + JSON.stringify(out));
+    hook = null; K.listeners = {};
+  }
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
   finished = true;
