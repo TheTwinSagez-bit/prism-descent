@@ -564,10 +564,42 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const N = tab('file:///g/index.html?online=local', { sim: 'newrev' }); await settle();
     N.O.submit(run(), 1500); await settle();
     const q = N.O.st.queue;
-    ok(q.length === 1 && q[0].clientScore === 1500 && q[0].sim === 'newrev', 'CH F1: the new version\'s run replaces the older version\'s: ' + JSON.stringify(q.map((x) => [x.clientScore, x.sim])));
+    // both wait: the new version's run is not kept from the queue by the older one, and the older (better) run is not
+    // replaced by a lower one, since a server still on the older logic accepts only it (pass CJ b-F2)
+    ok(q.length === 2 && q.some((x) => x.clientScore === 1500 && x.sim === 'newrev') && q.some((x) => x.clientScore === 2000 && x.sim === 'oldrev'), 'CH F1/CJ F2: runs on different game logic both wait: ' + JSON.stringify(q.map((x) => [x.clientScore, x.sim])));
+    N.O.submit(run(), 1400); await settle();
+    ok(N.O.st.queue.length === 2 && N.O.st.queue.some((x) => x.clientScore === 1500) && N.O.results[today()].status === 'kept', 'CJ F2: a lower run on the same logic is still kept out: ' + JSON.stringify([N.O.st.queue.map((x) => [x.clientScore, x.sim]), N.O.results[today()]]));
     phase = 2; N.O.st.queue = [{ day: today(), gen: '1.9', sim: 'oldrev', version: '1.0.0', inputs: '*D3AA', clientScore: 2000, at: 5, uid: 'u1', fails: 0 }]; N.O.results = {}; N.O.ownResults();
     await N.O.flush(); await settle();
     ok(!/reload/.test(N.O.statusText(today())) && /older version/.test(N.O.statusText(today())), 'CH F1: an older version\'s run is not a reason to reload: ' + N.O.statusText(today()));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CJ b-F1: another tab signs in to another account while the deletion request is out: that sign-in and its runs stay
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'ref', exp: Date.now() + 3e6, uid: 'uA', sid: 'sA' }, name: 'a', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'uA', fails: 0, retryAt: Date.now() + 9e5 }, { day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 6, at: 2, uid: 'uB', fails: 0, retryAt: Date.now() + 9e5 }] }));
+    let D;
+    hook = async (u, o, h) => {
+      if (u.pathname !== '/functions/v1/delete-account') return null;
+      D.O.st.session = { access: 'accB', refresh: 'ref', exp: Date.now() + 3e6, uid: 'uB', sid: 'sB' }; D.O.st.name = 'b'; // stored by another tab meanwhile
+      return resp(200, { ok: true });
+    };
+    D = tab('file:///g/index.html?online=local'); await settle();
+    const r = await D.O.deleteAccount();
+    ok(r && r.ok !== false && D.O.st.session && D.O.st.session.uid === 'uB' && D.O.st.queue.length === 1 && D.O.st.queue[0].uid === 'uB', 'CJ F1: the other account\'s sign-in and runs stay: ' + JSON.stringify([r, D.O.st.session, D.O.st.queue.map((x) => x.uid)]));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CJ b-F4: an older version's run refused by the server does not overwrite the result shown for another run
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', sim: 'oldrev', version: '1.0.0', inputs: '*D3AA', clientScore: 2000, at: 5, uid: 'u1', fails: 0 }] }));
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? resp(409, { error: 'update', message: 'm', version: '9.0.0' }) : null);
+    const F = tab('file:///g/index.html?online=local', { sim: 'newrev' });
+    F.O.ownResults(); F.O.results[today()] = { status: 'sent', run: 1500, score: 1500, best: 1500, rank: 3 };
+    await settle(); await F.O.flush(); await settle();
+    ok(F.O.st.queue.length === 0 && F.O.results[today()].status === 'sent' && F.O.results[today()].run === 1500, 'CJ F4: the other run\'s result stays: ' + JSON.stringify([F.O.st.queue.length, F.O.results[today()]]));
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;

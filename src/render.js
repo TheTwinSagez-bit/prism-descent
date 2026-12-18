@@ -154,7 +154,7 @@ const Render = {
             else if (kind > 3.5 && kind < 4.5) { // moving platform: tinted, with chevrons pointing the way it slides (D1)
               col = mix(col, cMoving, 0.35);
               float mvv = (kind - 4.0) / 0.4, dir = mvv >= 0.0 ? 1.0 : -1.0; // lateral speed -1..1 (0 as it turns)
-              float cv = fract((p.x * dir - abs(p.y) * 0.8) * 0.75 - time * 1.4 * mvScroll);
+              float cv = fract((p.x * dir + abs(p.y) * 0.8) * 0.75 - time * 1.4 * mvScroll); // tip leads: x = c - 0.8|y| (pass CJ a-F1)
               chev = smoothstep(0.0, 0.05, cv) * (1.0 - smoothstep(0.16, 0.22, cv)) * smoothstep(0.1, 0.5, abs(mvv)); }
             else if (kind > 4.5 && kind < 5.5) { // raised wall platform: hazard stripes
               float st = step(0.5, fract((p.x + p.y) * 0.9)); col = mix(cHaz, cHaz2, st); }

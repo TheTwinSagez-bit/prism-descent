@@ -270,13 +270,17 @@ const Online = {
     return gone; // false: another sign-in stored by another tab was kept
   },
   async deleteAccount() {
+    // the account being deleted is the one signed in when the request is made: another tab may sign in elsewhere while
+    // it is out, and that account's runs and sign-in must stay (pass CJ b-F1)
+    const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
-    const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
-    Online.st.session = null; Online.st.name = ''; Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
+    const cur = Online.st.session;
+    if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
+    Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
     Online.results = {}; Online.boards = {}; Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
@@ -299,7 +303,9 @@ const Online = {
     const e = { day: run.dailyKey, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
-    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid);
+    // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
+    // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
+    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
     // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
@@ -340,7 +346,7 @@ const Online = {
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))
-          || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || ''))) || e;
+          || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
@@ -353,11 +359,16 @@ const Online = {
         // the server runs other game logic (pass CG b1): a server behind this page keeps the run until it is updated (or the
         // day closes); a page behind the server can never be ranked: the player is told to reload
         if (r.status === 409 && r.data && r.data.error === 'update') {
+          // the day's result shown is another run's (one of this version, waiting or sent): it is not overwritten (pass CJ b-F4)
+          const other = R[e.day] && R[e.day].run !== e.clientScore;
           if (Online.newer(e.version, r.data.version)) {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
-            R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' }); break;
+            if (!other) R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' });
+            break;
           }
-          drop(e); Online.save(); R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' }; continue;
+          drop(e); Online.save();
+          if (!other) R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
+          continue;
         }
         drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
         if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }

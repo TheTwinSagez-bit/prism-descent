@@ -194,6 +194,31 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.f2.picked === r.f2.want && r.f2.base === r.f2.want, 'the picker stays on its stop after Add stop: ' + JSON.stringify(r.f2));
     ok(r.f3.cur === 'prism' && !/edited/.test(r.f3.name) && r.f3.draft === 'Blood Moon (edited)' && r.f3.sky === '#123456', 'undo of a sphere edit leaves the theme and the other working copy: ' + JSON.stringify(r.f3));
   });
+  // pass CJ b-F3/b-F5: undo that takes the picked stop away moves the picker off it; removing another stop keeps the picked
+  // one; a sphere stop is not edited once the sphere uses another pattern
+  await t('studio: the picker leaves stops that are gone and keeps others (pass CJ b-F3/b-F5)', async () => {
+    const r = await ev(() => {
+      const out = {}, P = (n) => PRESETS.find((x) => x.name === n), C = Save.data.cosmetics, pat0 = C.pattern;
+      UI.show('menu'); Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio');
+      const g = Studio.draft.gradient, n0 = g.length;
+      Studio.render(); Studio.lastPush = 0; [...document.querySelectorAll('#ui button')].find((b) => b.textContent === '+ Add stop').click();
+      const ni = Studio.draft.gradient.length - 1; Studio.select({ kind: 'grad', i: ni }); Studio.render();
+      Studio.doUndo(); // the added stop is gone
+      out.f3 = { kind: Studio.target.kind, n: Studio.draft.gradient.length, n0, ok: Studio.get() === Studio.base };
+      const G = Studio.draft.gradient, c = G[G.length - 1].c; Studio.select({ kind: 'grad', i: G.length - 1 }); Studio.render();
+      if (G.length > 2) document.querySelector('#ui button[aria-label="Remove stop 1"]').click();
+      out.f5a = { kind: Studio.target.kind, picked: Studio.get(), want: c, i: Studio.target.i, n: Studio.draft.gradient.length };
+      Studio.doUndo(); Studio.close();
+      if (!C.gradient || C.gradient.length < 2) C.gradient = [{ c: '#ff0000', p: 0 }, { c: '#0000ff', p: 1 }];
+      C.pattern = 'gradient'; Studio.tab = 'sphere'; UI.show('studio'); Studio.select({ kind: 'sgrad', i: 1 }); Studio.render();
+      C.pattern = PATTERNS.find((m) => m[0] !== 'gradient')[0]; Studio.render();
+      out.f5b = { kind: Studio.target.kind, key: Studio.target.key, picker: !!document.querySelector('#ui [data-gbar="sgrad"]') };
+      C.pattern = pat0; Studio.close(); UI.show('menu'); return out;
+    });
+    ok(r.f3.kind === 'color' && r.f3.n === r.f3.n0 && r.f3.ok, 'undo that removes the picked stop moves the picker off it: ' + JSON.stringify(r.f3));
+    ok(r.f5a.n < 3 || (r.f5a.kind === 'grad' && r.f5a.picked === r.f5a.want), 'removing another stop keeps the picked one: ' + JSON.stringify(r.f5a));
+    ok(r.f5b.kind === 'color' && r.f5b.key === 'ballPrimary' && !r.f5b.picker, 'a sphere stop is not edited under another pattern: ' + JSON.stringify(r.f5b));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2482,14 +2507,40 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const on = px(), save = A.slice(); for (let i = 0; i < T.count; i++) { const k = A[i * 4 + 2]; if (k > 3.5 && k < 4.5) A[i * 4 + 2] = 4; } T.geometry.attributes.iData.needsUpdate = true;
       const off = px(); A.set(save); T.geometry.attributes.iData.needsUpdate = true; RT.dispose();
       let diff = 0; for (let i = 0; i < on.length; i += 4) if (Math.abs(on[i] - off[i]) + Math.abs(on[i + 1] - off[i + 1]) + Math.abs(on[i + 2] - off[i + 2]) > 24) diff++;
+      // which way the tips face (pass CJ a-F1: they trailed the motion): one moving tile seen from above, screen up =
+      // forward, screen right = +x; chevron pixels only (with minus without); a row 0.5 m off the tile's middle is
+      // shifted against the motion relative to the middle row when the tip leads
+      const tip = (() => {
+        const row = (() => { for (let i = Math.floor(Main.run.st.s / ROW); i < Math.floor(Main.run.st.s / ROW) + 40; i++) { const r = Track.row(i); if (r && r.tiles.some((t) => t.mv)) return r; } return null; })();
+        if (!row) return null;
+        const tl = row.tiles.find((t) => t.mv); let tt = Main.run.time; for (let k = 0; k < 400 && Math.abs(Track.tileVel(tl, tt)) < 0.8 * tl.mv * tl.mf; k++) tt += 0.01;
+        const v = Track.tileVel(tl, tt), cam = Render.camera, O = Render.origin, W = [0, 0, 0], B = new Array(9).fill(0), keep = [cam.position.clone(), cam.quaternion.clone(), cam.fov, cam.aspect];
+        Track.world(row.s0 + ROW / 2, Track.tileX(tl, tt) + (tl.x0 + tl.x1) / 2, 0, W, B);
+        Render.updateTrack(row.s0 - 10, row.s0 + 40, tt);
+        const N = 400, RT = new THREE.WebGLRenderTarget(N, N), vis = [Render.S.group.visible, Render.S.glow.visible];
+        Render.S.group.visible = false; Render.S.glow.visible = false;
+        cam.position.set(W[0] - O[0] + B[6] * 6, W[1] - O[1] + B[7] * 6, W[2] - O[2] + B[8] * 6); cam.up.set(B[0], B[1], B[2]);
+        cam.lookAt(W[0] - O[0], W[1] - O[1], W[2] - O[2]); cam.fov = 40; cam.aspect = 1; cam.updateProjectionMatrix();
+        const grab = () => { const a = new Uint8Array(N * N * 4); R.setRenderTarget(RT); R.render(Render.scene, cam); R.readRenderTargetPixels(RT, 0, 0, N, N, a); R.setRenderTarget(null); return a; };
+        const A2 = T.geometry.attributes.iData.array, on2 = grab(), sv = A2.slice(); for (let i = 0; i < T.count; i++) { const k = A2[i * 4 + 2]; if (k > 3.5 && k < 4.5) A2[i * 4 + 2] = 4; }
+        T.geometry.attributes.iData.needsUpdate = true; const off2 = grab(); A2.set(sv); T.geometry.attributes.iData.needsUpdate = true; RT.dispose();
+        cam.up.set(0, 1, 0); cam.position.copy(keep[0]); cam.quaternion.copy(keep[1]); cam.fov = keep[2]; cam.aspect = keep[3]; cam.updateProjectionMatrix();
+        Render.S.group.visible = vis[0]; Render.S.glow.visible = vis[1];
+        const mpp = 2 * 6 * Math.tan(20 * Math.PI / 180) / N, dy = Math.round(0.5 / mpp); // metres per pixel at the tile; 0.5 m in pixels
+        const line = (y) => { const o = []; for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; o.push(Math.abs(on2[i] - off2[i]) + Math.abs(on2[i + 1] - off2[i + 1]) + Math.abs(on2[i + 2] - off2[i + 2])); } return o; };
+        const mid = line(N / 2), side = line(N / 2 + dy);
+        let best = 0, bs = 0; for (let s = -40; s <= 40; s++) { let c = 0; for (let x = 50; x < N - 50; x++) c += mid[x] * side[x + s]; if (c > best) { best = c; bs = s; } }
+        return { v: +v.toFixed(2), shift: bs, expect: Math.round(0.4 / mpp), energy: mid.reduce((a, b) => a + b, 0) };
+      })();
       S.gfx.reducedMotion = true; Main.applySettings(); Main.update(1 / 60); const rm = Render.U.mvScroll.value;
       S.gfx.reducedMotion = false; Main.applySettings(); Main.update(1 / 60); const norm = Render.U.mvScroll.value;
       Main.endRun('time');
-      return { n, kinds: kinds.slice(0, 8).map((x) => +x.toFixed(2)), checked, wrong, diff, px: w * h, rm, norm };
+      return { n, kinds: kinds.slice(0, 8).map((x) => +x.toFixed(2)), checked, wrong, diff, px: w * h, rm, norm, tip };
     });
     ok(r.n >= 3 && r.kinds.some((k) => Math.abs(k) > 0.05) && r.checked > 100 && r.wrong === 0, 'moving tiles drawn with the direction they slide: ' + JSON.stringify(r));
     ok(r.diff > 200, 'the chevrons change what is on screen: ' + r.diff + ' of ' + r.px + ' pixels');
     ok(r.rm === 0 && r.norm === 1, 'chevrons hold still with reduced motion: ' + JSON.stringify([r.rm, r.norm]));
+    ok(r.tip && r.tip.energy > 0 && r.tip.shift !== 0 && Math.sign(r.tip.shift) === -Math.sign(r.tip.v), 'the chevron tips lead the motion (seen from above): ' + JSON.stringify(r.tip));
   });
   await t('mid-ground towers (Ultra draw distance, Precision; High, Hardcore) (refinement B2, pass CB a-P3)', async () => { midOk('Ultra/Precision', await midRun('B2-TEST-3', 'ultra', 'precision')); midOk('High/Hardcore', await midRun('B2-TEST-2', 'high', 'hardcore')); });
   await t('mid-ground towers: same per seed, seeded per course, off on Ultra Low, course unchanged by them (refinement B2, pass CB a-P4-1)', async () => {

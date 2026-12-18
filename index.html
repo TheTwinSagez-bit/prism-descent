@@ -3078,7 +3078,7 @@ const Render = {
             else if (kind > 3.5 && kind < 4.5) { // moving platform: tinted, with chevrons pointing the way it slides (D1)
               col = mix(col, cMoving, 0.35);
               float mvv = (kind - 4.0) / 0.4, dir = mvv >= 0.0 ? 1.0 : -1.0; // lateral speed -1..1 (0 as it turns)
-              float cv = fract((p.x * dir - abs(p.y) * 0.8) * 0.75 - time * 1.4 * mvScroll);
+              float cv = fract((p.x * dir + abs(p.y) * 0.8) * 0.75 - time * 1.4 * mvScroll); // tip leads: x = c - 0.8|y| (pass CJ a-F1)
               chev = smoothstep(0.0, 0.05, cv) * (1.0 - smoothstep(0.16, 0.22, cv)) * smoothstep(0.1, 0.5, abs(mvv)); }
             else if (kind > 4.5 && kind < 5.5) { // raised wall platform: hazard stripes
               float st = step(0.5, fract((p.x + p.y) * 0.9)); col = mix(cHaz, cHaz2, st); }
@@ -5293,13 +5293,17 @@ const Online = {
     return gone; // false: another sign-in stored by another tab was kept
   },
   async deleteAccount() {
+    // the account being deleted is the one signed in when the request is made: another tab may sign in elsewhere while
+    // it is out, and that account's runs and sign-in must stay (pass CJ b-F1)
+    const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
-    const uid = Online.uid(), sid = Online.st.session && Online.st.session.sid;
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
-    Online.st.session = null; Online.st.name = ''; Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
+    const cur = Online.st.session;
+    if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
+    Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
     Online.results = {}; Online.boards = {}; Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
@@ -5322,7 +5326,9 @@ const Online = {
     const e = { day: run.dailyKey, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
-    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid);
+    // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
+    // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
+    const same = (x) => x.day === e.day && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
     const q = Online.st.queue.filter((x) => Online.recent(x.day)), old = q.find(same);
     const res = Online.results[e.day];
     // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
@@ -5363,7 +5369,7 @@ const Online = {
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || ''))
-          || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || ''))) || e;
+          || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
@@ -5376,11 +5382,16 @@ const Online = {
         // the server runs other game logic (pass CG b1): a server behind this page keeps the run until it is updated (or the
         // day closes); a page behind the server can never be ranked: the player is told to reload
         if (r.status === 409 && r.data && r.data.error === 'update') {
+          // the day's result shown is another run's (one of this version, waiting or sent): it is not overwritten (pass CJ b-F4)
+          const other = R[e.day] && R[e.day].run !== e.clientScore;
           if (Online.newer(e.version, r.data.version)) {
             cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(99); cur.net = false;
-            R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' }); break;
+            if (!other) R[e.day] = Object.assign({}, R[e.day], { status: 'queued', run: e.clientScore, wait: 'update' });
+            break;
           }
-          drop(e); Online.save(); R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' }; continue;
+          drop(e); Online.save();
+          if (!other) R[e.day] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
+          continue;
         }
         drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
         if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
@@ -6859,8 +6870,14 @@ const Studio = {
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
     // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
     // first brightness or hue change jumped to a wrong colour (pass CG b3)
-    const tg = Studio.target, ok = tg && (tg.kind === 'color' ? !!t.colors[tg.key] : tg.kind === 'grad' ? !!t.gradient[tg.i] : tg.kind === 'sgrad' && !!Save.data.cosmetics.gradient[tg.i]);
-    Studio.select(ok ? tg : { kind: 'color', key: 'ballPrimary' });
+    Studio.select(Studio.valid(Studio.target));
+  },
+  // the picker's target if it still exists (a colour, a stop of the theme's gradient, a stop of the sphere's gradient while
+  // the sphere uses it), else the sphere's main colour (passes CG b3, CJ b-F3, b-F5)
+  valid(tg) {
+    const t = Studio.draft, C = Save.data.cosmetics;
+    const ok = tg && (tg.kind === 'color' ? !!t.colors[tg.key] : tg.kind === 'grad' ? !!t.gradient[tg.i] : tg.kind === 'sgrad' && C.pattern === 'gradient' && !!C.gradient[tg.i]);
+    return ok ? tg : { kind: 'color', key: 'ballPrimary' };
   },
   close() {
     Studio.flushPending();
@@ -6887,7 +6904,8 @@ const Studio = {
     const theme = (x) => JSON.stringify([x.colors, x.ranges, x.gradient, x.rainbow]), changed = theme(t) !== theme(o);
     t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
     Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics(); Save.touch();
-    if (changed) Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
+    // the picker follows the restored colour (pass CE b-F1), or leaves a stop the step took away (pass CJ b-F3)
+    if (changed) Studio.apply(); if (Studio.target) Studio.select(Studio.valid(Studio.target)); Studio.render();
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
@@ -7142,7 +7160,12 @@ const Studio = {
       list.append(el('div', { class: 'row' },
         el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); Studio.render(); Studio.el.querySelector('.side .body').scrollTop = 0; } }),
         el('div', { style: { flex: 1 } }, pos),
-        el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => { Studio.record(); stops.splice(i, 1); if (Studio.target && Studio.target.kind === kind) Studio.select({ kind: 'color', key: 'sky' }); onChange(); Studio.render(); } }, '✕')));
+        el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => {
+          // the picker leaves only the stop removed; on another stop it keeps it, at its new index (pass CJ b-F5)
+          const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null;
+          Studio.record(); stops.splice(i, 1);
+          if (mine) Studio.select(stops.includes(mine) ? { kind, i: stops.indexOf(mine) } : { kind: 'color', key: kind === 'sgrad' ? 'ballPrimary' : 'sky' });
+          onChange(); Studio.render(); } }, '✕')));
     });
     wrap.append(list, el('button', { class: 'btn sm', style: { marginTop: '6px' }, disabled: stops.length >= max, onclick: () => {
       const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null; // the picker keeps its stop (pass CH b-F2)
@@ -7164,6 +7187,9 @@ const Studio = {
         onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
     }));
     const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
+    // a sphere-gradient stop is edited only while the sphere uses the gradient: another pattern took the editor away, not
+    // the picker (pass CJ b-F5)
+    if (Studio.target && Studio.target.kind === 'sgrad' && C.pattern !== 'gradient') Studio.select(Studio.valid(Studio.target));
     return [
       el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up, and a few are achievement rewards — they are purely cosmetic and never change the sphere's size or handling.` }),
       el('h3', { text: 'Material' }), grid(MATERIALS, C.material, 'material'),

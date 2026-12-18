@@ -4,7 +4,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [1.15.2] — 2026-12-18 — Moving-platform cues
 
-Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean pass of the two v2.0.0 needs). Its P3s and P4s are fixed below, each with a test that fails on 1.15.1.
+Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean pass of the two v2.0.0 needs). Regression pass CJ on this release's candidate (42c5ae4): no P0–P2 from either reviewer either. The P3s and P4s of both passes are fixed below, each with a test that fails without its fix.
 
 ### Changed
 - **Moving platforms show which way they slide (refinement D1):** neon chevrons in the track's edge colour point along each platform's current direction, scroll with it and fade out as it slows to turn, so its motion reads at a glance before landing. Without them a moving platform looked like an ordinary tile in many themes (it is tinted only 35 % toward the theme's "moving" colour). They hold still with reduced motion. Presentation only: replay and score goldens pass unchanged. A browser test checks the direction against the platform's motion at many times and that the chevrons change what is drawn; how they look on a phone is not checked here.
@@ -15,14 +15,25 @@ Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean 
 - **Leaderboard, latent (P4):** the code that records a ranked run's inputs moved into the game logic the leaderboard's `SIM_REV` covers (`RunRec.record`), so a change to it can never reach the server unnoticed.
 
 ### Fixed (regression pass CH, reviewer B: no P0–P2)
-- **Online, latent (P3):** a lower run on a new game version no longer gives way to a waiting higher run from an older version, which an updated server would refuse (both were lost); an older version's refused run says "played on an older version of the game" instead of asking for a reload that cannot help.
+- **Online, latent (P3):** a lower run on a new game version no longer gives way to a waiting higher run from an older version, which an updated server would refuse (both were lost; since pass CJ both wait, see below); an older version's refused run says "played on an older version of the game" instead of asking for a reload that cannot help.
 - **Studio (P3):** "+ Add stop" kept the picker's index, so it then edited the new stop with the old stop's colour; it stays on its stop. Undo or Redo of a sphere-only change turned a built-in theme into "(edited)" and overwrote another theme's working copy; the theme is applied only when the step changes it.
 - **Owner docs (P3):** the per-release redeploy rule now covers every change under `server/supabase/` (server-only fixes leave `SIM_REV` unchanged) and says to deploy about 10 minutes after Pages; the submission fields, the version check and the board view's columns are described as they are.
 - **Studio (P4):** the first edit after reopening Customisation always gets its own undo step.
 
+### Fixed (regression pass CJ, reviewer A: no P0–P2)
+- **Moving platforms (P3):** the chevrons pointed against the platform's motion (their tips trailed it). They point the way it slides now; a top-down browser test measures which way the tips lean against the platform's velocity and fails on the earlier build.
+
+### Fixed (regression pass CJ, reviewer B: no P0–P2)
+- **Online, latent (P3):** deleting the account removed the runs and sign-in of whichever account was signed in when the server answered; if another tab signed in to another account meanwhile, that account was signed out and its waiting runs were lost. The account is now the one signed in when the request is made, and another sign-in stays.
+- **Online, latent (P3):** with the pass CH fix a lower run of this version replaced a better waiting run of an older version; if the server was still on the older logic, the better run was the one it would have ranked. One run waits per day, player and game logic now, so both are sent and the server keeps the best it accepts.
+- **Studio (P3):** an Undo or Redo that took away the picked gradient stop left the picker on a stop that no longer existed (a later edit did nothing or edited a neighbour); it moves to the sphere's main colour.
+- **Online (P4):** an older version's run refused by the server no longer replaces the result shown for another run of the day.
+- **Studio (P4):** removing a gradient stop kept the picker on its stop only if that stop was the one removed, and otherwise moved it to the sky colour; it now leaves only the removed stop and follows the others to their new index. A sphere-gradient stop stays picked no longer than the sphere uses the gradient pattern.
+- **Owner docs (P3/P4):** deploy the functions from `main` at the release commit; run `db push` before the release reaches Pages when a migration adds something the page needs; the known-issues row matches the README; a stale "Next: phase 3" removed.
+
 ### Tests
 - **CI:** v1.15.1's CI browser job failed: the long rendered tower tests ran past the 150 s per-test limit on the CI runner (they take 50–95 s in this container), and each timeout left its script running in the page so the next tests timed out behind it (4 timeouts, no failed assertion; logic and layout jobs passed). These tests now have a 600 s limit; nothing in them changed.
-- Browser: Add stop and undo of a sphere edit (fail on 1.15.1); motes right after the camera jumps back to the menu; streak light at pixel ratio 0.6 vs 1 (and 2 vs 1). Online client: 2 cases for the older-version run (fail on 1.15.1). Server: the run recorder is in the hashed game logic. Browser: moving-platform chevrons (direction checked against the platform's motion at 40 times per tile, pixels changed on screen, still with reduced motion).
+- Browser: Add stop and undo of a sphere edit (fail on 1.15.1); motes right after the camera jumps back to the menu; streak light at pixel ratio 0.6 vs 1 (and 2 vs 1). Online client: 2 cases for the older-version run (fail on 1.15.1). Server: the run recorder is in the hashed game logic. Browser: moving-platform chevrons (direction checked against the platform's motion at 40 times per tile, pixels changed on screen, still with reduced motion). Pass CJ: the chevrons' tips lean the way the platform moves (top-down, fails on the earlier build); online client: 4 cases (account deletion while another tab signs in, runs on different logic both wait and a lower run on the same logic is still kept out, a refused older run leaves another run's result), all failing on the earlier code; browser: picker after Undo removes its stop, stop removal, sphere pattern change (fails on the earlier code).
 
 ## [1.15.1] — 2026-12-18 — Streaks and leaderboard version safety
 

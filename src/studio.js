@@ -18,8 +18,14 @@ const Studio = {
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
     // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
     // first brightness or hue change jumped to a wrong colour (pass CG b3)
-    const tg = Studio.target, ok = tg && (tg.kind === 'color' ? !!t.colors[tg.key] : tg.kind === 'grad' ? !!t.gradient[tg.i] : tg.kind === 'sgrad' && !!Save.data.cosmetics.gradient[tg.i]);
-    Studio.select(ok ? tg : { kind: 'color', key: 'ballPrimary' });
+    Studio.select(Studio.valid(Studio.target));
+  },
+  // the picker's target if it still exists (a colour, a stop of the theme's gradient, a stop of the sphere's gradient while
+  // the sphere uses it), else the sphere's main colour (passes CG b3, CJ b-F3, b-F5)
+  valid(tg) {
+    const t = Studio.draft, C = Save.data.cosmetics;
+    const ok = tg && (tg.kind === 'color' ? !!t.colors[tg.key] : tg.kind === 'grad' ? !!t.gradient[tg.i] : tg.kind === 'sgrad' && C.pattern === 'gradient' && !!C.gradient[tg.i]);
+    return ok ? tg : { kind: 'color', key: 'ballPrimary' };
   },
   close() {
     Studio.flushPending();
@@ -46,7 +52,8 @@ const Studio = {
     const theme = (x) => JSON.stringify([x.colors, x.ranges, x.gradient, x.rainbow]), changed = theme(t) !== theme(o);
     t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
     Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics(); Save.touch();
-    if (changed) Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
+    // the picker follows the restored colour (pass CE b-F1), or leaves a stop the step took away (pass CJ b-F3)
+    if (changed) Studio.apply(); if (Studio.target) Studio.select(Studio.valid(Studio.target)); Studio.render();
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
@@ -301,7 +308,12 @@ const Studio = {
       list.append(el('div', { class: 'row' },
         el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); Studio.render(); Studio.el.querySelector('.side .body').scrollTop = 0; } }),
         el('div', { style: { flex: 1 } }, pos),
-        el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => { Studio.record(); stops.splice(i, 1); if (Studio.target && Studio.target.kind === kind) Studio.select({ kind: 'color', key: 'sky' }); onChange(); Studio.render(); } }, '✕')));
+        el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => {
+          // the picker leaves only the stop removed; on another stop it keeps it, at its new index (pass CJ b-F5)
+          const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null;
+          Studio.record(); stops.splice(i, 1);
+          if (mine) Studio.select(stops.includes(mine) ? { kind, i: stops.indexOf(mine) } : { kind: 'color', key: kind === 'sgrad' ? 'ballPrimary' : 'sky' });
+          onChange(); Studio.render(); } }, '✕')));
     });
     wrap.append(list, el('button', { class: 'btn sm', style: { marginTop: '6px' }, disabled: stops.length >= max, onclick: () => {
       const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null; // the picker keeps its stop (pass CH b-F2)
@@ -323,6 +335,9 @@ const Studio = {
         onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
     }));
     const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
+    // a sphere-gradient stop is edited only while the sphere uses the gradient: another pattern took the editor away, not
+    // the picker (pass CJ b-F5)
+    if (Studio.target && Studio.target.kind === 'sgrad' && C.pattern !== 'gradient') Studio.select(Studio.valid(Studio.target));
     return [
       el('p', { class: 'small muted', text: `Level ${L}. Materials, patterns and trails unlock as you level up, and a few are achievement rewards — they are purely cosmetic and never change the sphere's size or handling.` }),
       el('h3', { text: 'Material' }), grid(MATERIALS, C.material, 'material'),
