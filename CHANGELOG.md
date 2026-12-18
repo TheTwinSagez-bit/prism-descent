@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [Unreleased]
+
+### Changed
+- **Moving platforms show which way they slide (refinement D1):** neon chevrons in the track's edge colour point along each platform's current direction, scroll with it and fade out as it slows to turn, so its motion reads at a glance before landing. Without them a moving platform looked like an ordinary tile in many themes (it is tinted only 35 % toward the theme's "moving" colour). They hold still with reduced motion. Presentation only: replay and score goldens pass unchanged. A browser test checks the direction against the platform's motion at many times and that the chevrons change what is drawn; how they look on a phone is not checked here.
+
 ## [1.15.1] — 2026-12-18 — Streaks and leaderboard version safety
 
 Pass CG on v1.15.0 found no P0–P2 in the game core and one latent P2 in the online leaderboard (still off: nothing online is shown and no requests are made). Fixed below with tests that fail on 1.15.0.

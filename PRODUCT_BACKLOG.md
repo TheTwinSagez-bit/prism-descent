@@ -35,7 +35,7 @@ Measured in the container (headless Chromium, SwiftShader software GL). JS cost 
 | B1 | [V] Presentation-only sectors earlier and more often (first change by ~800 m); the existing sector-name pop-up announces each | Same seed → same sectors; ranked replays and scores bit-identical; transitions blend; first change before 1,000 m on every seed tested | ✅ v1.14.0 — unit test on 60 seeds (0.7–0.95 km, then 1.1–1.8 km); blend test unchanged; goldens unchanged |
 | C1 | [V/A] Pickup feedback: ring pulse from the ball + chain-pitched shard chime + chain count in the pop-up | Exactly once per pickup (test); scoring unchanged; respects sound, reduced-motion and particle settings; cleared on restart/quit | ✅ v1.14.0 — browser test (effects = pop-ups = sounds = rings = shards taken); first ring version was too large and was left behind for the camera to fly through, so rings now follow the ball |
 | C2 | [V] High-speed streaks (camera-space lines above ~170 km/h) | Off with reduced motion, Ultra Low or particles at 0; HUD readable at max speed; no flashing | ✅ v1.14.0 — browser test; 5,000 m screenshot. ✅ high-density screens: ribbons of a fixed CSS width (browser test; not checked on a phone) |
-| D1 | [V] Hazard visibility audit: telegraphing distance vs speed, edge contrast in fog, moving-platform cues | Audit table; fixes are visual only; reach/tunnel/replay suites pass | ✅ v1.14.0 for warning diamonds (contrast-chosen colour, after pass BY found the first shader lift lowered contrast on light themes) and fog on hazard outlines (audit below); moving-platform cues not changed |
+| D1 | [V] Hazard visibility audit: telegraphing distance vs speed, edge contrast in fog, moving-platform cues | Audit table; fixes are visual only; reach/tunnel/replay suites pass | ✅ v1.14.0 for warning diamonds (contrast-chosen colour, after pass BY found the first shader lift lowered contrast on light themes) and fog on hazard outlines (audit below); moving-platform cues: direction chevrons (Unreleased; browser test, not checked on a phone) |
 | E1 | [U] iOS standalone: `apple-mobile-web-app-capable`, status-bar style, title; iPhone Safari "Add to Home Screen" hint in Settings (hidden when already standalone); standalone detection | Meta present in built page; hint shown only on iPhone/iPad Safari, not standalone; saves untouched by SW updates (test); owner device checks listed | ✅ v1.14.0 — deploy test with an emulated iPhone user agent. 🟡 owner checks below |
 
 ### D1 audit: how far ahead hazards show (v1.14.0)
@@ -52,7 +52,7 @@ Every preset shows at least 1.2 s of track (the existing speed-based preview). W
 ### Owner checks on real devices (not possible here)
 1. iPhone Safari: open the site, Settings → Data → Offline & install shows the Add to Home Screen hint; add it; the home-screen app opens full screen with the status bar over the dark sky, HUD clear of the notch and home indicator; it says "Running as an installed app"; it plays in flight mode.
 2. iPhone: copy save data in Safari, import it in the home-screen app; progress appears.
-3. iPhone and Android: the track's new panel shading, the ball's light, warning diamonds, pickup rings and speed streaks look right and the game stays smooth (no frame rate claim has been made).
+3. iPhone and Android: the track's new panel shading, the ball's light, warning diamonds, pickup rings, speed streaks and moving-platform chevrons look right and the game stays smooth (no frame rate claim has been made).
 4. Android Chrome: Install app still appears (unchanged).
 
 ### Checkpoint / resume record

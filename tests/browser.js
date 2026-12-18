@@ -2429,6 +2429,36 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.later.n > 0 && r.first.n >= r.later.n * 0.7 && r.first.vis >= r.later.vis * 0.6, 'towers on the first frame of an instant start: ' + JSON.stringify([r.first, r.later]));
     ok(r.rebases >= 1 && r.worstRun === 0 && r.minNear > 5, 'motes near the camera through ' + r.rebases + ' rebases: ' + JSON.stringify(r));
   });
+  // refinement D1: moving platforms show chevrons pointing the way they slide (presentation only; replay and score
+  // goldens are unchanged). The drawn data carries each platform's real direction, reduced motion stops the scroll,
+  // and the chevrons change what is on screen
+  await t('moving platforms: chevrons point the way each one slides; still with reduced motion (refinement D1)', async () => {
+    const r = await ev(() => {
+      const S = Save.data.settings; S.gfx.preset = 'medium'; S.tutorialDone = true; Main.applySettings();
+      Main.startRun('classic', { instant: true, seed: 'MOV-1' }); Main.run.invincible = true; Main.autopilot = true; Track._forceSeg = 'moving';
+      for (let i = 0; i < 3000; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); if (i % 600 === 599) Track._forceSeg = 'moving';
+        const row = Track.row(Math.floor(Main.run.st.s / ROW) + 2); if (i > 300 && row && row.tiles.some((t) => t.mv)) break; }
+      const T = Render.T.tiles, A = T.geometry.attributes.iData.array, time = Main.run.time;
+      // the direction the chevrons point matches Track.tileVel for every moving tile ahead, at many times
+      let wrong = 0, checked = 0; const i0 = Math.floor(Main.run.st.s / ROW) - 5;
+      for (let i = i0; i < i0 + 80; i++) { const row = Track.row(i); if (row) for (const t of row.tiles) if (t.mv) for (let k = 0; k < 40; k++) {
+        const tt = time + k * 0.137, v = Track.tileVel(t, tt), kd = Render.tileKind(t, tt); checked++; if (Math.abs(v) > 1e-3 && Math.sign(kd - 4) !== Math.sign(v)) wrong++; if (Math.abs(kd - 4) > 0.4001) wrong++; } }
+      const kinds = []; for (let i = 0; i < T.count; i++) { const k = A[i * 4 + 2]; if (k > 3.5 && k < 4.5) kinds.push(k - 4); }
+      const n = kinds.length;
+      const R = Render.renderer, pr = R.getPixelRatio(), w = Math.round(Render.W * pr), h = Math.round(Render.H * pr);
+      const RT = new THREE.WebGLRenderTarget(w, h), px = () => { const a = new Uint8Array(w * h * 4); R.setRenderTarget(RT); R.render(Render.scene, Render.camera); R.readRenderTargetPixels(RT, 0, 0, w, h, a); R.setRenderTarget(null); return a; };
+      const on = px(), save = A.slice(); for (let i = 0; i < T.count; i++) { const k = A[i * 4 + 2]; if (k > 3.5 && k < 4.5) A[i * 4 + 2] = 4; } T.geometry.attributes.iData.needsUpdate = true;
+      const off = px(); A.set(save); T.geometry.attributes.iData.needsUpdate = true; RT.dispose();
+      let diff = 0; for (let i = 0; i < on.length; i += 4) if (Math.abs(on[i] - off[i]) + Math.abs(on[i + 1] - off[i + 1]) + Math.abs(on[i + 2] - off[i + 2]) > 24) diff++;
+      S.gfx.reducedMotion = true; Main.applySettings(); Main.update(1 / 60); const rm = Render.U.mvScroll.value;
+      S.gfx.reducedMotion = false; Main.applySettings(); Main.update(1 / 60); const norm = Render.U.mvScroll.value;
+      Main.endRun('time');
+      return { n, kinds: kinds.slice(0, 8).map((x) => +x.toFixed(2)), checked, wrong, diff, px: w * h, rm, norm };
+    });
+    ok(r.n >= 3 && r.kinds.some((k) => Math.abs(k) > 0.05) && r.checked > 100 && r.wrong === 0, 'moving tiles drawn with the direction they slide: ' + JSON.stringify(r));
+    ok(r.diff > 200, 'the chevrons change what is on screen: ' + r.diff + ' of ' + r.px + ' pixels');
+    ok(r.rm === 0 && r.norm === 1, 'chevrons hold still with reduced motion: ' + JSON.stringify([r.rm, r.norm]));
+  });
   await t('mid-ground towers (Ultra draw distance, Precision; High, Hardcore) (refinement B2, pass CB a-P3)', async () => { midOk('Ultra/Precision', await midRun('B2-TEST-3', 'ultra', 'precision')); midOk('High/Hardcore', await midRun('B2-TEST-2', 'high', 'hardcore')); });
   await t('mid-ground towers: same per seed, seeded per course, off on Ultra Low, course unchanged by them (refinement B2, pass CB a-P4-1)', async () => {
     const B = await midRun('B2-TEST-1', 'medium', 'classic'), E = await midRun('B2-TEST-1', 'ultralow', 'classic');

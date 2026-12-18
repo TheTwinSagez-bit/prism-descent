@@ -106,6 +106,7 @@ const Render = {
       // lighting depth (refinement A1): the ball lights the track and obstacles around it; depthQ turns the extra
       // shading on (0 on Ultra Low, which keeps the plain look)
       ballP: { value: new THREE.Vector3(0, -1e4, 0) }, cBallL: { value: new THREE.Color() }, lightAmt: { value: 0 }, depthQ: { value: 1 },
+      mvScroll: { value: 1 }, // moving-platform chevrons scroll (0 with reduced motion: they still point the way)
     };
     const T = Render.T = {};
     const MAXT = 3000;
@@ -121,7 +122,7 @@ const Render = {
       fragmentShader: `
         uniform vec3 cA,cB,cGrid,cBorder,cUnder,cGlow,cRamp,cBoost,cHaz,cHaz2,cFog,cAmb,cSun,cSky,cMoving,cTrail2; uniform vec3 sunDir;
         uniform vec3 cTunExt,cTunInt,cRoof,cRoofGrid,cTunLight,cTunEdge,cRoofEdge;
-        uniform float glowAmt, fogD, time, reflect, lightAmt, depthQ; uniform vec3 ballP, cBallL;
+        uniform float glowAmt, fogD, time, reflect, lightAmt, depthQ, mvScroll; uniform vec3 ballP, cBallL;
         varying vec3 vL; varying vec3 vLN; varying vec3 vN; varying vec4 vD; varying vec4 vD2; varying float vDist; varying vec3 vV; varying vec3 vW;
         ${GLSL_FOG}
         ${GLSL_BALL_LIGHT}
@@ -133,7 +134,7 @@ const Render = {
           bool roof = kind > 7.5;
           float edge = min(vD.x * 0.5 - abs(p.x), vD.y * 0.5 - abs(p.y));
           float lat = p.x + vD.w;
-          vec3 col; vec3 emis = vec3(0.0); float edgeLit = 0.0;
+          vec3 col; vec3 emis = vec3(0.0); float edgeLit = 0.0; float chev = 0.0;
           if (vLN.y > 0.5) {
             float chk = mod(floor(lat / 1.6 + 1000.0) + vD2.x, 2.0);
             col = mix(cA, cB, chk);
@@ -150,7 +151,11 @@ const Render = {
             else if (kind > 1.5 && kind < 2.5) { // collapsing: cracks + warning tint
               float cr = smoothstep(0.08, 0.0, abs(fract(p.x * 0.9 + p.y * 1.7 + sin(p.y * 4.0) * 0.2) - 0.5));
               col = mix(mix(col, cHaz2, 0.25), cHaz, cr * 0.8) * (1.0 - vD2.z * 0.6); }
-            else if (kind > 3.5 && kind < 4.5) { col = mix(col, cMoving, 0.35); }
+            else if (kind > 3.5 && kind < 4.5) { // moving platform: tinted, with chevrons pointing the way it slides (D1)
+              col = mix(col, cMoving, 0.35);
+              float mvv = (kind - 4.0) / 0.4, dir = mvv >= 0.0 ? 1.0 : -1.0; // lateral speed -1..1 (0 as it turns)
+              float cv = fract((p.x * dir - abs(p.y) * 0.8) * 0.75 - time * 1.4 * mvScroll);
+              chev = smoothstep(0.0, 0.05, cv) * (1.0 - smoothstep(0.16, 0.22, cv)) * smoothstep(0.1, 0.5, abs(mvv)); }
             else if (kind > 4.5 && kind < 5.5) { // raised wall platform: hazard stripes
               float st = step(0.5, fract((p.x + p.y) * 0.9)); col = mix(cHaz, cHaz2, st); }
             else if (kind > 6.5 && kind < 7.5) { col = mix(col, cTrail2, 0.25 + 0.15 * sin(time * 6.0 + p.y)); }
@@ -158,8 +163,8 @@ const Render = {
               col = mix(cRoof, mix(cRoof, cRoofGrid, 0.16), chk);
               col = mix(col, cRoofGrid, line * 0.85); }
             float b = 1.0 - smoothstep(0.05, roof ? 0.22 : 0.16, edge);
-            col = mix(col, roof ? cRoofEdge : cBorder, b);
-            emis = (roof ? cRoofEdge * (b * 1.3 + line * 0.2) : cGlow * (b * 0.9 + line * 0.25)) * glowAmt;
+            col = mix(col, roof ? cRoofEdge : cBorder, max(b, chev * 0.75)); // moving-platform chevrons in the edge colour
+            emis = (roof ? cRoofEdge * (b * 1.3 + line * 0.2) : cGlow * (b * 0.9 + line * 0.25 + chev * 0.5)) * glowAmt;
             float dif = max(dot(vN, sunDir), 0.0);
             col = col * (cAmb * 0.62 + cSun * dif * 0.5) + emis;
             if (reflect > 0.0) { float fr = pow(1.0 - max(dot(vN, vV), 0.0), 3.0); col = mix(col, cSky, fr * 0.45 * reflect); }
@@ -365,6 +370,7 @@ const Render = {
     for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!more()) return false; if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
+  tileKind(tl, time) { return tl.mv && tl.kind === 4 ? 4 + 0.4 * Track.tileVel(tl, time) / (tl.mv * tl.mf) : tl.kind; }, // (D1, above)
   _midRow(i, r, nm, MAXM, sTo, fadeL, sFrom) {
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
     for (const p of Render._midPlan(i, r)) {
@@ -439,7 +445,9 @@ const Render = {
         const hm = (tl.h0 + tl.h1) / 2 - (tl.fall || 0), TH = tl.th || PHYS.THICK;
         // centre of the box is half a thickness below the surface (along the tilted up axis)
         Render._box(T.tiles, nt, sm, (tl.x0 + tl.x1) / 2 + off, hm - TH / 2, w, TH, len + ext + 0.02, Math.atan2(dh, ROW), 0);
-        Render._attr(T.tiles, 'iData', nt, w, len + ext, tl.kind, (tl.x0 + tl.x1) / 2 + off);
+        // a moving tile carries its lateral speed in the kind (4 ± 0.4) for the direction chevrons (D1); presentation only
+        const kd = Render.tileKind(tl, time);
+        Render._attr(T.tiles, 'iData', nt, w, len + ext, kd, (tl.x0 + tl.x1) / 2 + off);
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
@@ -1295,7 +1303,7 @@ const Render = {
     Render._clk = (Render._clk || 0) + (Render.still ? 0 : Math.min(Math.max(dt, 0), 0.1)); Render._fn = (Render._fn || 0) + 1;
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
-    Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;
+    Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw; Render.U.mvScroll.value = g.reducedMotion ? 0 : 1;
     // sphere position
     const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
