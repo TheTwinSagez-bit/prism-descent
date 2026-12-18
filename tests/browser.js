@@ -2820,17 +2820,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   // pass CL a-P3: a swipe-down fast fall ends on the physics step the sphere lands, even when it lands and leaves the
   // ground within one frame (it used to last into the next flight). The steps are stubbed: land on the first, leave on the second.
-  await t('touch: a swipe fast fall ends on the step of landing, not at the next frame (pass CL a-P3)', async () => {
-    const r = await page.evaluate(() => {
+  // pass CM a-P3: also when the sphere lands and leaves within one physics step (a ramp lip): the step ends airborne
+  for (const within of [false, true])
+  await t('touch: a swipe fast fall ends on the step of landing, not at the next frame (pass CL a-P3' + (within ? ', landing and leaving within one step: pass CM a-P3)' : ')'), async () => {
+    const r = await page.evaluate((within) => {
       Main.startRun('classic', { instant: true, skipTutorial: true, seed: 'DROP-STEP' }); Main.run.invincible = true;
       for (let i = 0; i < 30; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); }
       const st = Main.run.st, real = RunSim.step, seen = []; let k = 0;
       Input.touch.pts.set(991, { x: innerWidth / 2, y: innerHeight / 2, aim: innerWidth / 2, t0: 0, vy: 0, vt: 0, hist: [], up: false, dn: true, top: 0, bot: 0, drop: true, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0, ban: 0 });
       Input.touch.air = true; st.grounded = false; Main.acc = 0;
-      RunSim.step = (run) => { seen.push(run.st.drop); k++; run.st.grounded = k === 1; run.st.t += SIM_DT; }; // lands, then rolls off an edge
+      RunSim.step = (run) => { seen.push(run.st.drop); k++; if (within) { if (k === 1) run.airTime += 0.4; run.st.grounded = false; } else run.st.grounded = k === 1; run.st.t += SIM_DT; }; // lands, then rolls off an edge
       try { Main.update(4 * SIM_DT + 1e-6); } finally { RunSim.step = real; Input.touch.pts.delete(991); }
       const out = { seen, grounded: st.grounded }; Main.endRun('time'); return out;
-    });
+    }, within);
     ok(r.seen.length >= 3 && r.seen[0] === true && r.seen.slice(1).every((x) => x === false), 'fast fall on the first step only, gone from the landing on: ' + JSON.stringify(r));
   });
   await t('mobile: a touch-only device has no gameplay buttons and no button option; finger steering works (owner request 2026-12-17)', async () => {

@@ -534,6 +534,7 @@ const Main = {
           let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens, opts.sens) : steer;
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
           Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
+          const air0 = run.airTime; // grows on any landing in this step, even one the sphere leaves again before it ends
           RunSim.step(run, sv, opts, Main.ev, Main.fxq); // scoring: shared with the leaderboard verifier
           Main.acc -= SIM_DT;
           for (const it of Main.fxq) Main.present(run, it);
@@ -541,8 +542,9 @@ const Main = {
           if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
           // a swipe's fast fall ends on the step the sphere lands, not at the next frame: landing and rolling off an edge
-          // within one frame carried it into the next flight (pass CL a-P3); a held key or button keeps it
-          if (st.grounded && st.drop) { Input.touchLanded(); st.drop = !auto && Input.drop(); }
+          // within one frame carried it into the next flight (pass CL a-P3), and so did landing and leaving within one
+          // step (a ramp lip, a stair edge; pass CM a-P3); a held key or button keeps it
+          if ((st.grounded || run.airTime !== air0) && st.drop) { Input.touchLanded(); st.drop = !auto && Input.drop(); }
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)

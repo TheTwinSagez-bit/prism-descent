@@ -4,6 +4,9 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### Fixed (regression pass CM, reviewer A: game core; no P0–P2)
+- **Touch (P3):** the 1.15.4 fix still let a swipe fast fall carry into the next flight when the sphere landed and left the ground within one physics step (a ramp's lip, a stair or island edge): the reviewer measured 36 of 27,407 swiped flights, 2 through ramp launches. The fall now ends on any landing during the step (the step's air time grows on every landing that is not a catch: 13,848 of 13,848 landings over 150 runs, 18 of them landing and leaving within the step). Browser test variant fails on 1.15.4.
+
 ## [1.15.4] — 2026-12-18 — Bloom readability and sign-in safety
 
 Regression pass CL on v1.15.3: **not clean**. The UI/online reviewer found one more latent P2 (online leaderboard, still off); the game-core reviewer found no P0–P2. The count of consecutive clean passes starts again. Each P2 and P3 is fixed with a test that fails on 1.15.3.
