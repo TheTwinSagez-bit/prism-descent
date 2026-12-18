@@ -69,6 +69,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 | 2026-12-18 | v1.15.3 | Pass CK not clean (two latent online P2s), all P2/P3 fixed; the clean-pass count restarts; next: pass CL on v1.15.3, A2 assessment |
 | 2026-12-18 | v1.15.4 | A2 assessed (Medium not flat; High bloom fixed); pass CL not clean (one latent online P2), all P2/P3 fixed; tunnel-roof see-through reassessed (no visible noise in sampled entries, change not kept); next: pass CM on v1.15.4 |
 | 2026-12-18 | v1.15.5 | Pass CM clean (no P0–P2): first of two consecutive; P3s fixed; next: pass CN on v1.15.5 |
+| 2026-12-18 | v1.15.6 | Pass CN clean (no P0–P2): passes CM and CN are two consecutive clean passes; v2.0.0 held for the owner's live leaderboard verification; next: refinement items needing evidence, pass CO after the next substantive change |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)

@@ -30,6 +30,7 @@
 | 1.15.3 | Pass CK fixes: online sign-in races (latent P2s), queue merge, iOS Home Screen / embed sign-in notice | ✅ (fresh-clone run-all; new `tests/onlinerace.js`) |
 | 1.15.4 | High bloom keeps the track readable (A2 assessment); pass CL fixes: online sign-in race between tabs (latent P2), stranded runs, Studio Undo, fast fall on landing | ✅ (fresh-clone run-all; `tests/onlinerace.js` 14 cases) |
 | 1.15.5 | Pass CM fixes (clean pass): landscape Customisation editor, fast fall on any landing, latent online P3s | ✅ (fresh-clone run-all; onlinerace 19 cases) |
+| 1.15.6 | Pass CN fixes (second consecutive clean pass): Studio no-op resets, latent online P3s | ✅ (fresh-clone run-all; onlinerace 21 cases) |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ⬜ |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 
