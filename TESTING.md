@@ -6,7 +6,7 @@ Run everything:
 bash tests/run-all.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request.
+CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request, as three parallel jobs (logic, browser, layout + deployment).
 
 ## Automated suites
 

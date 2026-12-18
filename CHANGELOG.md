@@ -21,6 +21,7 @@ Pass CG on v1.15.0 found no P0–P2 in the game core and one latent P2 in the on
 - **Ambient motes (P4):** at every origin rebase (about every 400 m) all motes vanished for 4–5 frames; they now move with the rebase.
 
 ### Tests
+- **CI:** v1.15.0's CI run was cancelled at the 45-minute job limit in the browser step (no test had failed). CI now runs the logic, browser and layout/deployment tests as three parallel jobs; no test was removed or changed.
 - Online client: 6 new cases (CG b1 ×3, b7, b8, b9; all fail on 1.15.0's client). Online server: the revision agrees across page, Edge Functions and verifier; other logic or course answers 409 with the server version. SQL: a new-course run replaces the old-course one and ranks within its course (fails without the new migration). Browser: the studio picker after a theme change and a re-sorted stop, and sphere-gradient edits (fails on 1.15.0); towers on an instant start's first frame and motes through 3 rebases (both fail on 1.15.0); streak light at 2x pixel ratio (fails on 1.15.0: 0.5).
 
 ## [1.15.0] — 2026-12-18 — Mid-ground towers
