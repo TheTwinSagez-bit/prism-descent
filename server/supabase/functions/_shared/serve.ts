@@ -15,9 +15,10 @@ export function makeStore(url: string, serviceKey: string) {
   // an auth-service or database failure is an outage, not a run the server could not check: answered 503 with
   // retry: true, which the client does not count toward giving a run up (pass CD b-L2)
   // Only an unreachable or overloaded service is temporary: no SQLSTATE (the request failed), connection (08), resources
-  // (53), operator intervention or timeout (57) and transaction conflicts (40). A constraint or other permanent database
+  // (53), operator intervention or timeout (57), transaction conflicts (40), and PostgREST's own "cannot reach the database"
+  // errors PGRST000–003 (pass CF b-F2). A constraint or other permanent database
   // error answers 500, so a run is not retried for the rest of the day (pass CE b-L2).
-  const down = (msg: string, code?: string) => Object.assign(new Error(msg), { transient: !code || /^(08|40|53|57)/.test(code) });
+  const down = (msg: string, code?: string) => Object.assign(new Error(msg), { transient: !code || /^(08|40|53|57|PGRST00[0-3])/.test(code) });
   return {
     async user(token: string) {
       const { data, error } = await db.auth.getUser(token);

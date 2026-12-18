@@ -210,7 +210,7 @@ const Studio = {
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
     // arrow keys: an undo step only when the colour changes, and committed (recents, edit count) when the key is let go (pass CE b-F2)
-    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h === Studio.get()) return; Studio.record(); Studio.set(h); Studio.drawSV(); } });
+    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h !== Studio.get()) { Studio.record(); Studio.set(h); } Studio.drawSV(); /* the hue shows even when a grey stays grey (pass CF b-F1) */ } });
     hue.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') Studio.commit(); });
     const rb = tg && tg.kind === 'color' && Studio.draft.rainbow.keys.includes(tg.key);
     const tools = el('div', { class: 'row' },

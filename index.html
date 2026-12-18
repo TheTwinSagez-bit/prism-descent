@@ -5184,10 +5184,23 @@ const Online = {
       for (const x of Online.st.queue) if (!x.uid && x.sid && x.sid === sid) x.uid = id; // runs played before the account was known (pass CB b-L6)
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       // the name look-up failed: asked again later (the board's "(you)" and the name field need it: pass CE b-L4)
-      else if (p.status !== 200) setTimeout(() => { if (same() && !Online.st.name && !Online._who) Online.whoami(); }, 20e3);
+      else if (p.status !== 200) Online.nameLater(sid, 0);
       Online._who = false; Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
+  },
+  // the profile name alone, asked again after 20 s, 1 min and 2 min, then left for the next page load (it ran every 20 s
+  // for as long as the look-up failed: pass CF b-F3)
+  nameLater(sid, n) {
+    clearTimeout(Online._nameT);
+    if (n > 2) return;
+    Online._nameT = setTimeout(async () => {
+      const s = Online.st.session; if (!s || s.sid !== sid || !Online.uid() || Online.st.name) return;
+      let p = null; try { p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.uid()) + '&select=display_name', undefined, true); } catch (e) { p = null; }
+      if (!(Online.st.session && Online.st.session.sid === sid)) return;
+      if (p && p.status === 200 && Array.isArray(p.data) && p.data[0]) { Online.st.name = String(p.data[0].display_name || '').slice(0, 40); Online.save(); Online.emit(); }
+      else if (!(p && p.status === 200)) Online.nameLater(sid, n + 1);
+    }, [20e3, 60e3, 120e3][n]);
   },
   async setName(name) {
     if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
@@ -5296,7 +5309,7 @@ const Online = {
         if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
         if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[e.day]) R[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
-        drop(e);
+        drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
         if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
@@ -6602,7 +6615,7 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
+          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
@@ -6634,7 +6647,7 @@ const SCREENS = {
     return UI.wide('Credits',
       el('p', null, el('b', null, 'Prism Descent'), ` v${VERSION}`),
       el('p', { text: 'Designed and developed by TheTwinSagez.' }),
-      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets, trackers or accounts.' }),
+      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets or trackers.' + (Online.enabled() ? ' An account is used only for the optional online Daily leaderboard.' : ' No accounts.') }), // (pass CF b-F6)
       el('p', { class: 'small muted', text: 'An original arcade game in the endless-downhill genre.' }));
   },
   pause() {
@@ -6964,7 +6977,7 @@ const Studio = {
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
     // arrow keys: an undo step only when the colour changes, and committed (recents, edit count) when the key is let go (pass CE b-F2)
-    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h === Studio.get()) return; Studio.record(); Studio.set(h); Studio.drawSV(); } });
+    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h !== Studio.get()) { Studio.record(); Studio.set(h); } Studio.drawSV(); /* the hue shows even when a grey stays grey (pass CF b-F1) */ } });
     hue.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') Studio.commit(); });
     const rb = tg && tg.kind === 'color' && Studio.draft.rainbow.keys.includes(tg.key);
     const tools = el('div', { class: 'row' },

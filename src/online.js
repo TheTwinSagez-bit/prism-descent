@@ -211,10 +211,23 @@ const Online = {
       for (const x of Online.st.queue) if (!x.uid && x.sid && x.sid === sid) x.uid = id; // runs played before the account was known (pass CB b-L6)
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
       // the name look-up failed: asked again later (the board's "(you)" and the name field need it: pass CE b-L4)
-      else if (p.status !== 200) setTimeout(() => { if (same() && !Online.st.name && !Online._who) Online.whoami(); }, 20e3);
+      else if (p.status !== 200) Online.nameLater(sid, 0);
       Online._who = false; Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
+  },
+  // the profile name alone, asked again after 20 s, 1 min and 2 min, then left for the next page load (it ran every 20 s
+  // for as long as the look-up failed: pass CF b-F3)
+  nameLater(sid, n) {
+    clearTimeout(Online._nameT);
+    if (n > 2) return;
+    Online._nameT = setTimeout(async () => {
+      const s = Online.st.session; if (!s || s.sid !== sid || !Online.uid() || Online.st.name) return;
+      let p = null; try { p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(Online.uid()) + '&select=display_name', undefined, true); } catch (e) { p = null; }
+      if (!(Online.st.session && Online.st.session.sid === sid)) return;
+      if (p && p.status === 200 && Array.isArray(p.data) && p.data[0]) { Online.st.name = String(p.data[0].display_name || '').slice(0, 40); Online.save(); Online.emit(); }
+      else if (!(p && p.status === 200)) Online.nameLater(sid, n + 1);
+    }, [20e3, 60e3, 120e3][n]);
   },
   async setName(name) {
     if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
@@ -323,7 +336,7 @@ const Online = {
         if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
         if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[e.day]) R[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
-        drop(e);
+        drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
         if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};

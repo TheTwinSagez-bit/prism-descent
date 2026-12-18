@@ -1,7 +1,7 @@
 # Online Daily leaderboard: Supabase setup (owner steps)
 
 Everything here is optional. The game plays fully offline without it, and the online features stay hidden until the
-two public values in step 3 are filled in. Supabase's free plan is enough; nothing here needs a paid plan. Only the
+two public values in step 3 are filled in. Supabase's free plan is expected to be enough (not yet checked on a live project); nothing here needs a paid plan. Only the
 owner can create the account and project (steps 1–2); nothing has been created on the owner's behalf.
 
 What is in this folder:

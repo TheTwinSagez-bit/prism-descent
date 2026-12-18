@@ -44,7 +44,7 @@ function tab(href, opts = {}) {
   const u = new URL(href), t = { listeners: {} };
   const win = { addEventListener: (n, f) => { (t.listeners[n] = t.listeners[n] || []).push(f); } };
   const loc = { href: u.href, protocol: u.protocol, hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash };
-  const ctx = { console: { log() {}, warn() {}, error: console.error }, Math, JSON, Date, setTimeout: opts.timers ? setTimeout : () => 0, clearTimeout,
+  const ctx = { console: { log() {}, warn() {}, error: console.error }, Math, JSON, Date, setTimeout: opts.timers === 'fast' ? (f, d) => setTimeout(f, (Number(d) || 0) / 400) : opts.timers ? setTimeout : () => 0, clearTimeout,
     URL, URLSearchParams, AbortController, TextEncoder, TextDecoder, location: loc, window: win, localStorage: storage(t),
     history: { replaceState: (s, x, url) => { loc.hash = ''; loc.href = String(url); } }, fetch: fetchMock,
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
@@ -470,6 +470,30 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(X.O.statusText(today()) === 'Online: verified 244 · your best today 45,678, rank 1', 'CE L3: ' + X.O.statusText(today()));
     X.O.results[today()] = { status: 'sent', run: 5000, score: 5000, best: 5000, rank: 3 };
     ok(X.O.statusText(today()) === 'Online: verified 5,000 · rank 3 today', 'CE L3: ' + X.O.statusText(today()));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CF b-F3: a profile look-up that keeps failing is asked again three times with growing waits, then left alone
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accF3', refresh: 'refF3', exp: Date.now() + 3e6, uid: '', sid: 'sF3' }, name: '', pending: 0, queue: [] }));
+    let users = 0, profiles = 0; // counted for this tab's token only (an earlier case's tab may still have a start-up timer)
+    hook = async (u, o, h) => (h.authorization !== 'Bearer accF3' ? null : u.pathname === '/auth/v1/user' ? (users++, resp(200, { id: 'u1' })) : u.pathname === '/rest/v1/profiles' ? (profiles++, resp(503, { message: 'PGRST000' })) : null);
+    const R = tab('file:///g/index.html?online=local', { timers: 'fast' }); // 400 times faster: 2 s here is over 13 minutes
+    await new Promise((r) => setTimeout(r, 2000));
+    ok(R.O.uid() === 'u1' && users === 1 && profiles === 4, `CF F3: one account look-up and 4 name look-ups in 13 minutes, then none: ${users} / ${profiles}`);
+    clearTimeout(R.O._nameT); hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CF b-F4: a run just sent is not sent again when another tab writes during the next request of the same flush
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true; submits = [];
+    const y = new Date(); y.setDate(y.getDate() - 1); const yd = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0,
+      queue: [{ day: yd, gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }, { day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 7, at: 2, uid: 'u1', fails: 0 }] }));
+    let B;
+    hook = async (u, o) => { if (u.pathname !== '/functions/v1/submit-daily') return null; const b = JSON.parse(o.body); submits.push(b.day); if (submits.length === 2) B.O.save(); return resp(200, { ok: true, score: b.clientScore, best: b.clientScore, rank: 1 }); };
+    const A = tab('file:///g/index.html?online=local'); B = tab('file:///g/index.html?online=local');
+    await A.O.flush(); await settle();
+    ok(submits.length === 2 && submits[0] !== submits[1] && JSON.parse(mem.get('prism-descent-online')).queue.length === 0, 'CF F4: two runs, two sends: ' + JSON.stringify(submits));
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;

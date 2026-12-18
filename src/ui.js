@@ -914,7 +914,7 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }),
+          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
@@ -946,7 +946,7 @@ const SCREENS = {
     return UI.wide('Credits',
       el('p', null, el('b', null, 'Prism Descent'), ` v${VERSION}`),
       el('p', { text: 'Designed and developed by TheTwinSagez.' }),
-      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets, trackers or accounts.' }),
+      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets or trackers.' + (Online.enabled() ? ' An account is used only for the optional online Daily leaderboard.' : ' No accounts.') }), // (pass CF b-F6)
       el('p', { class: 'small muted', text: 'An original arcade game in the endless-downhill genre.' }));
   },
   pause() {

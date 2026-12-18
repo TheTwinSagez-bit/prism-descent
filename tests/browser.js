@@ -138,6 +138,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const s1 = await ev(() => ({ c: Studio.get(), e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length }));
     ok(s0.c === '#ffffff' && s1.c === '#ffffff' && s1.e === s0.e && s1.u === s0.u && s1.r === s0.r, 'unchanged colour, no edit, no undo step, redo kept: ' + JSON.stringify([s0, s1]));
   });
+  // pass CF b-F1: on a grey the hue arrow keys leave the colour grey but still move the hue shown (dot, aria value)
+  await t('studio: hue arrow keys on a grey show the new hue (pass CF b-F1)', async () => {
+    await ev(() => { Studio.tab = 'colors'; UI.show('studio'); Studio.select({ kind: 'color', key: 'ballPrimary' }); Studio.set('#808080'); Studio.commit(); Studio.select({ kind: 'color', key: 'ballPrimary' }); Studio.render(); }); await wait(150);
+    const a0 = await ev(() => document.querySelector('#ui .hue').getAttribute('aria-valuenow'));
+    await page.focus('#ui .hue'); for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowRight'); await wait(80);
+    const a1 = await ev(() => ({ v: document.querySelector('#ui .hue').getAttribute('aria-valuenow'), h: Math.round(Studio.hsv[0]), c: Studio.get() }));
+    ok(a1.c === '#808080' && a1.h === 60 && Number(a1.v) === 60 && a0 !== a1.v, 'grey stays grey, the hue shown moves with the keys: ' + JSON.stringify([a0, a1]));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2681,7 +2689,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         ok(c1.buf <= 0 && c2.hops === c0.hops && (!c1.drop || !c1.gr) && (!c2.drop || !c2.gr), 'swipe down on the ground never jumps or queues a jump, and fast-falls only in the air: ' + JSON.stringify([c0, c1, c2]));
         await touch('touchEnd', []);
         // swipe down in the air: fast fall held while the finger stays down, until the sphere lands
-        await ground(); await touch('touchStart', [[cx, cy]]); const dt0 = Date.now(); await swipe(cx, cy, cy - D * 1.4);
+        // (timed from the end of the up swipe: it fires during swipe(), and a loaded runner dispatches its moves late; timed
+        // from before it, the down swipe could still fall in the 0.25 s lock)
+        await ground(); await touch('touchStart', [[cx, cy]]); await swipe(cx, cy, cy - D * 1.4); const dt0 = Date.now();
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
         await p.waitForTimeout(Math.max(0, 280 - (Date.now() - dt0))); // the opposite stroke is ignored for 0.25 s after a swipe
         // (the same thumb's return after a jump swipe never swipes: a fast fall swipe goes on past where the jump began)
