@@ -2277,6 +2277,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     for (const m of order) {
       await ev((m) => Main.startRun(m, { instant: true }), m);
       await wait(4000);
+      // a slow runner draws fewer frames in 4 s (custom reached 39.75 m on CI): the distance is given up to 12 s of wall
+      // time; a run that stalls, dies or leaves play still fails (CI flake, 1.15.5)
+      await page.waitForFunction(() => !Main.run || Main.state !== 'playing' || Main.run.st.s > 40, null, { timeout: 8000 }).catch(() => {});
       const s = await ev(() => ({ st: Main.state, s: Main.run && Main.run.st.s, alive: Main.run && Main.run.st.alive, mode: Main.run && Main.run.mode }));
       ok(s.mode === m && s.s > 40, `${m}: ${JSON.stringify(s)}`);
       ok(s.st === 'playing' && s.alive, `${m} died on autopilot: ${JSON.stringify(s)}`);
