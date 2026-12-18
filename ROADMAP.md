@@ -28,6 +28,7 @@
 | 1.15.1 | Leaderboard version safety (page/server game-logic handshake), streaks on high-density screens | ✅ (fresh-clone run-all) |
 | 1.15.2 | Moving-platform chevrons (D1), darker diamond facets on light-sky themes, passes CH + CJ fixes | ✅ (fresh-clone run-all; two consecutive clean passes) · 🟡 real-device look |
 | 1.15.3 | Pass CK fixes: online sign-in races (latent P2s), queue merge, iOS Home Screen / embed sign-in notice | ✅ (fresh-clone run-all; new `tests/onlinerace.js`) |
+| 1.15.4 | High bloom keeps the track readable (A2 assessment); pass CL fixes: online sign-in race between tabs (latent P2), stranded runs, Studio Undo, fast fall on landing | ✅ (fresh-clone run-all; `tests/onlinerace.js` 14 cases) |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ⬜ |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

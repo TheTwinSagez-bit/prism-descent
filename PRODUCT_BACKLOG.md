@@ -67,6 +67,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 | 2026-12-18 | v1.15.1 | Pass CG fixes (page/server game-logic handshake), streaks on high-density screens; next: pass CH |
 | 2026-12-18 | v1.15.2 | D1 moving-platform chevrons, darker diamond facets on light-sky themes, passes CH and CJ fixes (two consecutive clean passes); next: A2 assessment (screenshots on Medium vs High), further review-driven items; v2.0.0 waits for the owner's live leaderboard verification |
 | 2026-12-18 | v1.15.3 | Pass CK not clean (two latent online P2s), all P2/P3 fixed; the clean-pass count restarts; next: pass CL on v1.15.3, A2 assessment |
+| 2026-12-18 | v1.15.4 | A2 assessed (Medium not flat; High bloom fixed); pass CL not clean (one latent online P2), all P2/P3 fixed; tunnel-roof see-through reassessed (no visible noise in sampled entries, change not kept); next: pass CM on v1.15.4 |
 
 ## Earlier backlog (before the refinement directive; much of it shipped — see CHANGELOG)
 ## Next up (v1.3 – v1.5)
