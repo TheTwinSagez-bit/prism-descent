@@ -2564,8 +2564,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const a0 = Render.autoScale, out = {};
       // pixel ratios 0.6 (a 1x screen on Low), 1 and 2 (whatever the preset's own scale)
       const base = Render.renderer.getPixelRatio();
+      // the same streaks at every pixel ratio: streaks are placed with Math.random, so each run drew a different set and
+      // the ratio wandered (0.71 once in a fresh-clone run); a fixed sequence makes the pixel ratio the only difference
+      const rnd0 = Math.random; let sd = 1;
+      Math.random = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+      try {
       for (const k of [0.6, 1, 2]) {
-        Render.autoScale = a0 * k / base; Render.resize();
+        Render.autoScale = a0 * k / base; Render.resize(); sd = 12345;
         Main.startRun('classic', { instant: true, seed: 'STREAK-W' }); Main.run.invincible = true;
         for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = 78; Main.update(1 / 60); }
         const R = Render.renderer, pr = R.getPixelRatio(), w = Math.round(Render.W * pr), h = Math.round(Render.H * pr);
@@ -2574,6 +2579,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         let sum = 0; for (let i = 0; i < on.length; i += 4) sum += Math.max(0, on[i] + on[i + 1] + on[i + 2] - off[i] - off[i + 1] - off[i + 2]);
         out[k] = { pr, light: Math.round(sum / (pr * pr)) };
       }
+      } finally { Math.random = rnd0; }
       Render.autoScale = a0; Render.resize(); Main.endRun('time');
       out.ratio = +(out[2].light / Math.max(1, out[1].light)).toFixed(2); out.low = +(out[0.6].light / Math.max(1, out[1].light)).toFixed(2); return out;
     });
