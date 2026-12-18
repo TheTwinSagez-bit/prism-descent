@@ -21,6 +21,7 @@ Regression pass CH on v1.15.1: no P0–P2 from either reviewer (the first clean 
 - **Studio (P4):** the first edit after reopening Customisation always gets its own undo step.
 
 ### Tests
+- **CI:** v1.15.1's CI browser job failed: the long rendered tower tests ran past the 150 s per-test limit on the CI runner (they take 50–95 s in this container), and each timeout left its script running in the page so the next tests timed out behind it (4 timeouts, no failed assertion; logic and layout jobs passed). These tests now have a 600 s limit; nothing in them changed.
 - Browser: Add stop and undo of a sphere edit (fail on 1.15.1); motes right after the camera jumps back to the menu; streak light at pixel ratio 0.6 vs 1 (and 2 vs 1). Online client: 2 cases for the older-version run (fail on 1.15.1). Server: the run recorder is in the hashed game logic. Browser: moving-platform chevrons (direction checked against the platform's motion at 40 times per tile, pixels changed on screen, still with reduced motion).
 
 ## [1.15.1] — 2026-12-18 — Streaks and leaderboard version safety

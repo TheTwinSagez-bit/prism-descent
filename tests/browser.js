@@ -16,8 +16,11 @@ const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // local de
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
   const t0 = Date.now();
+  // the long rendered simulations (thousands of software-rendered frames) took 50-95 s here and over 150 s on the CI
+  // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
+  const lim = /mid-ground towers|instant start shows towers|moving platforms: chevrons/.test(name) ? Math.max(LIMIT, 600000) : LIMIT;
   let timer;
-  const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${LIMIT} ms`)), LIMIT); });
+  const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${lim} ms`)), lim); });
   try { await Promise.race([fn(), to]); pass++; log(`ok   ${name} (${Date.now() - t0} ms)`); }
   catch (e) { fail++; log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
   finally { clearTimeout(timer); }
