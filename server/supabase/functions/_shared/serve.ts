@@ -14,7 +14,10 @@ export function makeStore(url: string, serviceKey: string) {
   const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   // an auth-service or database failure is an outage, not a run the server could not check: answered 503 with
   // retry: true, which the client does not count toward giving a run up (pass CD b-L2)
-  const down = (msg: string) => Object.assign(new Error(msg), { transient: true });
+  // Only an unreachable or overloaded service is temporary: no SQLSTATE (the request failed), connection (08), resources
+  // (53), operator intervention or timeout (57) and transaction conflicts (40). A constraint or other permanent database
+  // error answers 500, so a run is not retried for the rest of the day (pass CE b-L2).
+  const down = (msg: string, code?: string) => Object.assign(new Error(msg), { transient: !code || /^(08|40|53|57)/.test(code) });
   return {
     async user(token: string) {
       const { data, error } = await db.auth.getUser(token);
@@ -25,7 +28,7 @@ export function makeStore(url: string, serviceKey: string) {
     },
     async allowSubmit(uid: string, limit: number) {
       const { data, error } = await db.rpc('allow_submit', { p_user: uid, p_limit: limit });
-      if (error) throw down(error.message);
+      if (error) throw down(error.message, error.code);
       return data === true;
     },
     async record(r: Record<string, unknown>) {
@@ -33,7 +36,7 @@ export function makeStore(url: string, serviceKey: string) {
         p_user: r.user_id, p_day: r.day_key, p_score: r.score, p_dist: r.dist, p_time: r.time_s,
         p_gen: r.gen, p_version: r.version, p_hash: r.inputs_hash, p_flagged: r.flagged,
       });
-      if (error) throw down(error.message);
+      if (error) throw down(error.message, error.code);
       const row = Array.isArray(data) ? data[0] : data;
       return { best: row.best, rank: Number(row.rank) };
     },

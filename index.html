@@ -3280,8 +3280,12 @@ const Render = {
       if (d < hw + Render.MID_SIGHT + p.rho && c[1] - 2 < p.wp[1]) { if (p.drawn) Render.midPops++; p.wp[1] = c[1] - 2; }
       return d >= hw + Render.MID_CLEAR + p.rho; };
     const fail = () => { if (p.drawn) Render.midPops++; return (p.ok = false); };
-    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!chk(k)) return fail(); p.lo = k; }
-    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return fail(); p.hi = k; }
+    // a tower not yet drawn is checked over a few frames (a row budget per frame: the whole window in one frame cost up to
+    // 0.5–0.7 ms on desktop, several times a second at speed: pass CE a-2); one already drawn only checks new rows, and
+    // always, so it never drops out for a frame
+    const more = () => p.drawn || Render._midBudget-- > 0;
+    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!more()) return false; if (!chk(k)) return fail(); p.lo = k; }
+    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!more()) return false; if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
   _midRow(i, r, nm, MAXM, sTo, fadeL) {
@@ -3302,7 +3306,9 @@ const Render = {
       // w: fade-in, along the track at the far end of the drawn range (pass CC a-2) and over half a second from the
       // first frame it is drawn, so towers that appear together (an Automatic quality step, a preset change) fade in
       // instead of popping in near the camera (pass CD a-P3-1)
-      const now = Render._clk || 0; if (p.t0 == null || now < p.t0) p.t0 = now;
+      // ... and again whenever it was not drawn on the previous frame (hidden near the sphere, a preset change to Ultra Low
+      // and back), so it never comes back at full strength (pass CE a-1)
+      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = now; p.lastF = Render._fn;
       Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1))); nm++;
     }
     return nm;
@@ -3333,6 +3339,7 @@ const Render = {
     const T = Render.T;
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0, nm = 0;
     const MAXM = Render.mid && Render.mid.visible ? Render.midMax || 0 : 0;
+    Render._midBudget = 160; // rows of tower clearance checks per frame for towers not yet drawn (pass CE a-2)
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible && Render.routeOn !== false;
@@ -4180,7 +4187,7 @@ const Render = {
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
-    Render._clk = time; // the frame clock (seconds, advancing with each frame's dt): towers fade in on it
+    Render._clk = time; Render._fn = (Render._fn || 0) + 1; // the frame clock (seconds, advancing with each frame's dt) and frame count: towers fade in on them
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
     Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;
@@ -5176,6 +5183,8 @@ const Online = {
       Online.st.session.uid = id;
       for (const x of Online.st.queue) if (!x.uid && x.sid && x.sid === sid) x.uid = id; // runs played before the account was known (pass CB b-L6)
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
+      // the name look-up failed: asked again later (the board's "(you)" and the name field need it: pass CE b-L4)
+      else if (p.status !== 200) setTimeout(() => { if (same() && !Online.st.name && !Online._who) Online.whoami(); }, 20e3);
       Online._who = false; Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
@@ -5271,23 +5280,27 @@ const Online = {
         let r;
         // a refresh may adopt another tab's session for a different account: never send this run with it (pass BZ b-5)
         if (e.uid && Online.st.session && Online.st.session.exp && Date.now() > Online.st.session.exp - 60e3) { await Online.refresh(); if (Online.uid() !== e.uid) break; }
+        const sid0 = Online.st.session && Online.st.session.sid;
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
+        // the answer belongs to the sign-in that sent it: if another one was stored meanwhile (another tab), it is not
+        // written into that sign-in's results (pass CE b-L1)
+        Online.ownResults(); const R = Online.st.session && Online.st.session.sid === sid0 ? Online.results : {};
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
-          if (Online.results[e.day]) Online.results[e.day].status = 'queued';
+          if (R[e.day]) R[e.day].status = 'queued';
           break;
         }
         if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
-        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // (pass CA b-2)
+        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[e.day]) R[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
-        if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
+        if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
-        Online.results[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+        R[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[e.day];
       }
@@ -5329,7 +5342,8 @@ const Online = {
     Online.ownResults();
     const r = Online.results[day];
     if (!r) return '';
-    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.best > r.score ? ` (your best ${fmtNum(r.best)})` : ''}${r.flagged ? ' · flagged for review' : ''}`;
+    // the rank is the player's best run's: said with the best when this run is below it (pass CE b-L3)
+    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best today ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.flagged ? ' · flagged for review' : ''}`;
     if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
     if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
@@ -6780,7 +6794,7 @@ const Studio = {
     const o = JSON.parse(s), t = Studio.draft;
     t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
     Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics();
-    Studio.apply(); Studio.render();
+    Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
@@ -6933,7 +6947,8 @@ const Studio = {
     const setHex = (h) => { if (Color.norm(h, null) === Studio.get()) return; Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
     hexIn.addEventListener('change', () => { const h = Color.norm(hexIn.value, null); if (h) { setHex(h); Studio.commit(); } else { hexIn.value = Studio.get(); Sound.play('error'); } });
     rgbIn.forEach((inp) => inp.addEventListener('change', () => { const v = rgbIn.map((x) => clamp(Number(x.value) || 0, 0, 255)); setHex(Color.hex(...v)); Studio.commit(); }));
-    const adj = () => { Studio.record(); const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
+    // an undo step only when the colour changes (pass CE b-F2)
+    const adj = () => { const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); if (h === Studio.get()) return; Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
     bright.addEventListener('input', adj); sat.addEventListener('input', adj);
     const done = () => { bright.value = 0; sat.value = 0; Studio.commit(); };
     bright.addEventListener('change', done); sat.addEventListener('change', done);
@@ -6948,7 +6963,9 @@ const Studio = {
     };
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
-    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.record(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); } });
+    // arrow keys: an undo step only when the colour changes, and committed (recents, edit count) when the key is let go (pass CE b-F2)
+    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h === Studio.get()) return; Studio.record(); Studio.set(h); Studio.drawSV(); } });
+    hue.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') Studio.commit(); });
     const rb = tg && tg.kind === 'color' && Studio.draft.rainbow.keys.includes(tg.key);
     const tools = el('div', { class: 'row' },
       el('button', { class: 'btn sm', onclick: () => { setHex(Color.random()); Studio.commit(); } }, 'Random'),
@@ -7107,7 +7124,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
-        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.target); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
         catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
       } }, 'Load')),
     ];

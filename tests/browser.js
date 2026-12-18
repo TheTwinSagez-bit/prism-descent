@@ -126,6 +126,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const s1 = await ev(() => ({ e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length, c: Studio.get(), d: Studio.dirty }));
     ok(s1.c === s0.c && s1.e === s0.e && s1.u === s0.u && s1.r === s0.r && !s1.d, 'no edit counted, no undo step, redo kept, not a draft: ' + JSON.stringify([s0, s1]));
   });
+  // pass CE b-F1/F2: after Undo the picker follows the restored colour (a hue tap on white stays white), and a brightness
+  // move or a hue arrow key that leaves the colour unchanged adds no undo step
+  await t('studio: the picker follows Undo; sliders and arrow keys that change nothing add no undo step (pass CE b)', async () => {
+    await ev(() => { Studio.tab = 'colors'; UI.show('studio'); Studio.lastPush = 0; Studio.select({ kind: 'color', key: 'ballPrimary' }); Studio.record(); Studio.set('#ffffff'); Studio.commit();
+      Studio.lastPush = 0; Studio.record(); Studio.set('#ff0000'); Studio.commit(); Studio.render(); Studio.doUndo(); }); await wait(150);
+    const s0 = await ev(() => ({ c: Studio.get(), e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length }));
+    const hb = await (await page.$('#ui .hue')).boundingBox(); await page.mouse.click(hb.x + hb.width * 0.3, hb.y + hb.height / 2); await wait(80);
+    await ev(() => { const b = document.querySelector('#ui input[aria-label="Brightness"]'); b.value = 20; b.dispatchEvent(new Event('input')); b.dispatchEvent(new Event('change')); });
+    await page.focus('#ui .hue'); await page.keyboard.press('ArrowRight'); await wait(80);
+    const s1 = await ev(() => ({ c: Studio.get(), e: Save.data.stats.colorEdits, u: Studio.undo.length, r: Studio.redo.length }));
+    ok(s0.c === '#ffffff' && s1.c === '#ffffff' && s1.e === s0.e && s1.u === s0.u && s1.r === s0.r, 'unchanged colour, no edit, no undo step, redo kept: ' + JSON.stringify([s0, s1]));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2324,10 +2336,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   // most 15 % from one 1/30 s frame to the next, also when it first appears: after a countdown ("Go!" showed towers
   // 90–120 m ahead at once), at the far end of the drawn track on curves, and when the Automatic quality tier climbs
   // from Ultra Low (no towers) mid-run (towers 24–80 m away appeared at once)
-  await t('mid-ground towers never pop in: countdown start, end of the drawn track, quality tier climb (pass CC a-1/a-2, CD a-P3-1)', async () => {
+  await t('mid-ground towers never pop in: countdown start, end of the drawn track, quality tier climb, hidden and shown again (pass CC a-1/a-2, CD a-P3-1, CE a-1)', async () => {
     const r = await page.evaluate(() => {
       const out = [];
-      for (const [preset, seed, climb] of [['medium', 'CC-POP-1', false], ['ultra', 'CC-POP-2', false], ['auto', 'CC-POP-3', true]]) {
+      for (const [preset, seed, climb, flip] of [['medium', 'CC-POP-1', false, true], ['ultra', 'CC-POP-2', false, false], ['auto', 'CC-POP-3', true, false]]) {
         const S = Save.data.settings; S.gfx.preset = preset; if (climb) Main.autoTier = 3; Main.applySettings();
         Main.startRun('classic', { skipTutorial: true, seed }); Main.autopilot = true; if (Main.run) Main.run.invincible = true;
         const M = Render.mid, a = M.instanceMatrix.array, W = M.geometry.attributes.iData, prev = new Map();
@@ -2335,6 +2347,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         let jump = 0, n = 0, cd = 0, at = '';
         for (let f = 0; f < 30 * 25 && Main.run && Main.run.st.alive; f++) {
           if (climb && f === 30 * 8) { Main.autoTier = 2; Render.autoScale = 0.85; Main.applySettings(); } // as Main.measure climbs
+          if (flip && f === 30 * 10) { S.gfx.preset = 'ultralow'; Main.applySettings(); } // towers hidden for a second, then shown again (pass CE a-1)
+          if (flip && f === 30 * 11) { S.gfx.preset = preset; Main.applySettings(); }
           Main.paused = false; if (Main.state === 'paused') Main.resume();
           Main.update(1 / 30); if (Main.state === 'countdown') cd++;
           const O = Render.origin, cam = Render.camera.position, now = new Map();

@@ -357,8 +357,12 @@ const Render = {
       if (d < hw + Render.MID_SIGHT + p.rho && c[1] - 2 < p.wp[1]) { if (p.drawn) Render.midPops++; p.wp[1] = c[1] - 2; }
       return d >= hw + Render.MID_CLEAR + p.rho; };
     const fail = () => { if (p.drawn) Render.midPops++; return (p.ok = false); };
-    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!chk(k)) return fail(); p.lo = k; }
-    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!chk(k)) return fail(); p.hi = k; }
+    // a tower not yet drawn is checked over a few frames (a row budget per frame: the whole window in one frame cost up to
+    // 0.5–0.7 ms on desktop, several times a second at speed: pass CE a-2); one already drawn only checks new rows, and
+    // always, so it never drops out for a frame
+    const more = () => p.drawn || Render._midBudget-- > 0;
+    for (let k = p.lo - 1, k0 = Math.max(base, i - Render.MID_LOOK); k >= k0; k--) { if (!more()) return false; if (!chk(k)) return fail(); p.lo = k; }
+    for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!more()) return false; if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
   _midRow(i, r, nm, MAXM, sTo, fadeL) {
@@ -379,7 +383,9 @@ const Render = {
       // w: fade-in, along the track at the far end of the drawn range (pass CC a-2) and over half a second from the
       // first frame it is drawn, so towers that appear together (an Automatic quality step, a preset change) fade in
       // instead of popping in near the camera (pass CD a-P3-1)
-      const now = Render._clk || 0; if (p.t0 == null || now < p.t0) p.t0 = now;
+      // ... and again whenever it was not drawn on the previous frame (hidden near the sphere, a preset change to Ultra Low
+      // and back), so it never comes back at full strength (pass CE a-1)
+      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = now; p.lastF = Render._fn;
       Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1))); nm++;
     }
     return nm;
@@ -410,6 +416,7 @@ const Render = {
     const T = Render.T;
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0, nm = 0;
     const MAXM = Render.mid && Render.mid.visible ? Render.midMax || 0 : 0;
+    Render._midBudget = 160; // rows of tower clearance checks per frame for towers not yet drawn (pass CE a-2)
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible && Render.routeOn !== false;
@@ -1257,7 +1264,7 @@ const Render = {
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
-    Render._clk = time; // the frame clock (seconds, advancing with each frame's dt): towers fade in on it
+    Render._clk = time; Render._fn = (Render._fn || 0) + 1; // the frame clock (seconds, advancing with each frame's dt) and frame count: towers fade in on them
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
     Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;

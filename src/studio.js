@@ -40,7 +40,7 @@ const Studio = {
     const o = JSON.parse(s), t = Studio.draft;
     t.colors = o.colors; t.ranges = o.ranges; t.gradient = o.gradient; t.rainbow = o.rainbow;
     Save.data.cosmetics = Cosmetics.sanitize(o.cos); Main.applyCosmetics();
-    Studio.apply(); Studio.render();
+    Studio.apply(); if (Studio.target) Studio.select(Studio.target); Studio.render(); // the picker follows the restored colour (pass CE b-F1)
   },
   // call before any change; coalesces rapid changes (drags) into one undo step
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
@@ -193,7 +193,8 @@ const Studio = {
     const setHex = (h) => { if (Color.norm(h, null) === Studio.get()) return; Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
     hexIn.addEventListener('change', () => { const h = Color.norm(hexIn.value, null); if (h) { setHex(h); Studio.commit(); } else { hexIn.value = Studio.get(); Sound.play('error'); } });
     rgbIn.forEach((inp) => inp.addEventListener('change', () => { const v = rgbIn.map((x) => clamp(Number(x.value) || 0, 0, 255)); setHex(Color.hex(...v)); Studio.commit(); }));
-    const adj = () => { Studio.record(); const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
+    // an undo step only when the colour changes (pass CE b-F2)
+    const adj = () => { const h = Color.adjust(Studio.base, Number(bright.value), Number(sat.value)); if (h === Studio.get()) return; Studio.record(); Studio.hsv = Color.hsv(h); Studio.set(h); Studio.drawSV(); };
     bright.addEventListener('input', adj); sat.addEventListener('input', adj);
     const done = () => { bright.value = 0; sat.value = 0; Studio.commit(); };
     bright.addEventListener('change', done); sat.addEventListener('change', done);
@@ -208,7 +209,9 @@ const Studio = {
     };
     drag(sv, (x, y) => { Studio.hsv[1] = x; Studio.hsv[2] = 1 - y; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.posDots(); });
     drag(hue, (x) => { Studio.hsv[0] = x * 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); });
-    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.record(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; Studio.set(Color.fromHsv(...Studio.hsv)); Studio.drawSV(); } });
+    // arrow keys: an undo step only when the colour changes, and committed (recents, edit count) when the key is let go (pass CE b-F2)
+    hue.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); Studio.hsv[0] = (Studio.hsv[0] + (e.key === 'ArrowLeft' ? -4 : 4) + 360) % 360; const h = Color.fromHsv(...Studio.hsv); if (h === Studio.get()) return; Studio.record(); Studio.set(h); Studio.drawSV(); } });
+    hue.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') Studio.commit(); });
     const rb = tg && tg.kind === 'color' && Studio.draft.rainbow.keys.includes(tg.key);
     const tools = el('div', { class: 'row' },
       el('button', { class: 'btn sm', onclick: () => { setHex(Color.random()); Studio.commit(); } }, 'Random'),
@@ -367,7 +370,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
-        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.target); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
         catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
       } }, 'Load')),
     ];

@@ -210,6 +210,8 @@ const Online = {
       Online.st.session.uid = id;
       for (const x of Online.st.queue) if (!x.uid && x.sid && x.sid === sid) x.uid = id; // runs played before the account was known (pass CB b-L6)
       if (p.status === 200 && Array.isArray(p.data) && p.data[0]) Online.st.name = String(p.data[0].display_name || '').slice(0, 40);
+      // the name look-up failed: asked again later (the board's "(you)" and the name field need it: pass CE b-L4)
+      else if (p.status !== 200) setTimeout(() => { if (same() && !Online.st.name && !Online._who) Online.whoami(); }, 20e3);
       Online._who = false; Online.save(); Online.emit(); Online.flush();
       return true;
     } catch (e) { Online.lastError = String(e && e.message || e).slice(0, 200); return retry(); }
@@ -305,23 +307,27 @@ const Online = {
         let r;
         // a refresh may adopt another tab's session for a different account: never send this run with it (pass BZ b-5)
         if (e.uid && Online.st.session && Online.st.session.exp && Date.now() > Online.st.session.exp - 60e3) { await Online.refresh(); if (Online.uid() !== e.uid) break; }
+        const sid0 = Online.st.session && Online.st.session.sid;
         try { r = await Online.authed('POST', '/functions/v1/submit-daily', { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }); } catch (x) { r = null; }
+        // the answer belongs to the sign-in that sent it: if another one was stored meanwhile (another tab), it is not
+        // written into that sign-in's results (pass CE b-L1)
+        Online.ownResults(); const R = Online.st.session && Online.st.session.sid === sid0 ? Online.results : {};
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && (x.uid || '') === (e.uid || '')) || e;
         if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
         if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
-          if (Online.results[e.day]) Online.results[e.day].status = 'queued';
+          if (R[e.day]) R[e.day].status = 'queued';
           break;
         }
         if (r.switched) break; // the stored session is another account's now: this run waits for its own (pass CA b-1)
-        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (Online.results[e.day]) Online.results[e.day].status = 'queued'; break; } // (pass CA b-2)
+        if (r.status === 401 && r.refreshFailed) { cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); if (R[e.day]) R[e.day].status = 'queued'; break; } // (pass CA b-2)
         if (r.status === 401) break; // signed out: kept until the player signs in again
         drop(e);
-        if (r.status >= 500) { Online.results[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
+        if (r.status >= 500) { R[e.day] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
-        Online.results[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+        R[e.day] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[e.day];
       }
@@ -363,7 +369,8 @@ const Online = {
     Online.ownResults();
     const r = Online.results[day];
     if (!r) return '';
-    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.best > r.score ? ` (your best ${fmtNum(r.best)})` : ''}${r.flagged ? ' · flagged for review' : ''}`;
+    // the rank is the player's best run's: said with the best when this run is below it (pass CE b-L3)
+    if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best today ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} today` : ''}${r.flagged ? ' · flagged for review' : ''}`;
     if (r.status === 'below') return `Online: your verified best today is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
     if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';

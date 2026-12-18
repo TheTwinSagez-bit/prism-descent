@@ -446,6 +446,32 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(gone2 === false && R2.O.uid() === 'uB', 'CD L3: a new sign-in from another tab is kept, and sign-out says so: ' + gone2 + ' ' + R2.O.uid());
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
+  // pass CE b-L1: an answer for account A that arrives after another tab signed B in is not written into B's results
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = false; submits = [];
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'accA', refresh: 'refA', exp: Date.now() + 3e6, uid: 'uA', sid: 'sA' }, name: 'A', pending: 0, queue: [] }));
+    let X;
+    hook = async (u, o, h) => {
+      if (u.pathname !== '/functions/v1/submit-daily') return null;
+      submits.push(h.authorization);
+      if (h.authorization === 'Bearer accA') { // B signs in from another tab while A's request is out; this tab redraws its results line
+        const s = JSON.parse(mem.get('prism-descent-online')); s.session = { access: 'accB', refresh: 'refB', exp: Date.now() + 3e6, uid: 'uB', sid: 'sB' }; s.name = 'B'; mem.set('prism-descent-online', JSON.stringify(s));
+        X.O.load(); X.O.statusText(today());
+        return resp(200, { ok: true, score: 5000, best: 5000, rank: 1 });
+      }
+      return resp(200, { ok: true, score: 3000, best: 3000, rank: 2 });
+    };
+    X = tab('file:///g/index.html?online=local');
+    X.O.submit(run(), 5000); await settle();
+    X.O.submit(run(), 3000); await settle();
+    ok(submits.length === 2 && submits[1] === 'Bearer accB' && X.O.results[today()].status === 'sent' && X.O.results[today()].score === 3000, 'CE L1: B\'s run is sent although A\'s answer arrived after B signed in: ' + JSON.stringify(submits) + ' ' + JSON.stringify(X.O.results[today()]));
+    // pass CE b-L3: the rank of a run below the player's best is said with the best
+    X.O.results[today()] = { status: 'sent', run: 244, score: 244, best: 45678, rank: 1 };
+    ok(X.O.statusText(today()) === 'Online: verified 244 · your best today 45,678, rank 1', 'CE L3: ' + X.O.statusText(today()));
+    X.O.results[today()] = { status: 'sent', run: 5000, score: 5000, best: 5000, rank: 3 };
+    ok(X.O.statusText(today()) === 'Online: verified 5,000 · rank 3 today', 'CE L3: ' + X.O.statusText(today()));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
   deliver = true;
   ok(G.O.backoff(1) === 30e3 && G.O.backoff(3) === 120e3 && G.O.backoff(20) === 1800e3, 'backoff: 30 s doubling, at most 30 min');
 
