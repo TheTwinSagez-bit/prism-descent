@@ -2344,10 +2344,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   // most 15 % from one 1/30 s frame to the next, also when it first appears: after a countdown ("Go!" showed towers
   // 90–120 m ahead at once), at the far end of the drawn track on curves, and when the Automatic quality tier climbs
   // from Ultra Low (no towers) mid-run (towers 24–80 m away appeared at once)
-  await t('mid-ground towers never pop in: countdown start, end of the drawn track, quality tier climb, hidden and shown again (pass CC a-1/a-2, CD a-P3-1, CE a-1)', async () => {
+  await t('mid-ground towers never pop in: countdown start, end of the drawn track, quality tier climb, hidden and shown again, a pause (pass CC a-1/a-2, CD a-P3-1, CE a-1, CF a-F1)', async () => {
     const r = await page.evaluate(() => {
       const out = [];
-      for (const [preset, seed, climb, flip] of [['medium', 'CC-POP-1', false, true], ['ultra', 'CC-POP-2', false, false], ['auto', 'CC-POP-3', true, false]]) {
+      for (const [preset, seed, climb, flip, hold] of [['medium', 'CC-POP-1', false, true, false], ['ultra', 'CC-POP-2', false, false, true], ['auto', 'CC-POP-3', true, false, false]]) {
         const S = Save.data.settings; S.gfx.preset = preset; if (climb) Main.autoTier = 3; Main.applySettings();
         Main.startRun('classic', { skipTutorial: true, seed }); Main.autopilot = true; if (Main.run) Main.run.invincible = true;
         const M = Render.mid, a = M.instanceMatrix.array, W = M.geometry.attributes.iData, prev = new Map();
@@ -2357,6 +2357,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           if (climb && f === 30 * 8) { Main.autoTier = 2; Render.autoScale = 0.85; Main.applySettings(); } // as Main.measure climbs
           if (flip && f === 30 * 10) { S.gfx.preset = 'ultralow'; Main.applySettings(); } // towers hidden for a second, then shown again (pass CE a-1)
           if (flip && f === 30 * 11) { S.gfx.preset = preset; Main.applySettings(); }
+          // paused for 5 s just after the start, while the first towers fade in; the frozen picture is not redrawn (pass CF a-F1)
+          if (hold && f === 5) { Main.pause(); for (let k = 0; k < 150; k++) Main.update(1 / 30); Main.resume(); }
           Main.paused = false; if (Main.state === 'paused') Main.resume();
           Main.update(1 / 30); if (Main.state === 'countdown') cd++;
           const O = Render.origin, cam = Render.camera.position, now = new Map();

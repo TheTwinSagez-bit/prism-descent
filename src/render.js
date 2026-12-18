@@ -365,7 +365,7 @@ const Render = {
     for (let k = p.hi + 1, k1 = Math.min(last, i + Render.MID_LOOK); k <= k1; k++) { if (!more()) return false; if (!chk(k)) return fail(); p.hi = k; }
     return p.hi >= i + Render.MID_LOOK; // the whole window ahead exists and was checked
   },
-  _midRow(i, r, nm, MAXM, sTo, fadeL) {
+  _midRow(i, r, nm, MAXM, sTo, fadeL, sFrom) {
     const M = Render.mid, a = M.instanceMatrix.array, O = Render.origin;
     for (const p of Render._midPlan(i, r)) {
       if (nm >= MAXM || !Render._midClear(p, i)) continue;
@@ -386,7 +386,10 @@ const Render = {
       // ... and again whenever it was not drawn on the previous frame (hidden near the sphere, a preset change to Ultra Low
       // and back), so it never comes back at full strength (pass CE a-1)
       const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = now; p.lastF = Render._fn;
-      Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1))); nm++;
+      // the studio's orbiting camera also looks back past the drawn range: there towers fade out before they leave it
+      // behind the sphere (pass CF a-F2); the chase camera never sees that far back
+      const back = Render.camMode === 'showcase' ? clamp((p.s - sFrom) / 40, 0, 1) : 1;
+      Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1), back)); nm++;
     }
     return nm;
   },
@@ -437,7 +440,7 @@ const Render = {
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
-      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, Math.max(1, Math.min(60, (sTo - sFrom) * 0.35)));
+      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, Math.max(1, Math.min(60, (sTo - sFrom) * 0.35)), sFrom);
       for (const o of r.obs) {
         if (o.broken) continue;
         const os = r.s0 + o.so;
@@ -1264,7 +1267,9 @@ const Render = {
   frame(st, view) {
     if (!Render.ok || Render.lost) return;
     const dt = view.dt, time = view.time;
-    Render._clk = time; Render._fn = (Render._fn || 0) + 1; // the frame clock (seconds, advancing with each frame's dt) and frame count: towers fade in on them
+    // the render clock and frame count towers fade in on: the clock stands still while the paused picture is frozen, so
+    // a fade does not complete during a pause and pop on resume (Main.time runs on: pass CF a-F1)
+    Render._clk = (Render._clk || 0) + (Render.still ? 0 : Math.min(Math.max(dt, 0), 0.1)); Render._fn = (Render._fn || 0) + 1;
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
     Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw;
