@@ -540,6 +540,9 @@ const Main = {
           Main.fxq.length = 0;
           if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
+          // a swipe's fast fall ends on the step the sphere lands, not at the next frame: landing and rolling off an edge
+          // within one frame carried it into the next flight (pass CL a-P3); a held key or button keeps it
+          if (st.grounded && st.drop) { Input.touchLanded(); st.drop = !auto && Input.drop(); }
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)

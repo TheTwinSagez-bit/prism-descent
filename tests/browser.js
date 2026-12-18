@@ -244,6 +244,47 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
     ok(r.n > r.after && (r.kind !== 'grad' || r.i < r.after) && r.real, 'the picker is on a colour that exists after Reset everything: ' + JSON.stringify(r));
   });
+  // pass CL b-P4: a Mac Safari Dock app is a context where a sign-in link cannot finish (not Mac Chrome); no sign-in prompt there
+  await t('online: sign-in links blocked in Home Screen / Dock apps, no prompt to sign in there (pass CL b-P4)', async () => {
+    const r = await page.evaluate(() => {
+      const sa = UI.standalone, d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgent'), mt = Object.getOwnPropertyDescriptor(Navigator.prototype, 'maxTouchPoints');
+      const ownR = Online.ownResults, res = Online.results, out = {};
+      const as = (ua, touch, standalone) => { Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true }); Object.defineProperty(navigator, 'maxTouchPoints', { value: touch, configurable: true }); UI.standalone = () => standalone; return UI.linkBlocked(); };
+      try {
+        const SAF = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+        const CHR = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+        const IPH = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+        out.iphoneApp = !!as(IPH, 5, true); out.iphoneTab = !!as(IPH, 5, false);
+        out.macDock = !!as(SAF, 0, true); out.macTab = !!as(SAF, 0, false); out.macChromeApp = !!as(CHR, 0, true);
+        as(SAF, 0, true); Online.ownResults = () => {}; Online.results = { d1: { status: 'queued' } };
+        out.text = Online.signedIn() ? null : Online.statusText('d1');
+      } finally {
+        delete navigator.userAgent; delete navigator.maxTouchPoints; if (d) Object.defineProperty(Navigator.prototype, 'userAgent', d); if (mt) Object.defineProperty(Navigator.prototype, 'maxTouchPoints', mt);
+        UI.standalone = sa; Online.ownResults = ownR; Online.results = res;
+      }
+      out.restored = !UI.linkBlocked(); return out;
+    });
+    ok(r.iphoneApp && !r.iphoneTab && r.macDock && !r.macTab && !r.macChromeApp && r.restored, 'linkBlocked by context: ' + JSON.stringify(r));
+    ok(r.text === null || (!/sign in \(Settings/.test(r.text) && /cannot finish here/.test(r.text)), 'no sign-in prompt in a blocked context: ' + r.text);
+  });
+  // pass CL b-P3: the Undo button follows the first edit of a hue key, a square drag and a slider, not only later picker refreshes
+  await t('studio: Undo enables on the first hue / square / slider edit (pass CL b-P3)', async () => {
+    const r = await page.evaluate(async () => {
+      const P = (n) => PRESETS.find((x) => x.name === n), out = {};
+      UI.show('menu'); Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio');
+      Studio.select({ kind: 'color', key: 'trackPrimary' }); Studio.render(); await new Promise((res) => setTimeout(res, 30));
+      const u = () => document.querySelector('#st-undo'), clear = () => { while (Studio.undo.length) Studio.doUndo(); Studio.redo.length = 0; Studio.lastPush = 0; Studio.render(); };
+      clear(); out.start = u().disabled;
+      const hue = document.querySelector('#ui .hue'); hue.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      out.hue = !u().disabled; clear();
+      const sv = Studio.pk.sv, b = sv.getBoundingClientRect(), pe = (type, x, y) => sv.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, button: 0, buttons: 1 }));
+      pe('pointerdown', b.left + b.width * 0.2, b.top + b.height * 0.3); pe('pointermove', b.left + b.width * 0.7, b.top + b.height * 0.6); pe('pointerup', b.left + b.width * 0.7, b.top + b.height * 0.6);
+      out.square = !u().disabled; clear();
+      const rng = document.querySelector('#ui input[type=range]'); rng.value = String(Number(rng.min) + (Number(rng.max) - Number(rng.min)) * 0.37); rng.dispatchEvent(new Event('input', { bubbles: true }));
+      out.slider = !u().disabled; clear(); Studio.close(); UI.show('menu'); return out;
+    });
+    ok(r.start && r.hue && r.square && r.slider, 'Undo enables on the first edit of each kind: ' + JSON.stringify(r));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2777,6 +2818,21 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await page.setViewportSize({ width: 1280, height: 720 });
   });
 
+  // pass CL a-P3: a swipe-down fast fall ends on the physics step the sphere lands, even when it lands and leaves the
+  // ground within one frame (it used to last into the next flight). The steps are stubbed: land on the first, leave on the second.
+  await t('touch: a swipe fast fall ends on the step of landing, not at the next frame (pass CL a-P3)', async () => {
+    const r = await page.evaluate(() => {
+      Main.startRun('classic', { instant: true, skipTutorial: true, seed: 'DROP-STEP' }); Main.run.invincible = true;
+      for (let i = 0; i < 30; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); }
+      const st = Main.run.st, real = RunSim.step, seen = []; let k = 0;
+      Input.touch.pts.set(991, { x: innerWidth / 2, y: innerHeight / 2, aim: innerWidth / 2, t0: 0, vy: 0, vt: 0, hist: [], up: false, dn: true, top: 0, bot: 0, drop: true, lock: 0, blk: 0, ry: 0, pk: 0, rt: 0, sx: 0, sy: 0, st: 0, ban: 0 });
+      Input.touch.air = true; st.grounded = false; Main.acc = 0;
+      RunSim.step = (run) => { seen.push(run.st.drop); k++; run.st.grounded = k === 1; run.st.t += SIM_DT; }; // lands, then rolls off an edge
+      try { Main.update(4 * SIM_DT + 1e-6); } finally { RunSim.step = real; Input.touch.pts.delete(991); }
+      const out = { seen, grounded: st.grounded }; Main.endRun('time'); return out;
+    });
+    ok(r.seen.length >= 3 && r.seen[0] === true && r.seen.slice(1).every((x) => x === false), 'fast fall on the first step only, gone from the landing on: ' + JSON.stringify(r));
+  });
   await t('mobile: a touch-only device has no gameplay buttons and no button option; finger steering works (owner request 2026-12-17)', async () => {
     const m = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     const p = await m.newPage(); watch(p);

@@ -546,7 +546,7 @@ const Render = {
     const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
-    G.ring.lookAt(Render.camera.position);
+    G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
     const c = Render.colors;
     if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
   },
@@ -869,7 +869,7 @@ const Render = {
     }
     // compact dead ones
     let w = 0;
-    for (let i = 0; i < F.live; i++) if (F.life[i] > 0) { if (w !== i) { for (let j = 0; j < 3; j++) { F.p[w * 3 + j] = F.p[i * 3 + j]; F.v[w * 3 + j] = F.v[i * 3 + j]; F.r[w * 3 + j] = F.r[i * 3 + j]; F.w[w * 3 + j] = F.w[i * 3 + j]; } F.s[w] = F.s[i]; F.life[w] = F.life[i]; const c = F.mesh.instanceColor.array; c[w * 3] = c[i * 3]; c[w * 3 + 1] = c[i * 3 + 1]; c[w * 3 + 2] = c[i * 3 + 2]; } w++; }
+    for (let i = 0; i < F.live; i++) if (F.life[i] > 0) { if (w !== i) { F.mesh.instanceMatrix.array.copyWithin(w * 16, i * 16, i * 16 + 16); /* the matrix moves with its fragment (pass CL a-P4) */ for (let j = 0; j < 3; j++) { F.p[w * 3 + j] = F.p[i * 3 + j]; F.v[w * 3 + j] = F.v[i * 3 + j]; F.r[w * 3 + j] = F.r[i * 3 + j]; F.w[w * 3 + j] = F.w[i * 3 + j]; } F.s[w] = F.s[i]; F.life[w] = F.life[i]; const c = F.mesh.instanceColor.array; c[w * 3] = c[i * 3]; c[w * 3 + 1] = c[i * 3 + 1]; c[w * 3 + 2] = c[i * 3 + 2]; } w++; }
     F.live = w; F.mesh.count = w;
     F.mesh.instanceMatrix.needsUpdate = true; F.mesh.instanceColor.needsUpdate = true;
   },

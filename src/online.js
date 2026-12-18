@@ -85,12 +85,24 @@ const Online = {
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
     const d = Online.read(), mine = JSON.stringify(Online.st.session), theirs = JSON.stringify(d.session);
-    if (theirs !== Online.seen && mine === Online.seen) { Online.st.session = d.session; Online.st.name = d.name; }
+    // another sign-in (another sign-in id), or a sign-out, stored since this tab last looked wins over this tab's own
+    // change to its older sign-in (a refresh's answer, the account look-up, a deletion): that change belonged to a sign-in
+    // no longer current, and writing it signed the other tab's account out and sent its runs as this one (pass CL b-P2).
+    // A sign-in made in this tab (fresh) is the newest and is kept.
+    const sidOf = (x) => (x ? String(x.sid || '') : ''), seenSid = sidOf(JSON.parse(Online.seen || 'null')), fresh = Online._fresh; Online._fresh = false;
+    if (theirs !== Online.seen && (mine === Online.seen || (!fresh && sidOf(d.session) !== seenSid && sidOf(d.session) !== sidOf(Online.st.session)))) { Online.st.session = d.session; Online.st.name = d.name; }
     if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
     // the queue is merged, not overwritten: a run another tab queued since this tab last looked (its storage event not
     // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
     const seenQ = new Set(Online.seenQ || []), ownQ = new Set(Online.st.queue.map(Online.qid)), theirQ = new Set(d.queue.map(Online.qid));
+    const stored = new Map(d.queue.map((x) => [Online.qid(x), x]));
     Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)))
+      .map((x) => { // a run both tabs hold: the further-on counters and the account, whichever tab set them (pass CL b-P4)
+        const o = stored.get(Online.qid(x)); if (!o) return x;
+        const m = Object.assign({}, x, { fails: Math.max(Number(x.fails) || 0, Number(o.fails) || 0), uid: x.uid || o.uid || '' });
+        if (o.tries != null || x.tries != null) m.tries = Math.max(Number(x.tries) || 0, Number(o.tries) || 0);
+        if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(Number(x.retryAt) || 0, Number(o.retryAt) || 0);
+        return m; })
       .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
     Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
@@ -113,7 +125,14 @@ const Online = {
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
   // a run belongs to this tab's player: played under this account, or under this very sign-in before its account was known
   // (sid), or signed out (pass CB b-L6)
-  mine(x) { const s = Online.st.session; return x.uid ? x.uid === Online.uid() : x.sid ? !!(s && s.sid === x.sid) : true; },
+  // a run played before its account was known (sid only) belongs to its sign-in; once that sign-in is gone from this
+  // browser (signed in again, signed out) nobody could send it, so it is treated like a run played signed out, which the
+  // next sign-in sends (pass CL b-P3). While its sign-in is still the stored one, no other sign-in sends it.
+  mine(x) {
+    const s = Online.st.session; if (x.uid) return x.uid === Online.uid(); if (!x.sid) return true;
+    if (s && s.sid === x.sid) return true;
+    const stored = Online.read().session; return !!s && !!Online.uid() && !(stored && stored.sid === x.sid);
+  },
   on(fn) { Online.listeners.add(fn); return () => Online.listeners.delete(fn); },
   emit() { for (const f of [...Online.listeners]) { try { f(); } catch (e) { Log.err(e, 'online listener'); } } },
   redirectUrl() { return pageUrl() + (Online.api.local ? '?online=local' : ''); },
@@ -174,7 +193,7 @@ const Online = {
   },
   // fresh: a new sign-in (a new local sign-in id, sid); otherwise a refresh of the same sign-in, which keeps uid and sid
   setSession(d, fresh, of) { // of: the session being refreshed (its uid and sid are kept)
-    const prev = fresh ? null : of || Online.st.session;
+    const prev = fresh ? null : of || Online.st.session; if (fresh) Online._fresh = true;
     const uid = (d.user && d.user.id) || (prev && prev.uid) || '';
     const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
@@ -439,6 +458,8 @@ const Online = {
     if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
     if (r.wait === 'update') return 'Online: waiting for the leaderboard to update to this version (the run is kept)';
-    return Online.signedIn() ? 'Online: waiting to send this run (it is sent when the service is reachable)' : 'Online: sign in (Settings → Online) to rank this run';
+    if (Online.signedIn()) return 'Online: waiting to send this run (it is sent when the service is reachable)';
+    // where an emailed link cannot finish, no prompt to sign in here (pass CL b-P4)
+    return typeof UI !== 'undefined' && UI.linkBlocked && UI.linkBlocked() ? 'Online: this run is not ranked; sign-in links cannot finish here (Settings → Online says why)' : 'Online: sign in (Settings → Online) to rank this run';
   },
 };

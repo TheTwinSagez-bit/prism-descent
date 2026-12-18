@@ -5,6 +5,11 @@
 //         over the second sign-in, so the second account's runs were sent as the first
 //   P2-2  "Delete online account" while the account was not yet known could delete another tab's account
 //   P3    a tab that had not yet seen another tab's newly queued run erased it with its next save
+// and pass CL, reviewer B (each fails on 1.15.3):
+//   P2    a tab whose storage event had not arrived yet saved its in-memory sign-in over another tab's newer one (after a
+//         refresh, an account look-up or a deletion), so the newer account's runs were sent as the older one
+//   P3    a run queued before the account was known stayed unsent forever once the player signed in again
+//   P4    merging a run both tabs hold kept a stale copy's retry counters
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const { createMock } = require(path.join(ROOT, 'server', 'mock'));
@@ -102,6 +107,67 @@ function world(mockOpts) {
     W.deliver = false; A.O.st.queue = A.O.st.queue.filter((x) => x.clientScore !== 5); A.O.save();
     B.O.save(); // B still holds the run A removed
     ok(!W.stored().queue.some((x) => x.clientScore === 5) && W.stored().queue.some((x) => x.clientScore === 4321), 'CK P3: a run removed by another tab is not written back: ' + W.stored().queue.map((x) => x.clientScore));
+  }
+  // CL P2: T1 (A) finishes a refresh or an account look-up after T2 signed in as B, before T1 saw the storage event
+  for (const mode of ['refresh', 'whoami']) {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    const held = []; let hold = false;
+    W.hook = async (u) => { if (hold && (mode === 'refresh' ? u.pathname === '/auth/v1/token' : u.pathname === '/rest/v1/profiles')) await new Promise((r) => held.push(r)); return null; };
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com');
+    let T1;
+    if (mode === 'refresh') {
+      T1 = W.tab(W.link()); await settle(); T1.O.st.session.exp = Date.now() + 10e3; T1.O.save();
+      T1.O.st.queue.push({ day: day(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 100, at: 1, uid: T1.O.uid(), fails: 0 }); T1.O.save();
+      hold = true; T1.O.flush(); await settle();
+    } else { hold = true; T1 = W.tab(W.link()); await settle(); }
+    W.deliver = false;
+    hold = false; await T0.O.requestLink('b@example.com'); T1.O.st.pending = T0.O.st.pending; hold = true;
+    const T2 = W.tab(W.link()); hold = false; await settle();
+    while (held.length) held.shift()(); await settle();
+    ok(W.email(W.stored().session.access) === 'b@example.com', `CL P2 (${mode}): B's newer sign-in stays stored after A's tab answers late`);
+    W.deliver = true; T2.O.submit(run(), 999); await settle(); T2.O.submit(run(), 1234); await settle();
+    const bs = W.sent.filter((x) => x.score !== 100);
+    ok(bs.length > 0 && bs.every((x) => x.as === 'b@example.com'), `CL P2 (${mode}): B's runs are sent as B: ` + JSON.stringify(W.sent));
+  }
+  // CL P2 (deletion): T1 deletes A while T2's sign-in as B has not reached it; B stays signed in
+  {
+    const W = world();
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    W.deliver = false;
+    await T0.O.requestLink('b@example.com'); T1.O.st.pending = T0.O.st.pending;
+    const T2 = W.tab(W.link()); await settle();
+    await T1.O.deleteAccount(); await settle();
+    const st = W.stored().session;
+    ok(st && W.email(st.access) === 'b@example.com', 'CL P2 (deletion): another tab\'s newer sign-in is not signed out: ' + (st && W.email(st.access)));
+  }
+  // CL P3: a run queued while the account look-up failed is sent once the player signs in again
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    let down = true;
+    W.hook = async (u) => (down && u.pathname === '/auth/v1/user' ? resp(503, {}) : null);
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    T1.O.submit(run(), 500); await settle();
+    const sidOnly = W.stored().queue.some((x) => x.clientScore === 500 && !x.uid && x.sid);
+    down = false;
+    await T0.O.requestLink('a@example.com'); const T2 = W.tab(W.link()); await settle(); await settle();
+    for (const t of [T1, T2]) await t.O.flush(); await settle();
+    ok(sidOnly && W.sent.some((x) => x.score === 500 && x.as === 'a@example.com') && !W.stored().queue.some((x) => x.clientScore === 500), 'CL P3: the stranded run is sent after signing in again: ' + JSON.stringify(W.sent));
+  }
+  // CL P4: a stale copy of a run does not bring back older retry counters
+  {
+    const W = world();
+    W.hook = async (u) => (u.pathname === '/auth/v1/user' ? resp(200, { id: 'u1' }) : u.pathname === '/rest/v1/profiles' ? resp(200, [{ display_name: 'x' }]) : null);
+    const R = { day: day(-1), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 200, at: 7, uid: 'u1', fails: 0 };
+    W.mem.set('prism-descent-online', JSON.stringify({ session: { access: 'tok', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [R] }));
+    const A = W.tab('http://localhost:8000/?online=local'), B = W.tab('http://localhost:8000/?online=local'); await settle();
+    W.deliver = false;
+    const ra = A.O.st.queue.find((x) => x.clientScore === 200); ra.fails = 3; ra.retryAt = Date.now() + 900e3; A.O.save();
+    B.O.save(); // B's copy still says fails 0
+    const q = W.stored().queue.find((x) => x.clientScore === 200);
+    ok(q && q.fails === 3 && q.retryAt >= ra.retryAt, 'CL P4: the merged run keeps the newer retry counters: ' + JSON.stringify(q));
   }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

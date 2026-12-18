@@ -40,6 +40,9 @@ What is in this folder:
 5. Dashboard → Authentication → URL Configuration: Site URL `https://thetwinsagez-bit.github.io/prism-descent/`
    (`config.toml` sets the same for the CLI). E-mail sign-in links use Supabase's built-in mailer, which has a low hourly
    limit on the free plan; that is fine for a small player base.
+   A free project can be paused after a period without activity (about a week at the time of writing; check
+   Supabase's current policy). While paused the board is unreachable and the game keeps runs queued; restore the
+   project from the dashboard.
 6. Live check (after deployment): sign in from the game's Settings → Online tab, play a Daily run, and confirm it
    appears on the online board; check the Edge Function's logs for its CPU time. Measured under Deno 2 on the
    development container (one Xeon core, 2026-12-17, v1.13.1): verifying a 5-minute run took 0.05–0.07 s, a 20-minute

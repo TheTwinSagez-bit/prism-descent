@@ -59,10 +59,15 @@ const Studio = {
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
     const now = performance.now();
     if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
-    Studio.lastPush = now;
+    Studio.lastPush = now; Studio.updUndo();
   },
-  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; },
-  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; },
+  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
+  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
+  // the Undo / Redo buttons follow the stacks after every edit, picker or not (pass CL b-P3)
+  updUndo() {
+    const u = Studio.el && Studio.el.querySelector('#st-undo'), r = Studio.el && Studio.el.querySelector('#st-redo');
+    if (u) u.disabled = !Studio.undo.length; if (r) r.disabled = !Studio.redo.length;
+  },
 
   // ---- picker target ----
   get(tg = Studio.target) {
@@ -131,7 +136,7 @@ const Studio = {
     else if (Studio.tab === 'trail') body.append(...Studio.trailTab());
     else body.append(...Studio.themeTab());
     body.scrollTop = scroll;
-    Studio.refreshBits();
+    Studio.refreshBits(); Studio.updUndo();
   },
   build() {
     Studio.open();
@@ -278,8 +283,7 @@ const Studio = {
       const chip = Studio.el.querySelector(`[data-gchip="${tg.kind}${tg.i}"]`); if (chip) chip.style.background = h;
       const bar = Studio.el.querySelector(`[data-gbar="${tg.kind}"]`); if (bar) bar.style.background = Studio.gradCss(tg.kind === 'grad' ? Studio.draft.gradient : Save.data.cosmetics.gradient);
     }
-    const u = Studio.el.querySelector('#st-undo'), r = Studio.el.querySelector('#st-redo');
-    if (u) u.disabled = !Studio.undo.length; if (r) r.disabled = !Studio.redo.length;
+    Studio.updUndo();
   },
   refreshPalettes() {
     const P = Studio.pk; if (!P) return;

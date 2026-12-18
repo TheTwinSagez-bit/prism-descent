@@ -194,6 +194,9 @@ const UI = {
   linkBlocked() {
     const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     if (ios && UI.standalone()) return 'Sign-in links open in Safari, and the Home Screen app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    // a Mac Safari "Add to Dock" web app keeps its own storage too (pass CL b-P4)
+    const macSafari = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(ua);
+    if (macSafari && UI.standalone()) return 'Sign-in links open in Safari, and the Dock app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
     let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
     if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
     return '';
@@ -762,8 +765,8 @@ const SCREENS = {
           : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
     };
-    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : 'Sign in to rank your Daily runs online (optional). ',
-      Online.signedIn() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); });
+    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : UI.linkBlocked() ? 'Signing in is not possible here: ' + UI.linkBlocked() : 'Sign in to rank your Daily runs online (optional). ',
+      Online.signedIn() || UI.linkBlocked() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); }); // no sign-in prompt where a link cannot finish (pass CL b-P4)
     box.append(el('h3', { text: 'Online — today\'s Daily board' }), who, list, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
     return box;

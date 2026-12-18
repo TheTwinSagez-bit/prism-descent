@@ -4,8 +4,26 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.15.4] — 2026-12-18 — Bloom readability and sign-in safety
+
+Regression pass CL on v1.15.3: **not clean**. The UI/online reviewer found one more latent P2 (online leaderboard, still off); the game-core reviewer found no P0–P2. The count of consecutive clean passes starts again. Each P2 and P3 is fixed with a test that fails on 1.15.3.
+
 ### Changed
 - **Bloom on High and Ultra keeps the track readable (refinement A2 assessment):** the glow pass took every pixel brighter than its threshold, pale track tiles included, and added it on top, so on High the near track washed out to plain white and lost its panels and edges (the "flat, bright track" of the owner's review, worst exactly where bloom is on). It now blooms coloured light (neon edges, shards, trail, streaks, the sky's glow) fully and pale, nearly white surfaces at a quarter, and adds the glow as a screen blend, which lifts dark and mid tones and never clips to white. Measured (seed BASELINE-1, Classic, 600 m, desktop 1280×720): near-track pixels clipped to white 35 % → 0 %; bloom still brightens the picture on average. Medium (the Automatic default, no bloom) is unchanged: its screenshots already show clear panels and edge glow, so A2's restrained glow for Medium is not added. Shader-only change at quarter resolution; frame cost not re-measured. A browser test covers both numbers and fails on 1.15.3.
+
+### Fixed (regression pass CL, reviewer B: UI, online, server)
+- **Online, latent (P2):** a tab that had not yet received the storage event of another tab's newer sign-in could save its own older sign-in over it — after a token refresh, an account look-up or "Delete online account" — so the newer account's runs were sent as the older one (or the newer sign-in was signed out). A save now keeps a newer sign-in another tab stored unless this tab itself just signed in.
+- **Online, latent (P3):** a run queued while the account was not yet known (it carries only the sign-in it was played under) was never sent once the player signed in again. Such a run is now sent by the next sign-in whose account is known.
+- **Studio (P3):** the Undo button stayed disabled after the first drag on the colour square (and other edits that did not rebuild the panel) although the edit could be undone; the Undo and Redo buttons now follow every edit.
+- **Online (P4):** merging a run both tabs hold now keeps the newer retry counters (a stale copy could reset them); a Mac Safari "Add to Dock" web app is treated like the iPhone Home Screen app (sign-in links cannot finish there); the results screen and the Daily board no longer prompt to sign in where a link cannot finish.
+- **Docs (P4):** ONLINE_LEADERBOARD.md and the Supabase README disagreed on the verification time (the 0.67 s figure included the bot steering that recorded the run); both now cite the Deno measurement. The free plan's pause of inactive projects is documented.
+
+### Fixed (regression pass CL, reviewer A: game core; no P0–P2)
+- **Touch (P3):** a swipe-down fast fall that began in one flight could carry into the next when the sphere landed and left the ground within one frame (15 of 393 flights at 60 fps in the reviewer's measurement); it now ends on the step of landing.
+- **P4s:** removing fragments compacted their colours but not their positions, so a surviving fragment could jump for one frame; the ghost's ring faced the camera by `lookAt`, which tilted for a frame at each origin rebase.
+
+### Tests
+- `tests/onlinerace.js` 7 → 14 cases: the late-refresh, late-look-up and deletion variants of the sign-in race, the stranded run and the merge counters; all 7 new cases fail on 1.15.3. Browser: the fast fall ends on landing (fails on 1.15.3), Undo enables on the first square drag (fails on 1.15.3), sign-in contexts by user agent (fails on 1.15.3), bloom on High keeps the track readable (fails before the bloom change).
 
 ## [1.15.3] — 2026-12-18 — Online sign-in safety
 

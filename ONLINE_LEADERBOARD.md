@@ -7,6 +7,7 @@ Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in 
 - An account is needed only to take part in ranked boards. Signing in is opt-in from Settings → Online (the Leaderboards → Daily tab has a button that goes there); the Daily results screen shows the run's online status.
 - Only server-verified scores appear on the board, and they sync to every device signed in to the same account.
 - Daily Challenge first. The design is per-board, so Weekly and other modes can follow.
+- Free projects can be paused by Supabase after a period without activity (about a week at the time of writing; check the current policy). A paused project answers no requests, so the game keeps runs queued and the board shows it as unreachable until the owner restores the project from the dashboard.
 - Free tier only. Nothing is bought, no paid plan is activated, and no external account is created without the owner's approval. Until the owner creates the project, everything runs against a mock backend that has the same API.
 
 ## Recommended stack: Supabase free plan
@@ -14,7 +15,7 @@ Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in 
 |---|---|---|
 | Accounts | Supabase Auth (email magic link; OAuth providers optional) | no passwords to store; works from GitHub Pages |
 | Data | Postgres with row-level security | players can read boards but never write scores directly |
-| Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | The free plan's per-request CPU limit (documented as about 2 s; not yet checked on a live project). A 5-minute run re-simulates in about 0.67 s in Node (measured 2026-12-16, with bot steering included) |
+| Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | The free plan's per-request CPU limit (documented as about 2 s; not yet checked on a live project). Under Deno 2 on the development container a 5-minute run verified in 0.05–0.07 s (2026-12-17, v1.13.1; see server/supabase/README.md step 6). An earlier 0.67 s figure (2026-12-16, Node) timed the bot steering that produced the recording as well, so it is not the verification cost |
 
 Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is too little to re-simulate a run. Firebase Cloud Functions need the paid Blaze plan.
 

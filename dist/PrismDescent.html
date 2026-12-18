@@ -396,7 +396,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.15.3';
+const VERSION = '1.15.4';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -3470,7 +3470,7 @@ const Render = {
     const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
-    G.ring.lookAt(Render.camera.position);
+    G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
     const c = Render.colors;
     if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
   },
@@ -3793,7 +3793,7 @@ const Render = {
     }
     // compact dead ones
     let w = 0;
-    for (let i = 0; i < F.live; i++) if (F.life[i] > 0) { if (w !== i) { for (let j = 0; j < 3; j++) { F.p[w * 3 + j] = F.p[i * 3 + j]; F.v[w * 3 + j] = F.v[i * 3 + j]; F.r[w * 3 + j] = F.r[i * 3 + j]; F.w[w * 3 + j] = F.w[i * 3 + j]; } F.s[w] = F.s[i]; F.life[w] = F.life[i]; const c = F.mesh.instanceColor.array; c[w * 3] = c[i * 3]; c[w * 3 + 1] = c[i * 3 + 1]; c[w * 3 + 2] = c[i * 3 + 2]; } w++; }
+    for (let i = 0; i < F.live; i++) if (F.life[i] > 0) { if (w !== i) { F.mesh.instanceMatrix.array.copyWithin(w * 16, i * 16, i * 16 + 16); /* the matrix moves with its fragment (pass CL a-P4) */ for (let j = 0; j < 3; j++) { F.p[w * 3 + j] = F.p[i * 3 + j]; F.v[w * 3 + j] = F.v[i * 3 + j]; F.r[w * 3 + j] = F.r[i * 3 + j]; F.w[w * 3 + j] = F.w[i * 3 + j]; } F.s[w] = F.s[i]; F.life[w] = F.life[i]; const c = F.mesh.instanceColor.array; c[w * 3] = c[i * 3]; c[w * 3 + 1] = c[i * 3 + 1]; c[w * 3 + 2] = c[i * 3 + 2]; } w++; }
     F.live = w; F.mesh.count = w;
     F.mesh.instanceMatrix.needsUpdate = true; F.mesh.instanceColor.needsUpdate = true;
   },
@@ -5116,12 +5116,24 @@ const Online = {
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
     const d = Online.read(), mine = JSON.stringify(Online.st.session), theirs = JSON.stringify(d.session);
-    if (theirs !== Online.seen && mine === Online.seen) { Online.st.session = d.session; Online.st.name = d.name; }
+    // another sign-in (another sign-in id), or a sign-out, stored since this tab last looked wins over this tab's own
+    // change to its older sign-in (a refresh's answer, the account look-up, a deletion): that change belonged to a sign-in
+    // no longer current, and writing it signed the other tab's account out and sent its runs as this one (pass CL b-P2).
+    // A sign-in made in this tab (fresh) is the newest and is kept.
+    const sidOf = (x) => (x ? String(x.sid || '') : ''), seenSid = sidOf(JSON.parse(Online.seen || 'null')), fresh = Online._fresh; Online._fresh = false;
+    if (theirs !== Online.seen && (mine === Online.seen || (!fresh && sidOf(d.session) !== seenSid && sidOf(d.session) !== sidOf(Online.st.session)))) { Online.st.session = d.session; Online.st.name = d.name; }
     if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
     // the queue is merged, not overwritten: a run another tab queued since this tab last looked (its storage event not
     // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
     const seenQ = new Set(Online.seenQ || []), ownQ = new Set(Online.st.queue.map(Online.qid)), theirQ = new Set(d.queue.map(Online.qid));
+    const stored = new Map(d.queue.map((x) => [Online.qid(x), x]));
     Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)))
+      .map((x) => { // a run both tabs hold: the further-on counters and the account, whichever tab set them (pass CL b-P4)
+        const o = stored.get(Online.qid(x)); if (!o) return x;
+        const m = Object.assign({}, x, { fails: Math.max(Number(x.fails) || 0, Number(o.fails) || 0), uid: x.uid || o.uid || '' });
+        if (o.tries != null || x.tries != null) m.tries = Math.max(Number(x.tries) || 0, Number(o.tries) || 0);
+        if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(Number(x.retryAt) || 0, Number(o.retryAt) || 0);
+        return m; })
       .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
     Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
@@ -5144,7 +5156,14 @@ const Online = {
   uid() { return Online.signedIn() ? String(Online.st.session.uid || '') : ''; },
   // a run belongs to this tab's player: played under this account, or under this very sign-in before its account was known
   // (sid), or signed out (pass CB b-L6)
-  mine(x) { const s = Online.st.session; return x.uid ? x.uid === Online.uid() : x.sid ? !!(s && s.sid === x.sid) : true; },
+  // a run played before its account was known (sid only) belongs to its sign-in; once that sign-in is gone from this
+  // browser (signed in again, signed out) nobody could send it, so it is treated like a run played signed out, which the
+  // next sign-in sends (pass CL b-P3). While its sign-in is still the stored one, no other sign-in sends it.
+  mine(x) {
+    const s = Online.st.session; if (x.uid) return x.uid === Online.uid(); if (!x.sid) return true;
+    if (s && s.sid === x.sid) return true;
+    const stored = Online.read().session; return !!s && !!Online.uid() && !(stored && stored.sid === x.sid);
+  },
   on(fn) { Online.listeners.add(fn); return () => Online.listeners.delete(fn); },
   emit() { for (const f of [...Online.listeners]) { try { f(); } catch (e) { Log.err(e, 'online listener'); } } },
   redirectUrl() { return pageUrl() + (Online.api.local ? '?online=local' : ''); },
@@ -5205,7 +5224,7 @@ const Online = {
   },
   // fresh: a new sign-in (a new local sign-in id, sid); otherwise a refresh of the same sign-in, which keeps uid and sid
   setSession(d, fresh, of) { // of: the session being refreshed (its uid and sid are kept)
-    const prev = fresh ? null : of || Online.st.session;
+    const prev = fresh ? null : of || Online.st.session; if (fresh) Online._fresh = true;
     const uid = (d.user && d.user.id) || (prev && prev.uid) || '';
     const sid = (prev && prev.sid) || Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     Online.st.session = { access: String(d.access_token), refresh: String(d.refresh_token || ''), exp: Date.now() + (Number(d.expires_in) || 3600) * 1000, uid, sid };
@@ -5470,7 +5489,9 @@ const Online = {
     if (r.status === 'kept') return 'Online: a better run of today is waiting to be sent';
     if (r.status === 'rejected') return 'Online: the server did not accept this run (' + r.reason + ')';
     if (r.wait === 'update') return 'Online: waiting for the leaderboard to update to this version (the run is kept)';
-    return Online.signedIn() ? 'Online: waiting to send this run (it is sent when the service is reachable)' : 'Online: sign in (Settings → Online) to rank this run';
+    if (Online.signedIn()) return 'Online: waiting to send this run (it is sent when the service is reachable)';
+    // where an emailed link cannot finish, no prompt to sign in here (pass CL b-P4)
+    return typeof UI !== 'undefined' && UI.linkBlocked && UI.linkBlocked() ? 'Online: this run is not ranked; sign-in links cannot finish here (Settings → Online says why)' : 'Online: sign in (Settings → Online) to rank this run';
   },
 };
 
@@ -6005,6 +6026,9 @@ const UI = {
   linkBlocked() {
     const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     if (ios && UI.standalone()) return 'Sign-in links open in Safari, and the Home Screen app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    // a Mac Safari "Add to Dock" web app keeps its own storage too (pass CL b-P4)
+    const macSafari = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(ua);
+    if (macSafari && UI.standalone()) return 'Sign-in links open in Safari, and the Dock app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
     let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
     if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
     return '';
@@ -6573,8 +6597,8 @@ const SCREENS = {
           : el('p', { class: 'small muted', text: 'No verified runs on today\'s course yet.' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online board unavailable (offline, or the service cannot be reached). Your runs on this device are below.' })); }
     };
-    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : 'Sign in to rank your Daily runs online (optional). ',
-      Online.signedIn() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); });
+    SCREENS.live(who, () => { who.replaceChildren(Online.signedIn() ? `Signed in as ${Online.st.name || 'player'}. Your best Daily run each day is verified by the server and ranked here.` : UI.linkBlocked() ? 'Signing in is not possible here: ' + UI.linkBlocked() : 'Sign in to rank your Daily runs online (optional). ',
+      Online.signedIn() || UI.linkBlocked() ? '' : el('button', { class: 'btn sm', onclick: () => UI.show('settings', { tab: 'online' }) }, 'Sign in')); }); // no sign-in prompt where a link cannot finish (pass CL b-P4)
     box.append(el('h3', { text: 'Online — today\'s Daily board' }), who, list, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
     return box;
@@ -6950,10 +6974,15 @@ const Studio = {
   record(snap) { // snap: the state before the edit, when it was taken earlier (a drag records only once it changes something)
     const now = performance.now();
     if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
-    Studio.lastPush = now;
+    Studio.lastPush = now; Studio.updUndo();
   },
-  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; },
-  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; },
+  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
+  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
+  // the Undo / Redo buttons follow the stacks after every edit, picker or not (pass CL b-P3)
+  updUndo() {
+    const u = Studio.el && Studio.el.querySelector('#st-undo'), r = Studio.el && Studio.el.querySelector('#st-redo');
+    if (u) u.disabled = !Studio.undo.length; if (r) r.disabled = !Studio.redo.length;
+  },
 
   // ---- picker target ----
   get(tg = Studio.target) {
@@ -7022,7 +7051,7 @@ const Studio = {
     else if (Studio.tab === 'trail') body.append(...Studio.trailTab());
     else body.append(...Studio.themeTab());
     body.scrollTop = scroll;
-    Studio.refreshBits();
+    Studio.refreshBits(); Studio.updUndo();
   },
   build() {
     Studio.open();
@@ -7169,8 +7198,7 @@ const Studio = {
       const chip = Studio.el.querySelector(`[data-gchip="${tg.kind}${tg.i}"]`); if (chip) chip.style.background = h;
       const bar = Studio.el.querySelector(`[data-gbar="${tg.kind}"]`); if (bar) bar.style.background = Studio.gradCss(tg.kind === 'grad' ? Studio.draft.gradient : Save.data.cosmetics.gradient);
     }
-    const u = Studio.el.querySelector('#st-undo'), r = Studio.el.querySelector('#st-redo');
-    if (u) u.disabled = !Studio.undo.length; if (r) r.disabled = !Studio.redo.length;
+    Studio.updUndo();
   },
   refreshPalettes() {
     const P = Studio.pk; if (!P) return;
@@ -7843,6 +7871,9 @@ const Main = {
           Main.fxq.length = 0;
           if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
+          // a swipe's fast fall ends on the step the sphere lands, not at the next frame: landing and rolling off an edge
+          // within one frame carried it into the next flight (pass CL a-P3); a held key or button keeps it
+          if (st.grounded && st.drop) { Input.touchLanded(); st.drop = !auto && Input.drop(); }
         }
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
