@@ -16,7 +16,10 @@ const Studio = {
     } else Studio.isDraft = t.id === 'draft';
     Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false;
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
-    if (!Studio.target) Studio.select({ kind: 'color', key: 'ballPrimary' });
+    // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
+    // first brightness or hue change jumped to a wrong colour (pass CG b3)
+    const tg = Studio.target, ok = tg && (tg.kind === 'color' ? !!t.colors[tg.key] : tg.kind === 'grad' ? !!t.gradient[tg.i] : tg.kind === 'sgrad' && !!Save.data.cosmetics.gradient[tg.i]);
+    Studio.select(ok ? tg : { kind: 'color', key: 'ballPrimary' });
   },
   close() {
     Studio.flushPending();
@@ -65,7 +68,7 @@ const Studio = {
     if (tg.kind === 'color') Studio.draft.colors[tg.key] = hex;
     else if (tg.kind === 'grad') { if (Studio.draft.gradient[tg.i]) Studio.draft.gradient[tg.i].c = hex; }
     else if (tg.kind === 'sgrad') { if (Save.data.cosmetics.gradient[tg.i]) Save.data.cosmetics.gradient[tg.i].c = hex; Main.applyCosmetics(); Save.touch(); }
-    if (live) Studio.apply();
+    if (live && tg.kind !== 'sgrad') Studio.apply(); // a sphere gradient is a cosmetic, saved above: the theme is not edited (pass CG b5)
     Studio.refreshBits();
   },
   label(tg = Studio.target) {
@@ -285,7 +288,12 @@ const Studio = {
     const list = el('div', { class: 'gstops', style: { marginTop: '8px' } });
     stops.forEach((s, i) => {
       const pos = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: s.p, 'aria-label': `Stop ${i + 1} position` });
-      pos.addEventListener('input', () => { Studio.record(); s.p = Number(pos.value); stops.sort((a, b) => a.p - b.p); onChange(); wrap.querySelector('.gradbar').style.background = Studio.gradCss(stops); });
+      pos.addEventListener('input', () => {
+        // the picker follows its stop when a move re-sorts the stops (it edited the neighbour that took the index: pass CG b4)
+        const T = Studio.target, mine = T && T.kind === kind ? stops[T.i] : null;
+        Studio.record(); s.p = Number(pos.value); stops.sort((a, b) => a.p - b.p);
+        if (mine && stops.indexOf(mine) !== T.i) Studio.select({ kind, i: stops.indexOf(mine) });
+        onChange(); wrap.querySelector('.gradbar').style.background = Studio.gradCss(stops); });
       pos.addEventListener('change', () => Studio.render());
       list.append(el('div', { class: 'row' },
         el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); Studio.render(); Studio.el.querySelector('.side .body').scrollTop = 0; } }),
@@ -359,7 +367,7 @@ const Studio = {
           if (!n) return;
           if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
           const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(n, 40); c.base = t.base;
-          D.theme.custom.push(c); D.stats.themesCreated++; D.theme.draft = null;
+          D.theme.custom.push(c); D.stats.themesCreated++; if (t.id === 'draft') D.theme.draft = null; // another theme's working copy stays (pass CG b6)
           Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
         } }, 'Save as new theme'),
         t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,

@@ -2,10 +2,26 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [Unreleased]
+## [1.15.1] — 2026-12-18 — Streaks and leaderboard version safety
+
+Pass CG on v1.15.0 found no P0–P2 in the game core and one latent P2 in the online leaderboard (still off: nothing online is shown and no requests are made). Fixed below with tests that fail on 1.15.0.
 
 ### Changed
 - **Speed streaks on high-density screens (backlog C2 🟡):** streaks were GL lines, which are one device pixel wide on every screen, so a 2x phone showed them half as thick and faint. They are now thin ribbons 1.4 CSS pixels wide with soft edges: about as bright as before on a normal screen and no fainter on a 2x one (a browser test measures their light per CSS pixel area at twice the pixel ratio: 0.5 of normal before, now within 0.85–1.6; software rendering, not checked on a phone).
+
+### Fixed (regression pass CG, reviewer B: one latent P2)
+- **Online, latent while the leaderboard is off (P2):** Pages deploys the game on every push, but the leaderboard's Edge Functions only when the owner deploys them, and nothing kept the two on the same game logic: after a release that changed the course, every Daily run would have been refused and deleted ("course version"), and a scoring change without a course change would have been verified with the old rules. The page now sends `SIM_REV`, a hash of the game logic the server re-simulates with (built into the page, the Edge Functions and the Node verifier; a test checks all three agree). A server on other logic answers 409 with its version: a server behind the page leaves the run waiting (tried every 30 minutes until the server is updated or the day closes; the results screen says so), a page behind the server is told to reload. The owner's per-release redeploy step is in `server/supabase/README.md`.
+- **Online, latent (P3):** one board per course version: if the course changes during a day, a player's run on the new course replaces their old-course run and ranks count only runs of the same course (new migration `…_board_by_course.sql`; the game asks for its own course's board).
+- **Studio (P3):** opening Customisation after switching themes, the picker started from the previous theme's colour, so the first brightness or hue change jumped to a wrong colour; it now starts from the current one. Dragging a gradient stop past its neighbour made the picker edit the neighbour; it follows its stop.
+- **Studio (P4):** a sphere-gradient colour no longer turns a built-in theme into "(edited)"; "Save as new theme" from a custom theme keeps the separate working copy.
+- **Online, latent (P4):** a better run queued while an earlier send was out gets the earlier send's retry wait (it had none, so it waited for a page load); a run below the verified best is not sent after a "below" answer either; deleting the online account keeps runs played signed out; "1 run waiting" instead of "1 run(s)".
+
+### Fixed (regression pass CG, reviewer A: no P0–P2)
+- **Towers (P4):** an instant start (Retry, R) showed no towers on its first frame, then faded them in about 30 m away over 0.6 s; the first frame of a run now checks and shows every tower in range at once.
+- **Ambient motes (P4):** at every origin rebase (about every 400 m) all motes vanished for 4–5 frames; they now move with the rebase.
+
+### Tests
+- Online client: 6 new cases (CG b1 ×3, b7, b8, b9; all fail on 1.15.0's client). Online server: the revision agrees across page, Edge Functions and verifier; other logic or course answers 409 with the server version. SQL: a new-course run replaces the old-course one and ranks within its course (fails without the new migration). Browser: the studio picker after a theme change and a re-sorted stop, and sphere-gradient edits (fails on 1.15.0); towers on an instant start's first frame and motes through 3 rebases (both fail on 1.15.0); streak light at 2x pixel ratio (fails on 1.15.0: 0.5).
 
 ## [1.15.0] — 2026-12-18 — Mid-ground towers
 

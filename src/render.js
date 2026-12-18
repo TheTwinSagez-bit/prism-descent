@@ -385,7 +385,7 @@ const Render = {
       // instead of popping in near the camera (pass CD a-P3-1)
       // ... and again whenever it was not drawn on the previous frame (hidden near the sphere, a preset change to Ultra Low
       // and back), so it never comes back at full strength (pass CE a-1)
-      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = now; p.lastF = Render._fn;
+      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = Render._midFreshNow ? now - 1 : now; p.lastF = Render._fn;
       // the studio's orbiting camera also looks back past the drawn range: there towers fade out before they leave it
       // behind the sphere (pass CF a-F2); the chase camera never sees that far back
       const back = Render.camMode === 'showcase' ? clamp((p.s - sFrom) / 40, 0, 1) : 1;
@@ -420,6 +420,9 @@ const Render = {
     let nt = 0, nb = 0, np = 0, nw = 0, ns = 0, npad = 0, nwl = 0, nrib = 0, nc = 0, nm = 0;
     const MAXM = Render.mid && Render.mid.visible ? Render.midMax || 0 : 0;
     Render._midBudget = 160; // rows of tower clearance checks per frame for towers not yet drawn (pass CE a-2)
+    // the first frame of a run (or a restored checkpoint, the menu demo) is a new picture: every tower in range is checked
+    // and shown at once, as the track is; they used to fade in 30 m away over the first 0.6 s of an instant restart (CG a-F1)
+    Render._midFreshNow = !!Render._midFresh; Render._midFresh = false; if (Render._midFreshNow) Render._midBudget = 1e9;
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible && Render.routeOn !== false;
@@ -1184,7 +1187,7 @@ const Render = {
     return f;
   },
   dropCam() { if (Render._camSave) Render._camSave.ok = false; },
-  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
+  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -1258,6 +1261,8 @@ const Render = {
     for (let i = 0; i < P.N; i++) { P.pos[i * 3] -= dx; P.pos[i * 3 + 1] -= dy; P.pos[i * 3 + 2] -= dz; }
     const F = Render.F;
     for (let i = 0; i < F.live; i++) { F.p[i * 3] -= dx; F.p[i * 3 + 1] -= dy; F.p[i * 3 + 2] -= dz; }
+    // ambient motes too: left behind, they walked back 60 m a frame and every one was gone for 4-5 frames (pass CG a-F2)
+    const mp = Render.motesP; if (mp) for (let i = 0; i < mp.length; i += 3) { mp[i] -= dx; mp[i + 1] -= dy; mp[i + 2] -= dz; }
   },
   // biome scenery at the sphere's distance (Biomes.at blends parameters; colours come from the theme)
   biomesOn: true, flashOK: true, fogMul: 1, _flash: 0, _bKey: '',

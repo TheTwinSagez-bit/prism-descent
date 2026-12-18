@@ -8,13 +8,14 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const FILES = ['util.js', 'themes.js', 'cosmetics.js', 'save.js', 'track.js', 'biomes.js', 'physics.js', 'modes.js'];
+const { simRev, SIM_FILES: FILES } = require('../tools/simrev');
 function loadGame(srcDir = path.join(__dirname, '..', 'src')) {
   const ctx = { console, Math, JSON, Date };
   vm.createContext(ctx);
   const code = FILES.map((f) => fs.readFileSync(path.join(srcDir, f), 'utf8')).join('\n;\n') +
     '\n;globalThis.__g = { VERSION, COURSE_GEN, DEFAULT_SAVE, createRun, Scoring, RunRec };';
   vm.runInContext(code, ctx, { filename: 'prism-descent-logic.js' });
+  ctx.__g.SIM_REV = simRev(srcDir);
   return ctx.__g;
 }
 

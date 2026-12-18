@@ -17,7 +17,7 @@ function build() {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
   const three = read('vendor/three.min.js');
   if (three.toLowerCase().includes(SCRIPT_END)) throw new Error('three.min.js contains a script end tag');
-  const parts = [];
+  const parts = [`<script>const SIM_REV = '${require('./simrev').simRev()}'; // the game logic's revision, sent with Daily runs (tools/simrev.js)</script>`];
   ORDER.forEach((f, i) => {
     const code = read('src/' + f);
     if (code.toLowerCase().includes(SCRIPT_END)) throw new Error(`src/${f} contains a literal script end tag; split the string`);

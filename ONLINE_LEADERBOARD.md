@@ -53,6 +53,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 1. Create a free Supabase account and project. Only the owner can do this.
 2. Paste the project URL and the public anon key into the repository's config. These two values are meant to be public. The service-role key stays only in the Edge Function's secrets.
 3. Run the provided SQL migration and deploy the Edge Function with the Supabase CLI (exact commands are provided with the release).
+   After that, every release whose game logic changes (`SIM_REV`, see `server/supabase/README.md`) needs the Edge Functions deployed again; until then the game keeps Daily runs waiting instead of losing them (pass CG b1).
 4. Set the Auth redirect URL to `https://thetwinsagez-bit.github.io/prism-descent/`.
 
 ## Phases

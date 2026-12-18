@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const FILES = ['util.js', 'themes.js', 'cosmetics.js', 'save.js', 'track.js', 'biomes.js', 'physics.js', 'modes.js'];
+const { simRev, SIM_FILES: FILES } = require('./simrev');
 const OUT = path.join(ROOT, 'server/supabase/functions/_shared/game.mjs');
 function buildServer(outPath = OUT) {
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -14,7 +14,8 @@ function buildServer(outPath = OUT) {
 /* eslint-disable */
 function loadGame(window, document, localStorage, sessionStorage, navigator, location, self) {
 ${game}
-;return { VERSION, COURSE_GEN, DEFAULT_SAVE, createRun, Scoring, RunRec };
+;const SIM_REV = '${simRev()}';
+return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
 }
 const module = undefined;
 /* verify-core.js */

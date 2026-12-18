@@ -19,6 +19,10 @@ function makeVerifier(G) {
     const { day, gen, inputs } = sub;
     if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return bad('bad day');
     if (!openDays(now).has(day)) return bad('day closed');
+    // a page built from other game logic than this server's (pass CG b1): answered apart, with the server's version, so
+    // the page can tell whether the server is behind (keep the run) or the page is (reload); a page from before 1.15.1
+    // sends no revision and is checked by course version alone
+    if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
     if (gen !== G.COURSE_GEN) return bad('course version');
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
     const run = G.createRun('daily', S, null, { day });

@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.15.0';
+const VERSION = '1.15.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2719,7 +2719,8 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;return { VERSION, COURSE_GEN, DEFAULT_SAVE, createRun, Scoring, RunRec };
+;const SIM_REV = '49a55238040ae22b';
+return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
 }
 const module = undefined;
 /* verify-core.js */
@@ -2744,6 +2745,10 @@ function makeVerifier(G) {
     const { day, gen, inputs } = sub;
     if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return bad('bad day');
     if (!openDays(now).has(day)) return bad('day closed');
+    // a page built from other game logic than this server's (pass CG b1): answered apart, with the server's version, so
+    // the page can tell whether the server is behind (keep the run) or the page is (reload); a page from before 1.15.1
+    // sends no revision and is checked by course version alone
+    if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
     if (gen !== G.COURSE_GEN) return bad('course version');
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
     const run = G.createRun('daily', S, null, { day });
@@ -2786,7 +2791,8 @@ function createHandlers({ verify, store, hash, now = () => Date.now(), limits = 
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
     if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
-    const v = verify({ day: b.day, gen: b.gen, inputs: b.inputs, clientScore: b.clientScore }, now());
+    const v = verify({ day: b.day, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore }, now());
+    if (!v.ok && v.reason === 'update') return { status: 409, body: { error: 'update', message: 'the leaderboard runs another game version', version: v.version } }; // (pass CG b1)
     if (!v.ok) return err(422, v.reason);
     const r = await store.record({ user_id: me.id, day_key: v.day, score: v.score, dist: v.dist, time_s: v.time, gen: String(b.gen),
       version: String(b.version || '').slice(0, 20), inputs_hash: await hash(String(b.inputs)), flagged: !!v.flagged });

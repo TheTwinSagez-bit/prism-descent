@@ -146,6 +146,29 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const a1 = await ev(() => ({ v: document.querySelector('#ui .hue').getAttribute('aria-valuenow'), h: Math.round(Studio.hsv[0]), c: Studio.get() }));
     ok(a1.c === '#808080' && a1.h === 60 && Number(a1.v) === 60 && a0 !== a1.v, 'grey stays grey, the hue shown moves with the keys: ' + JSON.stringify([a0, a1]));
   });
+  // pass CG b3/b4/b5: the picker starts from the current theme's colour after a theme change; it follows its gradient
+  // stop when a move re-sorts the stops; a sphere-gradient colour does not turn a built-in theme into an "(edited)" draft
+  await t('studio: picker follows a theme change and a re-sorted stop; sphere gradient edits leave the theme (pass CG b3–b5)', async () => {
+    const r = await ev(() => {
+      const out = {}, P = (n) => PRESETS.find((x) => x.name === n);
+      Main.setTheme(P('Prism')); Studio.tab = 'colors'; Studio.cat = 'player'; UI.show('studio'); Studio.select({ kind: 'color', key: 'ballPrimary' });
+      UI.show('menu'); Main.setTheme(P('Toxic Green')); UI.show('studio');
+      out.b3 = { base: Studio.base, now: Studio.get(), hsv: Studio.hsv.map((x) => Math.round(x)), want: Color.hsv(Studio.get()).map((x) => Math.round(x)) };
+      Studio.cat = 'env'; Studio.render();
+      const g = Studio.draft.gradient, c0 = g[0].c; Studio.select({ kind: 'grad', i: 0 });
+      const pos = document.querySelector('#ui input[aria-label="Stop 1 position"]'); pos.value = 0.99; pos.dispatchEvent(new Event('input'));
+      out.b4 = { picked: Studio.get(), want: c0, i: Studio.target.i, n: g.length };
+      UI.show('menu'); Main.setTheme(P('Prism')); Save.data.theme.current = 'prism'; UI.show('studio');
+      const cur0 = Save.data.theme.current, name0 = Main.theme.name;
+      if (!Save.data.cosmetics.gradient || !Save.data.cosmetics.gradient.length) Save.data.cosmetics.gradient = [{ c: '#ff0000', p: 0 }, { c: '#0000ff', p: 1 }];
+      Studio.select({ kind: 'sgrad', i: 0 }); Studio.set(Save.data.cosmetics.gradient[0].c === '#123456' ? '#654321' : '#123456');
+      out.b5 = { cur0, cur: Save.data.theme.current, name0, name: Main.theme.name };
+      UI.show('menu'); return out;
+    });
+    ok(r.b3.base === r.b3.now && r.b3.hsv.join() === r.b3.want.join(), 'the picker starts from the new theme\'s colour: ' + JSON.stringify(r.b3));
+    ok(r.b4.picked === r.b4.want && r.b4.i > 0, 'the picker follows its moved stop: ' + JSON.stringify(r.b4));
+    ok(r.b5.cur === r.b5.cur0 && r.b5.name === r.b5.name0 && !/edited/.test(r.b5.name), 'a sphere gradient colour leaves the theme as it was: ' + JSON.stringify(r.b5));
+  });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);
     const r = await ev(() => {
@@ -2380,6 +2403,31 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(x.cd > 10 && x.n > 20, `${x.preset}: ran through the countdown (${x.cd} frames) and saw ${x.n} towers appear`);
       ok(x.jump <= 0.15, `${x.preset}: no tower becomes more than 15 % more visible in one frame (worst ${(x.jump * 100).toFixed(0)} %, ${x.at})`);
     }
+  });
+  // pass CG a-F1/a-F2: an instant start shows the towers in range on its first frame (they faded in 30 m away over the
+  // first 0.6 s); ambient motes move with an origin rebase (all of them vanished for 4-5 frames every 400 m)
+  await t('instant start shows towers at once; ambient motes survive an origin rebase (pass CG a-F1/a-F2)', async () => {
+    const r = await ev(() => {
+      const S = Save.data.settings; S.gfx.preset = 'high'; S.tutorialDone = true; Main.applySettings();
+      const tw = () => { const W = Render.mid.geometry.attributes.iData.array, n = Render.mid.count; let a = 0; for (let i = 0; i < n; i++) a += W[i * 4 + 3]; return { n, vis: +a.toFixed(1) }; };
+      Main.startRun('classic', { instant: true, seed: 'CG-F1' }); Main.run.invincible = true; Main.autopilot = true;
+      Main.update(1 / 30); const first = tw();
+      for (let i = 0; i < 45; i++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 30); }
+      const later = tw();
+      Main.startRun('zen', { instant: true, seed: 'CG-F2' }); Main.run.invincible = true; Main.autopilot = true;
+      const O = Render.origin, o0 = O.join(); let rebases = 0, last = o0, minNear = 1e9, zeroRun = 0, worstRun = 0;
+      for (let f = 0; f < 1500; f++) {
+        if (Main.state === 'paused') Main.resume(); Main.update(1 / 30);
+        if (O.join() !== last) { rebases++; last = O.join(); }
+        const mp = Render.motesP, c = Render.camera.position; let n = 0;
+        for (let i = 0; i < mp.length; i += 3) if (Math.hypot(mp[i] - c.x, mp[i + 1] - c.y, mp[i + 2] - c.z) < 25) n++;
+        if (f > 60) { minNear = Math.min(minNear, n); zeroRun = n ? 0 : zeroRun + 1; worstRun = Math.max(worstRun, zeroRun); }
+      }
+      Main.endRun('time'); S.gfx.preset = 'medium'; Main.applySettings();
+      return { first, later, rebases, minNear, worstRun, motes: Render.motesP.length / 3 };
+    });
+    ok(r.later.n > 0 && r.first.n >= r.later.n * 0.7 && r.first.vis >= r.later.vis * 0.6, 'towers on the first frame of an instant start: ' + JSON.stringify([r.first, r.later]));
+    ok(r.rebases >= 1 && r.worstRun === 0 && r.minNear > 5, 'motes near the camera through ' + r.rebases + ' rebases: ' + JSON.stringify(r));
   });
   await t('mid-ground towers (Ultra draw distance, Precision; High, Hardcore) (refinement B2, pass CB a-P3)', async () => { midOk('Ultra/Precision', await midRun('B2-TEST-3', 'ultra', 'precision')); midOk('High/Hardcore', await midRun('B2-TEST-2', 'high', 'hardcore')); });
   await t('mid-ground towers: same per seed, seeded per course, off on Ultra Low, course unchanged by them (refinement B2, pass CB a-P4-1)', async () => {

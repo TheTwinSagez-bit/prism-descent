@@ -12,6 +12,7 @@ What is in this folder:
 - `functions/submit-daily`, `functions/delete-account`: Edge Functions (Deno). `functions/_shared/game.mjs` is generated
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
+- `migrations/…_board_by_course.sql`: one board per course version (pass CG b2); `db push` applies both files in order.
 - `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
 
 ## Steps
@@ -47,6 +48,21 @@ What is in this folder:
    run. Compare with Supabase's current per-request CPU limit for Edge Functions, which has not been checked against a
    live project yet. If the function is stopped for CPU, the game gives that run up after four server errors instead
    of retrying it for ever.
+
+## Every release afterwards: keep the server on the game's logic (pass CG b1)
+GitHub Pages deploys the game on every push to `main`, but the Edge Functions only change when they are deployed by
+hand. Both carry `SIM_REV`, a hash of the game logic the server re-simulates runs with (`tools/simrev.js`). When a
+release changes it (the line `const SIM_REV = '…'` in `server/supabase/functions/_shared/game.mjs` differs from the
+version last deployed), redeploy both functions right after the release reaches the site, and push database migrations
+with `db push` if `migrations/` changed:
+```bash
+npx supabase --workdir server functions deploy submit-daily
+npx supabase --workdir server functions deploy delete-account
+```
+Until then the server answers runs from the new page with "update" (HTTP 409) and the game keeps them waiting, trying
+again every 30 minutes, until the server is updated or the day's course closes (about two days); the results screen says
+"waiting for the leaderboard to update". A page older than the server is told to reload instead. Nothing is lost while
+the server is a step behind, but no Daily run is ranked either.
 
 ## Removing it
 Empty `ONLINE_CONFIG` again and push: the online features disappear and the game is exactly as before. Deleting the

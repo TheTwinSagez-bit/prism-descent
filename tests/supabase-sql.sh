@@ -24,7 +24,7 @@ create table auth.users (id uuid primary key default gen_random_uuid(), email te
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 SQL
-"${PSQL[@]}" -f server/supabase/migrations/*_daily_leaderboard.sql
+for f in server/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done # every migration, in order
 cat > "$DIR/t.sql" <<'SQL'
 \set QUIET on
 create temp table r (name text, ok boolean);
@@ -55,6 +55,9 @@ create temp table x as select * from public.record_daily_score('11111111-1111-11
 insert into r select 'first score stored', (select best = 500 and rank = 1 from x);
 insert into r select 'lower score keeps the best', (select best = 500 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-16', 300, 50, 20, '1.9', '1.12.43', 'h2', false));
 insert into r select 'higher score replaces it', (select best = 700 and rank = 1 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-16', 700, 140, 40, '1.9', '1.12.43', 'h3', false));
+insert into r select 'a run on a new course replaces the old course run, ranked among its own course (CG b2)', (select best = 900 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-17', 900, 100, 30, '1.8', '1.15.0', 'g1', false))
+  and (select best = 100 and rank = 1 from public.record_daily_score('11111111-1111-1111-1111-111111111111', '2026-12-17', 100, 20, 9, '1.9', '1.15.1', 'g2', false))
+  and (select best = 50 and rank = 1 from public.record_daily_score('22222222-2222-2222-2222-222222222222', '2026-12-17', 50, 10, 5, '1.8', '1.15.0', 'g3', false));
 insert into r select 'second player ranked below', (select best = 600 and rank = 2 from public.record_daily_score('22222222-2222-2222-2222-222222222222', '2026-12-16', 600, 120, 35, '1.9', '1.12.43', 'h4', false));
 insert into r select 'rate limit allows 30 an hour', (select bool_and(public.allow_submit('11111111-1111-1111-1111-111111111111', 30)) from generate_series(1, 30));
 insert into r select 'and refuses the 31st', (select not public.allow_submit('11111111-1111-1111-1111-111111111111', 30));

@@ -20,7 +20,8 @@ function createHandlers({ verify, store, hash, now = () => Date.now(), limits = 
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
     if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
-    const v = verify({ day: b.day, gen: b.gen, inputs: b.inputs, clientScore: b.clientScore }, now());
+    const v = verify({ day: b.day, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore }, now());
+    if (!v.ok && v.reason === 'update') return { status: 409, body: { error: 'update', message: 'the leaderboard runs another game version', version: v.version } }; // (pass CG b1)
     if (!v.ok) return err(422, v.reason);
     const r = await store.record({ user_id: me.id, day_key: v.day, score: v.score, dist: v.dist, time_s: v.time, gen: String(b.gen),
       version: String(b.version || '').slice(0, 20), inputs_hash: await hash(String(b.inputs)), flagged: !!v.flagged });

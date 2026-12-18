@@ -48,6 +48,7 @@ function tab(href, opts = {}) {
     URL, URLSearchParams, AbortController, TextEncoder, TextDecoder, location: loc, window: win, localStorage: storage(t),
     history: { replaceState: (s, x, url) => { loc.hash = ''; loc.href = String(url); } }, fetch: fetchMock,
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
+  if (opts.sim !== undefined) ctx.SIM_REV = opts.sim; // the build's game-logic revision (pass CG b1)
   vm.createContext(ctx); vm.runInContext(code, ctx, { filename: 'client.js' });
   t.O = ctx.__x.Online; t.loc = loc; tabs.push(t); allTabs.push(t);
   t.on = t.O.init(loc.search);
@@ -494,6 +495,63 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const A = tab('file:///g/index.html?online=local'); B = tab('file:///g/index.html?online=local');
     await A.O.flush(); await settle();
     ok(submits.length === 2 && submits[0] !== submits[1] && JSON.parse(mem.get('prism-descent-online')).queue.length === 0, 'CF F4: two runs, two sends: ' + JSON.stringify(submits));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CG b1: the page sends its game-logic revision; a server on other logic answers 409 with its version. A server
+  // behind the page keeps the run waiting (30 min); a page behind the server drops it and asks for a reload
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true; submits = []; hook = null;
+    const REV = require('../server/verify').loadGame().SIM_REV;
+    const sess = () => mem.set('prism-descent-online', JSON.stringify({ session: { access: M.db ? 'x' : 'x', refresh: 'r', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    // the real mock server, the same revision: verified
+    const P = tab('file:///g/index.html?online=local'); await P.O.requestLink('cg1@example.com'); const S = tab(lastLink(), { sim: REV }); await settle();
+    S.O.submit(run(), 10); await settle(); await S.O.flush(); await settle();
+    ok(submits.length >= 1 && submits[submits.length - 1].body.sim === REV && S.O.results[today()].status === 'sent', 'CG b1: the revision is sent, and the same one is accepted: ' + JSON.stringify(S.O.results[today()]));
+    // the real mock server, another revision, the page not newer: dropped, reload
+    const T = tab('file:///g/index.html?online=local', { sim: 'other' }); await settle();
+    T.O.st.queue = []; T.O.submit(run(), 20); await settle(); await T.O.flush(); await settle();
+    ok(T.O.st.queue.length === 0 && T.O.results[today()].status === 'rejected' && T.O.results[today()].reload && /reload/.test(T.O.statusText(today())), 'CG b1: a page behind the server is told to reload: ' + T.O.statusText(today()));
+    // a server behind the page: kept, waiting 30 min, said so
+    quiet(); tabs.length = 0; mem.clear(); sess(); let n = 0;
+    hook = async (u, o) => (u.pathname === '/functions/v1/submit-daily' ? (n++, resp(409, { error: 'update', message: 'm', version: '1.0.0' })) : u.pathname === '/auth/v1/user' ? resp(200, { id: 'u1' }) : null);
+    const U = tab('file:///g/index.html?online=local', { sim: 'newer' }); await settle();
+    U.O.submit(run(), 30); await settle(); await U.O.flush(); await settle();
+    const q = U.O.st.queue[0];
+    ok(n >= 1 && U.O.st.queue.length === 1 && q.retryAt - Date.now() > 29 * 60e3 && !q.fails && /update/.test(U.O.statusText(today())), 'CG b1: a run for a server behind the page is kept for 30 min: ' + JSON.stringify([n, q, U.O.statusText(today())]));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CG b7: a better run queued while the first send is out; the send fails: the new run gets the wait (and a timer)
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    let V;
+    let sent = 0; hook = async (u) => { if (u.pathname !== '/functions/v1/submit-daily') return null; if (++sent === 1) { await new Promise((r) => setTimeout(r, 5)); V.O.submit(run(), 200); } return resp(0, {}); }; // played a moment later
+    V = tab('file:///g/index.html?online=local');
+    V.O.submit(run(), 100); await new Promise((r) => setTimeout(r, 30)); await settle(); // the submit's own flush only: nothing else wakes the queue
+    const q = V.O.st.queue;
+    ok(sent === 1 && q.length === 1 && q[0].clientScore === 200 && q[0].retryAt > Date.now(), 'CG b7: the replacing run carries the wait: ' + JSON.stringify([sent, q]));
+    hook = null; for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CG b8: a run below the verified best is not sent, whatever the last answer was ('below' here)
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' }, name: 'x', pending: 0, queue: [] }));
+    const W = tab('file:///g/index.html?online=local'); await settle();
+    W.O.ownResults(); W.O.results[today()] = { status: 'below', run: 4000, score: 5000, best: 5000, rank: 2 };
+    W.O.submit(run(), 3000);
+    ok(W.O.st.queue.length === 0 && W.O.results[today()].status === 'below', 'CG b8: a second run below the best is not queued: ' + JSON.stringify([W.O.st.queue.length, W.O.results[today()]]));
+    for (const t of tabs) { t.listeners = {}; }
+  }
+  // pass CG b9: deleting the account removes its runs, not runs played signed out
+  {
+    quiet(); tabs.length = 0; mem.clear(); deliver = true;
+    mem.set('prism-descent-online', JSON.stringify({ session: { access: 'acc9', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's9' }, name: 'x', pending: 0,
+      queue: [{ day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0, retryAt: Date.now() + 9e5 }, { day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 6, at: 2, uid: '', sid: '', fails: 0, retryAt: Date.now() + 9e5 },
+        { day: today(), gen: '1.9', version: 'v', inputs: '*D3AA', clientScore: 7, at: 3, uid: '', sid: 's9', fails: 0, retryAt: Date.now() + 9e5 }] }));
+    hook = async (u, o, h) => (u.pathname === '/functions/v1/delete-account' && h.authorization === 'Bearer acc9' ? resp(200, { ok: true }) : null);
+    const D = tab('file:///g/index.html?online=local'); await settle();
+    const r = await D.O.deleteAccount();
+    ok(r && r.ok !== false && D.O.st.queue.length === 1 && D.O.st.queue[0].at === 2, 'CG b9: account deletion keeps runs played signed out: ' + JSON.stringify([r, D.O.st.queue.map((x) => x.at)]));
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   deliver = true;

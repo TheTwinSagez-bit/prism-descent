@@ -34,11 +34,12 @@ function createMock(opts = {}) {
     if (!t || t.exp < now() || !db.users.has(t.uid)) return null;
     return db.users.get(t.uid);
   }
-  function board(day) {
+  // one day's board, of one course version when gen is given (as the SQL view filtered by gen: pass CG b2)
+  function board(day, gen) {
     const rows = [];
-    for (const [k, s] of db.scores) if (k.endsWith('|' + day)) rows.push(s);
+    for (const [k, s] of db.scores) if (k.endsWith('|' + day) && (gen == null || s.gen === gen)) rows.push(s);
     rows.sort((a, b) => b.score - a.score || a.verified_at - b.verified_at);
-    return rows.map((s) => ({ user_id: s.user_id, display_name: db.users.get(s.user_id).display_name, score: s.score, dist: s.dist, time_s: s.time_s, day_key: s.day_key }));
+    return rows.map((s) => ({ user_id: s.user_id, display_name: db.users.get(s.user_id).display_name, score: s.score, dist: s.dist, time_s: s.time_s, day_key: s.day_key, gen: s.gen }));
   }
   function q(url) { const u = new URL(url, 'http://mock'); return { path: u.pathname, p: u.searchParams }; }
   const eq = (v) => (v && v.startsWith('eq.') ? v.slice(3) : null);
@@ -89,7 +90,7 @@ function createMock(opts = {}) {
       const day = eq(p.get('day_key')); if (!day) return err(400, 'day_key=eq. required');
       const lim = Math.min(LIMITS.board, Math.max(1, Number(p.get('limit')) || 50));
       // as the SQL view: names and scores only, no account ids (pass BX b-7)
-      return res(200, board(day).slice(0, lim).map(({ user_id, ...row }) => row));
+      return res(200, board(day, eq(p.get('gen'))).slice(0, lim).map(({ user_id, ...row }) => row));
     }
     if (path === '/rest/v1/profiles') {
       const id = eq(p.get('id')); const u = db.users.get(id);
@@ -111,14 +112,15 @@ function createMock(opts = {}) {
       const me = userOf(headers); if (!me) return err(401, 'not signed in');
       const hour = Math.floor(now() / 3600e3), rk = me.id + '|' + hour, n = (db.submits.get(rk) || 0) + 1;
       if (n > LIMITS.submitsPerHour) return err(429, 'too many submissions'); db.submits.set(rk, n); // refused calls are not counted (BV11)
-      const v = verify({ day: body.day, gen: body.gen, inputs: body.inputs, clientScore: body.clientScore }, now());
+      const v = verify({ day: body.day, gen: body.gen, sim: body.sim, inputs: body.inputs, clientScore: body.clientScore }, now());
+      if (!v.ok && v.reason === 'update') return res(409, { error: 'update', message: 'the leaderboard runs another game version', version: v.version }); // as handler.js (pass CG b1)
       if (!v.ok) return err(422, v.reason);
       const key = me.id + '|' + v.day, old = db.scores.get(key);
-      if (!old || v.score > old.score) {
+      if (!old || v.score > old.score || old.gen !== body.gen) { // a run on a newer course replaces one on the old (pass CG b2)
         db.scores.set(key, { user_id: me.id, day_key: v.day, score: v.score, dist: v.dist, time_s: v.time, gen: body.gen, version: String(body.version || ''),
           inputs_hash: crypto.createHash('sha256').update(String(body.inputs)).digest('hex'), verified_at: now(), flagged: v.flagged });
       }
-      const best = db.scores.get(key), rank = board(v.day).findIndex((r) => r.user_id === me.id) + 1;
+      const best = db.scores.get(key), rank = board(v.day, best.gen).findIndex((r) => r.user_id === me.id) + 1;
       return res(200, { ok: true, day: v.day, score: v.score, dist: v.dist, time_s: v.time, best: best.score, rank, flagged: v.flagged });
     }
     if (method === 'POST' && path === '/functions/v1/delete-account') {
