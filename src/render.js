@@ -246,7 +246,8 @@ const Render = {
       void main(){ float p = 0.65 + 0.35 * sin(time * 7.0 + vD.x);
         float f = 0.85 + 0.15 * sign(vL.y) * sign(vL.x + vL.z);
         float lum = dot(cWarn, vec3(0.2126, 0.7152, 0.0722));
-        vec3 tone = lum > 0.3 ? cWarn * 0.16 : mix(cWarn, vec3(1.0), 0.72);
+        // a pale tone only under a dark sky: on a light-fog theme (Whiteout) pale facets faded into the sky (pass CJ CI)
+        vec3 tone = lum > 0.3 || dot(cFog, vec3(0.2126, 0.7152, 0.0722)) > 0.5 ? cWarn * 0.16 : mix(cWarn, vec3(1.0), 0.72);
         vec3 c = vL.x * vL.y * vL.z > 0.0 ? cWarn * p * mix(1.0, f, depthQ) : tone * (0.85 + 0.15 * p);
         gl_FragColor = vec4(mix(c, cFog, fogF(vDist, fogD) * 0.6), 1.0); }`), 600);
     T.shards = new THREE.InstancedMesh(mk(oct, 300, [['iData', 4]]), flatMat(flatV, `uniform vec3 cBoost,cFog; uniform float time, fogD; varying vec4 vD; varying vec3 vL; varying float vDist; ${GLSL_FOG}

@@ -3,7 +3,8 @@ on:
   push:
     branches-ignore: [gh-pages]
   pull_request:
-# three jobs in parallel: the browser suite alone outgrew one 45-minute job (v1.15.0's run was cancelled at the limit)
+# jobs in parallel: the browser suite alone outgrew one 45-minute job (v1.15.0's run was cancelled at the limit), and later
+# a 60-minute one, so it runs as two shards
 jobs:
   logic:
     runs-on: ubuntu-latest
@@ -19,19 +20,25 @@ jobs:
           git diff --exit-code -- index.html dist/PrismDescent.html sw.js server/supabase/functions/_shared/game.mjs
       - name: Logic tests (Node)
         run: node tests/unit.js && node tests/reach.js 12 4000 && node tests/tunnels.js 2 1400 && node tests/stress.js && node tests/touchsim.js && node tests/fingers.js && node tests/replay.js && node tests/score.js && node tests/verify.js && node tests/online.js && node tests/onlineclient.js && node tests/supabase.js && bash tests/supabase-sql.sh
+  # the browser suite in two halves (the single job reached 55 of its 60 minutes on 42c5ae4): the long rendered
+  # simulations and pixel measurements, and everything else
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [heavy, rest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Browser tests (Chromium)
+      - name: Browser tests (Chromium, ${{ matrix.shard }})
         run: |
           npm install --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
-          node tests/browser.js
+          SHARD=${{ matrix.shard }} node tests/browser.js
   layout:
     runs-on: ubuntu-latest
     timeout-minutes: 45

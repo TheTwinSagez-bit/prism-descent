@@ -13,12 +13,19 @@ const results = [];
 const LIMIT = Number(process.env.TEST_TIMEOUT || 150000);
 const log = (line) => { results.push(line); console.log(line); };
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // local debugging: run only matching tests (and boot)
+// the long rendered simulations and on-screen pixel measurements (minutes each on the CI runner)
+const HEAVY = /mid-ground towers|instant start shows towers|moving platforms: chevrons|warning diamonds on screen|^soak:/;
+// CI runs the suite as two parallel jobs (v1.15.1's single job reached 55 of its 60 minutes): SHARD=heavy runs the tests
+// above, SHARD=rest the others; unset runs everything (boot runs in both)
+const SHARD = process.env.SHARD || '';
+if (SHARD && SHARD !== 'heavy' && SHARD !== 'rest') { console.log('SHARD must be heavy or rest'); process.exit(2); }
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
+  if (SHARD && !/^boot:/.test(name) && HEAVY.test(name) !== (SHARD === 'heavy')) return;
   const t0 = Date.now();
   // the long rendered simulations (thousands of software-rendered frames) took 50-95 s here and over 150 s on the CI
   // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
-  const lim = /mid-ground towers|instant start shows towers|moving platforms: chevrons/.test(name) ? Math.max(LIMIT, 600000) : LIMIT;
+  const lim = HEAVY.test(name) ? Math.max(LIMIT, 600000) : LIMIT; // the diamonds' pixel test also passed 150 s there (CI on 42c5ae4)
   let timer;
   const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${lim} ms`)), lim); });
   try { await Promise.race([fn(), to]); pass++; log(`ok   ${name} (${Date.now() - t0} ms)`); }
@@ -2345,14 +2352,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const r = await page.evaluate(async ([theme, seg]) => {
         Save.data.settings.gfx.preset = 'medium'; Main.applySettings(); Main.setTheme(PRESET_BY_ID[theme], false);
         Object.assign(Save.data.settings.practice, { segments: [seg], startSpeed: 30, accel: 0, checkpoints: false, invincible: true });
-        Main.startRun('practice', { instant: true, skipTutorial: true }); Main.autopilot = true;
-        const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+        // stepped, not timed: the shots were taken after 600 ms of real time each, so where they fell (and the run between
+        // the two pictures of a shot) depended on the machine's speed; this failed once alone (whiteout 8.02 vs 9.87)
+        const L0 = Main.loop; Main.loop = () => requestAnimationFrame(Main.loop); // the page's own frames stop
+        const rnd0 = Math.random; let sd = 777; Math.random = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+        Main.startRun('practice', { instant: true, skipTutorial: true, seed: 'DIAMONDS-' + theme }); Main.autopilot = true;
+        const wait = () => { for (let k = 0; k < 36; k++) { if (Main.state === 'paused') Main.resume(); Main.update(1 / 60); } };
         const lum = (r, g, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
         const con = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         const mat = Render.T.warns.material, two = mat.fragmentShader, flat = two.replace('vL.x * vL.y * vL.z > 0.0', 'true');
         const acc = { two: [], flat: [] };
+        try {
         for (let shot = 0; shot < 6; shot++) {
-          await wait(600); 
+          wait();
           const st = Main.run.st, O = Render.origin, cam = Render.camera, cv = Render.canvas, pts = [];
           for (let i = Math.floor(st.s / 2) + 4; i < Math.floor((st.s + 45) / 2); i++) { const row = Track.row(i); if (!row) continue;
             for (const o of row.obs) { if (o.hit) continue; const w = Track.world(row.s0 + o.so, Physics._obsX(o, st.t), o.hb + o.ht + 0.65, [0, 0, 0]);
@@ -2373,6 +2385,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           }
           mat.fragmentShader = two; mat.needsUpdate = true;
         }
+        } finally { Main.loop = L0; Math.random = rnd0; }
         Main.autopilot = false; Main.quitToMenu();
         const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
         return { n: acc.two.length, two: med(acc.two), flat: med(acc.flat), lo2: acc.two.filter((v) => v < 1.5).length, loF: acc.flat.filter((v) => v < 1.5).length };

@@ -6,7 +6,7 @@ Run everything:
 bash tests/run-all.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request, as three parallel jobs (logic, browser, layout + deployment).
+CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request, as parallel jobs: logic, layout + deployment, and the browser suite in two shards (`SHARD=heavy`: the long rendered simulations and on-screen pixel measurements; `SHARD=rest`: everything else; unset, as in `tests/run-all.sh`, runs all of it).
 
 ## Automated suites
 
