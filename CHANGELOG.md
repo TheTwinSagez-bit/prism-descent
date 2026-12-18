@@ -22,7 +22,7 @@ Regression pass CK on v1.15.2: **not clean**. The UI/online reviewer found two l
 - **P4s:** `Render.applyGfx` re-applied a sky gradient that was never stored (harmless today: the caller re-applied the theme right after); `tools/shots.js` broke its own blur handling; the warning-diamond test left Whiteout selected for later tests; two no-op conditionals removed.
 
 ### Tests
-- New `tests/onlinerace.js` (7 cases, in `run-all.sh` and CI): the refresh race, deletion with the account unknown and known, and the queue merge in both directions; 6 of the 7 fail on 1.15.2 (the remaining one, deletion with a known account, was already refused there for another reason). Browser: Reset everything with fewer stops (fails on 1.15.2); the shaders get the drawn distance.
+- New `tests/onlinerace.js` (7 cases, in `run-all.sh` and CI): the refresh race, deletion with the account unknown and known, and the queue merge in both directions; 6 of the 7 fail on 1.15.2 (the remaining one, deletion with a known account, was already refused there for another reason). Browser: Reset everything with fewer stops (fails on 1.15.2); the shaders get the drawn distance. The high-density streak test failed once more on the CI runner (ratio 0.79) despite its fixed random sequence; it now steps the game once and draws that one frozen set of streaks at each pixel ratio (two runs: 0.93, 0.94; four times faster; with the fixed-width ribbons undone it measures 0.50 and fails).
 
 ## [1.15.2] — 2026-12-18 — Moving-platform cues
 
