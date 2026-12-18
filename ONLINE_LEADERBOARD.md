@@ -41,7 +41,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 
 ## Engineering work needed first
 - **Headless scoring:** scoring now lives inside `Main.update` (event handling mixed with effects and UI). It has to move into one pure function, shared by the client and the verifier, that applies the run events to the score. A golden test pins identical scores for recorded runs.
-- **Cross-engine determinism:** `Math.sin` and similar functions may differ by one unit in the last place between JavaScript engines (V8 on the server, JavaScriptCore on iPhones). The server's result is authoritative, so a tiny divergence changes the ranked score rather than rejecting the run. The size of that divergence must be measured on real Safari before launch (owner device check).
+- **Cross-engine determinism:** `Math.sin` and similar functions may differ by one unit in the last place between JavaScript engines (V8 on the server, JavaScriptCore on iPhones). The server's result is authoritative, so a tiny divergence changes the ranked score rather than rejecting the run. The size of that divergence must be measured on real Safari before launch (owner device check). Since 1.16.0 the re-simulated files use no `Math.hypot` (engine-dependent rounding that decided crashes; pass CO); `Math.sin`, `Math.cos`, `Math.atan`, `Math.exp` and `Math.pow` remain, and Firefox (SpiderMonkey) is a third engine to compare.
 - **Size:** about 120 inputs per second, one character each, so roughly 36 KB for a 5-minute run before compression. That is acceptable.
 
 ## Data model (Postgres)

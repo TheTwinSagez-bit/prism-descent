@@ -747,6 +747,9 @@ const Save = {
       const ks = Object.keys(w.history).sort(); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete w.history[k]; }
     return d;
   },
+  // a damaged save is kept whole as a backup when there is room; only when that write fails, its first 200,000 characters
+  // (a large save with ghosts and themes would otherwise always be cut and the backup be unusable: pass CO a-P4)
+  backup(raw) { if (!Store.set(SAVE_KEY + '-corrupt', raw)) Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); },
   load() {
     if (!Store.ok) Save.status = 'unavailable';
     const raw = Store.raw(SAVE_KEY);
@@ -754,13 +757,13 @@ const Save = {
     let o = null;
     try { o = JSON.parse(raw); } catch (e) { o = null; }
     if (!o || typeof o !== 'object') {
-      Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000));
+      Save.backup(raw);
       Save.status = 'recovered';
       Save.data = Save.validate({});
       Save.write();
       return Save.data;
     }
-    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); Save.status = 'recovered'; Save.data = Save.validate({}); }
+    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.backup(raw); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
@@ -2266,16 +2269,16 @@ const Physics = {
     const cy = st.h + PHYS.R;
     if (!flat && (cy - R > o.hb + o.ht || cy + R < o.hb)) return 9;
     const t = st.t;
-    if (o.type === 'pillar') return Math.hypot(st.x - o.x, st.s - os) - o.r - R;
+    if (o.type === 'pillar') { const a = st.x - o.x, b = st.s - os; return Math.sqrt(a * a + b * b) - o.r - R; }
     if (o.type === 'spinner') {
       const a = t * o.freq + o.ph, dx = Math.cos(a), ds = Math.sin(a);
       const px = st.x - o.x, ps = st.s - os;
       const proj = clamp(px * dx + ps * ds, -o.len, o.len);
-      return Math.hypot(px - proj * dx, ps - proj * ds) - o.th / 2 - R;
+      const qx = px - proj * dx, qs = ps - proj * ds; return Math.sqrt(qx * qx + qs * qs) - o.th / 2 - R;
     }
     const ox = Physics._obsX(o, t);
     const dx = Math.max(Math.abs(st.x - ox) - o.w / 2, 0), dz = Math.max(Math.abs(st.s - os) - o.d / 2, 0);
-    return Math.hypot(dx, dz) - R;
+    return Math.sqrt(dx * dx + dz * dz) - R; // sqrt is correctly rounded in every engine, Math.hypot is not (pass CO a-note)
   },
   // keep the sphere inside a tube it is in (or outside one it is beside) while it is below that tube's roof
   _walls(st, r, ev) {
@@ -2732,7 +2735,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '79250fb0f0cfe5ec';
+;const SIM_REV = '77f4130726e60e29';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec };
 }
 const module = undefined;

@@ -154,6 +154,9 @@ const Save = {
       const ks = Object.keys(w.history).sort(); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete w.history[k]; }
     return d;
   },
+  // a damaged save is kept whole as a backup when there is room; only when that write fails, its first 200,000 characters
+  // (a large save with ghosts and themes would otherwise always be cut and the backup be unusable: pass CO a-P4)
+  backup(raw) { if (!Store.set(SAVE_KEY + '-corrupt', raw)) Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); },
   load() {
     if (!Store.ok) Save.status = 'unavailable';
     const raw = Store.raw(SAVE_KEY);
@@ -161,13 +164,13 @@ const Save = {
     let o = null;
     try { o = JSON.parse(raw); } catch (e) { o = null; }
     if (!o || typeof o !== 'object') {
-      Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000));
+      Save.backup(raw);
       Save.status = 'recovered';
       Save.data = Save.validate({});
       Save.write();
       return Save.data;
     }
-    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); Save.status = 'recovered'; Save.data = Save.validate({}); }
+    try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.backup(raw); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once

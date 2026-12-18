@@ -269,6 +269,23 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
   // pass CN b-P3: a Reset that changes nothing leaves a built-in theme as it is (no "(edited)" copy over the existing working
   // copy, no undo step); choosing the material already chosen adds no undo step either (b-P4)
+  await t('menu demo keeps its speed at any refresh rate; a damaged large save is backed up whole (pass CO a-P4)', async () => {
+    const r = await page.evaluate(() => {
+      const rf = Render.frame; Render.frame = () => {};
+      try {
+        if (Main.run) Main.quitToMenu(); UI.show('menu');
+        const ride = (hz) => { Main.demo = null; Main.update(1 / 60); const st = Main.demo.st, s0 = st.s; for (let i = 0; i < hz; i++) Main.update(1 / hz); return st.s - s0; };
+        const d60 = ride(60), d144 = ride(144), d360 = ride(360);
+        const K = 'prism-descent-save', orig = localStorage.getItem(K), bad = '{' + 'x'.repeat(300000);
+        localStorage.setItem(K, bad); Save.load();
+        const kept = JSON.parse(localStorage.getItem(K + '-corrupt') || '""').length;
+        localStorage.setItem(K, orig); localStorage.removeItem(K + '-corrupt'); Save.load();
+        return { d60, d144, d360, kept, want: bad.length };
+      } finally { Render.frame = rf; }
+    });
+    ok(r.d60 > 1 && Math.abs(r.d144 / r.d60 - 1) < 0.1 && Math.abs(r.d360 / r.d60 - 1) < 0.1, 'demo distance per second at 60/144/360 Hz: ' + JSON.stringify(r));
+    ok(r.kept === r.want, 'the damaged save is backed up whole: ' + r.kept + ' of ' + r.want);
+  });
   await t('studio: a Reset that changes nothing keeps the theme and the working copy (pass CN b-P3)', async () => {
     const r = await page.evaluate(async () => {
       const P = (n) => PRESETS.find((x) => x.name === n), D = Save.data.theme, conf = UI.confirm; UI.confirm = async () => true;

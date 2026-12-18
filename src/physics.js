@@ -228,16 +228,16 @@ const Physics = {
     const cy = st.h + PHYS.R;
     if (!flat && (cy - R > o.hb + o.ht || cy + R < o.hb)) return 9;
     const t = st.t;
-    if (o.type === 'pillar') return Math.hypot(st.x - o.x, st.s - os) - o.r - R;
+    if (o.type === 'pillar') { const a = st.x - o.x, b = st.s - os; return Math.sqrt(a * a + b * b) - o.r - R; }
     if (o.type === 'spinner') {
       const a = t * o.freq + o.ph, dx = Math.cos(a), ds = Math.sin(a);
       const px = st.x - o.x, ps = st.s - os;
       const proj = clamp(px * dx + ps * ds, -o.len, o.len);
-      return Math.hypot(px - proj * dx, ps - proj * ds) - o.th / 2 - R;
+      const qx = px - proj * dx, qs = ps - proj * ds; return Math.sqrt(qx * qx + qs * qs) - o.th / 2 - R;
     }
     const ox = Physics._obsX(o, t);
     const dx = Math.max(Math.abs(st.x - ox) - o.w / 2, 0), dz = Math.max(Math.abs(st.s - os) - o.d / 2, 0);
-    return Math.hypot(dx, dz) - R;
+    return Math.sqrt(dx * dx + dz * dz) - R; // sqrt is correctly rounded in every engine, Math.hypot is not (pass CO a-note)
   },
   // keep the sphere inside a tube it is in (or outside one it is beside) while it is below that tube's roof
   _walls(st, r, ev) {

@@ -87,5 +87,14 @@ ok(days('2026-12-16T13:59:00Z') === '2026-12-15,2026-12-16,2026-12-17' && days('
 // the verifier's own course matches the game's Daily seed
 ok(G.createRun('daily', S, null, { day: DAY }).seed === 'DAILY-' + DAY + '-' + G.COURSE_GEN, 'Daily seed for a given day');
 
+// cross-engine determinism (pass CO a-note): the re-simulated files avoid Math.hypot, whose rounding differs between
+// JavaScript engines (V8 on the server, JavaScriptCore on iPhones); Math.sqrt is correctly rounded everywhere
+{
+  const { SIM_FILES } = require('../tools/simrev');
+  const fsx = require('fs'), px = require('path');
+  const hits = SIM_FILES.filter((f) => /Math\.hypot\s*\(/.test(fsx.readFileSync(px.join(__dirname, '..', 'src', f), 'utf8').replace(/\/\/[^\n]*/g, '')));
+  ok(hits.length === 0, 'Math.hypot in re-simulated files: ' + hits.join(', '));
+}
+
 console.log(`verify: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
