@@ -4,13 +4,13 @@
 The owner created the project **Prism Descent** (ref `efcumtwepvqtwzhyepdy`, organisation Sagez Games, free plan,
 ca-central-1). Set up through the Supabase connector, with no paid feature and no secret in the repository:
 - all three migrations applied (`list_migrations`: `daily_leaderboard`, `board_by_course`, `trigger_fn_grants`);
-- Edge Functions `submit-daily` and `delete-account` deployed (version 1, `verify_jwt` on). The deployed
-  `submit-daily/index.ts` imports `_shared/game.mjs` from this repository on GitHub, pinned to commit
-  `84f9424e3355c32cebbfd144a70f8ec5a7f6a789`, the same game logic the live 1.15.6 page runs (`SIM_REV` `79250fb0f0cfe5ec`;
-  the file there was checked byte-identical to the build). The repository copy imports `../_shared/game.mjs`
+- Edge Functions deployed with `verify_jwt` on: `delete-account` version 1, `submit-daily` version 2. The deployed
+  `submit-daily/index.ts` imports `_shared/game.mjs` from this repository on GitHub, pinned to the 1.16.0 release
+  commit `e24406775dd916f7d12318e763e79446b43f9417` (`SIM_REV` `77f4130726e60e29`; the file there was checked
+  byte-identical to the build). Version 1 was pinned to `84f9424` (1.15.6, `SIM_REV` `79250fb0f0cfe5ec`). The repository copy imports `../_shared/game.mjs`
   locally (used by the CLI and the tests); both forms load the same bytes;
 - live checks (`node`-driven HTTPS from the development container, a throwaway account created and deleted each time;
-  details in CHANGELOG 1.16.0): 22 end-to-end checks passed (sign-in, verified submit, inflated claim flagged,
+  details in CHANGELOG 1.16.0; `tools/live-check.js` repeats them): 22 end-to-end checks passed on each version (sign-in, verified submit, inflated claim flagged,
   tampered recording refused, other game logic answered 409, closed day refused, public board, RLS refusals for every
   table and function, rename, reserved names, account deletion through the function); a full 30-minute recording
   (215,993 inputs) verified with the same score as the local verifier three times, 1.05–1.84 s round trip; Supabase's

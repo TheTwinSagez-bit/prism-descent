@@ -1,5 +1,14 @@
 # Session progress
 
+## Session 2026-12-18 c (owner: "complete the Supabase integration")
+- **Supabase access verified first (read-only):** one project, Prism Descent (`efcumtwepvqtwzhyepdy`), organisation Sagez Games, free plan, healthy, empty. No other project exists or was touched; no paid tool was used.
+- **Found:** Supabase retires the legacy `anon`/`service_role` keys at the end of 2026, and publishable keys are not JWTs: the client and the functions were changed first (tested).
+- **Applied:** three migrations, two Edge Functions (`submit-daily` imports the game logic pinned to a commit on GitHub; `delete-account` only the handlers). Security advisor: only the intended owner-rights view and policy-less RLS tables remain.
+- **Verified live:** 14 RLS checks in a rolled-back transaction; 22 end-to-end checks over HTTPS (twice, on each server version); a 30-minute recording verified three times; CORS preflight through the gateway. Throwaway accounts were made with locally hashed random passwords and `.invalid` addresses and deleted through the game's own function; the database was left empty each time. The session's network was given access to the project host only, with the owner's approval.
+- **Regression pass CO** on v1.16.0 (two reviewers, every file in scope read in full): game core no findings above P4 (two P4 fixed; a determinism note acted on: `Math.hypot` out of the re-simulated files); UI/online/server one P2 (a test that made CI red on the unreleased first commit; fixed before release) and one latent P3 (platform outages gave up runs; fixed). Not clean (the P2), so the clean-pass count restarts.
+- **Released v1.16.0** (`e244067`), then redeployed `submit-daily` on it and re-checked live.
+- **Waiting on the owner:** Site URL (Authentication → URL Configuration), then `ONLINE_CONFIG` is filled and released; custom SMTP for players outside the team; the owner's own cross-device check (needed for v2.0.0).
+
 ## Parallel session 2026-12-16 b (owner's "resume development")
 - **Start:** `main` at `a804604` (v1.12.36). Another session released v1.12.37 from the same base while this one worked, so this session's own v1.12.37 was not pushed. It was rebuilt on `e8d0d0d` as v1.12.38, keeping only the fixes v1.12.37 lacks.
 - **Environment:** the sandbox blocks Playwright's browser download, so its preinstalled newer Chromium build was linked in place of Playwright 1.49.1's build. CI still uses the pinned build.

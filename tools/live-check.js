@@ -1,0 +1,92 @@
+// Live end-to-end check of the online leaderboard against a Supabase project (server/supabase/README.md). Not part of
+// the automated suite: it needs the network and a throwaway account. Create the account first (SQL editor or the
+// Supabase connector: a confirmed e-mail user with a password, an address under example.invalid), then:
+//   LIVE_URL=https://<ref>.supabase.co LIVE_KEY=sb_publishable_... LIVE_EMAIL=<address> LIVE_PW_FILE=<file> node tools/live-check.js
+// The password is read from a file (never an argument). The last check deletes the account through delete-account,
+// which also removes its scores. Recordings are made here with the game's own logic, for today's UTC day.
+'use strict';
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+const { load } = require(ROOT + '/tests/lib');
+const { makeVerifier } = require(ROOT + '/server/verify');
+const { simRev } = require('./simrev');
+const URL0 = process.env.LIVE_URL, PK = process.env.LIVE_KEY, EMAIL = process.env.LIVE_EMAIL;
+const DRY = process.env.LIVE_DRY === '1'; // LIVE_DRY=1: only make and check the recordings, no request
+if (!DRY && (!URL0 || !PK || !EMAIL || !process.env.LIVE_PW_FILE)) { console.log('set LIVE_URL, LIVE_KEY, LIVE_EMAIL and LIVE_PW_FILE'); process.exit(2); }
+const G = load(), DAY = new Date().toISOString().slice(0, 10), SIM = simRev();
+const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+function record(seed, maxSteps) {
+  const run = G.createRun('daily', S, null, { day: DAY }), st = run.st, ev = [], fx = [], rng = G.RNG(seed);
+  const out = ['*' + String.fromCharCode(0x30 + 20, 0x30 + 3)];
+  for (let i = 0; i < maxSteps && st.alive; i++) {
+    const jump = G.Bot.wantJump(st, run.P) || rng.next() < 0.004;
+    if (jump) G.Physics.requestJump(st);
+    st.drop = !st.grounded && rng.next() < 0.25;
+    const q = G.RunRec.quant(G.Bot.steer(st, run.P, true) + (rng.next() - 0.5) * 0.4);
+    out.push(G.RunRec.enc(q, (jump ? 1 : 0) | (st.drop ? 2 : 0)));
+    G.RunSim.step(run, q / 20, { lethal: run.lethal, invincible: false, sens: 1 }, ev, fx); fx.length = 0;
+    G.Track.ensure(st.s + 200); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+  }
+  G.RunSim.clock(run);
+  return { inputs: out.join(''), score: G.Scoring.score(run) };
+}
+const V = makeVerifier(G);
+// the local verifier checks the run with the game loaded here (no SIM_REV of its own); the server gets the build's SIM
+const R = { gen: G.COURSE_GEN, version: G.VERSION, recs: [record(11, 3000), record(12, 9000)].map((r) => ({ ...r, local: V({ day: DAY, gen: G.COURSE_GEN, sim: G.SIM_REV, inputs: r.inputs, clientScore: r.score }).score })) };
+if (DRY) { const okd = R.recs.every((r) => Number.isFinite(r.local) && r.local === r.score); console.log('live-check (dry): SIM_REV', SIM, 'recordings', JSON.stringify(R.recs.map((r) => [r.score, r.local]))); process.exit(okd ? 0 : 1); }
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('ok   ' + m); } else { fail++; console.log('FAIL ' + m); } };
+function req(method, path, body, headers = {}) {
+  const args = ['-s', '-X', method, URL0 + path, '-w', '\n%{http_code} %{time_total}', '-H', 'content-type: application/json'];
+  for (const [k, v] of Object.entries(headers)) args.push('-H', k + ': ' + v);
+  if (body !== undefined) args.push('--data-binary', '@-');
+  const out = execFileSync('curl', args, { input: body === undefined ? '' : (typeof body === 'string' ? body : JSON.stringify(body)), maxBuffer: 1 << 24 }).toString();
+  const i = out.lastIndexOf('\n'), [st, t] = out.slice(i + 1).split(' '); let data = null; try { data = JSON.parse(out.slice(0, i)); } catch (e) { data = out.slice(0, i); }
+  return { status: +st, data, t: +t };
+}
+const pw = fs.readFileSync(process.env.LIVE_PW_FILE, 'utf8').trim();
+const tk = req('POST', '/auth/v1/token?grant_type=password', { email: EMAIL, password: pw }, { apikey: PK });
+ok(tk.status === 200 && tk.data.access_token, 'password sign-in for the throwaway account: ' + tk.status);
+const A = { apikey: PK, authorization: 'Bearer ' + tk.data.access_token };
+const claims = JSON.parse(Buffer.from(tk.data.access_token.split('.')[1], 'base64url')); const hdr = JSON.parse(Buffer.from(tk.data.access_token.split('.')[0], 'base64url'));
+console.log('     token alg', hdr.alg, 'role', claims.role);
+const sub = (r, extra = {}) => Object.assign({ day: DAY, gen: R.gen, sim: SIM, version: R.version, inputs: r.inputs, clientScore: r.score }, extra);
+// gateway and function refusals
+ok(req('POST', '/functions/v1/submit-daily', sub(R.recs[0]), { apikey: PK }).status === 401, 'submit without a token: 401');
+ok(req('POST', '/functions/v1/submit-daily', sub(R.recs[0]), { apikey: PK, authorization: 'Bearer ' + PK }).status === 401, 'submit with the publishable key as bearer: 401');
+const forged = tk.data.access_token.split('.'); forged[2] = forged[2].slice(0, -4) + 'AAAA';
+ok(req('POST', '/functions/v1/submit-daily', sub(R.recs[0]), { apikey: PK, authorization: 'Bearer ' + forged.join('.') }).status === 401, 'submit with a forged signature: 401');
+// a real run
+let x = req('POST', '/functions/v1/submit-daily', sub(R.recs[0]), A);
+ok(x.status === 200 && x.data.ok && x.data.score === R.recs[0].local && x.data.flagged === false && x.data.rank >= 1, 'verified run 1: ' + JSON.stringify(x.data) + ' in ' + x.t + 's');
+x = req('POST', '/functions/v1/submit-daily', sub(R.recs[1], { clientScore: 999999 }), A);
+ok(x.status === 200 && x.data.score === R.recs[1].local && x.data.flagged === true && x.data.best === R.recs[1].local, 'inflated client claim: server score counts, run flagged: ' + JSON.stringify(x.data) + ' in ' + x.t + 's');
+x = req('POST', '/functions/v1/submit-daily', sub(R.recs[0]), A);
+ok(x.status === 200 && x.data.best === R.recs[1].local, 'a lower run keeps the best: ' + JSON.stringify(x.data));
+const tampered = R.recs[1].inputs.slice(0, 1000) + 'garbage!!' + R.recs[1].inputs.slice(1009);
+x = req('POST', '/functions/v1/submit-daily', sub({ inputs: tampered, score: 99999 }), A);
+ok(x.status === 422 || (x.status === 200 && x.data.score !== 99999), 'tampered recording refused or re-scored: ' + x.status + ' ' + JSON.stringify(x.data));
+ok(req('POST', '/functions/v1/submit-daily', sub(R.recs[0], { sim: 'deadbeef' }), A).status === 409, 'other game logic: 409 update');
+ok(req('POST', '/functions/v1/submit-daily', sub(R.recs[0], { day: '2026-11-01' }), A).status === 422, 'closed day: 422');
+ok(req('POST', '/functions/v1/submit-daily', '{bad', A).status === 400, 'bad json: 400');
+// the public board: publishable key only, no account ids
+const b = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&gen=eq.' + R.gen + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s', undefined, { apikey: PK });
+ok(b.status === 200 && b.data.some((r) => r.score === R.recs[1].local), 'public board shows the verified best: ' + JSON.stringify(b.data));
+ok(req('GET', '/rest/v1/daily_board?select=user_id', undefined, { apikey: PK }).status >= 400, 'the board has no account ids');
+ok(req('GET', '/rest/v1/daily_scores?select=*', undefined, { apikey: PK }).status >= 400, 'daily_scores is not readable with the publishable key');
+const ds = req('GET', '/rest/v1/daily_scores?select=*', undefined, A); ok(ds.status >= 400, 'daily_scores is not readable signed in: ' + ds.status);
+ok(req('POST', '/rest/v1/daily_scores', { user_id: claims.sub, day_key: DAY, score: 999999, dist: 1, time_s: 1, gen: R.gen, inputs_hash: 'x' }, A).status >= 400, 'players cannot insert scores');
+ok(req('POST', '/rest/v1/rpc/record_daily_score', { p_user: claims.sub, p_day: DAY, p_score: 999999, p_dist: 1, p_time: 1, p_gen: R.gen, p_version: 'x', p_hash: 'x', p_flagged: false }, A).status >= 400, 'players cannot call record_daily_score');
+ok(req('POST', '/rest/v1/rpc/allow_submit', { p_user: claims.sub, p_limit: 999 }, A).status >= 400, 'players cannot call allow_submit');
+// own profile: read and rename
+const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=display_name', { display_name: 'E2E Check' }, Object.assign({ prefer: 'return=representation' }, A));
+ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player-ABCDEF12' }, A).status >= 400, 'reserved default name refused');
+// delete the account through the game's own path
+x = req('POST', '/functions/v1/delete-account', {}, A);
+ok(x.status === 200 && x.data.ok, 'delete-account: ' + JSON.stringify(x.data));
+const b2 = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&select=display_name', undefined, { apikey: PK });
+ok(b2.status === 200 && !b2.data.some((r) => r.display_name === 'E2E Check'), 'scores gone from the board after deletion');
+console.log(`live-check: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

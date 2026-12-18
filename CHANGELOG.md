@@ -30,6 +30,10 @@ The owner created the free-plan Supabase project **Prism Descent** (`efcumtwepvq
 - **Tests (P2 in CI):** the first 1.16.0 commit's new shipped-config check required a filled `ONLINE_CONFIG`, which `main` deliberately ships empty, so CI was red (and the later chained suites did not run there). It now accepts the empty state or a publishable key, and the configured-site checks use their own test configuration.
 - **Checked live:** the browser's CORS preflight (OPTIONS) to both functions passes Supabase's gateway (204 with the functions' CORS headers), the one part the Node-driven checks could not show.
 
+### Release and server
+- Released to `main` as `e244067` (CI and the Pages deploy green). `submit-daily` was then redeployed pinned to that commit (new `SIM_REV` `77f4130726e60e29`) and the 22 live checks passed again; the database was left empty.
+- `tools/live-check.js`: the live end-to-end check as a tool (a throwaway account's address and a password file in environment variables; `LIVE_DRY=1` only builds and checks the recordings, which `tests/supabase.js` runs).
+
 ### Tests
 - `tests/onlineclient.js` 95 (+7): request headers with a publishable key, a legacy key and a signed-in player (fails on 1.15.6); the shipped configuration is empty or a publishable key (never a secret key); platform 5xx answers keep a run waiting, a 546 gives it up (fails on the first 1.16.0 commit); a configured published page talks to the configured project, the one-file copy stays offline; mailer refusals. The tests no longer depend on the shipped `ONLINE_CONFIG`.
 - `tests/supabase.js` 29 with Deno (+3): `serverKey` prefers the new secret key; `handler.mjs` is current; `delete-account` does not import the game logic. `tests/supabase-sql.sh` 30 (+1): the trigger functions are not executable by anon or signed-in roles. CI also checks `handler.mjs` is in sync with the build.

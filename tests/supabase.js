@@ -98,6 +98,10 @@ function record(seed, maxSteps, crash) {
     ok(last.status === 429, 'rate limit → 429 ' + last.status);
   }
 
+  // ---- tools/live-check.js (the live end-to-end check) still builds recordings the verifier accepts (dry run, no network)
+  try { const o = execFileSync(process.execPath, [path.join(__dirname, '..', 'tools/live-check.js')], { env: Object.assign({}, process.env, { LIVE_DRY: '1' }), stdio: ['ignore', 'pipe', 'pipe'] }).toString(); ok(/live-check \(dry\)/.test(o), 'live-check dry run: ' + o); }
+  catch (e) { ok(false, 'live-check dry run failed: ' + (e.stdout || e.message)); }
+
   // ---- under Deno (when available): the same scores, and the Edge Functions type-check
   const deno = process.env.DENO || (() => { try { return execFileSync('which', ['deno']).toString().trim(); } catch (e) { return ''; } })();
   if (deno) {
