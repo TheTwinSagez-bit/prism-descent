@@ -4,6 +4,14 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.15.6] — 2026-12-18 — Pass CN fixes (second consecutive clean pass)
+
+Regression pass CN on v1.15.5: **no P0–P2 from either reviewer** (the game-core reviewer found nothing above P4). With pass CM this is the second consecutive clean pass, which meets the two-pass condition for v2.0.0; v2.0.0 still waits for the owner's live verification of the online leaderboard (ROADMAP.md).
+
+### Fixed (regression pass CN, reviewer A: game core; no P0–P3)
+- **Input (P4):** on a device with both keys and touch, a resting second finger's take-over of steering waited until keys were released (`Input.touchAim()` ran only without keys); it now runs every frame and its target is used only without keys.
+- **Tests (P4):** the every-mode test now also requires each run to advance at least at its starting speed in game time, so the 1.15.5 wall-time allowance cannot hide a slowed simulation. The swipe-down test accepts a landing in its 50 ms window (a landing ends the fall since 1.15.5; CI on main for 1.15.5 saw such a short hop).
+
 ### Fixed (regression pass CN, reviewer B: UI, online, server; no P0–P2)
 - **Studio (P3):** "Reset", "Reset category" or "Reset everything" on colours already at the base theme still turned a built-in theme into an "(edited)" working copy, overwriting the existing one, and added an undo step that did nothing. A reset or a loaded code that changes nothing is now no edit at all; choosing the material, pattern, trail or effect already chosen adds no undo step either (P4).
 - **Online, latent (P3):** the 1.15.5 storage-full fix kept an unstored run only until another tab wrote (its storage event reloads the state); such runs are now kept through the reload and stored once there is room. The "could not be stored" notice is said again in a later spell of full storage, and only when a waiting run is what could not be stored (P4).

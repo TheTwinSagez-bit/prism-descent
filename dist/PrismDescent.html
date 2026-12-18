@@ -399,7 +399,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.15.5';
+const VERSION = '1.15.6';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -7880,7 +7880,9 @@ const Main = {
         run.steerS = Input.pad.steer !== 0 ? raw : cur + clamp(raw - cur, -rate, rate);
         const steer = run.steerS;
         // absolute touch steering: the target under the steering finger (keys and gamepad override it while held)
-        const aim = raw === 0 && Input.pad.steer === 0 ? Input.touchAim() : null;
+        // touchAim() runs every frame (it also hands steering to a resting second finger), even while a key is held, so a
+        // hybrid device's take-over is not held back until the keys are released (pass CN a-P4)
+        const tAim = Input.touchAim(), aim = raw === 0 && Input.pad.steer === 0 ? tAim : null;
         // Mirror World: the target is mirrored before it is kept on the track (pass BJ)
         // the touch camera is switched on before the first touch is mapped, so that touch maps through it (pass BL)
         if (aim != null && !(Main.autopilot || (Main.debug && Main.dbg.autopilot && !run.competitive))) Render.touchCam = true;

@@ -2301,8 +2301,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // a slow runner draws fewer frames in 4 s (custom reached 39.75 m on CI): the distance is given up to 12 s of wall
       // time; a run that stalls, dies or leaves play still fails (CI flake, 1.15.5)
       await page.waitForFunction(() => !Main.run || Main.state !== 'playing' || Main.run.st.s > 40, null, { timeout: 8000 }).catch(() => {});
-      const s = await ev(() => ({ st: Main.state, s: Main.run && Main.run.st.s, alive: Main.run && Main.run.st.alive, mode: Main.run && Main.run.mode }));
+      const s = await ev(() => ({ rate: Main.run ? +(Main.run.st.s / Math.max(Main.run.time, 1e-3) / Main.run.P.v0).toFixed(2) : 0, st: Main.state, s: Main.run && Main.run.st.s, alive: Main.run && Main.run.st.alive, mode: Main.run && Main.run.mode }));
       ok(s.mode === m && s.s > 40, `${m}: ${JSON.stringify(s)}`);
+      // the run advances at least at its starting speed in game time, whatever the runner's frame rate: a sim that drops or
+      // slows steps would still reach 40 m within the wall-time allowance (pass CN a-P4)
+      ok(s.rate >= 0.9, `${m} advances in game time at its starting speed: ${JSON.stringify(s)}`);
       ok(s.st === 'playing' && s.alive, `${m} died on autopilot: ${JSON.stringify(s)}`);
       if (m === 'zen') await shot('10-zen');
       if (m === 'nojump') { const j = await ev(() => ({ P: Main.run.P.jump, hidden: document.getElementById('touchpad') ? document.getElementById('touchpad').classList.contains('nojump') : true })); ok(j.P === false && j.hidden, 'No-Jump disables jumping: ' + JSON.stringify(j)); }
@@ -3047,10 +3050,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await p.waitForFunction(() => !Main.run.st.grounded, null, { timeout: 3000 }).catch(() => {});
         await p.waitForTimeout(Math.max(0, 280 - (Date.now() - dt0))); // the opposite stroke is ignored for 0.25 s after a swipe
         // (the same thumb's return after a jump swipe never swipes: a fast fall swipe goes on past where the jump began)
-        await swipe(cx, cy - D * 1.4, cy + D * 2); const d1 = await st();
-        await p.waitForTimeout(50); const d2 = await p.evaluate(() => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded }));
+        await swipe(cx, cy - D * 1.4, cy + D * 2); const d1 = await st(); const air1 = await p.evaluate(() => Main.run.airTime);
+        // 50 ms later the fall is still on, or the sphere has landed since (a landing ends it, also one it leaves again
+        // within those frames: since 1.15.5; CI on main for 1.15.5 saw such a short hop)
+        await p.waitForTimeout(50); const d2 = await p.evaluate((a) => ({ drop: Input.drop(), stDrop: Main.run.st.drop, gr: Main.run.st.grounded, landed: Main.run.airTime !== a }), air1);
         await ground(); await p.waitForFunction(() => !Input.drop(), null, { timeout: 3000 }).catch(() => {}); const d3 = await st();
-        ok(!d1.gr && d1.drop && (d2.drop || d2.gr), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
+        ok(!d1.gr && d1.drop && (d2.drop || d2.gr || d2.landed), 'swipe down in the air fast-falls: ' + JSON.stringify([d1, d2]));
         ok(!d3.drop, 'fast fall ends when the sphere lands (finger still down): ' + JSON.stringify(d3));
         await touch('touchEnd', []);
         // steering and jumping together (owner request 2026-12-17): the steering finger swipes up on its way to a target at
