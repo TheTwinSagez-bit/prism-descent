@@ -75,7 +75,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 | [G] Generation director: intensity budget, build → peak → cooldown waves, recency-weighted picks, family cooldowns, a transition compatibility table | Audit: difficulty plateaus at about 75 s; up to 12 hard segments in a row; 23 % of rows are settle filler | M |
 | [C] ~15 new segment types (stepping stones, rollers, stair drop, swaying bridge, collapsing bridge, esses, gate run, hurdle field, funnel, shutter walls, ridge launch, overpass, island hop, launch pad, rotor bridge) → 40+ types, 50+ variations with tunnels | Variety: about 14 distinct mechanics today | L |
 | [G] Reduce settle filler: chain compatible segments without fully re-centring | 44.6 % featureless rows at d=1 | M |
-| [V] Replace the coarse tunnel-roof dither fade with a smoother see-through (blue-noise dither or alpha) | Screenshot review: reads as noise | S |
+| [V] Replace the coarse tunnel-roof dither fade with a smoother see-through (blue-noise dither or alpha) | Screenshot review: reads as noise | S — reassessed 2026-12-18: the fade already uses interleaved-gradient noise; at six autopilot tunnel entries (phone 390×844 @2×, desktop 1280×720, High) the faded pieces were not visible as noise, and an outline-only variant looked identical in the same frames, so it was not kept. Needs a real-device look at a manual tunnel entry before more work |
 
 ## Later (v1.6 – v2.0)
 - [C] More modes: Checkpoint Challenge, Weekly seed (Rooftop, No-Jump and Precision shipped in 1.7.0).

@@ -3050,9 +3050,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await touch('touchEnd', []);
         // two thumbs (pass BP1): thumb A steers and holds; thumb B touches down elsewhere and swipes up to jump. The sphere
         // jumps and stays on thumb A's line: B's touch never pulls it sideways
+        // the stroke is a valid quick swipe only if its gap stays under SWIPE_T; on a stalled runner the 30 ms timer can
+        // fire much later, which makes it a slow stroke (rightly not a jump), so such a try is repeated (CI flake, 1.15.4)
+        let tt;
+        for (let tr = 0; tr < 3; tr++) {
         await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
         await touch('touchStart', [[cx, cy, 0]]); await p.waitForTimeout(700); await ground();
-        const tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
+        tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
           const stage = document.getElementById('stage'), x0 = Main.run.st.x, h0 = Main.run.hops, g0 = Main.run.st.grounded, ids = [...Input.touch.pts.keys()];
           const a = ids[0], b = 77, ta = new Touch({ identifier: a, target: stage, clientX: Input.touch.pts.get(a).x, clientY: Input.touch.pts.get(a).y });
           const tb = (y) => new Touch({ identifier: b, target: stage, clientX: bx, clientY: y });
@@ -3060,14 +3064,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           // the stroke has a gap in the middle, as a thumb's does: the page runs meanwhile
           // (its first two moves come at once, so B is never resting for SWIPE_T before it moves)
           const mvB = (k) => stage.dispatchEvent(new TouchEvent('touchmove', { touches: [ta, tb(by - D * 1.4 * k / 6)], changedTouches: [tb(by - D * 1.4 * k / 6)], cancelable: true, bubbles: true }));
-          mvB(1); mvB(2); mvB(3); setTimeout(() => { mvB(4); mvB(5); mvB(6); }, 30); /* one 30 ms gap: CI's slow frames would stretch a frame-spaced stroke past SWIPE_T */
+          const tS = performance.now(); let gap = 0; mvB(1); mvB(2); mvB(3); setTimeout(() => { gap = performance.now() - tS; mvB(4); mvB(5); mvB(6); }, 30); /* one 30 ms gap: CI's slow frames would stretch a frame-spaced stroke past SWIPE_T */
           let mx = 0, other = 0; const t0 = performance.now();
           const f = () => { mx = Math.max(mx, Math.abs(Main.run.st.x - x0)); if (Input.touchAim() !== Input.touch.pts.get(a).aim) other++; if (performance.now() - t0 < 600 || (Main.run.hops === h0 && performance.now() - t0 < 1500)) requestAnimationFrame(f); else {
-            const r = { g0, other, mx, hops: Main.run.hops - h0, aimA: Input.touchAim() === Input.touch.pts.get(a).aim, drag: Input.touch.dragId === a };
+            const r = { gap: Math.round(gap), slow: gap >= Input.SWIPE_T * 1000 * 0.75, g0, other, mx, hops: Main.run.hops - h0, aimA: Input.touchAim() === Input.touch.pts.get(a).aim, drag: Input.touch.dragId === a };
             stage.dispatchEvent(new TouchEvent('touchend', { touches: [ta], changedTouches: [tb(by - D * 1.4)], cancelable: true, bubbles: true })); res(r); } };
           requestAnimationFrame(f);
         }), [cx - R * 1.5, cy, D]);
-        ok(tt.hops === 1 && tt.other === 0 && tt.mx < 0.6 && tt.aimA && tt.drag, 'two thumbs: a swipe up by the second thumb jumps and does not pull the sphere toward it: ' + JSON.stringify(tt));
+        if (!tt.slow) break;
+        await touch('touchEnd', []);
+        }
+        ok(!tt.slow && tt.hops === 1 && tt.other === 0 && tt.mx < 0.6 && tt.aimA && tt.drag, 'two thumbs: a swipe up by the second thumb jumps and does not pull the sphere toward it: ' + JSON.stringify(tt));
         await touch('touchEnd', []);
         // diagonals: a 45-degree stroke up or down steers but neither jumps nor fast-falls
         await ground(); const e0 = await st();

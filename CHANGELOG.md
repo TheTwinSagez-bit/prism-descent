@@ -24,6 +24,7 @@ Regression pass CL on v1.15.3: **not clean**. The UI/online reviewer found one m
 
 ### Tests
 - `tests/onlinerace.js` 7 → 14 cases: the late-refresh, late-look-up and deletion variants of the sign-in race, the stranded run and the merge counters; all 7 new cases fail on 1.15.3. Browser: the fast fall ends on landing (fails on 1.15.3), Undo enables on the first square drag (fails on 1.15.3), sign-in contexts by user agent (fails on 1.15.3), bloom on High keeps the track readable (fails before the bloom change).
+- CI flake: the two-thumb touch test's 30 ms timer fired late on a stalled runner (CI on the candidate), which made the stroke a slow one that rightly does not jump; the test now measures the gap it produced and repeats only a try whose gap was too long (up to three tries), so a genuine failure still fails.
 
 ## [1.15.3] — 2026-12-18 — Online sign-in safety
 
