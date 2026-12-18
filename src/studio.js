@@ -105,8 +105,9 @@ const Studio = {
     Studio.refreshPalettes();
   },
   randomize(keys) {
-    Studio.record();
     const locks = Save.data.theme.locks;
+    if (keys.every((k) => locks.includes(k))) return; // every colour locked: nothing changes, so no undo step (pass CM b-P4)
+    Studio.record();
     const hue = Math.random() * 360;
     for (const k of keys) {
       if (locks.includes(k)) continue;

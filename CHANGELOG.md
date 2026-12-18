@@ -4,6 +4,17 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.15.5] — 2026-12-18 — Landscape studio and pass CM fixes
+
+Regression pass CM on v1.15.4: **no P0–P2 from either reviewer** — the first clean pass of the two v2.0.0 needs (after CL found a P2). Each P3 is fixed with a test that fails on 1.15.4.
+
+### Fixed (regression pass CM, reviewer B: UI, online, server; no P0–P2)
+- **Customisation in phone landscape (P3):** below 760 px wide the studio stacked its preview above the editor, which left the editor about 110 px of height (117 px at 667×375, 107 px at 740×360, 80 px at 568×320): the colour square never fitted. In landscape the preview and the editor now stay side by side: 245, 230 and 142 px (emulated Chromium). `tests/layout.js` now fails on an editor shorter than min(140 px, 40 % of the screen).
+- **Online, latent (P3):** a tab saving its account look-up could write the tokens of the same sign-in over another tab's newer, refreshed ones; the refresh token it wrote back was already used, so the next refresh signed the player out. The stored, newer tokens are now kept.
+- **Online, latent (P3):** with browser storage full, a queued run that could not be stored was treated as removed by another tab at the next save and vanished while the results screen still said it was waiting. The tab now keeps it until it can be stored, and says once that it could not be stored.
+- **Online, latent (P3):** a run played before the account was known was sent as the next player to sign in on the device even after an explicit sign-out (1.15.4's rule for runs left by a replaced sign-in). At sign-out such runs now stay with that account when it is known, and are otherwise given up.
+- **P4s:** Randomise with every colour locked added an undo step that did nothing; the submission log's comment said rows are kept for a day (an inactive player's last rows stay until their next submission); ONLINE_LEADERBOARD.md said queued runs are kept only for that day's board (the day before is kept too).
+
 ### Fixed (regression pass CM, reviewer A: game core; no P0–P2)
 - **Touch (P3):** the 1.15.4 fix still let a swipe fast fall carry into the next flight when the sphere landed and left the ground within one physics step (a ramp's lip, a stair or island edge): the reviewer measured 36 of 27,407 swiped flights, 2 through ramp launches. The fall now ends on any landing during the step (the step's air time grows on every landing that is not a catch: 13,848 of 13,848 landings over 150 runs, 18 of them landing and leaving within the step). Browser test variant fails on 1.15.4.
 

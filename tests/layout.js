@@ -61,6 +61,9 @@ function audit(o) {
   // 1. sideways overflow
   if (document.documentElement.scrollWidth > W + 1) probs.push(`page is ${document.documentElement.scrollWidth}px wide (viewport ${W})`);
   for (const s of document.querySelectorAll('.screen, .screen .body, .studio .side .body')) if (shown(s) && s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflowX !== 'hidden') probs.push(`${name(s)} scrolls sideways (${s.scrollWidth} > ${s.clientWidth})`);
+  // 1b. the studio editor keeps a usable height: stacked in phone landscape it was about 110 px, so the colour square and
+  // the hue bar never fitted together (pass CM b-P3)
+  { const sb = document.querySelector('.studio .side .body'); if (sb && shown(sb)) { const hh = sb.getBoundingClientRect().height; if (hh < Math.min(140, H * 0.4)) probs.push(`studio editor only ${Math.round(hh)}px tall`); } }
   if (!o.hud && !root) { probs.push('no screen'); return probs; }
   const scope = o.hud ? document.getElementById('app') : root;
   const CTRL = 'button, input:not([type=hidden]), select, textarea, summary, a[href], .hue';

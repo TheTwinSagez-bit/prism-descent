@@ -281,9 +281,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       pe('pointerdown', b.left + b.width * 0.2, b.top + b.height * 0.3); pe('pointermove', b.left + b.width * 0.7, b.top + b.height * 0.6); pe('pointerup', b.left + b.width * 0.7, b.top + b.height * 0.6);
       out.square = !u().disabled; clear();
       const rng = document.querySelector('#ui input[type=range]'); rng.value = String(Number(rng.min) + (Number(rng.max) - Number(rng.min)) * 0.37); rng.dispatchEvent(new Event('input', { bubbles: true }));
-      out.slider = !u().disabled; clear(); Studio.close(); UI.show('menu'); return out;
+      out.slider = !u().disabled; clear();
+      // pass CM b-P4: Randomise with every colour locked changes nothing and adds no undo step
+      const L = Save.data.theme.locks, L0 = L.slice(), keys = Object.keys(Studio.draft.colors); L.splice(0, L.length, ...keys);
+      try { Studio.randomize(keys); out.allLocked = u().disabled && Studio.undo.length === 0; } finally { L.splice(0, L.length, ...L0); }
+      clear(); Studio.close(); UI.show('menu'); return out;
     });
     ok(r.start && r.hue && r.square && r.slider, 'Undo enables on the first edit of each kind: ' + JSON.stringify(r));
+    ok(r.allLocked, 'Randomise with every colour locked adds no undo step (pass CM b-P4): ' + JSON.stringify(r));
   });
   await t('studio: edit colour, undo/redo, presets, gradient, save theme, share code', async () => {
     await ev(() => { Studio.tab = 'colors'; UI.show('studio'); }); await wait(200);

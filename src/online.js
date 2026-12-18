@@ -91,6 +91,13 @@ const Online = {
     // A sign-in made in this tab (fresh) is the newest and is kept.
     const sidOf = (x) => (x ? String(x.sid || '') : ''), seenSid = sidOf(JSON.parse(Online.seen || 'null')), fresh = Online._fresh; Online._fresh = false;
     if (theirs !== Online.seen && (mine === Online.seen || (!fresh && sidOf(d.session) !== seenSid && sidOf(d.session) !== sidOf(Online.st.session)))) { Online.st.session = d.session; Online.st.name = d.name; }
+    else if (theirs !== Online.seen && !fresh && d.session && Online.st.session && sidOf(d.session) === sidOf(Online.st.session)) {
+      // the same sign-in, refreshed by another tab (its refresh token rotated) while this tab changed only something else
+      // (the account look-up): the stored tokens are the live ones; writing this tab's used ones back signed the player
+      // out at the next refresh (pass CM b-P3-1). This tab's account id is kept when the stored copy lacks it.
+      const seenS = JSON.parse(Online.seen || 'null'), cur = Online.st.session;
+      if (seenS && cur.access === seenS.access && cur.refresh === seenS.refresh) Online.st.session = Object.assign({}, d.session, { uid: d.session.uid || cur.uid || '' });
+    }
     if (d.pending !== Online.seenPending && (Online.st.pending || 0) === Online.seenPending) Online.st.pending = d.pending;
     // the queue is merged, not overwritten: a run another tab queued since this tab last looked (its storage event not
     // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
@@ -104,7 +111,13 @@ const Online = {
         if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(Number(x.retryAt) || 0, Number(o.retryAt) || 0);
         return m; })
       .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
-    Store.set(Online.KEY, Online.st); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
+    // what this tab has seen moves on only once it is stored: after a failed write (storage full) a run this tab queued
+    // and could not store would otherwise count as removed by another tab at the next save, and vanish (pass CM b-P3-2)
+    if (!Store.set(Online.KEY, Online.st) && Store.ok) {
+      if (!Online._full && typeof UI !== 'undefined' && UI.toast) { Online._full = true; UI.toast('Free some space (Settings → Data) so it can be kept if the page closes.', 'Online: the waiting run could not be stored'); }
+      return;
+    }
+    Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
   // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
   // refreshed the same one first): that one is adopted instead of being erased (BW F4). True when s was dropped.
@@ -298,7 +311,11 @@ const Online = {
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
-    const gone = Online.dropSession(s, true); Online.save(); Online.emit();
+    const gone = Online.dropSession(s, true);
+    // runs played under this sign-in before its account was known: kept for that account when it is known now, otherwise
+    // given up: after a sign-out the next sign-in may be someone else, who must not send them (pass CM b-P3-3)
+    if (gone && s && s.sid) Online.st.queue = Online.st.queue.flatMap((x) => (x.uid || x.sid !== s.sid ? [x] : s.uid ? [Object.assign({}, x, { uid: String(s.uid) })] : []));
+    Online.save(); Online.emit();
     return gone; // false: another sign-in stored by another tab was kept
   },
   async deleteAccount() {

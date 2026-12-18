@@ -10,6 +10,10 @@
 //         refresh, an account look-up or a deletion), so the newer account's runs were sent as the older one
 //   P3    a run queued before the account was known stayed unsent forever once the player signed in again
 //   P4    merging a run both tabs hold kept a stale copy's retry counters
+// and pass CM, reviewer B (each fails on 1.15.4):
+//   P3-1  a stale copy of the same sign-in (same sid) saved over another tab's refreshed tokens: signed out at the next refresh
+//   P3-2  a run that could not be stored (storage full) counted as removed by another tab at the next save, and vanished
+//   P3-3  a run played before the account was known was sent as the next player to sign in, even after a sign-out
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const { createMock } = require(path.join(ROOT, 'server', 'mock'));
@@ -32,7 +36,7 @@ function world(mockOpts) {
     return { status: r.status, text: async () => r.body || '' };
   };
   W.storage = (self) => ({ getItem: (k) => (W.mem.has(k) ? W.mem.get(k) : null), removeItem: (k) => W.mem.delete(k),
-    setItem: (k, v) => { W.mem.set(k, String(v)); if (W.deliver) for (const t of W.tabs) if (t !== self) for (const f of t.listeners.storage || []) f({ key: k }); } });
+    setItem: (k, v) => { if (W.full && W.full(k, String(v))) throw new Error('QuotaExceededError'); W.mem.set(k, String(v)); if (W.deliver) for (const t of W.tabs) if (t !== self) for (const f of t.listeners.storage || []) f({ key: k }); } });
   W.tab = (href) => {
     const u = new URL(href), t = { listeners: {} };
     const win = { addEventListener: (n, f) => { (t.listeners[n] = t.listeners[n] || []).push(f); } };
@@ -168,6 +172,59 @@ function world(mockOpts) {
     B.O.save(); // B's copy still says fails 0
     const q = W.stored().queue.find((x) => x.clientScore === 200);
     ok(q && q.fails === 3 && q.retryAt >= ra.retryAt, 'CL P4: the merged run keeps the newer retry counters: ' + JSON.stringify(q));
+  }
+  // CM P3-1: T2 refreshes the shared sign-in while T1's account look-up is out; T1's look-up must not write the used tokens back
+  {
+    const W = world();
+    const held = []; let hold = false;
+    W.hook = async (u) => { if (hold && u.pathname === '/rest/v1/profiles') await new Promise((r) => held.push(r)); return null; };
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com');
+    hold = true; const T1 = W.tab(W.link()); await settle();
+    const T2 = W.tab('file:///g/index.html?online=local'); await settle();
+    W.deliver = false;
+    T2.O.st.session.exp = Date.now() + 10e3; await T2.O.refresh();
+    const fresh = W.stored().session.refresh;
+    hold = false; while (held.length) held.shift()(); await settle();
+    const st = W.stored().session;
+    ok(st && st.refresh === fresh && W.M.db.refresh.has(st.refresh) && T1.O.uid() !== '', 'CM P3-1: another tab\'s refreshed tokens stay stored after this tab\'s account look-up: ' + JSON.stringify({ same: st && st.refresh === fresh, uid: st && st.uid }));
+    W.deliver = true; T1.O.load(); T1.O.st.session.exp = Date.now() - 1;
+    await T1.O.authed('GET', '/auth/v1/user'); await settle();
+    ok(!!W.stored().session && T1.O.signedIn(), 'CM P3-1: the sign-in survives the next refresh');
+  }
+  // CM P3-2: storage full when a run is queued: it stays in this tab and is not dropped by the next save
+  {
+    const W = world();
+    W.hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? Promise.reject(new TypeError('Failed to fetch')) : null);
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    W.full = (k, v) => k === 'prism-descent-online' && v.includes('4242');
+    T1.O.submit(run(), 4242); await settle(); T1.O.save(); T1.O.save(); await settle();
+    const inMem = T1.O.st.queue.some((x) => x.clientScore === 4242);
+    W.full = null; T1.O.save();
+    ok(inMem && W.stored().queue.some((x) => x.clientScore === 4242), 'CM P3-2: a run that could not be stored is kept and stored once there is room: ' + JSON.stringify(T1.O.st.queue.map((x) => x.clientScore)));
+  }
+  // CM P3-3: A plays before the account is known and signs out; B signs in on the same device: A's run is not sent as B
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    let down = true; W.hook = async (u) => (down && u.pathname === '/auth/v1/user' ? resp(503, {}) : null);
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    T1.O.submit(run(), 555); await settle();
+    await T1.O.signOut(); await settle();
+    down = false;
+    await T0.O.requestLink('b@example.com'); const T2 = W.tab(W.link()); await settle(); await T2.O.flush(); await settle();
+    ok(!W.sent.some((x) => x.score === 555 && x.as === 'b@example.com'), 'CM P3-3: a signed-out player\'s unconfirmed run is not sent as the next player: ' + JSON.stringify(W.sent));
+    // with the account known at sign-out, the run stays that account's (sent when it signs in again), never B's
+    const W2 = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    const U0 = W2.tab('file:///g/index.html?online=local');
+    await U0.O.requestLink('a@example.com'); let down2 = true; W2.hook = async (u) => (down2 && u.pathname === '/auth/v1/user' ? resp(503, {}) : null);
+    const U1 = W2.tab(W2.link()); await settle();
+    U1.O.submit(run(), 556); await settle();
+    U1.O.st.session.uid = [...W2.M.db.users.values()].find((x) => x.email === 'a@example.com').id; // the look-up answered just before the sign-out
+    await U1.O.signOut(); await settle();
+    const q = W2.stored().queue.find((x) => x.clientScore === 556);
+    ok(!!q && !!q.uid && !!W2.M.db.users.get(q.uid) && W2.M.db.users.get(q.uid).email === 'a@example.com', 'CM P3-3: with the account known at sign-out, the run stays that account\'s: ' + JSON.stringify(q && { uid: q.uid }));
   }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -58,7 +58,8 @@ create table public.daily_scores (
 );
 create index daily_scores_board on public.daily_scores (day_key, score desc, verified_at);
 
--- ---- submission log for the rate limit (kept for a day)
+-- ---- submission log for the rate limit (a player's rows older than a day are removed at that player's next
+-- submission; an inactive player's last rows, at most 720, stay until then: pass CM b-P4)
 create table public.submit_log (
   user_id uuid not null references public.profiles (id) on delete cascade,
   at timestamptz not null default now()
