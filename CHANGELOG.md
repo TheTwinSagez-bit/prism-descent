@@ -4,6 +4,33 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.0] — 2026-12-18 — Online for every ranked mode
+
+The online features are now part of the main menu and the results screen, and every ranked mode has its own verified online board. Playing still needs no account, and the game still works offline; the standalone one-file copy stays offline. The game-logic revision changes (`SIM_REV` `34c1e894e6b8ee0b`) because ranked runs of every mode are now recorded. The course does not change (`COURSE_GEN` 1.9).
+
+### Added
+- **Main menu:** an account bar ("Playing as a guest" with **Sign in / Create account**, or the player's name with "Signed in · verified scores sync to any device"), a **Daily Challenge** button that starts today's run straight away, and an **Online leaderboards** button. The local board screen is renamed **Records** ("Records on this device"), and every online table carries an "Online · verified" tag.
+- **Username accounts, with no e-mail needed:** Create account takes a username and a password. The new `create-account` Edge Function makes a confirmed account under a reserved, undeliverable address (`<name>@players.prism-descent.invalid`), and the game then signs in with Supabase's password sign-in. Limits: 5 new accounts per caller address per hour and 200 per hour in total. This removes the public sign-in restriction, because Supabase's built-in mailer only sends to the project team. Sign-in by e-mail link stays available under "Use an e-mail link instead".
+- **Online boards for every ranked mode:** Classic, Hardcore, Rooftop, No-Jump, Precision, Time Trial (one board per duration), Weekly (one board per ISO week), plus the Daily as before. The new `submit-run` Edge Function re-plays each recording with the game's own logic and stores only its own score. Runs on a chosen seed (seed link, Same seed, Replay seed) are not sent. Guests can read every board; submitting needs an account.
+- **Results screen redesigned (every mode):**
+  - **Left:** final score, personal best on this device, **Restart** and **Main menu**.
+  - **Right, for ranked modes:** the online panel. It shows the run's status, the global rank once verified, the top 10, the player's highlighted row with the players just above and below, and the points needed to pass the next player. Guests get a Sign in / Create account button, and the run stays queued until they sign in.
+  - **Timing:** the panel loads in the background and refreshes itself after a verified submission. Restart never waits for it.
+  - **Offline:** with no connection the panel says so plainly. Only rows the server returned are shown.
+- **Cross-device sync:** the new `my_scores()` function returns the signed-in player's verified bests and ranks (every mode board, and the Daily for the last 14 days). They load on sign-in, at start-up and after a submission, and appear under Account.
+
+### Fixed
+- Space on the main menu (desktop) started a run before the account bar existed. With the bar, the browser focused the bar's button first, so Space opened the account screen. Play keeps the first focus again (found by CI's deploy test).
+
+### Verified
+- **Live project** (HTTPS from the development container): `tools/live-check.js` passed 39/39. It now creates its own throwaway username account through `create-account`. Covered:
+  - Accounts: a duplicate name in another case is refused (409), and a bad name answers 400.
+  - Submissions: Daily, Classic, Time Trial 60 s and this week's Weekly runs each verified at the local verifier's score and shown on the public board. Bad seeds and unranked modes are refused, and a missing token answers 401.
+  - Security: players cannot write mode scores or read the score tables.
+  - Sync and deletion: `my_scores` returned every board for the signed-in player (what a second device sees). Deleting the account removed its scores.
+  - Clean-up: the database was left empty afterwards.
+- **Not verified here:** real phones (no device in this environment) and the owner's own cross-device check.
+
 ## [1.16.1] — 2026-12-18 — Online leaderboard switched on
 
 The owner set the project's sign-in Site URL and redirect URL, so the online Daily leaderboard is now on in the published game (`ONLINE_CONFIG`: the project URL and its publishable key, both public by design). Settings → Online offers sign-in by e-mail link; Leaderboards → Daily shows the online board. Playing needs no account, and the game behaves as before when offline; the standalone one-file copy stays offline. Game logic unchanged (`SIM_REV` `77f4130726e60e29`, the server's).

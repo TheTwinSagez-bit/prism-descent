@@ -19,6 +19,19 @@ ca-central-1). Set up through the Supabase connector, with no paid feature and n
   publishable key since 1.16.1, so online play is on in the published game (verified in a real browser against the
   project: CHANGELOG 1.16.1).
 
+### 1.17.0 (2026-12-18)
+- Migrations `mode_boards_accounts` (`mode_scores`, the public `mode_board` view, `record_mode_score`, `signup_log`,
+  `allow_signup`, `my_scores`) and `name_new_account` applied.
+- Edge Functions:
+  - `submit-run` version 1 (new, `verify_jwt` on) and `submit-daily` version 3 import `_shared/game.mjs` from commit
+    `d8320e3c270527f586b95a91d912abe03522c11d` (sha256 `582a962a…ac3c`, checked byte-identical to the build).
+  - `create-account` version 3 is deployed with **`verify_jwt` off** on purpose: players call it before they have an
+    account. It checks the name and password itself and is rate-limited per hashed caller address and in total.
+  - `delete-account` version 2 carries the updated handlers.
+- `tools/live-check.js` makes its own account (`LIVE_USER`) and passed 39/39 (CHANGELOG 1.17.0).
+- Step 2 below (custom SMTP) is no longer needed for players: username accounts send no e-mail. It only matters for
+  the optional e-mail-link sign-in.
+
 ### Owner steps still needed (the connector cannot change Auth settings)
 1. ✅ (owner, 2026-12-18) **Dashboard → Authentication → URL Configuration:** Site URL `https://thetwinsagez-bit.github.io/prism-descent/`, and
    add the same address under Redirect URLs. Then tell Claude: it fills `ONLINE_CONFIG` (project URL and the

@@ -5,6 +5,11 @@ Status: ⬜ open · 🔧 in progress · ✅ fixed (with the test that guards it)
 
 Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/saves and rendering/audio, plus my own screenshot review. "Evidence" is what was measured or observed.
 
+## Online limits (1.17.0, by design)
+- Username accounts have no password reset (they have no e-mail address). A forgotten password means a new account. Documented on the account screen.
+- The server re-plays every run, but it cannot prove that an endless-mode seed was chosen at random: a player could practise one course in a seeded run and then submit a ranked run of the same seed if they draw it. The Daily and Weekly are the same course for everyone and are not affected.
+- The standalone one-file copy stays offline.
+
 ## P0
 | # | Issue | Evidence | Status |
 |---|---|---|---|

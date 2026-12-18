@@ -1,8 +1,8 @@
 // Live end-to-end check of the online leaderboard against a Supabase project (server/supabase/README.md). Not part of
-// the automated suite: it needs the network and a throwaway account. Create the account first (SQL editor or the
-// Supabase connector: a confirmed e-mail user with a password, an address under example.invalid), then:
-//   LIVE_URL=https://<ref>.supabase.co LIVE_KEY=sb_publishable_... LIVE_EMAIL=<address> LIVE_PW_FILE=<file> node tools/live-check.js
-// The password is read from a file (never an argument). The last check deletes the account through delete-account,
+// the automated suite: it needs the network and a throwaway account. The check makes the account itself through
+// create-account (1.17), with a username and a password read from a file (never an argument):
+//   LIVE_URL=https://<ref>.supabase.co LIVE_KEY=sb_publishable_... LIVE_USER=<username> LIVE_PW_FILE=<file> node tools/live-check.js
+// (LIVE_EMAIL=<address> instead of LIVE_USER signs in to an existing e-mail account and makes none.) The last check deletes the account through delete-account,
 // which also removes its scores. Recordings are made here with the game's own logic, for today's UTC day.
 'use strict';
 const { execFileSync } = require('child_process');
@@ -10,15 +10,16 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const { load } = require(ROOT + '/tests/lib');
-const { makeVerifier } = require(ROOT + '/server/verify');
+const { makeVerifier, makeRunVerifier } = require(ROOT + '/server/verify');
 const { simRev } = require('./simrev');
-const URL0 = process.env.LIVE_URL, PK = process.env.LIVE_KEY, EMAIL = process.env.LIVE_EMAIL;
+const URL0 = process.env.LIVE_URL, PK = process.env.LIVE_KEY, USER = process.env.LIVE_USER;
+const EMAIL = process.env.LIVE_EMAIL || (USER ? USER.toLowerCase() + '@players.prism-descent.invalid' : '');
 const DRY = process.env.LIVE_DRY === '1'; // LIVE_DRY=1: only make and check the recordings, no request
-if (!DRY && (!URL0 || !PK || !EMAIL || !process.env.LIVE_PW_FILE)) { console.log('set LIVE_URL, LIVE_KEY, LIVE_EMAIL and LIVE_PW_FILE'); process.exit(2); }
+if (!DRY && (!URL0 || !PK || !EMAIL || !process.env.LIVE_PW_FILE)) { console.log('set LIVE_URL, LIVE_KEY, LIVE_USER (or LIVE_EMAIL) and LIVE_PW_FILE'); process.exit(2); }
 const G = load(), DAY = new Date().toISOString().slice(0, 10), SIM = simRev();
 const S = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
-function record(seed, maxSteps) {
-  const run = G.createRun('daily', S, null, { day: DAY }), st = run.st, ev = [], fx = [], rng = G.RNG(seed);
+function record(seed, maxSteps, mode = 'daily', courseSeed = null, opts = { day: DAY }, settings = S) {
+  const run = G.createRun(mode, settings, courseSeed, opts), st = run.st, ev = [], fx = [], rng = G.RNG(seed);
   const out = ['*' + String.fromCharCode(0x30 + 20, 0x30 + 3)];
   for (let i = 0; i < maxSteps && st.alive; i++) {
     const jump = G.Bot.wantJump(st, run.P) || rng.next() < 0.004;
@@ -46,6 +47,12 @@ function req(method, path, body, headers = {}) {
   return { status: +st, data, t: +t };
 }
 const pw = fs.readFileSync(process.env.LIVE_PW_FILE, 'utf8').trim();
+if (USER) {
+  const c = req('POST', '/functions/v1/create-account', { username: USER, password: pw }, { apikey: PK });
+  ok(c.status === 200 && c.data.ok, 'create-account without signing in: ' + c.status + ' ' + JSON.stringify(c.data));
+  ok(req('POST', '/functions/v1/create-account', { username: USER.toUpperCase(), password: pw }, { apikey: PK }).status === 409, 'the same name in another case: 409');
+  ok(req('POST', '/functions/v1/create-account', { username: 'a b', password: pw }, { apikey: PK }).status === 400, 'bad username: 400');
+}
 const tk = req('POST', '/auth/v1/token?grant_type=password', { email: EMAIL, password: pw }, { apikey: PK });
 ok(tk.status === 200 && tk.data.access_token, 'password sign-in for the throwaway account: ' + tk.status);
 const A = { apikey: PK, authorization: 'Bearer ' + tk.data.access_token };
@@ -79,6 +86,33 @@ const ds = req('GET', '/rest/v1/daily_scores?select=*', undefined, A); ok(ds.sta
 ok(req('POST', '/rest/v1/daily_scores', { user_id: claims.sub, day_key: DAY, score: 999999, dist: 1, time_s: 1, gen: R.gen, inputs_hash: 'x' }, A).status >= 400, 'players cannot insert scores');
 ok(req('POST', '/rest/v1/rpc/record_daily_score', { p_user: claims.sub, p_day: DAY, p_score: 999999, p_dist: 1, p_time: 1, p_gen: R.gen, p_version: 'x', p_hash: 'x', p_flagged: false }, A).status >= 400, 'players cannot call record_daily_score');
 ok(req('POST', '/rest/v1/rpc/allow_submit', { p_user: claims.sub, p_limit: 999 }, A).status >= 400, 'players cannot call allow_submit');
+// every other ranked mode (1.17): its own board, verified by submit-run
+const SEED = 'K7M2P9QX', WEEK = G.isoWeekKey(new Date());
+const T60 = JSON.parse(JSON.stringify(S)); T60.timeTrial = 60;
+const M = [
+  { mode: 'classic', board: 'classic', seed: SEED, rec: record(21, 6000, 'classic', SEED, {}) },
+  { mode: 'timetrial', board: 'timetrial-60', seed: SEED, tt: 60, rec: record(22, 7200, 'timetrial', SEED, {}, T60) },
+  { mode: 'weekly', board: 'weekly-' + WEEK, week: WEEK, rec: record(23, 6000, 'weekly', null, { week: WEEK }) },
+];
+const VR = makeRunVerifier(G);
+for (const m of M) {
+  const body = { mode: m.mode, seed: m.seed, tt: m.tt, week: m.week, gen: R.gen, sim: SIM, version: R.version, inputs: m.rec.inputs, clientScore: m.rec.score };
+  const local = VR(Object.assign({}, body, { sim: G.SIM_REV }));
+  x = req('POST', '/functions/v1/submit-run', body, A);
+  ok(local.ok && x.status === 200 && x.data.board === m.board && x.data.score === local.score && x.data.score === m.rec.score && x.data.rank >= 1,
+    m.board + ': verified ' + JSON.stringify(x.data) + ' (here ' + m.rec.score + ') in ' + x.t + 's');
+  const mb = req('GET', '/rest/v1/mode_board?board=eq.' + m.board + '&gen=eq.' + R.gen + '&order=score.desc&limit=50&select=display_name,score', undefined, { apikey: PK });
+  ok(mb.status === 200 && mb.data.some((r) => r.score === m.rec.score), m.board + ': guest board shows it: ' + JSON.stringify(mb.data));
+}
+ok(req('POST', '/functions/v1/submit-run', { mode: 'classic', seed: 'bad', gen: R.gen, sim: SIM, inputs: M[0].rec.inputs, clientScore: 1 }, A).status === 422, 'submit-run: bad seed 422');
+ok(req('POST', '/functions/v1/submit-run', { mode: 'zen', seed: SEED, gen: R.gen, sim: SIM, inputs: M[0].rec.inputs, clientScore: 1 }, A).status === 422, 'submit-run: unranked mode 422');
+ok(req('POST', '/functions/v1/submit-run', { mode: 'classic', seed: SEED, gen: R.gen, sim: SIM, inputs: M[0].rec.inputs, clientScore: 1 }, { apikey: PK }).status === 401, 'submit-run without a token: 401');
+ok(req('POST', '/rest/v1/rpc/record_mode_score', { p_user: claims.sub, p_board: 'classic', p_gen: R.gen, p_score: 999999, p_dist: 1, p_time: 1, p_seed: SEED, p_version: 'x', p_hash: 'x', p_flagged: false }, A).status >= 400, 'players cannot call record_mode_score');
+ok(req('GET', '/rest/v1/mode_scores?select=*', undefined, A).status >= 400, 'mode_scores is not readable signed in');
+const my = req('POST', '/rest/v1/rpc/my_scores', {}, A);
+ok(my.status === 200 && M.every((m) => my.data.some((r) => r.board === m.board && r.score === m.rec.score)) && my.data.some((r) => r.board === DAY),
+  'my_scores (another device signing in sees them): ' + JSON.stringify(my.data));
+ok(req('POST', '/rest/v1/rpc/my_scores', {}, { apikey: PK }).status >= 400, 'my_scores needs a session');
 // own profile: read and rename
 const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=display_name', { display_name: 'E2E Check' }, Object.assign({ prefer: 'return=representation' }, A));
 ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
@@ -88,5 +122,7 @@ x = req('POST', '/functions/v1/delete-account', {}, A);
 ok(x.status === 200 && x.data.ok, 'delete-account: ' + JSON.stringify(x.data));
 const b2 = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&select=display_name', undefined, { apikey: PK });
 ok(b2.status === 200 && !b2.data.some((r) => r.display_name === 'E2E Check'), 'scores gone from the board after deletion');
+const b3 = req('GET', '/rest/v1/mode_board?board=eq.classic&select=display_name', undefined, { apikey: PK });
+ok(b3.status === 200 && !b3.data.some((r) => r.display_name === 'E2E Check'), 'mode scores gone after deletion');
 console.log(`live-check: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
