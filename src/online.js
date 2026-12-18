@@ -428,8 +428,12 @@ const Online = {
         // the new one with no timer (pass CG b7)
         const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
           || Online.st.queue.find((x) => x.day === e.day && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
-        if (r && r.status >= 500 && !(r.data && r.data.retry)) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; } // an outage (retry: true) never gives the run up (pass CD b-L2)
-        if (!r || (r.status >= 500 && (e.fails < Online.MAX_FAILS || (r.data && r.data.retry))) || r.status === 429 || r.status === 0) { // retried later, after a wait
+        // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
+        // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any
+        // other 5xx from the gateway or runtime (502/503/504 pages, a boot error during a redeploy: pass CO b-2)
+        const counted = !!r && (r.status === 546 || (r.status === 500 && !!r.data && typeof r.data === 'object' && typeof r.data.error === 'string' && !r.data.retry));
+        if (counted) { e.fails = cur.fails = (Number(cur.fails) || 0) + 1; }
+        if (!r || (r.status >= 500 && (!counted || e.fails < Online.MAX_FAILS)) || r.status === 429 || r.status === 0) { // retried later, after a wait
           cur.tries = (Number(cur.tries) || 0) + 1; cur.retryAt = Date.now() + Online.backoff(cur.tries); cur.net = !r || r.status === 0;
           if (R[e.day]) { R[e.day].status = 'queued'; delete R[e.day].wait; }
           break;

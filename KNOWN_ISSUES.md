@@ -369,6 +369,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | Developer tool "Spawn next": with towers on the track is generated 340 m further ahead, so a forced segment arrives later (pass CD a-P4-3) | developer tool only | open |
 | Online board at 375–390 px: a 12-character name with " (you)" and a score of 1,000,000 or more pushes the score column out of view (pass CD b-P4-3) | scrolls sideways; realistic Daily scores fit | open (latent) |
 | `tests/layout.js` does not check horizontal reach inside `.scroll` boxes, so column clipping in scrolling tables is not caught (pass CD b) | test gap | open |
+| A platform outage (gateway 502/503/504, a boot error during a redeploy) gave up queued runs after four answers (pass CO b-2, latent P3) | only once the board is live | ✅ 1.16.0: only the function's own error on a run, or the 546 resource limit, counts toward giving it up |
 | `serve.ts` (Edge Function wrapper) is only type-checked (Deno) in the automated tests | ✅ 1.16.0: executed live (401/400/409/422/200 paths, deletion); `serverKey` is unit-tested under Deno |
 | A board already on screen is not refreshed after a submission (the next opening fetches it) (pass CB b-L10) | latent | documented in ONLINE_LEADERBOARD.md |
 | All drawn towers change shape together at a biome blend, as the skyline does (pass CB a-P4-3) | cosmetic | accepted |

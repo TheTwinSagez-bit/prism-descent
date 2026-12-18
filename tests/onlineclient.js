@@ -26,7 +26,7 @@ const fetchMock = async (url, o) => {
   if (hook) { const x = await hook(u, o, h); if (x) return x; }
   if (u.pathname === '/functions/v1/submit-daily') {
     submits.push({ auth: h.authorization, body: JSON.parse(o.body) });
-    if (failSubmits > 0) { failSubmits--; return { status: 503, text: async () => '{"error":"busy"}' }; }
+    if (failSubmits > 0) { failSubmits--; return { status: 500, text: async () => '{"error":"server error"}' }; } // the function's own failure
   }
   const r = M.handle(o.method, u.pathname + u.search, h, o.body || '');
   return { status: r.status, text: async () => r.body || '' };
@@ -162,7 +162,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   const H = tab('file:///g/index.html?online=local'); await settle();
   ok(G.O.signedIn() && H.O.signedIn(), 'F2: both tabs signed in');
   const waiting = [], release = () => { while (waiting.length) waiting.shift()(); }; submits = [];
-  hook = async (u, o) => { if (u.pathname !== '/functions/v1/submit-daily') return null; submits.push(1); await new Promise((r) => waiting.push(r)); H.O.save(); return resp(503, { error: 'busy' }); };
+  hook = async (u, o) => { if (u.pathname !== '/functions/v1/submit-daily') return null; submits.push(1); await new Promise((r) => waiting.push(r)); H.O.save(); return resp(500, { error: 'server error' }); };
   G.O.submit(run(), 1700); await settle();
   await Promise.race([H.O.flush(), settle()]); await settle(); // (does not wait for a request it should not have made)
   ok(submits.length === 1, 'F2: the other tab does not send the same run while it is out: ' + submits.length);
@@ -444,6 +444,16 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(500, { error: 'server error' })) : null);
     for (let k = 0; k < 6; k++) { due(R); await R.O.flush(); }
     ok(R.O.st.queue.length === 0 && R.O.results[today()].status === 'rejected', 'CD L2: repeated server errors still give the run up: ' + R.O.results[today()].status);
+    // pass CO b-2: the platform's own error answers (gateway pages, a boot error during a redeploy) are outages too; the
+    // resource-limit answer (546) is about this run and counts
+    submits = [];
+    hook = async (u) => (u.pathname !== '/functions/v1/submit-daily' ? null : (submits.push(1), [{ status: 502, text: async () => '<html>Bad Gateway</html>' }, resp(503, { message: 'Service Unavailable' }), resp(504, {}), resp(500, { msg: 'boot error' })][submits.length % 4]));
+    R.O.submit(run(), 6); await settle();
+    for (let k = 0; k < 8; k++) { due(R); await R.O.flush(); }
+    ok(submits.length === 9 && R.O.st.queue.length === 1 && R.O.st.queue[0].fails === 0 && R.O.results[today()].status === 'queued', `CO b-2: still waiting after ${submits.length} platform errors: ` + JSON.stringify([R.O.st.queue.map((x) => x.fails), R.O.results[today()]]));
+    hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (submits.push(1), resp(546, { code: 'WORKER_LIMIT' })) : null);
+    for (let k = 0; k < 6; k++) { due(R); await R.O.flush(); }
+    ok(R.O.st.queue.length === 0 && R.O.results[today()].status === 'rejected', 'CO b-2: the resource-limit answer still gives the run up: ' + R.O.results[today()].status);
     hook = null; for (const t of tabs) { t.listeners = {}; }
   }
   // pass CD b-L3: signing out from a tab whose copy of the session is older (it missed a storage event) still signs out
