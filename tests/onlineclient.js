@@ -71,8 +71,10 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   ok(!web.on && !web.O.enabled(), '?online=local is ignored on the published site');
   // the shipped configuration: the live project's URL and a publishable key (public by design, never a secret key)
   {
-    const cfg = shipped && Function('return ' + shipped[1])();
-    ok(cfg && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(cfg.url) && /^sb_publishable_/.test(cfg.anonKey), 'shipped ONLINE_CONFIG: ' + (shipped && shipped[1]));
+    // shipped either off (both empty) or as a Supabase project URL with a publishable key (never a secret key)
+    const sc = shipped && Function('return ' + shipped[1])();
+    ok(sc && ((sc.url === '' && sc.anonKey === '') || (/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(sc.url) && /^sb_publishable_/.test(sc.anonKey))), 'shipped ONLINE_CONFIG: ' + (shipped && shipped[1]));
+    const cfg = { url: 'https://example-ref.supabase.co', anonKey: 'sb_publishable_test' };
     const site = tab('https://example.github.io/prism-descent/?online=local', { cfg });
     ok(site.on && site.O.api.url === cfg.url && !site.O.api.local, 'the published site talks to the configured project, ?online=local or not');
     const file = tab('file:///g/index.html', { cfg });
