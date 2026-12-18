@@ -2394,6 +2394,29 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const bad = await page.evaluate(() => { const q = [0, 0, 0]; let n = 0; for (let i = 0; i < 4000; i++) { Render._streakSpawn(q, i % 2 === 0); if (!(q[1] >= 1.5 || Math.abs(q[0]) >= 14) || q[2] > -2) n++; } return n; });
     ok(bad === 0, bad + ' of 4000 streaks start over the track');
   });
+  // streaks were GL lines, one device pixel wide at any pixel ratio, so a 2x phone screen showed them half as thick
+  // and faint; they are ribbons of a fixed CSS width now. Measured as the streaks' added light per CSS pixel area at
+  // twice the pixel ratio (Render.autoScale doubles it in this page) against the normal ratio (fails on 764d7b4: 0.64)
+  await t('speed streaks are as visible on a high-density screen as on a normal one (backlog: streak visibility)', async () => {
+    const r = await ev(() => {
+      const G = Save.data.settings.gfx; Save.data.settings.tutorialDone = true; G.preset = 'medium'; Main.applySettings();
+      const a0 = Render.autoScale, out = {};
+      for (const k of [1, 2]) {
+        Render.autoScale = a0 * k; Render.resize();
+        Main.startRun('classic', { instant: true, seed: 'STREAK-W' }); Main.run.invincible = true;
+        for (let i = 0; i < 90; i++) { if (Main.state === 'paused') Main.resume(); Main.run.st.vs = 78; Main.update(1 / 60); }
+        const R = Render.renderer, pr = R.getPixelRatio(), w = Math.round(Render.W * pr), h = Math.round(Render.H * pr);
+        const T = new THREE.WebGLRenderTarget(w, h), px = () => { const a = new Uint8Array(w * h * 4); R.setRenderTarget(T); R.render(Render.scene, Render.camera); R.readRenderTargetPixels(T, 0, 0, w, h, a); R.setRenderTarget(null); return a; };
+        const on = px(); Render.streaks.mesh.visible = false; const off = px(); Render.streaks.mesh.visible = true; T.dispose();
+        let sum = 0; for (let i = 0; i < on.length; i += 4) sum += Math.max(0, on[i] + on[i + 1] + on[i + 2] - off[i] - off[i + 1] - off[i + 2]);
+        out[k] = { pr, light: Math.round(sum / (pr * pr)) };
+      }
+      Render.autoScale = a0; Render.resize(); Main.endRun('time');
+      out.ratio = +(out[2].light / Math.max(1, out[1].light)).toFixed(2); return out;
+    });
+    ok(r[1].light > 1000, 'streaks drawn at the normal pixel ratio ' + JSON.stringify(r));
+    ok(r.ratio >= 0.85 && r.ratio <= 1.6, 'streak light per CSS pixel area at 2x vs 1x pixel ratio: ' + JSON.stringify(r));
+  });
   await t('speed streaks: only at high speed, never with reduced motion or on Ultra Low (refinement C2)', async () => {
     const r = await ev(() => {
       const G = Save.data.settings.gfx; Save.data.settings.tutorialDone = true;

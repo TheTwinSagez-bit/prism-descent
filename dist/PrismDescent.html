@@ -3651,21 +3651,33 @@ const Render = {
   // one draw call, 2 vertices each; off with reduced motion, on Ultra Low and while the speed is low
   streaks: null, streakOK: false,
   _buildStreaks() {
-    const N = 36, pos = new Float32Array(N * 6), al = new Float32Array(N * 2);
+    // each streak is a thin ribbon widened in screen space (4 vertices, 2 triangles), not a GL line: lines are one
+    // device pixel wide everywhere, so on a 2x phone screen they were half as thick and faint (backlog: streak visibility)
+    const N = 36, pa = new Float32Array(N * 12), pb = new Float32Array(N * 12), cr = new Float32Array(N * 8), idx = [];
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('a', new THREE.BufferAttribute(al, 1));
-    for (let i = 0; i < N; i++) { al[i * 2] = 0; al[i * 2 + 1] = 1; } // the tail fades out, the head is bright
+    for (let i = 0; i < N; i++) {
+      for (let k = 0; k < 4; k++) { cr[(i * 4 + k) * 2] = k >> 1; cr[(i * 4 + k) * 2 + 1] = k & 1 ? 1 : -1; } // along (0 tail, 1 head), side
+      const v = i * 4; idx.push(v, v + 1, v + 2, v + 2, v + 1, v + 3);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pa, 3).setUsage(THREE.DynamicDrawUsage)); // the tail
+    geo.setAttribute('pB', new THREE.BufferAttribute(pb, 3).setUsage(THREE.DynamicDrawUsage)); // the head
+    geo.setAttribute('cr', new THREE.BufferAttribute(cr, 2));
+    geo.setIndex(idx);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { c: { value: new THREE.Color() }, amt: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform vec3 c; uniform float amt; varying float vA; void main(){ gl_FragColor = vec4(c * amt * vA, 1.0); }',
+      uniforms: { c: { value: new THREE.Color() }, amt: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, hw: { value: 0.7 } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, // winding follows the streak's direction
+      vertexShader: `attribute vec3 pB; attribute vec2 cr; uniform vec2 res; uniform float hw; varying float vA; varying float vS;
+        void main(){ vA = cr.x; vS = cr.y;
+          vec4 a = projectionMatrix * modelViewMatrix * vec4(position, 1.0), b = projectionMatrix * modelViewMatrix * vec4(pB, 1.0);
+          vec2 d = (b.xy / b.w - a.xy / a.w) * res; float l = length(d); d = l > 1e-4 ? d / l : vec2(1.0, 0.0);
+          vec4 p = cr.x > 0.5 ? b : a; p.xy += vec2(-d.y, d.x) * cr.y * hw * 2.0 / res * p.w; gl_Position = p; }`,
+      fragmentShader: 'uniform vec3 c; uniform float amt; varying float vA; varying float vS; void main(){ gl_FragColor = vec4(c * amt * vA * (1.0 - vS * vS), 1.0); }',
     });
-    const mesh = new THREE.LineSegments(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 6;
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 6;
     Render.scene.add(mesh);
     const p = []; // per streak: camera-space x, y, z (z < 0 is ahead)
     for (let i = 0; i < N; i++) p.push(Render._streakSpawn([0, 0, 0], true));
-    Render.streaks = { mesh, mat, pos, p, N, amt: 0 };
+    Render.streaks = { mesh, mat, pa, pb, p, N, amt: 0 };
   },
   _streakSpawn(q, anywhere) {
     // above the camera's eye line, or low but well to the side: never over the track or the ball ahead (pass BZ a-1)
@@ -3688,19 +3700,25 @@ const Render = {
     const cam = Render.camera; cam.updateMatrixWorld();
     const m = cam.matrixWorld.elements, v = st.vs * dt, len = 1.5 + st.vs * 0.06;
     const active = Math.round(K.N * (0.4 + 0.6 * K.amt));
+    // ribbon width: 1.4 CSS pixels at any pixel ratio (the brightness falls off across it, so about as bright as the old line)
+    const pr = Render.renderer.getPixelRatio(); K.mat.uniforms.hw.value = 0.7 * pr;
+    K.mat.uniforms.res.value.set(Math.max(1, Render.W * pr), Math.max(1, Render.H * pr));
     for (let i = 0; i < K.N; i++) {
       const q = K.p[i];
       q[2] += v;
       if (q[2] > 1) Render._streakSpawn(q, false);
-      const o = i * 6;
-      if (i >= active) { for (let k = 0; k < 6; k++) K.pos[o + k] = 0; continue; }
+      const o = i * 12;
+      // both ends kept in front of the camera (a ribbon is widened after projection, which needs w > 0)
+      const zh = Math.min(q[2], -0.5), zt = q[2] - len;
+      if (i >= active || zt >= zh - 0.05) { K.pa.fill(0, o, o + 12); K.pb.fill(0, o, o + 12); continue; }
+      const x = q[0], y = q[1];
       for (let e = 0; e < 2; e++) {
-        const x = q[0], y = q[1], z = q[2] - (e ? 0 : len);
-        K.pos[o + e * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
-        K.pos[o + e * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
-        K.pos[o + e * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+        const z = e ? zh : zt, A = e ? K.pb : K.pa;
+        const wx = m[0] * x + m[4] * y + m[8] * z + m[12], wy = m[1] * x + m[5] * y + m[9] * z + m[13], wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+        for (let k = 0; k < 4; k++) { A[o + k * 3] = wx; A[o + k * 3 + 1] = wy; A[o + k * 3 + 2] = wz; }
       }
     }
+    K.mesh.geometry.attributes.pB.needsUpdate = true;
     K.mesh.geometry.attributes.position.needsUpdate = true;
   },
   _updRings(dt) {

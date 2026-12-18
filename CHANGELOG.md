@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [Unreleased]
+
+### Changed
+- **Speed streaks on high-density screens (backlog C2 🟡):** streaks were GL lines, which are one device pixel wide on every screen, so a 2x phone showed them half as thick and faint. They are now thin ribbons 1.4 CSS pixels wide with soft edges: about as bright as before on a normal screen and no fainter on a 2x one (a browser test measures their light per CSS pixel area at twice the pixel ratio: 0.5 of normal before, now within 0.85–1.6; software rendering, not checked on a phone).
+
 ## [1.15.0] — 2026-12-18 — Mid-ground towers
 
 Refinement item B2 (the review's "more detailed environments" and "stronger sense of speed"): the skyline is painted far away and travels with the camera, so nothing beside the track went past the player. Presentation only: courses, physics, scoring, replays and ranked verification are unchanged (replay and score goldens pass untouched).
