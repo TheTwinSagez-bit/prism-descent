@@ -2,8 +2,9 @@
 --   * mode_scores: the best verified run per player, board and course version for Classic, Hardcore, Time Trial (one
 --     board per duration), Rooftop, No-Jump, Precision and the Weekly Challenge (one board per ISO week). The Daily
 --     Challenge keeps its own table (daily_scores). Written only by the submit-run Edge Function after it re-plays the run.
---   * signup_log / allow_signup: the hourly limit on new username accounts (create-account Edge Function). Only a salted,
---     per-day hash of the caller's address is kept, and only for a day.
+--   * signup_log / allow_signup: the hourly limit on new username accounts (create-account Edge Function). Only a hash of the
+--     caller's address with the date is kept, and only for a day (not a secret salt: anyone who can read the database
+--     could test addresses against it, which is why only the server role can).
 --   * my_scores(): a signed-in player's own verified bests and ranks, so they follow the account to every device.
 
 create table public.mode_scores (

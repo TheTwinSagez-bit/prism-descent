@@ -15,3 +15,10 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+[functions.submit-run]
+verify_jwt = true
+
+# players call it before they have an account: the function checks the name and password itself and is rate-limited
+[functions.create-account]
+verify_jwt = false

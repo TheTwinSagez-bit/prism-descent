@@ -58,6 +58,8 @@ export function makeStore(url: string, serviceKey: string) {
     // a confirmed account (no e-mail is sent: the address is on a reserved, undeliverable domain), then its display name;
     // a name another player already shows (any case) undoes the account
     async createUser(email: string, password: string, name: string) {
+      // only this admin path accepts the reserved .invalid domain: Supabase Auth's public sign-up, e-mail-link and
+      // e-mail-change endpoints refuse such addresses (checked live and by tools/live-check.js each run, pass CP b-F1)
       const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
       if (error) {
         const code = String((error as { code?: string }).code || ''), st = Number((error as { status?: number }).status) || 0;
@@ -104,10 +106,12 @@ export function handlers(verify: (sub: any, now: number) => any = () => ({ ok: f
   return createHandlers(verifyRun ? { verify, verifyRun, store, hash: sha256 } : { verify, store, hash: sha256 });
 }
 
-// the caller's address as the platform's proxy reports it (the first x-forwarded-for entry); only used, hashed, for the
-// hourly limit on new accounts
+// the caller's address as the platform sets it, only used, hashed, for the hourly limit on new accounts. Measured on the
+// live project (pass CP b-F2): Cloudflare sets cf-connecting-ip (a client-sent one is refused) and Supabase
+// sb-forwarded-for; a client-sent x-forwarded-for is replaced, but it is only the last resort here
 export function callerIp(req: Request): string {
-  return (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64);
+  const h = req.headers;
+  return (h.get('cf-connecting-ip') || h.get('sb-forwarded-for') || (h.get('x-forwarded-for') || '').split(',')[0]).trim().slice(0, 64);
 }
 
 // reads the body as text, stopping as soon as it passes the cap: a chunked body without content-length is not read in

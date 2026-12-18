@@ -2213,6 +2213,20 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const row = [...M.db.modeScores.values()][0];
       ok(c.at === 'account' && c.back === 'results' && c.name === 'Racer_17' && c.res.status === 'sent' && c.res.score === r1.score && row && row.score === r1.score && row.board === 'classic' && /#1Yourglobalrank/.test(c.text.replace(/\s+/g, '')) && !/null/.test(c.text) && /Racer_17/.test(c.text) && /verified/.test(c.line),
         'created an account from the results; the run was verified at its own score and the ranking refreshed: ' + JSON.stringify([c, row && row.score]));
+      // the account screen opened from the results: C does not leave it, and a system back gesture returns to the results (pass CP a-F1/F2)
+      const bk = await p.evaluate(async () => {
+        // (pass CP b-F5) an online event keeps a focused chip button
+        const chipBtn = document.querySelector('#ui .res-online .acct-chip button'); chipBtn.focus(); Online.emit();
+        const kept = document.activeElement === chipBtn && chipBtn.isConnected;
+        chipBtn.click(); const open = UI.current;
+        const own = !!document.querySelector('#ui .acct-chip button'); // (b-F4) no Account button on the account screen itself
+        const c = Main.onAction('customize'); const afterC = UI.current;
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+        await new Promise((r) => setTimeout(r, 50));
+        return { open, c, afterC, back: UI.current, state: Main.state, kept, own };
+      });
+      ok(bk.open === 'account' && bk.afterC === 'account' && bk.back === 'results' && bk.state === 'over', 'account screen over the results: C stays, a back gesture returns to the results: ' + JSON.stringify(bk));
+      ok(bk.kept && !bk.own, 'the chip keeps focus through online events; no Account button on the account screen itself: ' + JSON.stringify(bk));
       // Restart never waits for the board: the board answers slowly, Restart is pressed at once
       slowBoard = 3000;
       const rs = await p.evaluate(async () => {
@@ -2222,6 +2236,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       slowBoard = 0;
       ok(rs.ms < 200 && ['playing', 'countdown'].includes(rs.state), 'Restart starts a run at once while the board is still loading: ' + JSON.stringify(rs));
       await p.evaluate(() => Main.quitToMenu());
+      // the account screen over a finished run with no way back (pass CP b-F4): Back leaves the run for the menu, never a menu over it
+      const rb = await play('c-b'); const bestC = Math.max(r1.score, rb.score);
+      const nb = await p.evaluate(() => { UI.openAccount(null); UI.back(); return { screen: UI.current, state: Main.state }; });
+      ok(nb.screen === 'menu' && nb.state === 'menu', 'Back from the account screen with no way back leaves the finished run: ' + JSON.stringify(nb));
       // the same account on a second device (a fresh browser profile): signed in by username, the same verified score
       const m2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       await m2.route('http://localhost:8787/**', async (route) => { const rq = route.request(), u = new URL(rq.url()); const r = M.handle(rq.method(), u.pathname + u.search, rq.headers(), rq.postData() || ''); await route.fulfill({ status: r.status, headers: r.headers, body: r.body }); });
@@ -2238,7 +2256,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           UI.show('menu'); const chip = document.querySelector('#ui .acct-chip').textContent;
           return { my: Online.my.classic, mine: (document.querySelector('#ui .my-scores') || {}).textContent, chip, local: Save.data.records.classic ? Save.data.records.classic.best : 0 };
         });
-        ok(d2.my && d2.my.score === r1.score && d2.my.rank === 1 && /Racer_17/.test(d2.chip) && /Signed in/.test(d2.chip) && d2.local === 0, 'a second device signed in by username sees the account and its verified score (and keeps its own local records): ' + JSON.stringify(d2));
+        ok(d2.my && d2.my.score === bestC && d2.my.rank === 1 && /Racer_17/.test(d2.chip) && /Signed in/.test(d2.chip) && d2.local === 0, 'a second device signed in by username sees the account and its verified score (and keeps its own local records): ' + JSON.stringify(d2));
       } finally { await m2.close(); }
       ok(perr.length === 0, 'no page errors: ' + JSON.stringify(perr));
     } finally { await m.close(); }

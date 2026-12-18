@@ -87,6 +87,7 @@ const UI = {
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
     if (c === 'tutorial') { UI.show('menu'); return; }
+    if (Main.state === 'over') { Main.quitToMenu(); return; } // never a menu over a finished run (pass CP b-F4)
     if (c && c !== 'menu' && Main.state !== 'playing') UI.show('menu');
   },
   // a back/close header used by most screens
@@ -761,13 +762,18 @@ const SCREENS = {
   onlineKeys() { return [localDateKey(), 'weekly-' + isoWeekKey(), 'classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision']; },
   // the account line: who is signed in, or a Sign in / Create account button (opens the account screen)
   accountChip(opts = {}) {
+    // rebuilt only when what it shows changes: every online event would otherwise replace a focused button (pass CP b-F5,
+    // the rule of pass W); on the account screen itself it has no Account button (it would lose the way back, pass CP b-F4)
     const box = el('div', { class: 'acct-chip', role: 'status' });
+    let shown = null;
     return SCREENS.live(box, () => {
+      const key = JSON.stringify([Online.enabled(), Online.signedIn(), Online.st.name || '', !!Online.uid()]);
+      if (key === shown) return; shown = key;
       if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
-          el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account'));
+          opts.here ? null : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account'));
       } else {
         box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
@@ -817,7 +823,7 @@ const SCREENS = {
     };
     const fill = () => {
       if (!Online.enabled()) { body.replaceChildren(el('p', { text: 'Online play is not available in this copy of the game (the one-file download, or a page opened from disk). Use the published game page to sign in. Playing never needs an account.' })); return; }
-      if (Online.signedIn()) { body.replaceChildren(SCREENS.accountChip(), SCREENS.onlinePanel(), SCREENS.myScores()); return; }
+      if (Online.signedIn()) { body.replaceChildren(SCREENS.accountChip({ here: true }), SCREENS.onlinePanel(), SCREENS.myScores()); return; }
       body.replaceChildren(el('p', { text: 'Optional. An account puts your runs on the online leaderboards; playing never needs one. The server re-plays your recorded inputs to verify every score, so only verified scores are ranked.' }), ...form());
       if (!Input.isTouch()) setTimeout(() => { const u = $('#acct-user'); if (u && UI.current === 'account') UI.focus(u); }, 40);
     };
@@ -889,7 +895,7 @@ const SCREENS = {
       name = null; queued = null;
       const kids = [el('p', { class: 'small muted', text: 'An account is used only for the online leaderboards; playing never needs one. The server re-plays your recorded inputs to verify each score, so only verified scores are ranked. Re-playing stops forged scores; it cannot tell a flawless bot from a player.' })];
       if (!Online.signedIn()) {
-        kids.push(el('div', { class: 'row' }, el('button', { class: 'btn primary', id: 'online-signin', onclick: () => UI.openAccount() }, 'Sign in / Create account')));
+        kids.push(el('div', { class: 'row' }, el('button', { class: 'btn primary', id: 'online-signin', onclick: () => { const at = UI.current; UI.openAccount(at === 'settings' ? () => UI.show('settings', { tab: 'online' }) : null); } }, 'Sign in / Create account')));
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
@@ -1066,7 +1072,7 @@ const SCREENS = {
     return UI.wide('Credits',
       el('p', null, el('b', null, 'Prism Descent'), ` v${VERSION}`),
       el('p', { text: 'Designed and developed by TheTwinSagez.' }),
-      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets or trackers.' + (Online.enabled() ? ' An account is used only for the optional online Daily leaderboard.' : ' No accounts.') }), // (pass CF b-F6)
+      el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets or trackers.' + (Online.enabled() ? ' An account is used only for the optional online leaderboards.' : ' No accounts.') }), // (pass CF b-F6)
       el('p', { class: 'small muted', text: 'An original arcade game in the endless-downhill genre.' }));
   },
   pause() {

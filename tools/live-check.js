@@ -52,6 +52,13 @@ if (USER) {
   ok(c.status === 200 && c.data.ok, 'create-account without signing in: ' + c.status + ' ' + JSON.stringify(c.data));
   ok(req('POST', '/functions/v1/create-account', { username: USER.toUpperCase(), password: pw }, { apikey: PK }).status === 409, 'the same name in another case: 409');
   ok(req('POST', '/functions/v1/create-account', { username: 'a b', password: pw }, { apikey: PK }).status === 400, 'bad username: 400');
+  // usernames cannot be taken around create-account: Supabase Auth's public endpoints refuse the reserved domain (pass CP b-F1)
+  const squat = 'sq' + USER.toLowerCase().slice(-8) + '@players.prism-descent.invalid';
+  // (400 email_address_invalid; 429 while the project's e-mail send limit is used up: either way nothing is created)
+  const su = req('POST', '/auth/v1/signup', { email: squat, password: pw }, { apikey: PK }).status;
+  const ot = req('POST', '/auth/v1/otp', { email: squat, create_user: true }, { apikey: PK }).status;
+  const si = req('POST', '/auth/v1/token?grant_type=password', { email: squat, password: pw }, { apikey: PK }).status;
+  ok((su === 400 || su === 429) && (ot === 400 || ot === 429) && si === 400, 'public sign-up and e-mail link refuse the reserved domain, and no account exists: ' + [su, ot, si].join(' '));
 }
 const tk = req('POST', '/auth/v1/token?grant_type=password', { email: EMAIL, password: pw }, { apikey: PK });
 ok(tk.status === 200 && tk.data.access_token, 'password sign-in for the throwaway account: ' + tk.status);
@@ -117,6 +124,8 @@ ok(req('POST', '/rest/v1/rpc/my_scores', {}, { apikey: PK }).status >= 400, 'my_
 const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=display_name', { display_name: 'E2E Check' }, Object.assign({ prefer: 'return=representation' }, A));
 ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player-ABCDEF12' }, A).status >= 400, 'reserved default name refused');
+const em = req('PUT', '/auth/v1/user', { email: 'grab' + USER.toLowerCase().slice(-6) + '@players.prism-descent.invalid' }, A);
+ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path
 x = req('POST', '/functions/v1/delete-account', {}, A);
 ok(x.status === 200 && x.data.ok, 'delete-account: ' + JSON.stringify(x.data));

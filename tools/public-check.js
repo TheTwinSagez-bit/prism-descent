@@ -55,7 +55,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
       for (let i = 0; i < 400 && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
       return { at, back: UI.current, name: Online.st.name, res: Object.assign({}, Online.results.classic), text: ((document.querySelector('#ui .res-online') || {}).textContent || '').slice(0, 400) };
     }, [USER, PW]);
-    ok(c.at === 'account' && c.back === 'results' && c.name === USER && c.res.status === 'sent' && c.res.score === r1.score && /Your global rank/.test(c.text) && c.text.includes(USER),
+    ok(c.at === 'account' && c.back === 'results' && c.name === USER && c.res.status === 'sent' && c.res.score === r1.score && /Your global rank/.test(c.text) && c.text.includes(USER + ' (you)'),
       'account created from the results on the public site; run verified by the server at its own score and ranked: ' + JSON.stringify({ at: c.at, back: c.back, res: c.res, text: c.text }));
     // Restart at once
     const rs = await p.evaluate(() => { Online.boards = {}; UI.show('results', { run: Main.run, sum: Main.lastSummary }); const t0 = performance.now(); document.querySelector('#res-retry').click(); return { ms: Math.round(performance.now() - t0), state: Main.state }; });
@@ -63,8 +63,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     await p.evaluate(() => Main.quitToMenu());
     // Daily, signed in
     const r2 = await play(p, 'daily', 'pub-d');
-    const d = await p.evaluate(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 400 && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50); return { res: Object.assign({}, Online.results[Online.today ? Online.today() : new Date().toISOString().slice(0, 10)] || {}), text: ((document.querySelector('#ui .res-online') || {}).textContent || '').slice(0, 300) }; });
-    ok(/Your global rank/.test(d.text) && d.text.includes(USER), 'Daily run verified and ranked on the public site (score ' + r2.score + '): ' + JSON.stringify(d));
+    const d = await p.evaluate(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 400 && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50); return { res: Object.assign({}, Online.results[localDateKey()] || {}), text: ((document.querySelector('#ui .res-online') || {}).textContent || '').slice(0, 300) }; });
+    ok(d.res.status === 'sent' && d.res.score === r2.score && /Your global rank/.test(d.text) && d.text.includes(USER + ' (you)'), 'Daily run verified and ranked on the public site (score ' + r2.score + '): ' + JSON.stringify(d));
     await p.evaluate(() => Main.quitToMenu());
     const chip = await p.evaluate(() => document.querySelector('#ui .acct-chip').textContent);
     ok(chip.includes(USER) && /Signed in/.test(chip), 'menu shows the name and account status: ' + chip);

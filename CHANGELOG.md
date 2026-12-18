@@ -4,6 +4,42 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.1] — 2026-12-18 — Review fixes (regression pass CP)
+
+Regression pass CP on 1.17.0 used two independent reviewers, who read every file in scope in full. It found no P0 or P1. Reviewer B raised three P2s, so the pass is not clean and the count of clean passes starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Deploy config and runbook (P2, latent):**
+  - `config.toml` and the server README listed only `submit-daily` and `delete-account`.
+  - A CLI deploy would have given `create-account` the gateway's JWT check, so every guest's Create account would have been refused.
+  - Following the release steps would never have redeployed `submit-run`, so every mode board would have answered "update" after the next logic change.
+  - Both now list all four functions, with `create-account` deployed with the JWT check off.
+- **Per-address limit on new accounts (reported P2; checked live, not exploitable):**
+  - The function took the caller address from the first `X-Forwarded-For` entry.
+  - A probe on the live project showed that the platform replaces a client-sent `X-Forwarded-For` and refuses a client-sent `cf-connecting-ip`.
+  - It now prefers the platform's own headers (`cf-connecting-ip`, then `sb-forwarded-for`).
+- **Usernames taken around create-account (reported P2; checked live, not exploitable):**
+  - Supabase Auth's public sign-up and e-mail-link endpoints refuse the reserved `.invalid` addresses, and no row was created.
+  - An e-mail change onto them was refused as well.
+  - `tools/live-check.js` now checks all three on every run.
+  - A database trigger was tried as a second guard, but Supabase's admin path writes `app_metadata` after the insert, so the trigger refused `create-account` itself. It was removed within minutes, after the live check caught it; account creation failed in that window.
+- **Account screen opened from the results (P3, P4):**
+  - Android's back gesture now returns to the results instead of the menu.
+  - The C key no longer leaves for the studio.
+  - The account screen no longer has an "Account" button of its own, which used to lose the way back.
+  - Back with no way back now leaves the finished run properly, never a menu over it.
+  - The Settings → Online sign-in button returns to Settings.
+- **Account bar (P3):** it was rebuilt on every online event, which dropped the keyboard or gamepad focus and repeated screen-reader announcements. It now changes only when what it shows changes.
+- **Password fields (P3):** now styled like the other inputs, with touch-sized height.
+- **Minor (P4):**
+  - The credits mentioned only a Daily leaderboard.
+  - A migration comment called the sign-up address hash "salted".
+  - `tools/public-check.js` asserts the Daily result itself and the "(you)" row.
+
+### Verified
+- **Local suites:** unit 85, online 60, onlineclient 108, onlinerace 21, supabase 37 (Deno), supabase-sql 48, verify 31, replay 56.
+- **Browser:** the 1.17 test, with new checks for every fix above.
+
 ## [1.17.0] — 2026-12-18 — Online for every ranked mode
 
 The online features are now part of the main menu and the results screen, and every ranked mode has its own verified online board. Playing still needs no account, and the game still works offline; the standalone one-file copy stays offline. The game-logic revision changes (`SIM_REV` `34c1e894e6b8ee0b`) because ranked runs of every mode are now recorded. The course does not change (`COURSE_GEN` 1.9).

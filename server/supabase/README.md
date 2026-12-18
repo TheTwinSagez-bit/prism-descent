@@ -62,9 +62,12 @@ What is in this folder:
    npx supabase --workdir server link --project-ref <your-project-ref>
    npx supabase --workdir server db push
    npx supabase --workdir server functions deploy submit-daily
+   npx supabase --workdir server functions deploy submit-run
    npx supabase --workdir server functions deploy delete-account
+   npx supabase --workdir server functions deploy create-account --no-verify-jwt
    ```
-   The Edge Functions get `SUPABASE_URL` and the server keys (`SUPABASE_SECRET_KEYS`, and the legacy
+   `create-account` must be deployed **without** the gateway's JWT check (`config.toml` says so too): players call it
+   before they have an account. The other three keep it on. The Edge Functions get `SUPABASE_URL` and the server keys (`SUPABASE_SECRET_KEYS`, and the legacy
    `SUPABASE_SERVICE_ROLE_KEY` until Supabase retires it) from the platform automatically: no secret has to be set by
    hand, and no server key may ever be put in the repository. `serve.ts` uses the new secret key when present.
 3. In the Supabase dashboard → Project Settings → API Keys, copy the **Project URL** and the **publishable** key (`sb_publishable_…`; since 1.16.0 the client sends it only in the `apikey` header, as Supabase requires, and the legacy `anon` JWT key, which Supabase retires at the end of 2026, still works) into
@@ -93,22 +96,25 @@ What is in this folder:
    of retrying it for ever.
 
 ## Every release afterwards: keep the server on the game's logic (passes CG b1, CH b-F4)
-With the Supabase connector (how the live project was set up), Claude redeploys `submit-daily` with its game-logic
+With the Supabase connector (how the live project was set up), Claude redeploys `submit-daily` and `submit-run` with their game-logic
 import pinned to the release commit (after that commit is on GitHub, and its `game.mjs` checked byte-identical), and
-`delete-account` from `_shared/serve.ts` and `_shared/handler.mjs` (it needs no game logic). The CLI route below works
+`delete-account` and `create-account` (with `verify_jwt` off) from `_shared/serve.ts` and `_shared/handler.mjs` (it needs no game logic). The CLI route below works
 as well.
 
 GitHub Pages deploys the game on every push to `main`, but the Edge Functions only change when they are deployed by
-hand. Redeploy both functions whenever anything under `server/supabase/functions/` changed since the commit you last
+hand. Redeploy all four functions whenever anything under `server/supabase/functions/` changed since the commit you last
 deployed (this includes the generated `_shared/game.mjs`, which carries the game logic and `SIM_REV`, its revision, as
 well as server-only fixes that leave `SIM_REV` unchanged), and run `db push` when `migrations/` changed:
 ```bash
 git diff --stat <commit you last deployed> HEAD -- server/supabase
 npx supabase --workdir server db push
 npx supabase --workdir server functions deploy submit-daily
+npx supabase --workdir server functions deploy submit-run
 npx supabase --workdir server functions deploy delete-account
+npx supabase --workdir server functions deploy create-account --no-verify-jwt
 ```
-Run them from a checkout of exactly the commit being released, not from a branch with other unreleased work, and note
+All four share `_shared/`: `submit-run` carries the game logic for every mode but the Daily, so skipping it leaves those
+boards answering "update" after the next `SIM_REV` change (pass CP b-F3). Run them from a checkout of exactly the commit being released, not from a branch with other unreleased work, and note
 the commit you deployed (`git rev-parse HEAD`) for next time. Order (passes CJ b-F6, CK b-P4):
 1. `db push` first, before the release reaches Pages, whenever a migration adds something the new page asks for (a
    column, a view field, a function): the new page's requests would otherwise fail until it is applied. A push to
