@@ -14,6 +14,9 @@
 //   P3-1  a stale copy of the same sign-in (same sid) saved over another tab's refreshed tokens: signed out at the next refresh
 //   P3-2  a run that could not be stored (storage full) counted as removed by another tab at the next save, and vanished
 //   P3-3  a run played before the account was known was sent as the next player to sign in, even after a sign-out
+// and pass CN, reviewer B (each fails on 1.15.5):
+//   P3    a run that could not be stored (storage full) was erased by another tab's write (its storage event reloads)
+//   P3    a run played before the account was known was sent as the next player after the server refused the sign-in
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const { createMock } = require(path.join(ROOT, 'server', 'mock'));
@@ -225,6 +228,34 @@ function world(mockOpts) {
     await U1.O.signOut(); await settle();
     const q = W2.stored().queue.find((x) => x.clientScore === 556);
     ok(!!q && !!q.uid && !!W2.M.db.users.get(q.uid) && W2.M.db.users.get(q.uid).email === 'a@example.com', 'CM P3-3: with the account known at sign-out, the run stays that account\'s: ' + JSON.stringify(q && { uid: q.uid }));
+  }
+  // CN P3: storage full in T1; T2 writes (same sign-in): T1's reload on the storage event keeps its unstored run
+  {
+    const W = world();
+    W.hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? Promise.reject(new TypeError('Failed to fetch')) : null);
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    const T2 = W.tab('file:///g/index.html?online=local'); await settle();
+    W.full = (k, v) => k === 'prism-descent-online' && v.includes('4242');
+    T1.O.submit(run(), 4242); await settle();
+    const before = T1.O.st.queue.some((x) => x.clientScore === 4242);
+    T2.O.st.name = 'renamed'; T2.O.save(); await settle();
+    const after = T1.O.st.queue.some((x) => x.clientScore === 4242);
+    W.full = null; T1.O.save();
+    ok(before && after && W.stored().queue.some((x) => x.clientScore === 4242), 'CN P3: an unstored run survives another tab\'s write and is stored once there is room: ' + JSON.stringify({ before, after }));
+  }
+  // CN P3: A plays before the account is known; the server refuses A's sign-in (refresh revoked); B signs in: not sent as B
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    let down = true; W.hook = async (u) => (down && u.pathname === '/auth/v1/user' ? resp(503, {}) : null);
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    T1.O.submit(run(), 557); await settle();
+    W.M.db.refresh.clear(); T1.O.st.session.exp = Date.now() - 1;
+    down = false; await T1.O.whoami(5); await settle();
+    const refused = !T1.O.signedIn();
+    await T0.O.requestLink('b@example.com'); const T2 = W.tab(W.link()); await settle(); await T2.O.flush(); await settle();
+    ok(refused && !W.sent.some((x) => x.score === 557 && x.as === 'b@example.com'), 'CN P3: a refused sign-in\'s unconfirmed run is not sent as the next player: ' + JSON.stringify({ refused, sent: W.sent }));
   }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

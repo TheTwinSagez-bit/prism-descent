@@ -4,6 +4,11 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### Fixed (regression pass CN, reviewer B: UI, online, server; no P0–P2)
+- **Studio (P3):** "Reset", "Reset category" or "Reset everything" on colours already at the base theme still turned a built-in theme into an "(edited)" working copy, overwriting the existing one, and added an undo step that did nothing. A reset or a loaded code that changes nothing is now no edit at all; choosing the material, pattern, trail or effect already chosen adds no undo step either (P4).
+- **Online, latent (P3):** the 1.15.5 storage-full fix kept an unstored run only until another tab wrote (its storage event reloads the state); such runs are now kept through the reload and stored once there is room. The "could not be stored" notice is said again in a later spell of full storage, and only when a waiting run is what could not be stored (P4).
+- **Online, latent (P3):** a run played before the account was known was still sent as the next player after the server refused the sign-in (the 1.15.5 rule covered only an explicit sign-out). Every sign-in that ends on the device is now remembered (the last 20), and such runs go with the account known at the end, or are given up — also when another tab queued them unseen.
+
 ## [1.15.5] — 2026-12-18 — Landscape studio and pass CM fixes
 
 Regression pass CM on v1.15.4: **no P0–P2 from either reviewer** — the first clean pass of the two v2.0.0 needs (after CL found a P2). Each P3 is fixed with a test that fails on 1.15.4.

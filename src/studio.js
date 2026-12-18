@@ -119,11 +119,16 @@ const Studio = {
     Studio.select(Studio.target); Studio.apply(); Studio.render();
   },
   resetKeys(keys) {
-    Studio.record();
     const base = PRESET_BY_ID[Studio.draft.base] || PRESETS[0];
+    // colours already at the base: nothing to reset, so no undo step and the theme stays as it is (a built-in theme
+    // did not become an "(edited)" working copy over the existing one: pass CN b-P3)
+    if (keys.every((k) => Studio.draft.colors[k] === base.colors[k])) return;
+    Studio.record();
     for (const k of keys) Studio.draft.colors[k] = base.colors[k];
     Studio.select(Studio.target); Studio.apply(); Studio.render();
   },
+  // an edit that may turn out to change nothing (Reset everything, Load a code): recorded and applied only if it did
+  change(fn) { const before = Studio.snapshot(); fn(); if (Studio.snapshot() === before) return false; Studio.record(before); Studio.apply(); return true; },
 
   // ---------------------------------------------------------------- view
   el: null,
@@ -193,7 +198,7 @@ const Studio = {
       el('h3', { text: 'Whole theme' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', onclick: () => Studio.randomize(COLOR_KEYS) }, 'Randomise everything'),
-        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { Studio.record(); const b = PRESET_BY_ID[t.base] || PRESETS[0]; Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); Studio.select(Studio.valid(Studio.target)); Studio.apply(); Studio.render(); } } }, 'Reset everything')), // the picked stop may be gone (pass CK b-P3)
+        el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Reset every colour to the base theme? (Undo can bring them back.)', 'Reset all')) { const b = PRESET_BY_ID[t.base] || PRESETS[0]; if (!Studio.change(() => { Object.assign(t.colors, deepClone(b.colors)); Object.assign(t.ranges, deepClone(b.ranges)); t.gradient = deepClone(b.gradient); t.rainbow = deepClone(b.rainbow); })) return; /* already the base: no edit (pass CN b-P3) */ Studio.select(Studio.valid(Studio.target)); Studio.render(); } } }, 'Reset everything')), // the picked stop may be gone (pass CK b-P3)
       W.slider('Rainbow cycling speed', t.rainbow.speed, 0.05, 3, 0.05, (v) => { Studio.record(); t.rainbow.speed = v; Studio.apply(); }, (v) => '×' + v.toFixed(2)),
       el('p', { class: 'small muted', text: `${t.rainbow.keys.length} colour${t.rainbow.keys.length === 1 ? '' : 's'} cycling. Toggle rainbow for the selected colour in the picker above.` }),
       W.toggle('Automatic contrast protection', Save.data.settings.access.contrastProtect, (v) => { Save.data.settings.access.contrastProtect = v; Save.touch(); Main.refreshColors(); Studio.render(); }),
@@ -337,7 +342,7 @@ const Studio = {
     const grid = (list, cur, key) => el('div', { class: 'mats' }, list.map((m) => {
       const ok = Cosmetics.unlocked(m, L, A);
       return el('button', { class: 'btn' + (cur === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(cur === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
-        onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
+        onclick: () => { if (C[key] === m[0]) return; /* already chosen: no undo step (pass CN b-P4) */ Studio.record(); C[key] = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? (m[3] || '') : Cosmetics.lockText(m) }));
     }));
     const quick = ['ballPrimary', 'ballSecondary', 'ballGrid', 'ballOutline', 'ballGlow'];
     // a sphere-gradient stop is edited only while the sphere uses the gradient: another pattern took the editor away, not
@@ -363,7 +368,7 @@ const Studio = {
       el('div', { class: 'mats' }, TRAILS.map((m) => {
         const ok = Cosmetics.unlocked(m, L, A);
         return el('button', { class: 'btn' + (C.trail === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C.trail === m[0]), title: ok ? (m[3] || m[1]) : 'Locked: ' + Cosmetics.lockText(m),
-          onclick: () => { Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : Cosmetics.lockText(m) }));
+          onclick: () => { if (C.trail === m[0]) return; Studio.record(); C.trail = m[0]; Save.touch(); Main.applyCosmetics(); Studio.render(); } }, m[1], el('small', { text: ok ? '' : Cosmetics.lockText(m) }));
       })),
       el('h3', { text: 'Trail shape' }),
       ...TRAIL_SHAPE.map(([k, label, lo, hi, step]) => W.slider(label, C.trailShape[k], lo, hi, step, (v) => { Studio.record(); C.trailShape[k] = v; Save.touch(); Main.applyCosmetics(); }, (v) => k === 'width' ? '×' + v.toFixed(2) : Math.round(v * 100) + '%')),
@@ -373,7 +378,7 @@ const Studio = {
         el('div', { class: 'mats' }, FX_STYLES.map((m) => {
           const ok = Cosmetics.unlocked(m, L, A);
           return el('button', { class: 'btn' + (C[key] === m[0] ? ' on' : ''), disabled: !ok, 'aria-pressed': String(C[key] === m[0]),
-            onclick: () => { Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
+            onclick: () => { if (C[key] === m[0]) { Main.previewFx(key); return; } Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
         }))]),
       el('h3', { text: 'Trail & effect colours' }),
       el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'jumpFx', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
@@ -404,7 +409,7 @@ const Studio = {
         el('button', { class: 'btn', onclick: () => downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)) }, 'Export JSON')),
       el('h3', { text: 'Load a code into the editor' }),
       el('div', { class: 'row' }, inCode, el('button', { class: 'btn', onclick: () => {
-        try { const n = Themes.decode(inCode.value); Studio.record(); Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; Studio.apply(); if (Studio.target) Studio.select(Studio.valid(Studio.target)); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
+        try { const n = Themes.decode(inCode.value); Studio.change(() => { Object.assign(t.colors, n.colors); Object.assign(t.ranges, n.ranges); t.gradient = n.gradient; t.rainbow = n.rainbow; }); /* the same colours: no edit (pass CN b-P3) */ if (Studio.target) Studio.select(Studio.valid(Studio.target)); D.stats.themesImported++; Progress.check(); UI.toast(`Loaded “${n.name}” into the editor`); Studio.render(); }
         catch (e) { UI.toast(e.message, 'Invalid code'); Sound.play('error'); }
       } }, 'Load')),
     ];

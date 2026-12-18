@@ -77,9 +77,24 @@ const Online = {
     const s = d.session && typeof d.session === 'object' && typeof d.session.access === 'string' ? d.session : null;
     if (s && !s.sid) s.sid = 'r' + (hashStr(String(s.refresh || s.access)) >>> 0).toString(36); // saved before 1.15: the same in every tab (pass CC b-P4)
     const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
-    return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0 };
+    // sign-ins that ended on this device (signed out, or refused by the server): [sid, uid known then] (pass CN b-P3)
+    const retired = Array.isArray(d.retired) ? d.retired.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [x[0], typeof x[1] === 'string' ? x[1] : '']).slice(-20) : [];
+    return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0, retired };
   },
-  load() { Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid); },
+  load() {
+    Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid);
+    // runs this tab could not store (storage full) live only in its memory: another tab's write must not erase them; they
+    // stay out of seenQ, so the next save keeps them and stores them once there is room (pass CN b-P3)
+    if (Online._unsaved && Online._unsaved.length) { const have = new Set(Online.seenQ); for (const x of Online._unsaved) if (!have.has(Online.qid(x))) Online.st.queue.push(x); }
+  },
+  // a run played under sign-in sid before its account was known: once that sign-in ended on this device it belongs to the
+  // account known at the end, or to nobody (the next sign-in here may be someone else: passes CM b-P3, CN b-P3)
+  orphan(x, retired) { if (x.uid || !x.sid) return x; const r = retired.find((e) => e[0] === x.sid); return !r ? x : r[1] ? Object.assign({}, x, { uid: r[1] }) : null; },
+  retire(s) {
+    if (!s || !s.sid) return;
+    const R = Online.st.retired = (Online.st.retired || []).filter((e) => e[0] !== s.sid); R.push([s.sid, s.uid ? String(s.uid) : '']); if (R.length > 20) R.splice(0, R.length - 20);
+    Online.st.queue = Online.st.queue.map((x) => Online.orphan(x, R)).filter(Boolean);
+  },
   qid(e) { return e.day + '|' + e.at + '|' + e.clientScore; }, // a queued run's identity (its uid may be filled in later)
   // writes this tab's state; a session another tab stored since this tab last looked wins over this tab's unchanged one
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
@@ -111,12 +126,17 @@ const Online = {
         if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(Number(x.retryAt) || 0, Number(o.retryAt) || 0);
         return m; })
       .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
+    const R = (Online.st.retired || []).slice(); for (const e of d.retired || []) if (!R.some((r) => r[0] === e[0])) R.push(e);
+    Online.st.retired = R.slice(-20); Online.st.queue = Online.st.queue.map((x) => Online.orphan(x, Online.st.retired)).filter(Boolean);
     // what this tab has seen moves on only once it is stored: after a failed write (storage full) a run this tab queued
     // and could not store would otherwise count as removed by another tab at the next save, and vanish (pass CM b-P3-2)
     if (!Store.set(Online.KEY, Online.st) && Store.ok) {
-      if (!Online._full && typeof UI !== 'undefined' && UI.toast) { Online._full = true; UI.toast('Free some space (Settings → Data) so it can be kept if the page closes.', 'Online: the waiting run could not be stored'); }
+      const stored = new Set(d.queue.map(Online.qid)); Online._unsaved = Online.st.queue.filter((x) => !stored.has(Online.qid(x)));
+      // said once per spell of full storage, and only when a waiting run is what could not be kept (pass CN b-P4)
+      if (Online._unsaved.length && !Online._full && typeof UI !== 'undefined' && UI.toast) { Online._full = true; UI.toast('Free some space (Settings → Data) so it can be kept if the page closes.', 'Online: the waiting run could not be stored'); }
       return;
     }
+    Online._unsaved = null; Online._full = false;
     Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending || 0; Online.seenQ = Online.st.queue.map(Online.qid);
   },
   // ends the session s in this tab, unless another tab has stored a different session since (it signed in again, or
@@ -125,7 +145,7 @@ const Online = {
     if (!s) return true;
     const d = Online.read();
     if (d.session && d.session.access !== s.access && !(mine && s.sid && d.session.sid === s.sid)) { Online.st.session = d.session; Online.st.name = d.name; Online.seen = JSON.stringify(d.session); Online.emit(); return false; }
-    Online.st.session = null; Online.st.name = ''; Online.save(); Online.emit(); return true;
+    Online.st.session = null; Online.st.name = ''; Online.retire(s); Online.save(); Online.emit(); return true;
   },
   // one tab at a time sends the queue (two open tabs sent the same run twice: BW F2): a short lease in localStorage
   LOCK: 'prism-descent-online-lock',
@@ -143,6 +163,7 @@ const Online = {
   // next sign-in sends (pass CL b-P3). While its sign-in is still the stored one, no other sign-in sends it.
   mine(x) {
     const s = Online.st.session; if (x.uid) return x.uid === Online.uid(); if (!x.sid) return true;
+    if ((Online.st.retired || []).some((e) => e[0] === x.sid)) return false; // its sign-in ended here (pass CN b-P3)
     if (s && s.sid === x.sid) return true;
     const stored = Online.read().session; return !!s && !!Online.uid() && !(stored && stored.sid === x.sid);
   },
@@ -311,10 +332,9 @@ const Online = {
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
     Online.results = {}; Online.boards = {}; Online.st.pending = 0;
+    // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
+    // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
-    // runs played under this sign-in before its account was known: kept for that account when it is known now, otherwise
-    // given up: after a sign-out the next sign-in may be someone else, who must not send them (pass CM b-P3-3)
-    if (gone && s && s.sid) Online.st.queue = Online.st.queue.flatMap((x) => (x.uid || x.sid !== s.sid ? [x] : s.uid ? [Object.assign({}, x, { uid: String(s.uid) })] : []));
     Online.save(); Online.emit();
     return gone; // false: another sign-in stored by another tab was kept
   },

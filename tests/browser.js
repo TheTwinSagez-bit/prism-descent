@@ -267,6 +267,27 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.iphoneApp && !r.iphoneTab && r.macDock && !r.macTab && !r.macChromeApp && r.restored, 'linkBlocked by context: ' + JSON.stringify(r));
     ok(r.text === null || (!/sign in \(Settings/.test(r.text) && /cannot finish here/.test(r.text)), 'no sign-in prompt in a blocked context: ' + r.text);
   });
+  // pass CN b-P3: a Reset that changes nothing leaves a built-in theme as it is (no "(edited)" copy over the existing working
+  // copy, no undo step); choosing the material already chosen adds no undo step either (b-P4)
+  await t('studio: a Reset that changes nothing keeps the theme and the working copy (pass CN b-P3)', async () => {
+    const r = await page.evaluate(async () => {
+      const P = (n) => PRESETS.find((x) => x.name === n), D = Save.data.theme, conf = UI.confirm; UI.confirm = async () => true;
+      try {
+        UI.show('menu'); Main.setTheme(P('Arctic Ice')); D.current = P('Arctic Ice').id; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio');
+        Studio.select({ kind: 'color', key: 'trackPrimary' }); Studio.record(); Studio.set('#123456'); Studio.commit(); Studio.close(); UI.show('menu');
+        const draft0 = D.draft && D.draft.name;
+        Main.setTheme(P('Prism')); D.current = P('Prism').id; Studio.tab = 'colors'; Studio.cat = 'env'; UI.show('studio'); Studio.render();
+        while (Studio.undo.length) Studio.undo.pop(); Studio.redo.length = 0; Studio.lastPush = 0; Studio.updUndo();
+        [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Reset category').click();
+        [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Reset everything').click(); await new Promise((res) => setTimeout(res, 50));
+        Studio.flushPending();
+        const out = { draft0, cur: D.current, draft: D.draft && D.draft.name, undo: Studio.undo.length };
+        Studio.tab = 'sphere'; Studio.render(); const on = document.querySelector('#ui button.on[aria-pressed="true"]'); if (on) on.click(); out.undo2 = Studio.undo.length;
+        Studio.close(); UI.show('menu'); return out;
+      } finally { UI.confirm = conf; }
+    });
+    ok(r.cur === 'prism' && r.draft === r.draft0 && /Arctic Ice/.test(r.draft0 || '') && r.undo === 0 && r.undo2 === 0, 'no-op resets change nothing: ' + JSON.stringify(r));
+  });
   // pass CL b-P3: the Undo button follows the first edit of a hue key, a square drag and a slider, not only later picker refreshes
   await t('studio: Undo enables on the first hue / square / slider edit (pass CL b-P3)', async () => {
     const r = await page.evaluate(async () => {
