@@ -17,12 +17,16 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Install | open the web version in Chrome → ⋮ menu → *Install Prism Descent* (works offline after the first visit) |
 | Local dev | open `index.html` directly from disk (`file://` works) |
 
-### Controls (all remappable in Settings → Controls)
+On iPhone, open the web version in Safari, tap **Share → Add to Home Screen**, then launch from the new icon. For offline play, let the first visit finish loading while connected. If the host stalls for 3.5 seconds, the web version uses the cached game when available. Shared seed and course links keep their parameters offline.
+
+### Controls
+
+Remap gameplay keys in **Settings → Controls**. The developer shortcut is fixed. Both Start keys also jump during a run.
 
 | Action | Keys |
 |---|---|
 | Steer | A / ← and D / → |
-| Jump | ↑ / W, or Space during a run (no double jump; holding the key does not repeat) |
+| Jump | ↑ / W, Space or Enter during a run (no double jump; holding the key does not repeat) |
 | Fast fall | hold ↓ / S in the air (drops faster; forward speed is kept) |
 | Start / retry | Space or Enter |
 | Pause / back | Esc or P |
@@ -32,7 +36,21 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Customisation studio | C |
 | Developer tools (non-competitive modes only) | \` |
 
-Touch (phones and tablets have no on-screen gameplay buttons): put a finger anywhere and slide it — the sphere follows the finger's horizontal position (with two thumbs, a second thumb that swipes to jump does not take the steering; it steers once it slides sideways) (it rolls until it sits under your finger and stays there while you hold, or waits at the edge if your finger is beside the track; lift to stop steering), swipe up to jump, swipe down in the air to fast-fall (to swipe the other way with the same thumb right after a swipe, rest it for a moment on the ground, go on past where that swipe began, or lift first; on a computer with a touchscreen or a mouse, *Settings → Controls → On-screen buttons* adds ▲ / ▼ and ◀ ▶ buttons). Gamepad: left stick / d-pad steers, A starts and jumps, d-pad ↑ jumps, d-pad ↓ or stick down fast-falls, Start pauses, menus are navigable with the d-pad. Optional vibration (Settings → Controls → Vibration; touch devices by default) gives short pulses on crashes, falls and hard landings where the browser supports it.
+**Touch**
+
+- Slide a finger horizontally to steer. Hold it still to keep the sphere under your finger, or lift to stop steering. The sphere waits at the edge if you point outside the track.
+- Swipe up to jump or down in midair to fast-fall. A second thumb can swipe without taking over steering until it slides sideways.
+- To reverse a swipe, lift first, rest briefly on the ground, or move past the original starting point.
+- Phones and tablets use gestures. On computers, **Settings → Controls → On-screen buttons** adds directional buttons for a touchscreen or mouse.
+- **Settings → Controls → Vibration** controls feedback for crashes, falls and hard landings on supported devices.
+
+**Gamepad**
+
+Steer with the left stick or D-pad. Press A to start or jump, D-pad up to jump, and D-pad down or stick down to fast-fall. Start pauses the game. Use the D-pad to navigate menus.
+
+**Reading the HUD**
+
+Stripes on the speed bar mark a recent boost. The bar beneath the multiplier shows how much of the four-second combo window remains. Skill moves refill it. Shards earn the current multiplier without extending the timer. Pausing freezes the countdown.
 
 ## Features
 
@@ -45,14 +63,16 @@ Touch (phones and tablets have no on-screen gameplay buttons): put a finger anyw
 - **Cosmetics (visual only — never change the hit box):** 12 sphere materials, 10 patterns, 11 trails, unlocked by levelling up.
 - **Modes:** Classic, Hardcore, Zen (adds to lifetime time and distance, keeps its own record), Time Trial (30/60/90/180 s), Practice (checkpoints, tuning, segment picker; Zen and invincible Practice end with *Finish run* on the pause menu), Daily Challenge (same course for everyone each day), Weekly Challenge (one course per ISO week with a rule twist such as low gravity, a fast start or a tunnel week; resets on Monday), Custom (speed, gravity, width, obstacle/jump density…), and three challenges: Rooftop Challenge (tunnels galore, points on the roofs), No-Jump Challenge and Precision (narrow paths). Separate records and leaderboards per mode. **Course codes:** name your Custom rules and share them as a `PC1.` code or a `?course=` link; each set of rules keeps its own best. **Ghost race:** replay a seed (Race seed, a seed link, the Daily on the same day, or the Weekly in the same week) and a translucent ghost of your best run races you, with the gap in the HUD.
 - **Scoring & progression:** distance plus near-miss, perfect-landing, hurdle, gap-jump, rooftop, shard and boost bonuses with a combo multiplier up to ×5; XP and levels; 71 achievements with progress, timestamps and toasts (three unlock reward cosmetics); a daily-streak badge; session and grouped lifetime statistics (including daily streaks and biomes discovered); local top-10 boards; comparison with your previous run.
-- **Audio:** fully synthesised sound effects and generative music (no audio files), with master/music/SFX/UI volumes.
-- **Accessibility:** colour-vision presets, high-contrast UI, text and HUD scaling, reduced flashing/shake, automatic hazard contrast protection, keyboard-only and gamepad menu navigation, screen-reader labels on controls.
+- **Audio:** fully synthesised sound effects and generative music (no audio files), with master/music/SFX/UI volumes. Wind and rolling sounds change inside tunnels. Skill chains add a harmony, and music softens while paused.
+- **Accessibility:** colour-vision presets, high-contrast UI, text and HUD scaling, reduced flashing/shake, automatic hazard contrast protection, keyboard-only and gamepad menu navigation, screen-reader labels on controls and formatted slider values including speed, distance and volume.
 - **Extras:** screenshots, shareable result cards, theme codes, seed links, theater mode, fullscreen, offline install, versioned and validated save data with export/import and corruption recovery, developer tools (route/collision view, invincibility, slow motion, autopilot, segment spawner).
 
 ## Deploy
 
 ### GitHub Pages
-Deployment is automatic: every push to `main` runs `.github/workflows/deploy.yml`, which checks the build, assembles the site with `node tools/site.js` and publishes it.
+Deployment is automatic. Every push to `main` runs `.github/workflows/deploy.yml`, which checks the build, assembles the site with `node tools/site.js` and publishes it.
+
+Before publishing a change to shared simulation code, check the generated server module with `git diff origin/main -- server/supabase/functions/_shared/game.mjs`. Coordinate any required function deployment using [the server guide](server/supabase/README.md) so new scores can be ranked.
 
 One-time setup (repository owner): **Settings → Pages → Build and deployment → Source: GitHub Actions**. The workflow also tries to switch this on by itself; if its first run fails at *configure-pages*, set it manually and re-run the workflow (**Actions → Deploy to GitHub Pages → Run workflow**).
 
