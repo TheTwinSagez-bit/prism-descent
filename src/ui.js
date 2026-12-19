@@ -886,12 +886,14 @@ const SCREENS = {
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force), me = Online.meName();
-        list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)))
+        const rows = await Online.board(day, force), at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
+        Online.freshen();
+        list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: i === at }, r)))
           : el('p', { class: 'small muted', text: Online.isDay(day) ? 'No verified runs on today\'s course yet. Be the first!' : 'No verified runs on this board yet. Be the first!' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
     };
-    SCREENS.live(mine, () => { const m = Online.my[day]; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    let sig = null; // the own row is marked again when the verified best or the name arrives or changes
+    SCREENS.live(mine, () => { const m = Online.my[day]; const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
     box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
@@ -925,6 +927,7 @@ const SCREENS = {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
         kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+          Online.loginName() ? el('p', { class: 'small muted', id: 'acct-login', text: `Sign-in username: ${Online.loginName()}. It stays the same when you change the display name; there is no password reset.` }) : null,
           queued,
           el('div', { class: 'row' },
             el('button', { class: 'btn', onclick: async () => { const gone = await Online.signOut(); msg.textContent = gone !== false && !Online.signedIn() ? 'Signed out.' : 'Another sign-in on this device (from another tab) is kept.'; } }, 'Sign out'),

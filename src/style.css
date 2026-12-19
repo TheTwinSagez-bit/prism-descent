@@ -366,8 +366,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
-.acct-form .f { display: grid; gap: 4px; }
-.acct-form input { min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
+/* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
+.acct-form label.f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
 .online-msg.bad { color: #ff8a8a; }
 .board-table { width: 100%; border-collapse: collapse; }

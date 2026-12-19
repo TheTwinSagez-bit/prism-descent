@@ -12,6 +12,7 @@ const { verify: realVerify, verifyRun: realVerifyRun } = require('./verify');
 const LIMITS = { bodyBytes: 600000, submitsPerHour: 30, nameMin: 3, nameMax: 20, board: 100 };
 const NAME_RE = /^[A-Za-z0-9 _.-]+$/;
 const { STAFF_NAME } = require('./handler');
+const fold = (n) => String(n).toLowerCase().replace(/[ ._-]/g, '');
 
 function createMock(opts = {}) {
   const now = opts.now || (() => Date.now());
@@ -137,7 +138,7 @@ function createMock(opts = {}) {
         if (name.length < LIMITS.nameMin || name.length > LIMITS.nameMax || !NAME_RE.test(name)) return err(400, 'invalid display name');
         // as the database's profiles_reserved_names trigger: default forms and staff-like names, unless the name is unchanged
         if (name !== me.display_name && (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
-        for (const o of db.users.values()) if (o.id !== me.id && o.display_name.toLowerCase() === name.toLowerCase()) return err(409, 'name taken');
+        for (const o of db.users.values()) if (o.id !== me.id && fold(o.display_name) === fold(name)) return err(409, 'name taken'); // without separators too, as the database (1.17.4)
         me.display_name = name; return rep ? res(200, [{ display_name: name }]) : res(204);
       }
     }
@@ -170,7 +171,7 @@ function createMock(opts = {}) {
       if (db.signups.length >= (opts.signupsPerHour || 200)) return res(429, { error: 'busy', message: 'many new accounts were made in the last hour' });
       const email = name.toLowerCase() + '@players.prism-descent.invalid';
       if (db.byEmail.has(email)) return err(409, 'username taken');
-      for (const o of db.users.values()) if (o.display_name.toLowerCase() === name.toLowerCase()) return err(409, 'username taken');
+      for (const o of db.users.values()) if (fold(o.display_name) === fold(name)) return err(409, 'username taken');
       db.signups.push(t);
       const uid = crypto.randomUUID(); db.byEmail.set(email, uid); db.passwords.set(uid, body.password);
       db.users.set(uid, { id: uid, email, display_name: name, created_at: t });

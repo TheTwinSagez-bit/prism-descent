@@ -326,6 +326,9 @@ function audit(o) {
       await page.waitForTimeout(500);
       probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => js.slice(0, 40) + ': ' + x));
       for (const sel of want) if (!(await page.evaluate((q) => !!document.querySelector('#ui ' + q.split(', ').join(', #ui ')), sel))) probs.push(js.slice(0, 40) + ': missing ' + sel);
+      // every labelled field: the label's text fits its own box and sits clear of the input (pass CS b-P2-1: the account
+      // form's labels were squeezed into a sliver beside the inputs and drawn over them on phones)
+      probs.push(...(await page.evaluate(() => [...document.querySelectorAll('#ui .acct-form label.f')].map((l) => { const s = l.querySelector('span'), i = l.querySelector('input'); if (!s || !i) return null; const a = s.getBoundingClientRect(), b = i.getBoundingClientRect(); return s.scrollWidth > Math.ceil(a.width) + 1 || !(a.bottom <= b.top + 0.5 || a.right <= b.left + 0.5) ? 'label "' + s.textContent + '" overlaps its input' : null; }).filter(Boolean))).map((x) => js.slice(0, 40) + ': ' + x));
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-${screens.findIndex((x) => x[0] === js)}.png`) });
     }
     // Restart is on screen without scrolling at the top of the results, whatever the online side holds

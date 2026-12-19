@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.3';
+const VERSION = '1.17.4';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2879,8 +2879,9 @@ const RESERVED_NAME = /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i;
 // Matched on a folded form (pass CR b-P4): lower case, separators removed, a trailing number dropped, look-alike digits
 // read as letters, so "Admin.", "A dmin", "Adm1n" and "M0d_7" are caught too. The database's trigger folds the same way.
 const STAFF_FOLDED = /^(the)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)$|prismdescent|twinsagez/;
-function staffFold(name) { return String(name).toLowerCase().replace(/[ ._-]/g, '').replace(/[0-9]+$/, '').replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)]); }
-const STAFF_NAME = { test: (name) => STAFF_FOLDED.test(staffFold(name)) };
+// Tried with and without the trailing number, so "Admin7" and "Suppor7" are both caught (pass CS b-P4-3).
+function staffFold(name, keepTail) { const b = String(name).toLowerCase().replace(/[ ._-]/g, ''); return (keepTail ? b : b.replace(/[0-9]+$/, '')).replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)]); }
+const STAFF_NAME = { test: (name) => STAFF_FOLDED.test(staffFold(name)) || STAFF_FOLDED.test(staffFold(name, true)) };
 // the caller key for the limit on new accounts: an IPv4 address as it is, an IPv6 address by its /64 (one connection
 // usually holds a whole /64, pass CQ b-P2-1), an IPv4-mapped IPv6 address as its IPv4 address
 function ipKey(ip) {
