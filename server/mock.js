@@ -158,7 +158,9 @@ function createMock(opts = {}) {
       const best = db.scores.get(key), rank = board(v.day, best.gen).findIndex((r) => r.user_id === me.id) + 1;
       return res(200, { ok: true, day: v.day, board: v.day, score: v.score, dist: v.dist, time_s: v.time, best: best.score, rank, flagged: v.flagged });
     }
-    // ---- username accounts and every-mode submissions (1.17), as server/handler.js
+    // ---- username accounts and every-mode submissions (1.17), as server/handler.js, except that the limit on new accounts
+    // is only the game-wide one (no caller address here; the per-caller and attempt limits are tested in tests/supabase.js
+    // and tests/supabase-sql.sh)
     if (method === 'POST' && path === '/functions/v1/create-account') {
       const name = typeof body.username === 'string' ? body.username.trim() : '';
       if (!/^[A-Za-z0-9_-]{3,20}$/.test(name) || /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return err(400, 'bad username');

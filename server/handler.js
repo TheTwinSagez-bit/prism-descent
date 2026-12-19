@@ -26,7 +26,11 @@ const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
 const RESERVED_NAME = /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i;
 // names that could pass for the game's own staff or its developer (pass CQ b-P3-3); the database refuses them as display
 // names too (profiles_reserved_names). An account that already had one before 1.17.2 keeps it.
-const STAFF_NAME = /^(the[ ._-]?)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)([ ._-]?[0-9]+)?$|prism[ ._-]?descent|twin[ ._-]?sagez/i;
+// Matched on a folded form (pass CR b-P4): lower case, separators removed, a trailing number dropped, look-alike digits
+// read as letters, so "Admin.", "A dmin", "Adm1n" and "M0d_7" are caught too. The database's trigger folds the same way.
+const STAFF_FOLDED = /^(the)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)$|prismdescent|twinsagez/;
+function staffFold(name) { return String(name).toLowerCase().replace(/[ ._-]/g, '').replace(/[0-9]+$/, '').replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)]); }
+const STAFF_NAME = { test: (name) => STAFF_FOLDED.test(staffFold(name)) };
 // the caller key for the limit on new accounts: an IPv4 address as it is, an IPv6 address by its /64 (one connection
 // usually holds a whole /64, pass CQ b-P2-1), an IPv4-mapped IPv6 address as its IPv4 address
 function ipKey(ip) {

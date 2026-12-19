@@ -1,6 +1,10 @@
 # Session progress
 
 ## Session 2026-12-19 (continuing)
+- **Regression pass CR on 1.17.2:**
+  - Reviewer A (game core, 15 files in full): no P0–P2; 48/48 live-versus-replay runs matched. Three P4s: two fixed, one (save.js daily clamp) deferred to the next logic release because it would change `SIM_REV`.
+  - Reviewer B: one P2 introduced by 1.17.2 (creation rules applied at sign-in locked out accounts with now-reserved names; one real player affected), three P3s, seven P4s. Fixed in 1.17.3; doc items listed in KNOWN_ISSUES.
+  - Not clean. Next pass: CS. Lesson: a new creation rule must be tested against sign-in of an account that predates it.
 - **Regression pass CQ on 1.17.1:**
   - Reviewer A (game core, 15 files read in full): no P0–P2. A harness re-played 30/30 recorded runs exactly, across all eight ranked modes, frame rates and mid-run setting changes. One P4 (a stray history guard), fixed.
   - Reviewer B (UI, online, server, read in full): one P2 (the limits on new accounts: shared networks, taken names counted, IPv6, one message for both limits). Also P3s (staff-like names; auth-refused passwords answered as an outage; public sign-up, which the live Auth logs show requires e-mail confirmation) and P4s. All fixed in 1.17.2.

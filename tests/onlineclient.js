@@ -692,6 +692,10 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     // pass CQ: a name the server would refuse is refused first; the game-wide limit is told apart; an unknown name still
     // finds the player's own row; a guest's waiting run stays shown as waiting after signing in
     ok(/staff/.test((await U.O.createAccount('The_Admin', 'a fine password')).msg) && /staff/.test((await U.O.setName('Moderator')).msg), 'staff-like names are refused');
+    // an account made before the name was reserved still signs in: the creation rules are not applied at sign-in (pass CR b-P2)
+    { let sent = 0; hook = async (u) => (u.pathname === '/auth/v1/token' ? (sent++, resp(400, { error: 'invalid_grant' })) : null);
+      const old = await U.O.signIn('Admin', 'pw'), dev = await U.O.signIn('TheTwinSagez', 'whatever it was'); hook = null;
+      ok(sent === 2 && /Wrong username or password/.test(old.msg) && /Wrong/.test(dev.msg) && /Type your password/.test((await U.O.signIn('Admin', '')).msg) && /Adm1n|staff/.test((await U.O.createAccount('Adm1n', 'a fine password')).msg), 'a now-reserved username still reaches the server at sign-in: ' + JSON.stringify([sent, old.msg])); }
     hook = async (u) => (u.pathname === '/functions/v1/create-account' ? resp(429, { error: 'busy', message: 'x' }) : null);
     const busy = (await U.O.createAccount('Some_one', 'a fine password')).msg;
     hook = async (u) => (u.pathname === '/functions/v1/create-account' ? resp(429, { error: 'too many new accounts', message: 'x' }) : null);
