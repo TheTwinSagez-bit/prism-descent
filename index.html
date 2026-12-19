@@ -4240,7 +4240,8 @@ const Render = {
     const w = Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
-    P.a = P.mk(w >> 2, h >> 2); P.b = P.mk(w >> 2, h >> 2);
+    const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
+    P.a = P.mk(bw, bh); P.b = P.mk(bw, bh);
     P.out = P.mk(w, h); P.prev = P.mk(w, h); P.fresh = true;
     P.w = w; P.h = h;
   },
@@ -4248,7 +4249,7 @@ const Render = {
   _render() {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
     const blur = g.motionBlur && !(g.reducedMotion);
-    if (!g.bloom && !blur) { r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
     // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
@@ -4263,10 +4264,18 @@ const Render = {
       }
     }
     P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.92 : 0;
-    P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
+    P.comp.uniforms.mb.value = mb;
+    // Only temporal blur needs a full-size history. Composite bloom straight to the canvas.
+    if (!blur) {
+      P.comp.uniforms.prev.value = P.main.texture;
+      Render._pass(P.comp, null);
+      P.fresh = true;
+      return;
+    }
+    P.comp.uniforms.prev.value = P.prev.texture;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
-    if (blur) { const t = P.prev; P.prev = P.out; P.out = t; }
+    const t = P.prev; P.prev = P.out; P.out = t;
     P.fresh = false;
   },
 
