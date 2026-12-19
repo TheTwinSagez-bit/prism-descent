@@ -22,6 +22,23 @@ const assert = require('assert/strict');
           if (Main.run.st.t > 0.85) y.push(v.copy(Render.S.group.position).project(Render.camera).y * 325);
         }
         if (Math.abs((v.x + 1) * 195 - 235) > 6) throw Error("Held touch drifted off target " + (v.x + 1) * 195);
+        // Trigger a bump, then draw a second frame before the next physics tick.
+        Render.gfx.shake = true;
+        Render.gfx.reducedMotion = false;
+        Render.shake = 0.3;
+        Main.acc = 0;
+        Main.update(SIM_DT);
+        const first = Render.camera.position.clone();
+        const offset = () => Render.camera.position.y - (Render.camPos[1] - Render.origin[1]);
+        if (!(offset() > 0 && offset() < 0.03)) throw Error('Unexpected bump amplitude');
+        Main.update(SIM_DT / 4);
+        if (first.distanceTo(Render.camera.position) > 1e-7) throw Error('Impact moved between ticks');
+        Render.gfx.reducedMotion = true;
+        Main.update(SIM_DT);
+        if (Math.abs(offset()) > 1e-7) throw Error('Reduced motion still shakes');
+        Render.gfx.reducedMotion = false;
+        for (let j = 0; j < 9; j++) Main.update(1 / 60);
+        if (Render.shake || Math.abs(offset()) > 1e-7) throw Error('Bump did not settle');
         Main.quitToMenu();
         return Math.max(...y.slice(1).map((n, i) => Math.abs(n - y[i])));
       });

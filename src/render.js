@@ -1198,7 +1198,7 @@ const Render = {
     return f;
   },
   dropCam() { if (Render._camSave) Render._camSave.ok = false; },
-  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
+  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.shakeTime = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -1408,11 +1408,16 @@ const Render = {
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
-    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) { // frozen time, frozen picture: no jitter over a paused run (pass AJ)
-      const a = Render.shake * 0.35;
-      Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
+    // A damped impact follows the same clock as the chase camera. Repeated frames
+    // between physics ticks keep the same offset. Paused pictures stay clean.
+    const impactDt = view.followDt != null && st.alive ? view.followDt : dt;
+    Render.shakeTime = Render.shake > 0 ? (Render.shakeTime || 0) + impactDt : 0;
+    Render.shake = Math.max(0, Render.shake - impactDt * 2.5);
+    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) {
+      const phase = Render.shakeTime * Math.PI * 2;
+      Render.camera.position.x += Math.sin(phase * 5) * Render.shake * 0.035;
+      Render.camera.position.y += Math.sin(phase * 7) * Render.shake * 0.085;
     }
-    Render.shake = Math.max(0, Render.shake - dt * 2.5);
     Render._updStreaks(st, g, dt); // after the camera is posed in this frame's origin (pass BY P3-3)
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
     const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
