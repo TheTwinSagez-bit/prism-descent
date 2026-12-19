@@ -28,6 +28,11 @@ Regression pass CR on 1.17.2 used two independent reviewers, who read every file
   - A non-finite steering value records as straight ahead instead of spoiling the recording.
   - The menu demo builds its track before its first steps.
 
+### Verified
+- Local on `24d7f8e`: unit 85, online 60, onlineclient 113, onlinerace 21, supabase 42 (Deno), supabase-sql 57. A full local run-all was not repeated for this release.
+- CI on `24d7f8e` (branch `wip/v1.17.3`): logic, browser (heavy), browser (rest) and layout all passed.
+- Live project: migration `staff_names_folded` applied, `create-account` version 8 deployed, `tools/live-check.js` 44/44, a look-alike username ("Adm1n_") answered 400, throwaway accounts deleted.
+
 ### Deferred
 - **Daily best in a hand-edited save (P4, reviewer A F3):** `save.js` is part of the verified game logic, so the fix waits for the next logic release.
 
