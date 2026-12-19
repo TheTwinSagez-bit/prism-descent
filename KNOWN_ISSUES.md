@@ -9,6 +9,8 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - Username accounts have no password reset (they have no e-mail address). A forgotten password means a new account. Documented on the account screen.
 - The server re-plays every run, but it cannot prove that an endless-mode seed was chosen at random: a player could practise one course in a seeded run and then submit a ranked run of the same seed if they draw it. The Daily and Weekly are the same course for everyone and are not affected.
 - The standalone one-file copy stays offline.
+- New accounts are limited to 10 an hour per caller address (an IPv6 caller by its /64), 30 attempts an hour per caller, and 200 an hour for the whole game (1.17.2). A large class behind one address may still have to wait. Someone with many addresses could fill the game-wide limit for an hour at a time; CAPTCHA (Cloudflare Turnstile, free) on account creation would let the limits be raised. That is listed as an owner step in server/supabase/README.md.
+- Names that could pass for the game's staff or developer are reserved from 1.17.2. One account created before then already shows such a name; it is a real player's and is left as it is.
 
 ## P0
 | # | Issue | Evidence | Status |

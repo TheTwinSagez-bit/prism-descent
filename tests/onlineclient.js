@@ -689,6 +689,23 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const other = tab('http://localhost:8000/index.html?online=local');
     await other.O.signIn('tester_9', 'a fine password'); await settle(); await other.O.syncMine();
     ok(JSON.stringify(other.O.my) === JSON.stringify(U.O.my), 'two sign-ins of one account see the same verified scores: ' + JSON.stringify(other.O.my));
+    // pass CQ: a name the server would refuse is refused first; the game-wide limit is told apart; an unknown name still
+    // finds the player's own row; a guest's waiting run stays shown as waiting after signing in
+    ok(/staff/.test((await U.O.createAccount('The_Admin', 'a fine password')).msg) && /staff/.test((await U.O.setName('Moderator')).msg), 'staff-like names are refused');
+    hook = async (u) => (u.pathname === '/functions/v1/create-account' ? resp(429, { error: 'busy', message: 'x' }) : null);
+    const busy = (await U.O.createAccount('Some_one', 'a fine password')).msg;
+    hook = async (u) => (u.pathname === '/functions/v1/create-account' ? resp(429, { error: 'too many new accounts', message: 'x' }) : null);
+    const net = (await U.O.createAccount('Some_one', 'a fine password')).msg;
+    ok(/last hour/.test(busy) && /this network/.test(net), 'the two sign-up limits are told apart: ' + JSON.stringify([busy, net]));
+    hook = async (u) => (u.pathname === '/rest/v1/mode_board' ? resp(200, Array.from({ length: 12 }, (_, i) => ({ display_name: 'P' + (i + 1), score: 1000 - i * 50, dist: 1, time_s: 1 }))) : null);
+    const nm = U.O.st.name; U.O.st.name = ''; U.O.boards = {}; U.O.my = Object.assign({}, U.O.my, { hardcore: { score: 900, rank: 3 } });
+    const un = await U.O.standing('hardcore', 10, true); U.O.st.name = nm;
+    ok(un.top[2].me && un.mine && un.mine.rank === 3 && !un.near.some((r) => r.me && r.name !== 'P3'), 'with the name unknown the own row is still found: ' + JSON.stringify(un.near));
+    hook = null;
+    await U.O.signOut(); U.O.results = { classic: { status: 'queued', run: 5 }, hardcore: { status: 'below', run: 1 } };
+    await U.O.signIn('Tester_9', 'a fine password');
+    ok(U.O.results.classic && U.O.results.classic.status === 'queued' && !U.O.results.hardcore, 'a guest run waiting to be sent stays shown after signing in: ' + JSON.stringify(U.O.results));
+    await settle();
     await U.O.deleteAccount(); hook = null; for (const t of tabs) t.listeners = {};
   }
 

@@ -119,8 +119,8 @@ function record(seed, maxSteps, crash) {
     }
     const calls = [];
     const store = { user: async (t) => (t === 'good' ? { id: 'u1' } : null), allowSubmit: async () => true, record: async (r) => (calls.push(['daily', r.day_key]), { best: r.score, rank: 1 }),
-      recordMode: async (r) => (calls.push(['mode', r.board, r.seed]), { best: r.score, rank: 2 }), allowSignup: async (h, a, b) => (calls.push(['signup', h.length, a, b]), true),
-      createUser: async (e, p, n) => (calls.push(['create', e, n]), n === 'taken_1' ? { taken: true } : { id: 'n1' }) };
+      recordMode: async (r) => (calls.push(['mode', r.board, r.seed]), { best: r.score, rank: 2 }), allowSignup: async (h, a, t, b) => (calls.push(['signup', h.length, h[0].length, a, t, b]), { slot: 7 }), signupDone: async (x) => calls.push(['done', x]),
+      createUser: async (e, p, n) => (calls.push(['create', e, n]), n === 'taken_1' ? { taken: true } : n === 'weak_1' ? { bad: true } : { id: 'n1' }) };
     const Hd = M.createHandlers({ verify: M.verify, verifyRun: M.verifyRun, store, hash: async (x) => require('crypto').createHash('sha256').update(x).digest('hex'), now: () => NOW });
     const cls = await Hd.submitRun('Bearer good', JSON.stringify({ mode: 'classic', seed: 'ABCDEFGH', gen: G.COURSE_GEN, inputs: inp.slice(0, 300), clientScore: 1 }));
     const day = await Hd.submitRun('Bearer good', JSON.stringify({ day: DAY, gen: G.COURSE_GEN, inputs: recs[2].inputs, clientScore: recs[2].score }));
@@ -130,7 +130,25 @@ function record(seed, maxSteps, crash) {
     const taken = await Hd.createAccount(JSON.stringify({ username: 'taken_1', password: 'long enough' }), '1.2.3.4');
     const bad = await Hd.createAccount(JSON.stringify({ username: 'x', password: 'long enough' }), '1.2.3.4');
     const created = calls.find((c) => c[0] === 'create');
-    ok(okAcct.status === 200 && taken.status === 409 && bad.status === 400 && created[1] === 'new_one@players.prism-descent.invalid' && created[2] === 'New_one' && calls.find((c) => c[0] === 'signup')[1] === 64, 'createAccount: ' + JSON.stringify([okAcct.status, taken.status, bad.status, created]));
+    ok(okAcct.status === 200 && taken.status === 409 && bad.status === 400 && created[1] === 'new_one@players.prism-descent.invalid' && created[2] === 'New_one' && calls.find((c) => c[0] === 'signup')[2] === 64 && calls.filter((c) => c[0] === 'done').length === 1, 'createAccount: ' + JSON.stringify([okAcct.status, taken.status, bad.status, created]));
+    // pass CQ: refusal reasons told apart, a refused password is 400, staff-like names refused before any attempt, IPv6 by /64,
+    // and the hour before midnight UTC still counts after it
+    const reasons = [];
+    for (const why of ['caller', 'tries', 'total']) {
+      const H = M.createHandlers({ verify: M.verify, store: Object.assign({}, store, { allowSignup: async () => ({ reason: why }) }), hash: async (x) => x, now: () => NOW });
+      reasons.push((await H.createAccount(JSON.stringify({ username: 'Some_one', password: 'long enough' }), '1.2.3.4')).body.error);
+    }
+    ok(JSON.stringify(reasons) === JSON.stringify(['too many new accounts', 'too many attempts', 'busy']), 'sign-up refusals: ' + JSON.stringify(reasons));
+    const weak = await Hd.createAccount(JSON.stringify({ username: 'weak_1', password: 'long enough' }), '1.2.3.4');
+    const n0 = calls.length, staff = await Hd.createAccount(JSON.stringify({ username: 'The_Admin', password: 'long enough' }), '1.2.3.4');
+    const fat = await Hd.createAccount(JSON.stringify({ username: 'Fat_one', password: '\u{1F600}'.repeat(19) }), '1.2.3.4');
+    ok(weak.status === 400 && weak.body.error === 'bad password' && staff.status === 400 && staff.body.error === 'reserved username' && fat.status === 400 && calls.length === n0, 'refused names and passwords: ' + JSON.stringify([weak, staff, fat].map((x) => x.status)));
+    const { ipKey, STAFF_NAME } = require('../server/handler.js');
+    ok(ipKey('2001:db8:1:2:3:4:5:6') === '2001:db8:1:2::/64' && ipKey('2001:DB8:1:2::9') === '2001:db8:1:2::/64' && ipKey('2001:db8::1') === '2001:db8:0:0::/64' && ipKey('::ffff:10.1.2.3') === '10.1.2.3' && ipKey(' 10.1.2.3 ') === '10.1.2.3' && ipKey('fe80::1%eth0') === 'fe80:0:0:0::/64', 'ipKey');
+    ok(['Admin', 'the_mod7', 'Moderators', 'Official', 'PrismDescent', 'prism-descent_x', 'TheTwinSagez', 'twin sagez'].every((x) => STAFF_NAME.test(x)) && !['Modest', 'Adminton', 'Devon', 'Prism Ace', 'Stafford', 'Sagez'].some((x) => STAFF_NAME.test(x)), 'staff names');
+    const seen = [], H2 = M.createHandlers({ verify: M.verify, store: Object.assign({}, store, { allowSignup: async (h) => (seen.push(h), { slot: 1 }) }), hash: async (x) => x, now: () => Date.parse('2026-12-20T00:30:00Z') });
+    await H2.createAccount(JSON.stringify({ username: 'Late_one', password: 'long enough' }), '2001:db8:1:2:aaaa::1');
+    ok(JSON.stringify(seen[0]) === JSON.stringify(['signup|2026-12-20|2001:db8:1:2::/64', 'signup|2026-12-19|2001:db8:1:2::/64']), 'sign-up keys: ' + JSON.stringify(seen));
   }
 
   // ---- under Deno (when available): the same scores, and the Edge Functions type-check

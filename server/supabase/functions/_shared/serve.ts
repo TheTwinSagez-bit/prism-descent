@@ -50,10 +50,15 @@ export function makeStore(url: string, serviceKey: string) {
       const row = Array.isArray(data) ? data[0] : data;
       return { best: row.best, rank: Number(row.rank) };
     },
-    async allowSignup(ipHash: string, perIp: number, total: number) {
-      const { data, error } = await db.rpc('allow_signup', { p_ip: ipHash, p_per_ip: perIp, p_total: total });
+    async allowSignup(hashes: string[], perIp: number, tries: number, total: number) {
+      const { data, error } = await db.rpc('signup_attempt', { p_ips: hashes, p_per_ip: perIp, p_tries: tries, p_total: total });
       if (error) throw down(error.message, error.code);
-      return data === true;
+      const row = Array.isArray(data) ? data[0] : data;
+      return row && row.slot != null ? { slot: Number(row.slot) } : { reason: String((row && row.reason) || 'caller') };
+    },
+    async signupDone(slot: number) {
+      const { error } = await db.rpc('signup_done', { p_slot: slot });
+      if (error) throw down(error.message, error.code);
     },
     // a confirmed account (no e-mail is sent: the address is on a reserved, undeliverable domain), then its display name;
     // a name another player already shows (any case) undoes the account
@@ -64,12 +69,17 @@ export function makeStore(url: string, serviceKey: string) {
       if (error) {
         const code = String((error as { code?: string }).code || ''), st = Number((error as { status?: number }).status) || 0;
         if (code === 'email_exists' || code === 'user_already_exists' || (st === 422 && /already/i.test(error.message))) return { taken: true };
+        // any other refusal of the request (a password rule set in the dashboard, weak_password, a validation error) is
+        // permanent: answered 400, not an outage the player would retry forever (pass CQ b-P3-4)
+        if (st >= 400 && st < 500 && st !== 429) return { bad: true };
         throw down(error.message);
       }
       const id = data.user!.id;
       const { error: e2 } = await db.rpc('name_new_account', { p_user: id, p_name: name });
       if (e2) {
-        await db.auth.admin.deleteUser(id);
+        // undone; if that fails too, the account is left with its default name and the log says which (pass CQ b-P4-9)
+        const { error: e3 } = await db.auth.admin.deleteUser(id);
+        if (e3) console.error('create-account: could not undo account', id, e3.message);
         if (e2.code === '23505') return { taken: true };
         throw down(e2.message, e2.code);
       }

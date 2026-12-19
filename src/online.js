@@ -243,13 +243,17 @@ const Online = {
   // ---- username accounts (1.17): created by the create-account Edge Function (no e-mail address; the sign-in name maps
   // to an address on a reserved, undeliverable domain), then signed in with Supabase Auth's password grant
   USER_RE: /^[A-Za-z0-9_-]{3,20}$/,
+  // names that could pass for the game's staff or developer: the server refuses them (pass CQ b-P3-3; server/handler.js)
+  STAFF_RE: /^(the[ ._-]?)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)([ ._-]?[0-9]+)?$|prism[ ._-]?descent|twin[ ._-]?sagez/i,
   loginEmail(u) { return String(u).trim().toLowerCase() + '@players.prism-descent.invalid'; },
   checkUser(u, pw) {
     u = String(u || '').trim();
     if (!Online.USER_RE.test(u)) return 'Usernames are 3–20 letters, digits, dashes or underscores.';
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
+    if (Online.STAFF_RE.test(u)) return 'That name could be mistaken for the game\'s staff. Choose another username.';
     if (typeof pw !== 'string' || pw.length < 8) return 'Use a password of at least 8 characters.';
     if (pw.length > 64) return 'Use a password of at most 64 characters.';
+    if (new TextEncoder().encode(pw).length > 72) return 'That password is too long in bytes. Use fewer special characters.'; // bcrypt's limit (pass CQ b-P3-4)
     return '';
   },
   async signIn(username, password) {
@@ -257,7 +261,10 @@ const Online = {
     try {
       const r = await Online.req('POST', '/auth/v1/token?grant_type=password', { email: Online.loginEmail(username), password });
       if (r.status === 200 && r.data && r.data.access_token) {
-        Online.results = {}; Online.boards = {}; Online.my = {};
+        // a run waiting from before signing in stays shown as waiting: it is sent under this account (pass CQ b-P4-5);
+        // another account's results are not
+        const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && v.status === 'queued'));
+        Online.results = keep; Online.boards = {}; Online.my = {};
         Online.setSession(r.data, true); Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
@@ -273,7 +280,9 @@ const Online = {
       const r = await Online.req('POST', '/functions/v1/create-account', { username: String(username).trim(), password });
       if (r.status === 200 && r.data && r.data.ok) return Online.signIn(username, password).then((x) => (x.ok ? { ok: true, msg: 'Account created. You are signed in.' } : { ok: false, msg: 'Account created; signing in failed: ' + x.msg }));
       if (r.status === 409) return { ok: false, msg: 'That username is taken. Choose another.' };
-      if (r.status === 429) return { ok: false, msg: 'Too many new accounts from this network. Try again in an hour.' };
+      if (r.status === 429) return { ok: false, msg: r.data && r.data.error === 'busy' ? 'Many new accounts were made in the last hour. Try again later.' : 'Too many new accounts or attempts from this network. Try again in an hour.' };
+      if (r.status === 400 && r.data && r.data.error === 'reserved username') return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another username.' };
+      if (r.status === 400 && r.data && r.data.error === 'bad password') return { ok: false, msg: 'The online service refused that password. Choose a longer or different one.' };
       if (r.status === 400) return { ok: false, msg: 'Usernames are 3–20 letters, digits, dashes or underscores; passwords 8–64 characters.' };
       return { ok: false, msg: 'The online service could not create the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }
@@ -376,6 +385,7 @@ const Online = {
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
+    if (Online.STAFF_RE.test(name) && name !== Online.st.name) return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another name.' }; // (pass CQ b-P3-3)
     try {
       // the changed row comes back, so a request that matched no row (PostgREST answers that with success too) is not
       // reported as saved (pass CB b-L4)
@@ -598,8 +608,14 @@ const Online = {
   async standing(k, score, force) {
     const rows = await Online.board(k, force), me = Online.meName();
     const out = { top: rows.slice(0, 10).map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)), mine: null, near: [], next: null, would: null, total: rows.length, more: rows.length >= 50 };
-    const at = me ? rows.findIndex((r) => r.name.toLowerCase() === me) : -1;
+    let at = me ? rows.findIndex((r) => r.name.toLowerCase() === me) : -1;
     const res = Online.results[k], my = Online.my[k];
+    // the name not known yet (its look-up failed): the verified best's own rank finds the row, so it is not shown twice
+    // (pass CQ b-P4-8)
+    if (at < 0 && !me && Online.signedIn()) {
+      const v = res && res.status === 'sent' && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : my;
+      if (v && v.rank >= 1 && rows[v.rank - 1] && rows[v.rank - 1].score === v.score) { at = v.rank - 1; if (at < 10) out.top[at].me = true; }
+    }
     if (at >= 0) out.mine = { rank: at + 1, score: rows[at].score, verified: true };
     else if (res && res.status === 'sent' && Number.isFinite(res.best)) out.mine = { rank: res.rank || null, score: res.best, verified: true };
     else if (my) out.mine = { rank: my.rank, score: my.score, verified: true };

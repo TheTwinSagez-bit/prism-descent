@@ -11,6 +11,7 @@ const { verify: realVerify, verifyRun: realVerifyRun } = require('./verify');
 
 const LIMITS = { bodyBytes: 600000, submitsPerHour: 30, nameMin: 3, nameMax: 20, board: 100 };
 const NAME_RE = /^[A-Za-z0-9 _.-]+$/;
+const { STAFF_NAME } = require('./handler');
 
 function createMock(opts = {}) {
   const now = opts.now || (() => Date.now());
@@ -134,6 +135,8 @@ function createMock(opts = {}) {
         if (!u || me.id !== u.id) return rep ? res(200, []) : res(204); // as PostgREST with row-level security: no row matches, nothing changes (pass CA b)
         const name = String(body.display_name == null ? '' : body.display_name).trim();
         if (name.length < LIMITS.nameMin || name.length > LIMITS.nameMax || !NAME_RE.test(name)) return err(400, 'invalid display name');
+        // as the database's profiles_reserved_names trigger: default forms and staff-like names, unless the name is unchanged
+        if (name !== me.display_name && (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
         for (const o of db.users.values()) if (o.id !== me.id && o.display_name.toLowerCase() === name.toLowerCase()) return err(409, 'name taken');
         me.display_name = name; return rep ? res(200, [{ display_name: name }]) : res(204);
       }
@@ -159,9 +162,10 @@ function createMock(opts = {}) {
     if (method === 'POST' && path === '/functions/v1/create-account') {
       const name = typeof body.username === 'string' ? body.username.trim() : '';
       if (!/^[A-Za-z0-9_-]{3,20}$/.test(name) || /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return err(400, 'bad username');
-      if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 64) return err(400, 'bad password');
+      if (STAFF_NAME.test(name)) return err(400, 'reserved username');
+      if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 64 || Buffer.byteLength(body.password) > 72) return err(400, 'bad password');
       const t = now(); db.signups = db.signups.filter((x) => x > t - 3600e3);
-      if (db.signups.length >= (opts.signupsPerHour || 200)) return err(429, 'too many new accounts');
+      if (db.signups.length >= (opts.signupsPerHour || 200)) return res(429, { error: 'busy', message: 'many new accounts were made in the last hour' });
       const email = name.toLowerCase() + '@players.prism-descent.invalid';
       if (db.byEmail.has(email)) return err(409, 'username taken');
       for (const o of db.users.values()) if (o.display_name.toLowerCase() === name.toLowerCase()) return err(409, 'username taken');

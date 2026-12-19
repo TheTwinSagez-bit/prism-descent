@@ -4,6 +4,35 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.2] — 2026-12-19 — Fairer account limits, reserved names (regression pass CQ)
+
+Regression pass CQ on 1.17.1 used two independent reviewers, who read every file in scope in full. It found no P0 or P1. Reviewer A (game core) found nothing above P4; a harness re-played 30/30 recorded runs across all eight ranked modes exactly. Reviewer B raised one P2, so the pass is not clean and the count of clean passes starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Limits on new accounts (P2):**
+  - **Shared networks:** a school or family behind one address could make only 5 accounts an hour, and each "username taken" answer used one of them. A caller may now make 10 new accounts an hour, and a taken name costs one of 30 hourly attempts instead.
+  - **IPv6:** an IPv6 caller is now counted by its /64, so cycling addresses inside one connection's block no longer escapes the limit.
+  - **Clear messages:** the game now says when the whole game's hourly limit is reached ("many new accounts were made in the last hour"), instead of blaming the player's network.
+  - **Midnight UTC:** the per-caller limit no longer resets at midnight UTC.
+  - New database functions `signup_attempt` and `signup_done` do this; `allow_signup` is kept until the new function is live.
+- **Names that could pass for staff (P3):**
+  - Usernames and display names such as Admin, Moderator, Official, Support, "Prism Descent" or the developer's name are now refused, by the database, the server and the game alike.
+  - An account that already shows such a name keeps it.
+- **Passwords the auth service refuses (P3):**
+  - A password refused by Supabase Auth (a dashboard password rule, or one over bcrypt's 72 bytes) is now answered 400 with a clear message.
+  - It used to be answered as an outage that the player would retry forever.
+  - The game checks the 72-byte limit before sending.
+- **Minor (P4):**
+  - Signing in from the results kept the guest run's "waiting to send" line blank; it now stays shown.
+  - With the account name not yet loaded, the player's own board row is still found and highlighted, instead of appearing twice.
+  - The Online screen's offline branch no longer throws.
+  - A failed undo of a half-made account is now logged.
+  - A migration comment was corrected.
+  - A back gesture from a screen over the results no longer leaves a stray history entry on the menu.
+
+### Checked, no change needed
+- **Public Auth sign-up (reported P3, P2 if confirmations were off):** the live project's Auth logs show public sign-ups requesting a confirmation e-mail, so e-mail confirmation is on, and an ordinary address cannot get a session without receiving that e-mail. The owner can confirm it under Authentication → Sign In / Providers → Email.
+
 ## [1.17.1] — 2026-12-18 — Review fixes (regression pass CP)
 
 Regression pass CP on 1.17.0 used two independent reviewers, who read every file in scope in full. It found no P0 or P1. Reviewer B raised three P2s, so the pass is not clean and the count of clean passes starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

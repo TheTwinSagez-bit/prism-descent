@@ -82,6 +82,10 @@ set role authenticated; set request.jwt.claim.sub = '11111111-1111-1111-1111-111
 do $$ begin begin insert into public.mode_scores (user_id, board, gen, score, dist, time_s, seed, inputs_hash) values (auth.uid(), 'classic', '1.9', 1, 1, 1, 'ABCDEFGH', 'x'); insert into r values ('players cannot write mode scores', false); exception when insufficient_privilege then insert into r values ('players cannot write mode scores', true); end; end $$;
 do $$ begin begin perform public.record_mode_score(auth.uid(), 'classic', '1.9', 1, 1, 1, 'ABCDEFGH', '', 'x', false); insert into r values ('players cannot call the mode score function', false); exception when insufficient_privilege then insert into r values ('players cannot call the mode score function', true); end; end $$;
 do $$ begin begin perform public.allow_signup('x', 5, 200); insert into r values ('players cannot call the sign-up limit', false); exception when insufficient_privilege then insert into r values ('players cannot call the sign-up limit', true); end; end $$;
+do $$ begin begin perform public.signup_attempt(array['x'], 5, 30, 200); insert into r values ('players cannot call signup_attempt', false); exception when insufficient_privilege then insert into r values ('players cannot call signup_attempt', true); end; end $$;
+do $$ begin begin perform public.signup_done(1); insert into r values ('players cannot call signup_done', false); exception when insufficient_privilege then insert into r values ('players cannot call signup_done', true); end; end $$;
+do $$ begin begin update public.profiles set display_name = 'The_Admin2' where id = auth.uid(); insert into r values ('staff-like names reserved (CQ b-P3-3)', false); exception when check_violation then insert into r values ('staff-like names reserved (CQ b-P3-3)', true); end; end $$;
+do $$ begin begin update public.profiles set display_name = 'PrismDescent fan' where id = auth.uid(); insert into r values ('the game''s name reserved (CQ b-P3-3)', false); exception when check_violation then insert into r values ('the game''s name reserved (CQ b-P3-3)', true); end; end $$;
 do $$ begin begin perform public.name_new_account(auth.uid(), 'Stolen'); insert into r values ('players cannot name accounts', false); exception when insufficient_privilege then insert into r values ('players cannot name accounts', true); end; end $$;
 reset role;
 insert into auth.users (id, email) values ('44444444-4444-4444-4444-444444444444', 'neo@players.prism-descent.invalid');
@@ -93,6 +97,27 @@ insert into r select 'boards are separate per mode, duration and week', (select 
 do $$ begin begin perform public.record_mode_score('22222222-2222-2222-2222-222222222222', 'zen', '1.9', 50, 20, 60, 'ABCDEFGH', '1.17.0', 'm6', false); insert into r values ('unknown boards are refused', false); exception when check_violation then insert into r values ('unknown boards are refused', true); end; end $$;
 insert into r select 'sign-up limit: 2 per caller', (select bool_and(public.allow_signup('ip1', 2, 3)) from generate_series(1, 2)) and not public.allow_signup('ip1', 2, 3);
 insert into r select 'sign-up limit: 3 in total', public.allow_signup('ip2', 2, 3) and not public.allow_signup('ip3', 2, 3);
+-- 1.17.2 (pass CQ b-P2-1, b-P4-6): attempts count as accounts once done (or for two minutes); taken names cost tries only
+do $$ declare a bigint; b bigint; c bigint; x record; begin
+  select slot into a from public.signup_attempt(array['c1'], 2, 3, 100000);
+  update public.signup_log set at = now() - interval '5 minutes' where id = a; -- an attempt that found its name taken
+  select slot into b from public.signup_attempt(array['c1'], 2, 3, 100000); perform public.signup_done(b);
+  select slot into c from public.signup_attempt(array['c1'], 2, 3, 100000); perform public.signup_done(c);
+  select * into x from public.signup_attempt(array['c1'], 2, 3, 100000);
+  insert into r values ('sign-up attempts: a taken name is not an account, the limit per caller still holds', a is not null and b is not null and c is not null and x.slot is null and x.reason = 'caller');
+end $$;
+do $$ declare a bigint; b bigint; x record; begin
+  select slot into a from public.signup_attempt(array['c2'], 5, 2, 100000); update public.signup_log set at = now() - interval '5 minutes' where id = a;
+  select slot into b from public.signup_attempt(array['c2'], 5, 2, 100000); update public.signup_log set at = now() - interval '5 minutes' where id = b;
+  select * into x from public.signup_attempt(array['c2'], 5, 2, 100000);
+  insert into r values ('sign-up attempts: limited per caller', a is not null and b is not null and x.slot is null and x.reason = 'tries');
+end $$;
+do $$ declare a bigint; x record; y record; begin
+  select slot into a from public.signup_attempt(array['c3-yesterday'], 1, 10, 100000); perform public.signup_done(a);
+  select * into x from public.signup_attempt(array['c3-today', 'c3-yesterday'], 1, 10, 100000);
+  select * into y from public.signup_attempt(array['c4'], 5, 10, 1);
+  insert into r values ('sign-up attempts: the previous day''s key counts; the total is told apart', x.reason = 'caller' and y.slot is null and y.reason = 'total');
+end $$;
 do $$ begin perform public.name_new_account('44444444-4444-4444-4444-444444444444', 'Neo_1'); insert into r values ('a new account gets its username as display name', (select display_name = 'Neo_1' from public.profiles where id = '44444444-4444-4444-4444-444444444444')); end $$;
 do $$ begin begin perform public.name_new_account('44444444-4444-4444-4444-444444444444', 'prism ace'); insert into r values ('a username another player shows is refused', false); exception when unique_violation then insert into r values ('a username another player shows is refused', true); end; end $$;
 reset role;

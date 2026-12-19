@@ -24,6 +24,15 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 1.17.2 (2026-12-19)
+- Migration `signup_attempts_reserved_names` (`20261221000000`):
+  - `signup_log` gains `id` and `ok`.
+  - New functions `signup_attempt` and `signup_done` add per-caller attempt limits and refusal reasons.
+  - `profiles_reserved_names` also refuses staff-like names.
+  - `allow_signup` is kept for the function versions that called it. Drop it in a later migration once nothing calls it.
+- All four functions redeployed with the new handlers (details in CHANGELOG 1.17.2 and the commit that pins `game.mjs`).
+- E-mail confirmation is on for the public sign-up endpoint (seen in the live Auth logs: sign-ups ask for a confirmation e-mail). Keep it on: with it off, anyone could make confirmed accounts with ordinary addresses outside create-account's limits.
+
 ### 1.17.1 (2026-12-19)
 - All four functions redeployed from commit `829462786afd84f200d0b7505ff914e23fe4438c`:
   - `submit-run` version 2 and `submit-daily` version 4 pin `game.mjs` to that commit (sha256 `e796ef46…3f97`, checked byte-identical to the build).

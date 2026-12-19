@@ -767,7 +767,7 @@ const SCREENS = {
     const box = el('div', { class: 'acct-chip', role: 'status' });
     let shown = null;
     return SCREENS.live(box, () => {
-      const key = JSON.stringify([Online.enabled(), Online.signedIn(), Online.st.name || '', !!Online.uid()]);
+      const key = JSON.stringify([Online.enabled(), Online.enabled() && Online.signedIn(), (Online.st && Online.st.name) || '', Online.enabled() && !!Online.uid()]); // Online.st is null when online play is off (pass CQ b-P4-7)
       if (key === shown) return; shown = key;
       if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
       if (Online.signedIn()) {

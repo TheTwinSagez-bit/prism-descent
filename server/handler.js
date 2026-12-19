@@ -7,16 +7,39 @@
 //                               a refused call is not logged
 //   store.record(row)           -> { best, rank }: keeps the player's best verified score for the day, returns it and its rank
 //   store.recordMode(row)       -> { best, rank }: the same for a mode board (1.17)
-//   store.allowSignup(ipHash, perIp, total) -> true (and logs it) while fewer new accounts than the limits were made in the last hour
-//   store.createUser(email, password, name) -> { id } for a new confirmed account named name, or { taken: true }
+//   store.allowSignup(hashes, perIp, tries, total) -> { slot } (an attempt logged under hashes[0]) while the caller (any of
+//                               hashes: today's and the previous hour's day) made fewer than perIp new accounts and tries
+//                               attempts, and everyone fewer than total new accounts, in the last hour; else { reason:
+//                               'caller' | 'tries' | 'total' }. An attempt counts as an account only once signupDone(slot)
+//                               marks it (or for a short while, so parallel calls cannot pass together): a taken name costs a try
+//   store.signupDone(slot)      marks the attempt as a new account
+//   store.createUser(email, password, name) -> { id } for a new confirmed account named name, { taken: true }, or
+//                               { bad: true } when the auth service refuses the password (a permanent 4xx, pass CQ b-P3-4)
 //   store.deleteUser(uid)       removes the account; profile, scores and submission log go with it
 //   hash(text)                  -> hex SHA-256
 // Each handler returns { status, body } with the same codes and JSON as server/mock.js.
-const LB_LIMITS = { bodyBytes: 600000, submitsPerHour: 30, signupsPerIpHour: 5, signupsPerHour: 200 };
+// new accounts per caller and hour: 10 (a school or family behind one address shares it, pass CQ b-P2-1), 30 attempts
+const LB_LIMITS = { bodyBytes: 600000, submitsPerHour: 30, signupsPerIpHour: 10, signupTriesPerIpHour: 30, signupsPerHour: 200 };
 // username accounts (1.17): the sign-in name is also the first display name. Supabase Auth signs in by e-mail address,
 // so each username maps to an address on a reserved, undeliverable domain (RFC 2606 .invalid): no e-mail is ever sent
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
 const RESERVED_NAME = /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i;
+// names that could pass for the game's own staff or its developer (pass CQ b-P3-3); the database refuses them as display
+// names too (profiles_reserved_names). An account that already had one before 1.17.2 keeps it.
+const STAFF_NAME = /^(the[ ._-]?)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)([ ._-]?[0-9]+)?$|prism[ ._-]?descent|twin[ ._-]?sagez/i;
+// the caller key for the limit on new accounts: an IPv4 address as it is, an IPv6 address by its /64 (one connection
+// usually holds a whole /64, pass CQ b-P2-1), an IPv4-mapped IPv6 address as its IPv4 address
+function ipKey(ip) {
+  ip = String(ip || '').trim().toLowerCase().replace(/%.*$/, '');
+  if (ip.indexOf(':') < 0) return ip;
+  const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip); if (m) return m[1];
+  let g;
+  if (ip.indexOf('::') >= 0) { const [a, b] = ip.split('::'); const hs = a ? a.split(':') : [], ts = b ? b.split(':') : []; g = hs.concat(new Array(Math.max(0, 8 - hs.length - ts.length)).fill('0'), ts); }
+  else g = ip.split(':');
+  return g.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':') + '::/64';
+}
+// bcrypt, which Supabase Auth uses, reads at most 72 bytes of a password
+function pwBytes(pw) { return new TextEncoder().encode(pw).length; }
 function loginEmail(username) { return String(username).toLowerCase() + '@players.prism-descent.invalid'; }
 function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reason: 'unavailable' }), store, hash, now = () => Date.now(), limits = LB_LIMITS }) {
   const err = (status, msg) => ({ status, body: { error: msg, message: msg } });
@@ -37,18 +60,30 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
       version: String(b.version || '').slice(0, 20), inputs_hash: await hash(String(b.inputs)), flagged: !!v.flagged });
     return { status: 200, body: { ok: true, board: v.board, score: v.score, dist: v.dist, time_s: v.time, best: r.best, rank: r.rank, flagged: !!v.flagged } };
   }
-  // a new username account (no e-mail): limited per caller address (hashed with the day, kept a day) and in total
+  // a new username account (no e-mail): limited per caller (its address, by /64 for IPv6, hashed with the day; the log is
+  // kept a day) and in total. A taken name costs an attempt, not one of the caller's new accounts (pass CQ b-P2-1)
   async function createAccount(bodyText, ip) {
     if (typeof bodyText !== 'string' || bodyText.length > 2000) return err(413, 'body too large');
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
     const name = typeof b.username === 'string' ? b.username.trim() : '';
     if (!USERNAME_RE.test(name) || RESERVED_NAME.test(name)) return err(400, 'bad username');
-    if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 64) return err(400, 'bad password');
-    const day = new Date(now()).toISOString().slice(0, 10);
-    if (!(await store.allowSignup(await hash('signup|' + day + '|' + String(ip || '')), limits.signupsPerIpHour, limits.signupsPerHour))) return err(429, 'too many new accounts');
+    if (STAFF_NAME.test(name)) return err(400, 'reserved username');
+    if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 64 || pwBytes(b.password) > 72) return err(400, 'bad password');
+    // today's key and the one an hour ago: the hour before midnight UTC still counts after it (pass CQ b-P4-6)
+    const key = ipKey(ip), t = now(), d0 = new Date(t).toISOString().slice(0, 10), d1 = new Date(t - 3600e3).toISOString().slice(0, 10);
+    const h0 = await hash('signup|' + d0 + '|' + key), hashes = d1 === d0 ? [h0] : [h0, await hash('signup|' + d1 + '|' + key)];
+    const g = await store.allowSignup(hashes, limits.signupsPerIpHour, limits.signupTriesPerIpHour, limits.signupsPerHour);
+    if (!g || g.slot == null) {
+      const why = g && g.reason;
+      // the whole game's hourly limit is not this network's doing: said apart (pass CQ b-P2-1)
+      if (why === 'total') return { status: 429, body: { error: 'busy', message: 'many new accounts were made in the last hour' } };
+      return { status: 429, body: { error: why === 'tries' ? 'too many attempts' : 'too many new accounts', message: why === 'tries' ? 'too many attempts' : 'too many new accounts' } };
+    }
     const r = await store.createUser(loginEmail(name), b.password, name);
+    if (r && r.bad) return err(400, 'bad password');
     if (!r || r.taken) return err(409, 'username taken');
+    try { await store.signupDone(g.slot); } catch (e) { /* the attempt still counts for a while; the account is made */ }
     return { status: 200, body: { ok: true, username: name } };
   }
   async function submitDaily(auth, bodyText, known) {
@@ -71,4 +106,4 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
   }
   return { submitDaily, submitRun, createAccount, deleteAccount };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { createHandlers, LB_LIMITS, loginEmail, USERNAME_RE };
+if (typeof module !== 'undefined' && module.exports) module.exports = { createHandlers, LB_LIMITS, loginEmail, USERNAME_RE, STAFF_NAME, ipKey };
