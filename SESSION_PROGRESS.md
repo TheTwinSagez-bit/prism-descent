@@ -1,5 +1,13 @@
 # Session progress
 
+## Session 2026-12-19 (continuing)
+- **Regression pass CP on 1.17.0:**
+  - Reviewer A (game core): no P0–P2. Recording and replay were deterministic in 24/24 runs across modes and frame rates. Two minor findings, fixed.
+  - Reviewer B (UI, online, server): three P2s. One was latent (the deploy config and runbook missed the new functions); two were plausible, and live probes showed they cannot be exploited. Also P3/P4 findings. Everything fixed in 1.17.1.
+  - Not clean, so the count of clean passes starts again. Next pass: CQ.
+- **Incident:** a database guard trigger tried for CP b-F1 refused `create-account` itself for a few minutes. The live check caught it at once, and it was reverted. Lesson: Supabase's admin path writes `app_metadata` after the insert.
+- **Released 1.17.1:** live check 41/41.
+
 ## Session 2026-12-18 d (owner: online visibility; results screen with online ranking)
 - **Built v1.17.0:** the menu account bar, Daily Challenge and Online leaderboards buttons, username accounts through the new `create-account` function (this removes the e-mail restriction with no owner step), verified boards for every ranked mode (`submit-run`), the redesigned results screen with live ranking, and `my_scores` sync.
 - **Live project:** two migrations applied. Four functions deployed (`submit-run` and `submit-daily` pinned to `d8320e3`).

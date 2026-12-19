@@ -19,6 +19,14 @@ ca-central-1). Set up through the Supabase connector, with no paid feature and n
   publishable key since 1.16.1, so online play is on in the published game (verified in a real browser against the
   project: CHANGELOG 1.16.1).
 
+### 1.17.1 (2026-12-19)
+- All four functions redeployed from commit `829462786afd84f200d0b7505ff914e23fe4438c`:
+  - `submit-run` version 2 and `submit-daily` version 4 pin `game.mjs` to that commit (sha256 `e796ef46…3f97`, checked byte-identical to the build).
+  - `create-account` version 6 runs with `verify_jwt` off; `delete-account` is version 3.
+  - `tools/live-check.js` passed 41/41.
+- Migration history also lists `player_domain_guard` and `player_domain_guard_revert`. A trigger meant to keep the reserved domain to `create-account` refused `create-account` itself, so it was dropped minutes later; the net schema is unchanged and neither file is in this folder. Supabase Auth's public endpoints refuse `.invalid` addresses, and the live check asserts this on every run.
+- Pass CP probe of the live platform: a client-sent `X-Forwarded-For` is replaced, and a client-sent `cf-connecting-ip` is refused. `callerIp` now reads the platform's own headers first.
+
 ### 1.17.0 (2026-12-18)
 - Migrations `mode_boards_accounts` (`mode_scores`, the public `mode_board` view, `record_mode_score`, `signup_log`,
   `allow_signup`, `my_scores`) and `name_new_account` applied.

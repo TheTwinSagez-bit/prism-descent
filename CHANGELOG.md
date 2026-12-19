@@ -37,6 +37,7 @@ Regression pass CP on 1.17.0 used two independent reviewers, who read every file
   - `tools/public-check.js` asserts the Daily result itself and the "(you)" row.
 
 ### Verified
+- **Live:** all four functions were redeployed from the 1.17.1 commit, and `tools/live-check.js` passed 41/41 against them. The database was left empty.
 - **Local suites:** unit 85, online 60, onlineclient 108, onlinerace 21, supabase 37 (Deno), supabase-sql 48, verify 31, replay 56.
 - **Browser:** the 1.17 test, with new checks for every fix above.
 
