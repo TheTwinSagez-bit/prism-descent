@@ -21,6 +21,7 @@ node tests/onlinerace.js
 node tests/supabase.js
 bash tests/supabase-sql.sh
 node tests/offline.js
+node tests/accessible-settings.js
 node tests/audio.js
 node tests/bloom.js
 node tests/screenshot.js

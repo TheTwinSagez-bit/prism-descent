@@ -6635,13 +6635,24 @@ const UI = {
 // ---------------------------------------------------------------- small builders
 const W = {
   slider(label, val, min, max, step, onInput, fmt = (v) => v) {
-    const out = el('span', { class: 'val', text: fmt(val) });
+    const out = el('span', { class: 'val', text: fmt(val), 'aria-hidden': 'true' });
     const inp = el('input', { type: 'range', min, max, step, value: val, 'aria-label': label });
-    inp.addEventListener('input', () => { const v = Number(inp.value); out.textContent = fmt(v); onInput(v); });
+    inp.setAttribute('aria-valuetext', out.textContent);
+    inp.addEventListener('input', () => {
+      const v = Number(inp.value);
+      out.textContent = fmt(v);
+      inp.setAttribute('aria-valuetext', out.textContent);
+      onInput(v);
+    });
     return el('label', { class: 'f' }, el('span', { class: 'lab', text: label }), out, inp);
   },
   // show a value a slider's neighbour clamped (e.g. maximum speed raised with the starting speed)
-  setSlider(lab, v, fmt = (x) => x) { lab.querySelector('input').value = v; lab.querySelector('.val').textContent = fmt(v); },
+  setSlider(lab, v, fmt = (x) => x) {
+    const inp = lab.querySelector('input'), text = fmt(v);
+    inp.value = v;
+    inp.setAttribute('aria-valuetext', text);
+    lab.querySelector('.val').textContent = text;
+  },
   toggle(label, val, onChange, hint) {
     const inp = el('input', { type: 'checkbox', class: 'switch', checked: !!val, 'aria-label': label });
     inp.addEventListener('change', () => onChange(inp.checked));
@@ -6655,12 +6666,15 @@ const W = {
     }
     return wrap;
   },
-  field(label, ctl) { return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl); },
+  field(label, ctl) {
+    if (ctl.getAttribute('role') === 'group') ctl.setAttribute('aria-label', label);
+    return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
+  },
   tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
   segPicker(list, onChange) {
     // grouped by family, in a scrollable box (39 segment types)
     const FAMS = [['flow', 'Flow'], ['turn', 'Turns'], ['speed', 'Speed'], ['narrow', 'Narrow'], ['wave', 'Waves'], ['drop', 'Drops'], ['field', 'Obstacle fields'], ['branch', 'Branches'], ['air', 'Jumps'], ['moving', 'Moving'], ['floor', 'Floors'], ['tunnel', 'Tunnels']];
-    const wrap = el('div', { class: 'seg segpick' }), btns = [];
+    const wrap = el('div', { class: 'seg segpick', role: 'group' }), btns = [];
     for (const [fam, label] of FAMS) {
       const segs = SEGMENTS.filter((s) => s.fam === fam);
       if (!segs.length) continue;
@@ -7095,9 +7109,14 @@ const SCREENS = {
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
     const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
+    tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;
-    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
+    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => {
+      const selected = b.textContent === 'Custom';
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    }); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
