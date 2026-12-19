@@ -244,26 +244,37 @@ const Online = {
   // to an address on a reserved, undeliverable domain), then signed in with Supabase Auth's password grant
   USER_RE: /^[A-Za-z0-9_-]{3,20}$/,
   // names that could pass for the game's staff or developer: the server refuses them (pass CQ b-P3-3; server/handler.js)
-  STAFF_RE: /^(the[ ._-]?)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)([ ._-]?[0-9]+)?$|prism[ ._-]?descent|twin[ ._-]?sagez/i,
+  // folded as server/handler.js staffFold: separators removed, a trailing number dropped, look-alike digits read as letters
+  STAFF_RE: { test: (n) => /^(the)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)$|prismdescent|twinsagez/.test(String(n).toLowerCase().replace(/[ ._-]/g, '').replace(/[0-9]+$/, '').replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)])) },
   loginEmail(u) { return String(u).trim().toLowerCase() + '@players.prism-descent.invalid'; },
+  // creating an account: every rule the server applies to a new username and password
   checkUser(u, pw) {
     u = String(u || '').trim();
-    if (!Online.USER_RE.test(u)) return 'Usernames are 3–20 letters, digits, dashes or underscores.';
+    const bad = Online.checkLogin(u, pw); if (bad) return bad;
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
     if (Online.STAFF_RE.test(u)) return 'That name could be mistaken for the game\'s staff. Choose another username.';
-    if (typeof pw !== 'string' || pw.length < 8) return 'Use a password of at least 8 characters.';
-    if (pw.length > 64) return 'Use a password of at most 64 characters.';
+    if (pw.length < 8) return 'Use a password of at least 8 characters.';
     if (new TextEncoder().encode(pw).length > 72) return 'That password is too long in bytes. Use fewer special characters.'; // bcrypt's limit (pass CQ b-P3-4)
     return '';
   },
+  // signing in: only the form of a username and a password typed. An account made before a rule existed (a name that is
+  // reserved now: pass CR b-P2) must still sign in
+  checkLogin(u, pw) {
+    u = String(u || '').trim();
+    if (!Online.USER_RE.test(u)) return 'Usernames are 3–20 letters, digits, dashes or underscores.';
+    if (typeof pw !== 'string' || !pw) return 'Type your password.';
+    if (pw.length > 64) return 'Use a password of at most 64 characters.';
+    return '';
+  },
   async signIn(username, password) {
-    const bad = Online.checkUser(username, password); if (bad) return { ok: false, msg: bad };
+    const bad = Online.checkLogin(username, password); if (bad) return { ok: false, msg: bad };
     try {
       const r = await Online.req('POST', '/auth/v1/token?grant_type=password', { email: Online.loginEmail(username), password });
       if (r.status === 200 && r.data && r.data.access_token) {
-        // a run waiting from before signing in stays shown as waiting: it is sent under this account (pass CQ b-P4-5);
+        // a run waiting from before signing in stays shown as waiting (or as kept, a better one waiting: pass CR b-P4): it is
+        // sent under this account (pass CQ b-P4-5);
         // another account's results are not
-        const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && v.status === 'queued'));
+        const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
         Online.results = keep; Online.boards = {}; Online.my = {};
         Online.setSession(r.data, true); Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
@@ -610,11 +621,16 @@ const Online = {
     const out = { top: rows.slice(0, 10).map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)), mine: null, near: [], next: null, would: null, total: rows.length, more: rows.length >= 50 };
     let at = me ? rows.findIndex((r) => r.name.toLowerCase() === me) : -1;
     const res = Online.results[k], my = Online.my[k];
-    // the name not known yet (its look-up failed): the verified best's own rank finds the row, so it is not shown twice
-    // (pass CQ b-P4-8)
-    if (at < 0 && !me && Online.signedIn()) {
+    // the verified best (this run's answer, else my_scores) finds the row by its rank when the name does not: the name not
+    // known yet (pass CQ b-P4-8), or renamed on another device. A row under the remembered name whose score is not the
+    // verified best is another player's who took that name since (pass CR b-P4). A tie at that rank is left alone.
+    if (Online.signedIn()) {
       const v = res && res.status === 'sent' && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : my;
-      if (v && v.rank >= 1 && rows[v.rank - 1] && rows[v.rank - 1].score === v.score) { at = v.rank - 1; if (at < 10) out.top[at].me = true; }
+      if (at >= 0 && v && rows[at].score !== v.score && !(res && res.status === 'sent')) at = -1;
+      if (at < 0 && v && v.rank >= 1 && rows[v.rank - 1] && rows[v.rank - 1].score === v.score
+          && !(rows[v.rank - 2] && rows[v.rank - 2].score === v.score) && !(rows[v.rank] && rows[v.rank].score === v.score)) at = v.rank - 1;
+      for (const t of out.top) t.me = false;
+      if (at >= 0 && at < 10) out.top[at].me = true;
     }
     if (at >= 0) out.mine = { rank: at + 1, score: rows[at].score, verified: true };
     else if (res && res.status === 'sent' && Number.isFinite(res.best)) out.mine = { rank: res.rank || null, score: res.best, verified: true };

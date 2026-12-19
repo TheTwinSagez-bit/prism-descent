@@ -8,7 +8,9 @@ enable_signup = true
 
 [auth.email]
 enable_signup = true
-enable_confirmations = false
+# on, as on the live project (server/supabase/README.md, 1.17.2): with it off anyone could make confirmed e-mail accounts
+# outside create-account's limits and name rules (pass CR b-P3)
+enable_confirmations = true
 
 [functions.submit-daily]
 verify_jwt = true

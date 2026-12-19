@@ -85,6 +85,10 @@ do $$ begin begin perform public.allow_signup('x', 5, 200); insert into r values
 do $$ begin begin perform public.signup_attempt(array['x'], 5, 30, 200); insert into r values ('players cannot call signup_attempt', false); exception when insufficient_privilege then insert into r values ('players cannot call signup_attempt', true); end; end $$;
 do $$ begin begin perform public.signup_done(1); insert into r values ('players cannot call signup_done', false); exception when insufficient_privilege then insert into r values ('players cannot call signup_done', true); end; end $$;
 do $$ begin begin update public.profiles set display_name = 'The_Admin2' where id = auth.uid(); insert into r values ('staff-like names reserved (CQ b-P3-3)', false); exception when check_violation then insert into r values ('staff-like names reserved (CQ b-P3-3)', true); end; end $$;
+do $$ declare n text; bad text := ''; begin foreach n in array array['Admin.', 'A dmin', 'Adm1n', 'M0d_7', '5taff', 'Twin.Sagez', 'Pr1sm Descent'] loop
+  begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when check_violation then null; end; end loop;
+  insert into r values ('look-alike staff names reserved (CR b-P4)' || bad, bad = ''); end $$;
+do $$ begin update public.profiles set display_name = 'Modest Dev0n' where id = auth.uid(); update public.profiles set display_name = 'Prism Ace' where id = auth.uid(); insert into r values ('ordinary names still allowed (CR)', true); exception when others then insert into r values ('ordinary names still allowed (CR)', false); end $$;
 do $$ begin begin update public.profiles set display_name = 'PrismDescent fan' where id = auth.uid(); insert into r values ('the game''s name reserved (CQ b-P3-3)', false); exception when check_violation then insert into r values ('the game''s name reserved (CQ b-P3-3)', true); end; end $$;
 do $$ begin begin perform public.name_new_account(auth.uid(), 'Stolen'); insert into r values ('players cannot name accounts', false); exception when insufficient_privilege then insert into r values ('players cannot name accounts', true); end; end $$;
 reset role;

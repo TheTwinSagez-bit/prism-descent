@@ -4,6 +4,38 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.3] — 2026-12-19 — Sign-in for older accounts (regression pass CR)
+
+Regression pass CR on 1.17.2 used two independent reviewers, who read every file in scope in full. Reviewer A (game core) found no P0–P2; live play and replay matched in 48/48 harness runs across all eight ranked modes. Reviewer B found one P2 that 1.17.2 itself introduced, so the pass is not clean and the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Sign-in refused for accounts with a now-reserved name (P2, introduced in 1.17.2):**
+  - The game applied the new account-creation rules at sign-in too.
+  - An account made before 1.17.2 whose username is now reserved was told "That name could be mistaken for the game's staff", and no request was sent.
+  - One real player was affected: they could not sign in on a new device or after signing out. Their account and scores were never changed.
+  - Sign-in now checks only the form of the username and that a password was typed.
+- **Server key refused (P3, latent):** if Supabase refused the function's own key, account creation answered "bad password". It now answers a server error and logs it, so the owner can see it.
+- **`config.toml` (P3, latent):** it had e-mail confirmation off, the opposite of the live setting. A config push would have turned it off. It is now on.
+- **`tools/live-check.js` (P3):** in `LIVE_EMAIL` mode it crashed before deleting its test account. Fixed.
+- **Look-alike staff names (P4):** "Admin.", "A dmin", "Adm1n" and similar are now refused as well, by the game, the server and the database (migration `staff_names_folded`).
+- **Own board row (P4):**
+  - After a rename on another device, the player's row is found by its verified rank and score.
+  - Another player's row under the old name is no longer marked "(you)".
+  - A tie at that rank is left unmarked.
+- **Minor (P4):**
+  - A guest's "better run waiting" line stays shown after signing in.
+  - Board names are cut at 20 characters again, not 18.
+  - A non-finite steering value records as straight ahead instead of spoiling the recording.
+  - The menu demo builds its track before its first steps.
+
+### Verified
+- Local on `24d7f8e`: unit 85, online 60, onlineclient 113, onlinerace 21, supabase 42 (Deno), supabase-sql 57. A full local run-all was not repeated for this release.
+- CI on `24d7f8e` (branch `wip/v1.17.3`): logic, browser (heavy), browser (rest) and layout all passed.
+- Live project: migration `staff_names_folded` applied, `create-account` version 8 deployed, `tools/live-check.js` 44/44, a look-alike username ("Adm1n_") answered 400, throwaway accounts deleted.
+
+### Deferred
+- **Daily best in a hand-edited save (P4, reviewer A F3):** `save.js` is part of the verified game logic, so the fix waits for the next logic release.
+
 ## [1.17.2] — 2026-12-19 — Fairer account limits, reserved names (regression pass CQ)
 
 Regression pass CQ on 1.17.1 used two independent reviewers, who read every file in scope in full. It found no P0 or P1. Reviewer A (game core) found nothing above P4; a harness re-played 30/30 recorded runs across all eight ranked modes exactly. Reviewer B raised one P2, so the pass is not clean and the count of clean passes starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

@@ -344,7 +344,7 @@ const Main = {
 
   // ------------------------------------------------------------ events from physics
   // one recorded step of a ranked run (RunRec): a settings token when the controls changed, then the quantised step
-  record(run, steer, opts) { return RunRec.record(run, steer, opts); }, // (the encoder lives in modes.js: pass CH a-F3)
+  record(run, steer, opts) { return RunRec.record(run, Number.isFinite(steer) ? steer : 0, opts); }, // a non-finite steer (a degenerate touch projection) records as straight ahead, not as a run the server must refuse (pass CR a-F1) // (the encoder lives in modes.js: pass CH a-F3)
   // plays a RunSim presentation item: sound, pop-ups, effects (scoring already happened in RunSim)
   present(run, it) {
     const st = run.st, c = Main.colors, g = Main.gfx;
@@ -484,6 +484,7 @@ const Main = {
       // fixed steps from an accumulator, as in a run: the demo keeps its speed at any refresh rate, and above 240 Hz it no
       // longer stands still (Math.round of under half a step was 0: pass CO a-P4)
       D.acc = Math.min((D.acc || 0) + dt, 30 * SIM_DT); let steps = 0; while (D.acc >= SIM_DT) { D.acc -= SIM_DT; steps++; }
+      Track.ensure(st.s + (Main.gfx.dist || 160) + 20 + Render.midAhead()); // rows ahead before the first steps (pass CR a-F2)
       // the menu demo rides the rooftop routes (and jumps where they need it) to show them off
       for (let i = 0; i < steps; i++) { if (Bot.wantJump(st, D.P)) Physics.requestJump(st); Physics.step(st, Bot.steer(st, D.P, true), SIM_DT, D.P, { lethal: false }, Main.ev); Main.ev.length = 0; }
       if (!st.alive) Physics.recover(st);

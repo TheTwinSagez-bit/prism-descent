@@ -376,7 +376,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; }
 .board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; }
 .board-table tr.gap td { opacity: .6; padding: 0 8px; text-align: center; }
-.board-table .bname { display: inline-block; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.board-table .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (max-width: 560px) { .board-table .bname { max-width: 12ch; } } /* after the rule above, which used to override the phone width too (pass CR b-P4) */
 .results.with-online { width: min(1040px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .res-scores { display: flex; align-items: stretch; gap: 12px; margin: 10px 0 6px; flex-wrap: wrap; }
 .res-final { display: grid; gap: 4px; flex: 1 1 auto; }

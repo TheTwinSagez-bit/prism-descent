@@ -1,4 +1,4 @@
-# Online Daily leaderboard: Supabase setup
+# Online leaderboards: Supabase setup
 
 ## Live project (2026-12-18, v1.16.0)
 The owner created the project **Prism Descent** (ref `efcumtwepvqtwzhyepdy`, organisation Sagez Games, free plan,
@@ -23,6 +23,10 @@ ca-central-1). Set up through the Supabase connector, with no paid feature and n
 The first real username account appeared on 2026-12-19. From now on, cleaning up after a live check deletes only its own
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
+
+### 1.17.3 (2026-12-19)
+- Migration `staff_names_folded` applied (look-alike staff names) and `create-account` version 8 deployed from commit `24d7f8e`. `tools/live-check.js` passed 44/44.
+- The other three functions stay on their 1.17.1 deployments (unchanged paths, unchanged game logic).
 
 ### 1.17.2 (2026-12-19)
 - Migration `signup_attempts_reserved_names` (`20261221000000`):
@@ -73,7 +77,9 @@ What is in this folder:
 - `functions/submit-daily`, `functions/delete-account`: Edge Functions (Deno). `functions/_shared/game.mjs` is generated
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
-- `migrations/…_board_by_course.sql`: one board per course version (pass CG b2); `db push` applies both files in order.
+- `migrations/…_board_by_course.sql`: one board per course version (pass CG b2).
+- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3). `db push` applies all files in order.
+- `functions/`: `submit-daily`, `submit-run`, `create-account` (deployed without the JWT check) and `delete-account`.
 - `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
 
 ## Steps

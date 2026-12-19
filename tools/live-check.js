@@ -127,7 +127,8 @@ const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=displa
 ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player-ABCDEF12' }, A).status >= 400, 'reserved default name refused');
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'The Moderator' }, A).status >= 400, 'staff-like display name refused (1.17.2)');
-const em = req('PUT', '/auth/v1/user', { email: 'grab' + USER.toLowerCase().slice(-6) + '@players.prism-descent.invalid' }, A);
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Adm1n.' }, A).status >= 400, 'look-alike staff display name refused (1.17.3)');
+const em = req('PUT', '/auth/v1/user', { email: 'grab' + EMAIL.split('@')[0].slice(-6) + '@players.prism-descent.invalid' }, A); // EMAIL: LIVE_EMAIL mode has no USER (pass CR b-P3)
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path
 x = req('POST', '/functions/v1/delete-account', {}, A);
