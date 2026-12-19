@@ -22,6 +22,7 @@ node tests/supabase.js
 bash tests/supabase-sql.sh
 node tests/audio.js
 node tests/bloom.js
+node tests/screenshot.js
 node tests/browser.js
 node tests/layout.js
 node tests/deploy.js

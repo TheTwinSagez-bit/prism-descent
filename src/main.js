@@ -616,10 +616,11 @@ const Main = {
   },
   takeScreenshot() {
     const url = Render.screenshot();
-    if (!url) { UI.toast('Screenshot failed'); return; }
+    if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    if (!ok) { UI.toast('Your browser blocked the download'); return; }
     Progress.stat('screenshots');
-    UI.toast(ok ? 'Screenshot saved to your downloads' : 'Your browser blocked the download');
+    UI.toast('Screenshot download requested');
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {
