@@ -563,6 +563,7 @@ const Main = {
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
         // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
+        view.followDt = used; // advance the chase camera only as far as the ball advanced
         RunSim.clock(run);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
