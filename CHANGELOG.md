@@ -33,6 +33,16 @@ Regression pass CQ on 1.17.1 used two independent reviewers, who read every file
 ### Checked, no change needed
 - **Public Auth sign-up (reported P3, P2 if confirmations were off):** the live project's Auth logs show public sign-ups requesting a confirmation e-mail, so e-mail confirmation is on, and an ordinary address cannot get a session without receiving that e-mail. The owner can confirm it under Authentication → Sign In / Providers → Email.
 
+### Verified
+- `bash tests/run-all.sh` on `1e518b8` (development clone, not a fresh clone): unit 85, touchsim 6, fingers 11, replay 56, score 57, verify 31, online 60, onlineclient 112, onlinerace 21, supabase 39 (42 with Deno), supabase-sql 55, browser 127, layout 734, deploy 12, tunnels 192/0, 1000 manual jumps with 0 deaths, stress 0: all passed.
+- CI on `1e518b8` (branch `wip/v1.17.2`): logic, browser (heavy), browser (rest) and layout all passed.
+- Live project:
+  - Migration `signup_attempts_reserved_names` applied, and `create-account` version 7 deployed.
+  - `tools/live-check.js` passed 43/43, including two new checks: a staff-like username and display name are refused.
+  - The sign-up log shows the account as an account, and the attempt with the taken name as an attempt only.
+  - The throwaway account was deleted, and the real player's account is untouched.
+- The other three functions keep their 1.17.1 versions. Their submit and delete paths are unchanged, and game logic is unchanged, so their pinned `game.mjs` still verifies 1.17.2's runs.
+
 ## [1.17.1] — 2026-12-18 — Review fixes (regression pass CP)
 
 Regression pass CP on 1.17.0 used two independent reviewers, who read every file in scope in full. It found no P0 or P1. Reviewer B raised three P2s, so the pass is not clean and the count of clean passes starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

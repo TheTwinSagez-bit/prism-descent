@@ -30,7 +30,7 @@ throwaway accounts (by name, through the game's delete path). It never empties t
   - New functions `signup_attempt` and `signup_done` add per-caller attempt limits and refusal reasons.
   - `profiles_reserved_names` also refuses staff-like names.
   - `allow_signup` is kept for the function versions that called it. Drop it in a later migration once nothing calls it.
-- All four functions redeployed with the new handlers (details in CHANGELOG 1.17.2 and the commit that pins `game.mjs`).
+- `create-account` version 7 deployed from commit `1e518b8` (with `verify_jwt` off). `submit-run` v2, `submit-daily` v4 and `delete-account` v3 stay on their 1.17.1 deployments: their paths and the game logic are unchanged. Redeploy them with the next logic change. `tools/live-check.js` passed 43/43.
 - E-mail confirmation is on for the public sign-up endpoint (seen in the live Auth logs: sign-ups ask for a confirmation e-mail). Keep it on: with it off, anyone could make confirmed accounts with ordinary addresses outside create-account's limits.
 
 ### 1.17.1 (2026-12-19)

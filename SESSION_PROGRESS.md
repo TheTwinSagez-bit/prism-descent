@@ -5,6 +5,7 @@
   - Reviewer A (game core, 15 files read in full): no P0–P2. A harness re-played 30/30 recorded runs exactly, across all eight ranked modes, frame rates and mid-run setting changes. One P4 (a stray history guard), fixed.
   - Reviewer B (UI, online, server, read in full): one P2 (the limits on new accounts: shared networks, taken names counted, IPv6, one message for both limits). Also P3s (staff-like names; auth-refused passwords answered as an outage; public sign-up, which the live Auth logs show requires e-mail confirmation) and P4s. All fixed in 1.17.2.
   - Not clean, so the count of clean passes starts again. Next pass: CR.
+- **Released 1.17.2:** CI 4/4 green; live migration and `create-account` v7; live check 43/43.
 - **Regression pass CP on 1.17.0:**
   - Reviewer A (game core): no P0–P2. Recording and replay were deterministic in 24/24 runs across modes and frame rates. Two minor findings, fixed.
   - Reviewer B (UI, online, server): three P2s. One was latent (the deploy config and runbook missed the new functions); two were plausible, and live probes showed they cannot be exploited. Also P3/P4 findings. Everything fixed in 1.17.1.

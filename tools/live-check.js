@@ -52,6 +52,8 @@ if (USER) {
   ok(c.status === 200 && c.data.ok, 'create-account without signing in: ' + c.status + ' ' + JSON.stringify(c.data));
   ok(req('POST', '/functions/v1/create-account', { username: USER.toUpperCase(), password: pw }, { apikey: PK }).status === 409, 'the same name in another case: 409');
   ok(req('POST', '/functions/v1/create-account', { username: 'a b', password: pw }, { apikey: PK }).status === 400, 'bad username: 400');
+  const st = req('POST', '/functions/v1/create-account', { username: 'The_Admin', password: pw }, { apikey: PK });
+  ok(st.status === 400 && st.data && st.data.error === 'reserved username', 'staff-like username refused (1.17.2): ' + st.status + ' ' + JSON.stringify(st.data));
   // usernames cannot be taken around create-account: Supabase Auth's public endpoints refuse the reserved domain (pass CP b-F1)
   const squat = 'sq' + USER.toLowerCase().slice(-8) + '@players.prism-descent.invalid';
   // (400 email_address_invalid; 429 while the project's e-mail send limit is used up: either way nothing is created)
@@ -124,6 +126,7 @@ ok(req('POST', '/rest/v1/rpc/my_scores', {}, { apikey: PK }).status >= 400, 'my_
 const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=display_name', { display_name: 'E2E Check' }, Object.assign({ prefer: 'return=representation' }, A));
 ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player-ABCDEF12' }, A).status >= 400, 'reserved default name refused');
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'The Moderator' }, A).status >= 400, 'staff-like display name refused (1.17.2)');
 const em = req('PUT', '/auth/v1/user', { email: 'grab' + USER.toLowerCase().slice(-6) + '@players.prism-descent.invalid' }, A);
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path
