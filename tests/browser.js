@@ -2301,7 +2301,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(!runs[0].r.alive && runs[1].r.alive && runs[0].v.ended !== 'quit' && runs[1].v.ended === 'quit', 'a crash and a quit both verify: ' + JSON.stringify(runs.map((x) => [x.r.alive, x.v.ended])));
     // tampering: a changed step, a step after the crash, a forged score claim and another day's course are not accepted as-is
     const R0 = runs[0].r, i = R0.inputs.length >> 1;
-    const flip = R0.inputs.slice(0, i) + (R0.inputs[i] === 'D' ? 'E' : 'D') + R0.inputs.slice(i + 1);
+    // a third of the steps forced hard left (code '0': steer -20, no buttons), settings tokens ('*' and two characters)
+    // kept: one changed step can leave the score unchanged on some days' courses, which is no tampering at all (pass CP CI)
+    const flip = (() => { const a = R0.inputs.split(''); for (let j = 0; j < a.length; j++) { if (a[j] === '*') { j += 2; continue; } if (j > a.length * 0.35 && j < a.length * 0.7) a[j] = '0'; } return a.join(''); })();
+    void i;
     const t1 = verify({ day: R0.day, gen: R0.gen, inputs: flip, clientScore: R0.score });
     const t2 = verify({ day: R0.day, gen: R0.gen, inputs: R0.inputs + 'D', clientScore: R0.score });
     const t3 = verify({ day: R0.day, gen: R0.gen, inputs: R0.inputs, clientScore: R0.score * 2 });
