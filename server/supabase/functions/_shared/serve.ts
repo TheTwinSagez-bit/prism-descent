@@ -73,7 +73,9 @@ export function makeStore(url: string, serviceKey: string) {
         // permanent: answered 400, not an outage the player would retry forever (pass CQ b-P3-4)
         // A 401/403 is this function's own key being refused (a wrong or retired server key): an error the owner must see,
         // answered 500 and logged, not a password problem (pass CR b-P3)
-        if (st === 400 || st === 422) return { bad: true };
+        if ((st === 400 || st === 422) && (code === 'weak_password' || /password/i.test(error.message))) return { bad: true };
+        // another refused request (say the address form) is this function's fault, not the player's password (pass CS b-P4-5)
+        if (st === 400 || st === 422) { console.error('create-account: the auth service refused the request', st, code, error.message); throw new Error('create refused'); }
         if (st === 401 || st === 403) { console.error('create-account: the auth service refused the server key', st, error.message); throw new Error('server key refused'); }
         throw down(error.message);
       }

@@ -216,7 +216,7 @@ const Main = {
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && Main.state === 'dying' && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
-      const sum = Progress.finishRun(run); Main.lastSummary = sum; Online.submit(run, sum.score);
+      const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -300,7 +300,7 @@ const Main = {
     Main.state = 'over';
     const sum = Progress.finishRun(run);
     Main.lastSummary = sum;
-    Online.submit(run, sum.score); // a ranked Daily run is queued for the online board (does nothing when online play is off)
+    try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });

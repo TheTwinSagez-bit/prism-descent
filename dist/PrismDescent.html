@@ -371,8 +371,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
-.acct-form .f { display: grid; gap: 4px; }
-.acct-form input { min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
+/* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
+.acct-form label.f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
 .online-msg.bad { color: #ff8a8a; }
 .board-table { width: 100%; border-collapse: collapse; }
@@ -449,7 +450,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.3';
+const VERSION = '1.17.4';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5338,7 +5339,17 @@ const Online = {
   USER_RE: /^[A-Za-z0-9_-]{3,20}$/,
   // names that could pass for the game's staff or developer: the server refuses them (pass CQ b-P3-3; server/handler.js)
   // folded as server/handler.js staffFold: separators removed, a trailing number dropped, look-alike digits read as letters
-  STAFF_RE: { test: (n) => /^(the)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)$|prismdescent|twinsagez/.test(String(n).toLowerCase().replace(/[ ._-]/g, '').replace(/[0-9]+$/, '').replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)])) },
+  STAFF_RE: { test: (n) => { const b = String(n).toLowerCase().replace(/[ ._-]/g, ''), f = (x) => /^(the)?(admins?|administrators?|moderators?|mods?|official|staff|support|system|developers?|devs?|owner)$|prismdescent|twinsagez/.test(x.replace(/[013457]/g, (c) => 'oieast'['013457'.indexOf(c)])); return f(b) || f(b.replace(/[0-9]+$/, '')); } }, // with and without a trailing number ("Suppor7": pass CS b-P4-3)
+  // the username this session signed in with (username accounts only), read from the access token: shown in the account
+  // panel, because the display name can be changed and there is no password reset (pass CS b-P3-3)
+  loginName() {
+    try {
+      const t = Online.signedIn() ? Online.st.session.access.split('.')[1] : ''; if (!t) return '';
+      const b = t.replace(/-/g, '+').replace(/_/g, '/'), c = JSON.parse(atob(b + '='.repeat((4 - (b.length % 4)) % 4)));
+      const m = /^([a-z0-9_-]{3,20})@players\.prism-descent\.invalid$/.exec(String(c.email || ''));
+      return m ? m[1] : '';
+    } catch (e) { return ''; }
+  },
   loginEmail(u) { return String(u).trim().toLowerCase() + '@players.prism-descent.invalid'; },
   // creating an account: every rule the server applies to a new username and password
   checkUser(u, pw) {
@@ -5383,7 +5394,7 @@ const Online = {
     try {
       const r = await Online.req('POST', '/functions/v1/create-account', { username: String(username).trim(), password });
       if (r.status === 200 && r.data && r.data.ok) return Online.signIn(username, password).then((x) => (x.ok ? { ok: true, msg: 'Account created. You are signed in.' } : { ok: false, msg: 'Account created; signing in failed: ' + x.msg }));
-      if (r.status === 409) return { ok: false, msg: 'That username is taken. Choose another.' };
+      if (r.status === 409) return { ok: false, msg: 'That username is taken, or too close to another player\'s name. Choose another.' };
       if (r.status === 429) return { ok: false, msg: r.data && r.data.error === 'busy' ? 'Many new accounts were made in the last hour. Try again later.' : 'Too many new accounts or attempts from this network. Try again in an hour.' };
       if (r.status === 400 && r.data && r.data.error === 'reserved username') return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another username.' };
       if (r.status === 400 && r.data && r.data.error === 'bad password') return { ok: false, msg: 'The online service refused that password. Choose a longer or different one.' };
@@ -5407,6 +5418,12 @@ const Online = {
       const m = {};
       for (const x of r.data) if (x && typeof x.board === 'string' && x.gen === COURSE_GEN) m[x.board] = { score: Math.max(0, Math.floor(Number(x.score) || 0)), rank: Math.max(1, Math.floor(Number(x.rank) || 1)) };
       Online.my = m; Online.myAt = Date.now(); Online.emit();
+      // the display name too: it may have been changed on another device (pass CS b-P3-1)
+      const uid = Online.uid(), p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true);
+      if (Online.st.session && Online.st.session.sid === sid && Online.uid() === uid && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
+        const nm = String(p.data[0].display_name || '').slice(0, 40);
+        if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); Online.emit(); }
+      }
       return true;
     } catch (e) { return false; } finally { Online._syncing = false; }
   },
@@ -5488,6 +5505,7 @@ const Online = {
     if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
+    if (name === Online.st.name) return { ok: true, msg: 'Name saved.' }; // unchanged: nothing to send, and no rule made since applies to it (pass CS b-P4-4)
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     if (Online.STAFF_RE.test(name) && name !== Online.st.name) return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another name.' }; // (pass CQ b-P3-3)
     try {
@@ -5497,7 +5515,7 @@ const Online = {
       if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
       if (r.status === 200 || r.status === 204) return { ok: false, msg: 'The name was not saved: the account changed. Check Settings → Online.' };
       if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
-      return { ok: false, msg: r.status === 409 ? 'That name is taken.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
+      return { ok: false, msg: r.status === 409 ? 'That name is taken, or too close to another player\'s.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
   },
   async signOut() {
@@ -5705,6 +5723,25 @@ const Online = {
     return rows;
   },
   meName() { return Online.signedIn() && Online.st.name ? Online.st.name.toLowerCase() : null; }, // names are unique (any case)
+  // The player's own row among the rows read of board k, or -1. The board carries no account ids, so the row is the one
+  // that holds the player's verified best there (this run's answer, else my_scores): under the player's name, or, when
+  // the name is unknown or was changed on another device, the only row with that score at the verified rank. A row that
+  // only has the remembered name is not enough: another player may have taken a name this player gave up (passes CR
+  // b-P4, CS b-P3-1). A tie that cannot be told apart is left unmarked.
+  mineAt(rows, k) {
+    if (!Online.signedIn()) return -1;
+    const res = Online.results[k], v = res && res.status === 'sent' && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : Online.my[k];
+    if (!v) return -1;
+    const me = Online.meName(), c = [];
+    rows.forEach((r, i) => { if (r.score === v.score) c.push(i); });
+    const named = c.filter((i) => me && rows[i].name.toLowerCase() === me);
+    if (named.length === 1) return named[0];
+    if (c.length === 1 && c[0] === v.rank - 1) return c[0];
+    return -1;
+  },
+  // the name and the verified bests are read again when a board is shown, at most every 30 s: another device may have
+  // renamed the account or set a better score (pass CS b-P3-1, b-P3-4). Never waited for.
+  freshen() { if (Online.signedIn() && Online.uid() && Date.now() - (Online.myAt || 0) > 30e3 && !Online._syncing) Online.syncMine(); },
   // where a score stands on board k, from the real board only (nothing is made up): the top 10, the player's own
   // verified row when signed in, and the rows next to the position. score: this run's score (a guest's, or a run not sent).
   //   { top, mine: { rank, score, verified } | null, near: [{ rank, name, score, me, run }], next: { name, score, gap } | null,
@@ -5712,19 +5749,11 @@ const Online = {
   async standing(k, score, force) {
     const rows = await Online.board(k, force), me = Online.meName();
     const out = { top: rows.slice(0, 10).map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)), mine: null, near: [], next: null, would: null, total: rows.length, more: rows.length >= 50 };
-    let at = me ? rows.findIndex((r) => r.name.toLowerCase() === me) : -1;
     const res = Online.results[k], my = Online.my[k];
-    // the verified best (this run's answer, else my_scores) finds the row by its rank when the name does not: the name not
-    // known yet (pass CQ b-P4-8), or renamed on another device. A row under the remembered name whose score is not the
-    // verified best is another player's who took that name since (pass CR b-P4). A tie at that rank is left alone.
-    if (Online.signedIn()) {
-      const v = res && res.status === 'sent' && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : my;
-      if (at >= 0 && v && rows[at].score !== v.score && !(res && res.status === 'sent')) at = -1;
-      if (at < 0 && v && v.rank >= 1 && rows[v.rank - 1] && rows[v.rank - 1].score === v.score
-          && !(rows[v.rank - 2] && rows[v.rank - 2].score === v.score) && !(rows[v.rank] && rows[v.rank].score === v.score)) at = v.rank - 1;
-      for (const t of out.top) t.me = false;
-      if (at >= 0 && at < 10) out.top[at].me = true;
-    }
+    const at = Online.mineAt(rows, k);
+    for (const t of out.top) t.me = false;
+    if (at >= 0 && at < 10) out.top[at].me = true;
+    Online.freshen();
     if (at >= 0) out.mine = { rank: at + 1, score: rows[at].score, verified: true };
     else if (res && res.status === 'sent' && Number.isFinite(res.best)) out.mine = { rank: res.rank || null, score: res.best, verified: true };
     else if (my) out.mine = { rank: my.rank, score: my.score, verified: true };
@@ -5737,9 +5766,10 @@ const Online = {
       // where ref would sit among the rows read (ties: an earlier verified run stays ahead)
       let pos = rows.findIndex((r) => r.score < ref); if (pos < 0) pos = rows.length;
       if (pos < rows.length || !out.more) {
-        if (!out.mine) out.would = pos + 1;
+        if (!out.mine && !(res && res.status === 'rejected')) out.would = pos + 1; // a run the server refused has no place (pass CS b-P4-2)
         for (let i = Math.max(0, pos - 2); i < Math.min(rows.length, pos + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: false }, rows[i]));
-        out.near.splice(Math.min(2, pos), 0, { rank: out.mine ? out.mine.rank : pos + 1, name: out.mine ? Online.st.name || 'You' : 'This run', score: ref, me: true, run: !out.mine });
+        // (not when the verified best is among the rows read but could not be told from a tie: no second row for it, pass CS b-P4-1)
+        if (!(out.mine && rows.some((r) => r.score === ref))) out.near.splice(Math.min(2, pos), 0, { rank: out.mine ? out.mine.rank : pos + 1, name: out.mine ? Online.st.name || 'You' : 'This run', score: ref, me: true, run: !out.mine });
         if (pos > 0) out.next = { name: rows[pos - 1].name, score: rows[pos - 1].score, gap: rows[pos - 1].score - ref + 1 };
       } else {
         // below the 50 read: the two rows just above it, asked for directly
@@ -6971,12 +7001,14 @@ const SCREENS = {
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force), me = Online.meName();
-        list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)))
+        const rows = await Online.board(day, force), at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
+        Online.freshen();
+        list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: i === at }, r)))
           : el('p', { class: 'small muted', text: Online.isDay(day) ? 'No verified runs on today\'s course yet. Be the first!' : 'No verified runs on this board yet. Be the first!' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
     };
-    SCREENS.live(mine, () => { const m = Online.my[day]; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    let sig = null; // the own row is marked again when the verified best or the name arrives or changes
+    SCREENS.live(mine, () => { const m = Online.my[day]; const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
     box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
@@ -7010,6 +7042,7 @@ const SCREENS = {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
         kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+          Online.loginName() ? el('p', { class: 'small muted', id: 'acct-login', text: `Sign-in username: ${Online.loginName()}. It stays the same when you change the display name; there is no password reset.` }) : null,
           queued,
           el('div', { class: 'row' },
             el('button', { class: 'btn', onclick: async () => { const gone = await Online.signOut(); msg.textContent = gone !== false && !Online.signedIn() ? 'Signed out.' : 'Another sign-in on this device (from another tab) is kept.'; } }, 'Sign out'),
@@ -8007,7 +8040,7 @@ const Main = {
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && Main.state === 'dying' && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
-      const sum = Progress.finishRun(run); Main.lastSummary = sum; Online.submit(run, sum.score);
+      const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -8091,7 +8124,7 @@ const Main = {
     Main.state = 'over';
     const sum = Progress.finishRun(run);
     Main.lastSummary = sum;
-    Online.submit(run, sum.score); // a ranked Daily run is queued for the online board (does nothing when online play is off)
+    try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });

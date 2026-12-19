@@ -65,6 +65,9 @@ if (USER) {
 const tk = req('POST', '/auth/v1/token?grant_type=password', { email: EMAIL, password: pw }, { apikey: PK });
 ok(tk.status === 200 && tk.data.access_token, 'password sign-in for the throwaway account: ' + tk.status);
 const A = { apikey: PK, authorization: 'Bearer ' + tk.data.access_token };
+// a crash midway must not leave the throwaway account and its scores on the real boards (pass CS b-P4-9)
+let cleaned = false;
+process.on('uncaughtException', (e) => { console.log('FAIL crashed: ' + (e && e.stack || e)); if (!cleaned && USER) { try { console.log('     cleanup delete-account: ' + req('POST', '/functions/v1/delete-account', {}, A).status); } catch (e2) { console.log('     cleanup failed: delete the account ' + USER + ' by hand'); } } process.exit(1); });
 const claims = JSON.parse(Buffer.from(tk.data.access_token.split('.')[1], 'base64url')); const hdr = JSON.parse(Buffer.from(tk.data.access_token.split('.')[0], 'base64url'));
 console.log('     token alg', hdr.alg, 'role', claims.role);
 const sub = (r, extra = {}) => Object.assign({ day: DAY, gen: R.gen, sim: SIM, version: R.version, inputs: r.inputs, clientScore: r.score }, extra);
@@ -131,7 +134,7 @@ ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Adm1n.
 const em = req('PUT', '/auth/v1/user', { email: 'grab' + EMAIL.split('@')[0].slice(-6) + '@players.prism-descent.invalid' }, A); // EMAIL: LIVE_EMAIL mode has no USER (pass CR b-P3)
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path
-x = req('POST', '/functions/v1/delete-account', {}, A);
+x = req('POST', '/functions/v1/delete-account', {}, A); cleaned = true;
 ok(x.status === 200 && x.data.ok, 'delete-account: ' + JSON.stringify(x.data));
 const b2 = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&select=display_name', undefined, { apikey: PK });
 ok(b2.status === 200 && !b2.data.some((r) => r.display_name === 'E2E Check'), 'scores gone from the board after deletion');

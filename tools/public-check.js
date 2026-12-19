@@ -10,7 +10,7 @@ const URL0 = 'https://thetwinsagez-bit.github.io/prism-descent/';
 const USER = fs.readFileSync(process.argv[2], 'utf8').trim(), PW = fs.readFileSync(process.argv[3], 'utf8').trim();
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'ok   ' : 'FAIL ') + m); };
 (async () => {
-  const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } });
+  const b = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}); // no proxy option without a proxy (pass CS b-P4-9)
   const perr = [], reqErr = [];
   const watch = (p) => { p.on('pageerror', (e) => perr.push(e.message)); p.on('requestfailed', (r) => { if (/supabase/.test(r.url())) reqErr.push(r.url() + ' ' + (r.failure() || {}).errorText); }); };
   const boot = async (p) => { await p.goto(URL0 + '?v=' + Date.now()); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.booted && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 }); };

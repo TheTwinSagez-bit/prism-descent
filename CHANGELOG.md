@@ -4,6 +4,35 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.4] — 2026-12-19 — Account form on phones, own-row marking (regression pass CS)
+
+Regression pass CS on 1.17.3: reviewer B (UI, online, server; every file in scope read in full) found one P2, four P3s and eleven P4s. Reviewer A's (game core) report is recorded in SESSION_PROGRESS.md. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Account form on phones (P2, since 1.17.0):**
+  - At 430 px wide and below, the Username, Password and Repeat password labels were squeezed into a sliver beside their inputs, and their text was drawn over the boxes.
+  - The form is now one column, label above input.
+  - The layout test now checks that each label fits and sits clear of its input. It only checked that the inputs were visible.
+- **"(you)" on the wrong row (P3):**
+  - A row was marked as the player's by name alone, and the name was read from the server only at sign-in.
+  - After a rename on another device, another player who took the old name was shown as "(you)", on the Online leaderboards screen and in one case on the results.
+  - The player's row is now the one holding their verified best (under their name, or alone at their verified rank). A tie that cannot be told apart is left unmarked.
+  - The name and the verified bests are read again when a board is shown, at most every 30 s.
+- **Names too close to another player's (P3):** "Top Player", "Top_Player" and "TopPlayer." can no longer be taken next to "TopPlayer". Existing names are untouched (migration `names_folded_unique`).
+- **Sign-in username shown (P3):** the account panel shows the username the account signs in with. It stays the same after a rename, and there is no password reset.
+- **Minor (P4):**
+  - A run the server refused is no longer said to "place".
+  - Staff-like names are matched with and without a trailing number ("Suppor7").
+  - Saving an unchanged name succeeds without a request.
+  - A refused account request that is not about the password is a logged server error, not "bad password".
+  - The results screen is shown even if the online send throws.
+  - `tools/live-check.js` deletes its account if it crashes; `tools/public-check.js` runs without a proxy.
+
+### Not changed (listed in KNOWN_ISSUES.md)
+- A crash between creating an account and naming it can leave a username taken (P4, plausible).
+- The 320 px layout: the Online leaderboards heading touches the Back button, and the eleven board tabs fill the first screen (P4).
+- Waiting guest runs are not capped in total size (P4, plausible).
+
 ## [1.17.3] — 2026-12-19 — Sign-in for older accounts (regression pass CR)
 
 Regression pass CR on 1.17.2 used two independent reviewers, who read every file in scope in full. Reviewer A (game core) found no P0–P2; live play and replay matched in 48/48 harness runs across all eight ranked modes. Reviewer B found one P2 that 1.17.2 itself introduced, so the pass is not clean and the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

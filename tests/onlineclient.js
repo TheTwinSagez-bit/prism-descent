@@ -46,7 +46,7 @@ function tab(href, opts = {}) {
   const u = new URL(href), t = { listeners: {} };
   const win = { addEventListener: (n, f) => { (t.listeners[n] = t.listeners[n] || []).push(f); } };
   const loc = { href: u.href, protocol: u.protocol, hostname: u.hostname, pathname: u.pathname, search: u.search, hash: u.hash };
-  const ctx = { console: { log() {}, warn() {}, error: console.error }, Math, JSON, Date, setTimeout: opts.timers === 'fast' ? (f, d) => setTimeout(f, (Number(d) || 0) / 400) : opts.timers ? setTimeout : () => 0, clearTimeout,
+  const ctx = { atob: (s) => Buffer.from(s, 'base64').toString('binary'), console: { log() {}, warn() {}, error: console.error }, Math, JSON, Date, setTimeout: opts.timers === 'fast' ? (f, d) => setTimeout(f, (Number(d) || 0) / 400) : opts.timers ? setTimeout : () => 0, clearTimeout,
     URL, URLSearchParams, AbortController, TextEncoder, TextDecoder, location: loc, window: win, localStorage: storage(t),
     history: { replaceState: (s, x, url) => { loc.hash = ''; loc.href = String(url); } }, fetch: fetchMock,
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
@@ -705,6 +705,38 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const nm = U.O.st.name; U.O.st.name = ''; U.O.boards = {}; U.O.my = Object.assign({}, U.O.my, { hardcore: { score: 900, rank: 3 } });
     const un = await U.O.standing('hardcore', 10, true); U.O.st.name = nm;
     ok(un.top[2].me && un.mine && un.mine.rank === 3 && !un.near.some((r) => r.me && r.name !== 'P3'), 'with the name unknown the own row is still found: ' + JSON.stringify(un.near));
+    // pass CS: the own row is the one holding the verified best, never just a row with the remembered name
+    { const B = (rows) => { hook = async (u) => (u.pathname === '/rest/v1/mode_board' ? resp(200, rows.map(([n, s]) => ({ display_name: n, score: s, dist: 1, time_s: 1 }))) : u.pathname === '/rest/v1/rpc/my_scores' ? resp(500, {}) : null); U.O.boards = {}; };
+      const keepMy = U.O.my, keepName = U.O.st.name; U.O.results = {}; U.O.myAt = Date.now();
+      // another player took the name this account gave up on another device; this account's row is under its new name
+      U.O.st.name = 'Ann'; B([['Zed', 900], ['Bob', 700], ['Ann', 500]]); U.O.my = { hardcore: { score: 900, rank: 1 } };
+      const a = await U.O.standing('hardcore', 10, true);
+      // the verified best is stale (improved on another device): no second row, and nobody else's row is marked
+      B([['X', 1000], ['Ann', 900], ['Y', 800]]); U.O.my = { hardcore: { score: 700, rank: 3 } };
+      const b = await U.O.standing('hardcore', 10, true);
+      // no verified score on this board: a row with the remembered name is not this player's
+      B([['Ann', 500], ['Bob', 300]]); U.O.my = {};
+      const c = await U.O.standing('hardcore', 10, true);
+      // a tie that cannot be told apart, name unknown: unmarked, and no made-up second row
+      U.O.st.name = ''; B([['P1', 500], ['P2', 400], ['P3', 400], ['P4', 300]]); U.O.my = { hardcore: { score: 400, rank: 2 } };
+      const d = await U.O.standing('hardcore', 10, true);
+      // a run the server refused has no "would place"
+      U.O.st.name = keepName; B([['P1', 500]]); U.O.my = {}; U.O.results = { hardcore: { status: 'rejected', run: 600 } };
+      const e = await U.O.standing('hardcore', 600, true);
+      U.O.results = {}; U.O.my = keepMy; hook = null; U.O.boards = {};
+      ok(a.top[0].me && !a.top[2].me && a.mine.rank === 1 && a.mine.score === 900, 'a row that only has the old name is not marked; the verified row is: ' + JSON.stringify(a.top.map((r) => r.me)));
+      ok(!b.top.some((r) => r.me) && b.mine.score === 700 && b.near.filter((r) => r.me).length <= 1, 'a stale verified best marks nobody else: ' + JSON.stringify(b.near));
+      ok(!c.top.some((r) => r.me) && !c.mine, 'no verified score here: a same-named row is not "you": ' + JSON.stringify(c.mine));
+      ok(!d.top.some((r) => r.me) && !d.near.some((r) => r.me) && d.mine.score === 400, 'an untellable tie is left unmarked with no second row: ' + JSON.stringify(d.near));
+      ok(e.would === null, 'a refused run is not said to place: ' + JSON.stringify(e.would)); }
+    // the display name is read again with the verified bests (renamed on another device), and the sign-in username is known
+    { const before = U.O.st.name; U.O.st.name = 'Old Name'; await U.O.syncMine();
+      const tok = U.O.st.session.access, b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+      U.O.st.session.access = b64({ alg: 'ES256' }) + '.' + b64({ sub: 'x', email: 'tester_9@players.prism-descent.invalid' }) + '.sig'; const ln = U.O.loginName();
+      U.O.st.session.access = b64({ alg: 'ES256' }) + '.' + b64({ sub: 'x', email: 'someone@example.com' }) + '.sig'; const ln2 = U.O.loginName();
+      U.O.st.session.access = tok;
+      ok(U.O.st.name === before && ln === 'tester_9' && ln2 === '' && U.O.loginName() === '', 'syncMine refreshes the name; the sign-in username comes from the token: ' + JSON.stringify([U.O.st.name, before, ln, ln2, U.O.loginName()])); }
+    ok((await U.O.setName(U.O.st.name)).ok, 'saving the unchanged name is fine');
     hook = null;
     await U.O.signOut(); U.O.results = { classic: { status: 'queued', run: 5 }, hardcore: { status: 'below', run: 1 } };
     await U.O.signIn('Tester_9', 'a fine password');
