@@ -14,6 +14,23 @@ const path = require('path');
       await page.evaluate(() => {
         Main.startRun('classic', { instant: true, skipTutorial: true });
         const run = Main.run, H = UI._hud;
+        // Speed and pad feedback share the HUD with the combo. Check the rendered
+        // fill without easing and verify that its track never changes width.
+        const app = document.querySelector('#app'), reduced = app.classList.contains('reduced');
+        app.classList.add('reduced');
+        const width = H.vbar.parentElement.getBoundingClientRect().width;
+        const { vs, boostT } = run.st;
+        for (const [speed, expected, timer] of [[0, 0, 0], [0.5, 0.5, 1.2], [1.2, 1, 0.1], [0.005, 0.005, 0], [0, 0, -0.001]]) {
+          run.st.vs = speed * run.P.vmax * 1.3;
+          run.st.boostT = timer;
+          UI.updateHud(run, 60);
+          const style = getComputedStyle(H.vbar);
+          if (style.transitionDuration !== '0s' || !width || Math.abs(H.vbar.getBoundingClientRect().width / width - expected) > 0.001) throw Error('Speed fill ' + speed);
+          if ((style.backgroundImage !== 'none') !== (timer > 0)) throw Error('Boost cue');
+          if (H.vbar.parentElement.getBoundingClientRect().width !== width) throw Error('Speed track resized');
+        }
+        Object.assign(run.st, { vs, boostT });
+        app.classList.toggle('reduced', reduced);
         function check(fraction) {
           UI.updateHud(run, 60);
           const style = getComputedStyle(H.combo, '::after');

@@ -322,8 +322,11 @@ const UI = {
     UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
-    const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
-    if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
+    // Quantise to half a percent, including both endpoints. The fill never changes layout.
+    const fill = Math.round(clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 200) / 200;
+    if (H._fill !== fill) { H._fill = fill; H.vbar.style.transform = 'scaleX(' + fill + ')'; }
+    const boosted = st.boostT > 0;
+    if (H._boosted !== boosted) { H._boosted = boosted; H.vbar.classList.toggle('boosted', boosted); }
     UI._set('combo', H.combo, run.combo > 1 ? `×${run.mult.toFixed(2)}` : '');
     // Follow the simulation's four-second window, including pauses and slow motion.
     if (run.combo > 1) {
