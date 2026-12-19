@@ -8,6 +8,10 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 Regression pass CS on 1.17.3: reviewer B (UI, online, server; every file in scope read in full) found one P2, four P3s and eleven P4s. Reviewer A's (game core) report is recorded in SESSION_PROGRESS.md. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
 
+### Frame pacing
+- The HUD reuses the stage dimensions on score updates. In a Chromium test, 120 consecutive score updates caused zero synchronous layouts, down from 120.
+- The frame limiter carries fractional deadlines across refreshes. With simulated 144 Hz timestamps and a 60 FPS limit, the game delivered 300 frames in five seconds instead of 240. Real-device performance still depends on rendering load.
+
 ### Fixed
 - **Account form on phones (P2, since 1.17.0):**
   - At 430 px wide and below, the Username, Password and Repeat password labels were squeezed into a sliver beside their inputs, and their text was drawn over the boxes.

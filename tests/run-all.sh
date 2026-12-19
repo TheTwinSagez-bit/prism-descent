@@ -26,6 +26,7 @@ node tests/audio.js
 node tests/bloom.js
 node tests/screenshot.js
 node tests/combo.js
+node tests/pacing.js
 node tests/browser.js
 node tests/layout.js
 node tests/deploy.js

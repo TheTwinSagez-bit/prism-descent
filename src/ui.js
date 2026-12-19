@@ -344,8 +344,9 @@ const UI = {
   // that changes the layout changes: text lengths, the viewport, the scales or the touch layout.
   hudFit(H) {
     const A = Save.data.settings.access, app = $('#app');
+    // The stage fills #app. Use its cached viewport to avoid flushing layout after HUD text writes.
     const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length,
-      H.combo.textContent ? 1 : 0, app.clientWidth, app.clientHeight, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
+      H.combo.textContent ? 1 : 0, Render.W, Render.H, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
     if (H._fit === key) return; H._fit = key;
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
     const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
