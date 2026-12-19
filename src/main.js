@@ -253,7 +253,7 @@ const Main = {
     Main.prevState = Main.state; Main.state = 'paused';
     Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
-    UI.show('pause'); Sound.update(0, false, false);
+    UI.show('pause'); Sound.update(0, false, false, null, true);
   },
   // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
   graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
@@ -586,7 +586,7 @@ const Main = {
           else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }
-      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
+      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing', run, Main.state === 'paused');
       Render.ghost = Main.ghostPos(); // this frame's ghost, before the HUD measures the gap to it (pass AU)
       UI.updateHud(run, Main.fps);
     }

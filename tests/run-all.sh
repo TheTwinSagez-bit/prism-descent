@@ -20,6 +20,7 @@ node tests/onlineclient.js
 node tests/onlinerace.js
 node tests/supabase.js
 bash tests/supabase-sql.sh
+node tests/audio.js
 node tests/browser.js
 node tests/layout.js
 node tests/deploy.js
