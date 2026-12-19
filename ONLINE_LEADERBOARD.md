@@ -4,7 +4,7 @@ Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in 
 
 ## Goals and non-negotiables
 - Solo play stays account-free and fully offline. The online code is part of the page but does nothing (no request, nothing shown) until the owner configures it; it is never needed to start or finish a run, and fails silently to "offline". The offline single-file build keeps working with no network.
-- An account is needed only to take part in ranked boards. Signing in is opt-in from Settings → Online (the Leaderboards → Daily tab has a button that goes there); the Daily results screen shows the run's online status.
+- An account is needed only to take part in ranked boards. Since 1.17.0 signing in is opt-in from the menu's account bar, the results screen of a ranked run, the Online leaderboards screen and Settings → Online; guests can read every board.
 - Only server-verified scores appear on the board, and they sync to every device signed in to the same account.
 - Daily Challenge first. The design is per-board, so Weekly and other modes can follow.
 - Free projects can be paused by Supabase after a period without activity (about a week at the time of writing; check the current policy). A paused project answers no requests, so the game keeps runs queued and the board shows it as unreachable until the owner restores the project from the dashboard.
@@ -13,7 +13,7 @@ Status: **phases 1–2 shipped in v1.12.41; the code of phases 3–4 shipped in 
 ## Recommended stack: Supabase free plan
 | Need | Supabase piece | Why |
 |---|---|---|
-| Accounts | Supabase Auth (email magic link; OAuth providers optional) | no passwords to store; works from GitHub Pages |
+| Accounts | Supabase Auth. Since 1.17.0: username and password accounts made by the `create-account` function (no e-mail address; Supabase stores the password hash). The e-mail link remains as an option | works from GitHub Pages; no mailer needed for players |
 | Data | Postgres with row-level security | players can read boards but never write scores directly |
 | Verification | an Edge Function (Deno) running the game's own `util/track/biomes/physics/modes` scripts | The free plan's per-request CPU limit (documented as about 2 s; not yet checked on a live project). Under Deno 2 on the development container a 5-minute run verified in 0.05–0.07 s (2026-12-17, v1.13.1; see server/supabase/README.md step 6). An earlier 0.67 s figure (2026-12-16, Node) timed the bot steering that produced the recording as well, so it is not the verification cost |
 
@@ -37,7 +37,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
    Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated in the game, in Settings → Online (since v1.13.2), and here.
-5. **Sync:** the board (the top 50) is fetched when the Leaderboards → Daily tab opens (a submission clears the cached board, so the next opening fetches it again; a board already on screen is not refreshed); the player's own verified best and rank come back in each submission's answer (they are not fetched separately). Local records stay local as before.
+5. **Sync:** the board (the top 50) is fetched when the Leaderboards → Daily tab opens (a submission clears the cached board, so the next opening fetches it again; a board already on screen is not refreshed); the player's own verified best and rank come back in each submission's answer, and since 1.17.0 the `my_scores` function returns them for every board, so they follow the account to any device. Local records stay local as before.
 
 ## Engineering work needed first
 - **Headless scoring:** scoring now lives inside `Main.update` (event handling mixed with effects and UI). It has to move into one pure function, shared by the client and the verifier, that applies the run events to the score. A golden test pins identical scores for recorded runs.
@@ -47,6 +47,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 ## Data model (Postgres)
 - `profiles(id → auth.users, display_name unique, created_at)`
 - `daily_scores(user_id, day_key, score, dist, time_s, gen, version, inputs_hash, verified_at, flagged)`; one best row per user and day, upserted only by the Edge Function (service role)
+- Since 1.17.0: `mode_scores(user_id, board, gen, score, …)` with the public view `mode_board` (one board per ranked mode, Time Trial duration and week); `my_scores()` (the caller's own bests and ranks); `signup_log` (hashed caller keys of the last day, for the limit on new accounts; private).
 - RLS: since v1.13.3 nobody can read `daily_scores` or other players' profiles directly; the public board is the owner-rights view `daily_board` (name, score, distance, time, day, verified time, course version; no account ids; the game asks for its own course version's board). Players can `update` only their own `display_name`; no client `insert` or `update` on scores.
 - Browser storage: the session tokens and the save live in this site's localStorage. On GitHub Pages every project of the same account (`thetwinsagez-bit.github.io/…`) shares that origin, so another page published there could read them; publish nothing untrusted under the same account, or move the game to its own domain before going live.
 
