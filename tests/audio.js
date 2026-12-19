@@ -19,6 +19,13 @@ const path = require('path');
         const run = { st: { s: 10, x: 0, h: 1 }, combo: 8 };
         Sound.update(60, true, true, run);
         if (!Sound._insideTube(run.st) || Music.chain !== 1) throw Error('Tunnel / combo');
+        // Exercise all four offbeats of every chord with the combo layer active.
+        const step = Music.step;
+        try {
+          for (Music.step = 0; Music.step < Music.prog.length * 16; Music.step++) {
+            Music._note(Sound.ctx.currentTime + 30 + Music.step / 8);
+          }
+        } finally { Music.step = step; }
         run.st.h = 6;
         if (Sound._insideTube(run.st)) throw Error('Roof');
         run.st.h = 1;

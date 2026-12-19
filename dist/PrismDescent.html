@@ -1428,7 +1428,7 @@ const Music = {
     // bass: driving eighths
     if (beat % 2 === 0) Music._voice('sawtooth', Music._f(ch[0] - 24 + (beat % 8 === 6 ? 7 : 0)), t, 0.18, 0.12, 500 + I * 900);
     // A soft octave answer between bass notes, building from the second skill move.
-    if (Music.chain && beat % 4 === 2) Music._voice('sine', Music._f(ch[beat >> 2] + 12), t, 0.3, 0.04 * Music.chain, 2400);
+    if (Music.chain && beat % 4 === 2) Music._voice('sine', Music._f(ch[(beat >> 2) % ch.length] + 12), t, 0.3, 0.04 * Music.chain, 2400);
     // arp
     const arp = [0, 1, 2, 1, 2, 0, 2, 1];
     if (I > 0.15 || beat % 2 === 0) Music._voice('square', Music._f(ch[arp[beat % 8]] + 12), t, 0.12, 0.028 + I * 0.02, 1800 + I * 2500);
