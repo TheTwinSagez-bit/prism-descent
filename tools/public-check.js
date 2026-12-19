@@ -5,6 +5,7 @@
 'use strict';
 // Live check of the PUBLIC build (GitHub Pages) against the live Supabase project. Throwaway account, deleted at the end.
 const { chromium } = require('playwright'); const fs = require('fs');
+const VERSION_EXPECTED = process.env.PUBLIC_VERSION || require('fs').readFileSync(__dirname + '/../src/util.js', 'utf8').match(/VERSION = '([^']+)'/)[1];
 const URL0 = 'https://thetwinsagez-bit.github.io/prism-descent/';
 const USER = fs.readFileSync(process.argv[2], 'utf8').trim(), PW = fs.readFileSync(process.argv[3], 'utf8').trim();
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; console.log((c ? 'ok   ' : 'FAIL ') + m); };
@@ -31,7 +32,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     const c1 = await b.newContext({ viewport: { width: 1280, height: 720 } }); const p = await c1.newPage(); watch(p);
     await boot(p);
     const menu = await p.evaluate(() => ({ version: VERSION, online: Online.enabled(), account: (document.querySelector('#nav-account') || {}).textContent, daily: !!document.querySelector('#nav-daily'), board: !!document.querySelector('#nav-online'), guest: /Playing as a guest/.test((document.querySelector('#ui .acct-chip') || {}).textContent || ''), focus: document.activeElement && document.activeElement.id }));
-    ok(menu.version === '1.17.0' && menu.online && menu.account === 'Sign in / Create account' && menu.daily && menu.board && menu.guest, 'public 1.17.0 menu: ' + JSON.stringify(menu));
+    ok(menu.version === VERSION_EXPECTED && menu.online && menu.account === 'Sign in / Create account' && menu.daily && menu.board && menu.guest, 'public ' + VERSION_EXPECTED + ' menu: ' + JSON.stringify(menu));
     const g = await p.evaluate(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       document.querySelector('#nav-online').click();

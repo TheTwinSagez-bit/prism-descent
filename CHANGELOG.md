@@ -38,6 +38,7 @@ Regression pass CP on 1.17.0 used two independent reviewers, who read every file
 
 ### Verified
 - **Test fix:** the Daily tamper check changed one steering step, which on 2026-12-19's course replayed to the same score (CI failed). That is not tampering, so the check now forces a third of the recording hard left.
+- **Published site:** `tools/public-check.js` against the published 1.17.1 passed 13/13 (Chromium; phone size emulated). The check now takes the expected version from `src/util.js`.
 - **Live:** all four functions were redeployed from the 1.17.1 commit, and `tools/live-check.js` passed 41/41 against them. The database was left empty.
 - **Local suites:** unit 85, online 60, onlineclient 108, onlinerace 21, supabase 37 (Deno), supabase-sql 48, verify 31, replay 56.
 - **Browser:** the 1.17 test, with new checks for every fix above.

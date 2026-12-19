@@ -19,6 +19,11 @@ ca-central-1). Set up through the Supabase connector, with no paid feature and n
   publishable key since 1.16.1, so online play is on in the published game (verified in a real browser against the
   project: CHANGELOG 1.16.1).
 
+### Real players are on the boards (2026-12-19)
+The first real username account appeared on 2026-12-19. From now on, cleaning up after a live check deletes only its own
+throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
+(rows expire after a day). Live checks also no longer assume an empty board.
+
 ### 1.17.1 (2026-12-19)
 - All four functions redeployed from commit `829462786afd84f200d0b7505ff914e23fe4438c`:
   - `submit-run` version 2 and `submit-daily` version 4 pin `game.mjs` to that commit (sha256 `e796ef46…3f97`, checked byte-identical to the build).
