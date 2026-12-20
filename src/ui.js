@@ -322,9 +322,20 @@ const UI = {
     UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
-    const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
-    if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
+    // Quantise to half a percent, including both endpoints. The fill never changes layout.
+    const fill = Math.round(clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 200) / 200;
+    if (H._fill !== fill) { H._fill = fill; H.vbar.style.transform = 'scaleX(' + fill + ')'; }
+    const boosted = st.boostT > 0;
+    if (H._boosted !== boosted) { H._boosted = boosted; H.vbar.classList.toggle('boosted', boosted); }
     UI._set('combo', H.combo, run.combo > 1 ? `×${run.mult.toFixed(2)}` : '');
+    // Follow the simulation's four-second window, including pauses and slow motion.
+    if (run.combo > 1) {
+      const remaining = Math.ceil(clamp(run.comboT / 4, 0, 1) * 100);
+      if (H._comboPct !== remaining) {
+        H._comboPct = remaining;
+        H.combo.style.setProperty('--remaining', remaining / 100);
+      }
+    }
     UI._set('fps', H.fps, Save.data.settings.gfx.showFps ? `${Math.round(fps)} FPS` : '');
     UI.hudFit(H);
   },
@@ -333,8 +344,9 @@ const UI = {
   // that changes the layout changes: text lengths, the viewport, the scales or the touch layout.
   hudFit(H) {
     const A = Save.data.settings.access, app = $('#app');
+    // The stage fills #app. Use its cached viewport to avoid flushing layout after HUD text writes.
     const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length,
-      H.combo.textContent ? 1 : 0, app.clientWidth, app.clientHeight, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
+      H.combo.textContent ? 1 : 0, Render.W, Render.H, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
     if (H._fit === key) return; H._fit = key;
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
     const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
@@ -476,13 +488,24 @@ const UI = {
 // ---------------------------------------------------------------- small builders
 const W = {
   slider(label, val, min, max, step, onInput, fmt = (v) => v) {
-    const out = el('span', { class: 'val', text: fmt(val) });
+    const out = el('span', { class: 'val', text: fmt(val), 'aria-hidden': 'true' });
     const inp = el('input', { type: 'range', min, max, step, value: val, 'aria-label': label });
-    inp.addEventListener('input', () => { const v = Number(inp.value); out.textContent = fmt(v); onInput(v); });
+    inp.setAttribute('aria-valuetext', out.textContent);
+    inp.addEventListener('input', () => {
+      const v = Number(inp.value);
+      out.textContent = fmt(v);
+      inp.setAttribute('aria-valuetext', out.textContent);
+      onInput(v);
+    });
     return el('label', { class: 'f' }, el('span', { class: 'lab', text: label }), out, inp);
   },
   // show a value a slider's neighbour clamped (e.g. maximum speed raised with the starting speed)
-  setSlider(lab, v, fmt = (x) => x) { lab.querySelector('input').value = v; lab.querySelector('.val').textContent = fmt(v); },
+  setSlider(lab, v, fmt = (x) => x) {
+    const inp = lab.querySelector('input'), text = fmt(v);
+    inp.value = v;
+    inp.setAttribute('aria-valuetext', text);
+    lab.querySelector('.val').textContent = text;
+  },
   toggle(label, val, onChange, hint) {
     const inp = el('input', { type: 'checkbox', class: 'switch', checked: !!val, 'aria-label': label });
     inp.addEventListener('change', () => onChange(inp.checked));
@@ -496,12 +519,15 @@ const W = {
     }
     return wrap;
   },
-  field(label, ctl) { return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl); },
+  field(label, ctl) {
+    if (ctl.getAttribute('role') === 'group') ctl.setAttribute('aria-label', label);
+    return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
+  },
   tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
   segPicker(list, onChange) {
     // grouped by family, in a scrollable box (39 segment types)
     const FAMS = [['flow', 'Flow'], ['turn', 'Turns'], ['speed', 'Speed'], ['narrow', 'Narrow'], ['wave', 'Waves'], ['drop', 'Drops'], ['field', 'Obstacle fields'], ['branch', 'Branches'], ['air', 'Jumps'], ['moving', 'Moving'], ['floor', 'Floors'], ['tunnel', 'Tunnels']];
-    const wrap = el('div', { class: 'seg segpick' }), btns = [];
+    const wrap = el('div', { class: 'seg segpick', role: 'group' }), btns = [];
     for (const [fam, label] of FAMS) {
       const segs = SEGMENTS.filter((s) => s.fam === fam);
       if (!segs.length) continue;
@@ -939,9 +965,14 @@ const SCREENS = {
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
     const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
+    tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;
-    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
+    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => {
+      const selected = b.textContent === 'Custom';
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    }); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
@@ -1068,7 +1099,7 @@ const SCREENS = {
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
-      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5; shards score at the current multiplier but do not extend the chain.' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {

@@ -75,7 +75,7 @@ const Main = {
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
-    Main.last = performance.now();
+    Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW();
   },
@@ -254,7 +254,7 @@ const Main = {
     Main.prevState = Main.state; Main.state = 'paused';
     Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
-    UI.show('pause'); Sound.update(0, false, false);
+    UI.show('pause'); Sound.update(0, false, false, null, true);
   },
   // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
   graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
@@ -267,7 +267,7 @@ const Main = {
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main._camSave = false;
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
-    Main.last = performance.now();
+    Main.last = performance.now(); Main.nextRender = null;
   },
   // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
   // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
@@ -436,12 +436,19 @@ const Main = {
   loop(now) {
     requestAnimationFrame(Main.loop);
     let dt = (now - Main.last) / 1000;
-    Main.last = now;
     if (!(dt > 0)) return;
     const lim = Main.gfx && Main.gfx.fpsLimit;
-    if (lim && now - Main.lastRender < 1000 / lim - 2) { Main.last = now - dt * 1000; Main.lastSkip = true; return; }
-    if (Main.lastSkip) { dt = (now - Main.lastRender) / 1000; Main.lastSkip = false; }
-    Main.lastRender = now; Main.frameNo = (Main.frameNo || 0) + 1; // frames simulated (tests wait on it)
+    if (lim) {
+      // Keep the target cadence across refreshes that don't divide evenly (e.g. 144 Hz at 60 fps).
+      // Only the deadline carries over. Physics always uses actual elapsed time.
+      const interval = 1000 / lim;
+      if (Main.lastLimit !== lim || Main.nextRender == null) Main.nextRender = Main.last + interval;
+      Main.lastLimit = lim;
+      if (now + 0.5 < Main.nextRender) return;
+      Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
+    } else Main.lastLimit = 0;
+    Main.last = Main.lastRender = now;
+    Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
     try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
     Main.measure(dt);
@@ -558,6 +565,7 @@ const Main = {
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
         // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
+        view.followDt = used; // advance the chase camera only as far as the ball advanced
         RunSim.clock(run);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
@@ -589,7 +597,7 @@ const Main = {
           else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }
-      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
+      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing', run, Main.state === 'paused');
       Render.ghost = Main.ghostPos(); // this frame's ghost, before the HUD measures the gap to it (pass AU)
       UI.updateHud(run, Main.fps);
     }
@@ -619,10 +627,11 @@ const Main = {
   },
   takeScreenshot() {
     const url = Render.screenshot();
-    if (!url) { UI.toast('Screenshot failed'); return; }
+    if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    if (!ok) { UI.toast('Your browser blocked the download'); return; }
     Progress.stat('screenshots');
-    UI.toast(ok ? 'Screenshot saved to your downloads' : 'Your browser blocked the download');
+    UI.toast('Screenshot download requested');
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {

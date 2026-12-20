@@ -1080,6 +1080,9 @@ const Render = {
   // outside the sampled range the mapping is extended linearly). With mirror (Mirror World) the position is mirrored
   // before it is kept on the track. Returns null without a 3D view. (passes BH, BI, BJ)
   TOUCH_L: 12, TOUCH_K: 0.3, camK: 1, touchCam: false, _tube: null,
+  // Preserve the original 60 Hz chase distance independently of frame spacing.
+  followLag: (1 / 60) / Math.expm1(11 / 60),
+  aimLag: (1 / 60) / Math.expm1(9 / 60),
   camKT() { return Render.touchCam ? Render.TOUCH_K : 1; },
   camAnchor(x, K) { const a = K * x, t = Render._tube; return t ? clamp(a, t[0], t[1]) : a; },
   touchTarget(st, px, mirror) {
@@ -1088,12 +1091,8 @@ const Render = {
     const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
     const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], ab: [0, 0, 0, 0, 0, 0, 0, 0, 0], q: [0, 0, 0] });
     const C = T.cam, O = Render.origin, up = Render.camUp, h = st.h + PHYS.R, K = Render.camKT();
-    // the eased camera trails a moving target: by v·g along the track, g being the steady-state lag of its per-frame
-    // exponential easing at the current frame time (so the mapping holds at any frame rate)
-    const dt = Render._camDt, lag = (r) => { if (!(dt > 0)) return 1 / r; const k = 1 - Math.exp(-r * dt); return dt * (1 - k) / k; };
-    // the eased camera is close to its target delayed by that lag, so its pose is taken that far back along the track
-    // (curves and slopes included); the look point likewise
-    const back = 6.4, sc = st.s - st.vs * lag(11), sl = st.s + 14 - st.vs * lag(9);
+    // Touch mapping must predict the same steady-state lag as the chase camera.
+    const back = 6.4, sc = st.s - st.vs * Render.followLag, sl = st.s + 14 - st.vs * Render.aimLag;
     C.copy(cam, false);
     const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
     let u0 = null, x0 = 0, u1 = null, x1 = 0;
@@ -1199,7 +1198,7 @@ const Render = {
     return f;
   },
   dropCam() { if (Render._camSave) Render._camSave.ok = false; },
-  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
+  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.shakeTime = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -1238,7 +1237,8 @@ const Render = {
     const w = Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
-    P.a = P.mk(w >> 2, h >> 2); P.b = P.mk(w >> 2, h >> 2);
+    const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
+    P.a = P.mk(bw, bh); P.b = P.mk(bw, bh);
     P.out = P.mk(w, h); P.prev = P.mk(w, h); P.fresh = true;
     P.w = w; P.h = h;
   },
@@ -1246,7 +1246,7 @@ const Render = {
   _render() {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
     const blur = g.motionBlur && !(g.reducedMotion);
-    if (!g.bloom && !blur) { r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
     // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
@@ -1261,10 +1261,18 @@ const Render = {
       }
     }
     P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.92 : 0;
-    P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
+    P.comp.uniforms.mb.value = mb;
+    // Only temporal blur needs a full-size history. Composite bloom straight to the canvas.
+    if (!blur) {
+      P.comp.uniforms.prev.value = P.main.texture;
+      Render._pass(P.comp, null);
+      P.fresh = true;
+      return;
+    }
+    P.comp.uniforms.prev.value = P.prev.texture;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
-    if (blur) { const t = P.prev; P.prev = P.out; P.out = t; }
+    const t = P.prev; P.prev = P.out; P.out = t;
     P.fresh = false;
   },
 
@@ -1400,11 +1408,16 @@ const Render = {
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
-    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) { // frozen time, frozen picture: no jitter over a paused run (pass AJ)
-      const a = Render.shake * 0.35;
-      Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
+    // A damped impact follows the same clock as the chase camera. Repeated frames
+    // between physics ticks keep the same offset. Paused pictures stay clean.
+    const impactDt = view.followDt != null && st.alive ? view.followDt : dt;
+    Render.shakeTime = Render.shake > 0 ? (Render.shakeTime || 0) + impactDt : 0;
+    Render.shake = Math.max(0, Render.shake - impactDt * 2.5);
+    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) {
+      const phase = Render.shakeTime * Math.PI * 2;
+      Render.camera.position.x += Math.sin(phase * 5) * Render.shake * 0.035;
+      Render.camera.position.y += Math.sin(phase * 7) * Render.shake * 0.085;
     }
-    Render.shake = Math.max(0, Render.shake - dt * 2.5);
     Render._updStreaks(st, g, dt); // after the camera is posed in this frame's origin (pass BY P3-3)
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
     const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
@@ -1427,7 +1440,7 @@ const Render = {
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
-    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; Render._camDt = dt; // Customise over a paused run still moves the camera (pass AH)
+    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
@@ -1452,7 +1465,11 @@ const Render = {
       }
     }
     if (view.snap) { C[0] = tx; C[1] = ty; C[2] = tz; L[0] = lx; L[1] = ly; L[2] = lz; return; }
-    const k = 1 - Math.exp(-dt * (Render.camMode === 'showcase' ? 4 : 11)), kl = 1 - Math.exp(-dt * 9);
+    // For a target moving at v, k = step / (lag + step) keeps the gap v * lag
+    // even when one frame runs one physics tick and the next runs three.
+    const step = Render.camMode === 'follow' && st.alive ? view.followDt : null;
+    const k = step != null ? step / (Render.followLag + step) : 1 - Math.exp(-dt * (Render.camMode === 'showcase' ? 4 : 11));
+    const kl = step != null ? step / (Render.aimLag + step) : 1 - Math.exp(-dt * 9);
     C[0] += (tx - C[0]) * k; C[1] += (ty - C[1]) * k; C[2] += (tz - C[2]) * k;
     L[0] += (lx - L[0]) * kl; L[1] += (ly - L[1]) * kl; L[2] += (lz - L[2]) * kl;
   },

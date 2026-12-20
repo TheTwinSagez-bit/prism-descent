@@ -78,7 +78,7 @@ What is in this folder:
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
 - `migrations/…_board_by_course.sql`: one board per course version (pass CG b2).
-- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3). `db push` applies all files in order.
+- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3), `names_folded_unique` (1.17.4). `db push` applies all files in order.
 - `functions/`: `submit-daily`, `submit-run`, `create-account` (deployed without the JWT check) and `delete-account`.
 - `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
 

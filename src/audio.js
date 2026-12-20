@@ -2,7 +2,7 @@
 'use strict';
 const Sound = {
   ctx: null, ok: false, master: null, bus: {}, cfg: null, noise: null,
-  roll: null, wind: null, music: null,
+  roll: null, wind: null, ducked: false,
   init() {
     if (Sound.ctx) { if (Sound.ctx.state !== 'running' && !Sound.hidden) Sound.ctx.resume().catch(() => {}); return; }
     try {
@@ -30,10 +30,23 @@ const Sound = {
     if (!Sound.ok || !cfg) return;
     const t = Sound.ctx.currentTime;
     Sound.master.gain.setTargetAtTime(cfg.muted ? 0 : cfg.master, t, 0.05);
-    Sound.bus.music.gain.setTargetAtTime(cfg.musicOn ? cfg.music * 0.5 : 0, t, 0.1);
+    Sound._musicGain();
     Sound.bus.sfx.gain.setTargetAtTime(cfg.sfxOn ? cfg.sfx : 0, t, 0.05);
     Sound.bus.ui.gain.setTargetAtTime(cfg.uiOn ? cfg.ui : 0, t, 0.05);
     Sound.bus.env.gain.setTargetAtTime(cfg.sfxOn ? cfg.sfx : 0, t, 0.05);
+  },
+  _musicGain() {
+    const c = Sound.cfg;
+    if (c) Sound.bus.music.gain.setTargetAtTime(c.musicOn ? c.music * (Sound.ducked ? 0.2 : 0.5) : 0, Sound.ctx.currentTime, 0.1);
+  },
+  _insideTube(st) {
+    const row = Track.rowAt(st.s);
+    if (row && row.tubes) {
+      for (const [left, right, roof] of row.tubes) {
+        if (st.x >= left && st.x <= right && st.h < roof) return true;
+      }
+    }
+    return false;
   },
   _loops() {
     const ctx = Sound.ctx;
@@ -48,14 +61,22 @@ const Sound = {
     Sound.wind = mk('bandpass', 900, 0.6);
   },
   // continuous rolling / wind sounds from game state
-  update(speed, grounded, active) {
+  update(speed, grounded, active, run = null, paused = false) {
     if (!Sound.ok) return;
     const t = Sound.ctx.currentTime, c = Sound.cfg || {};
+    if (paused !== Sound.ducked) {
+      Sound.ducked = paused;
+      Sound._musicGain();
+    }
+    // Reshape the existing loops so the individual wind and rolling switches still apply.
+    const enclosed = active && run && Sound._insideTube(run.st);
     const v = clamp(speed / 80, 0, 1.3);
     Sound.roll.g.gain.setTargetAtTime(active && grounded && c.rollOn !== false ? 0.08 + v * 0.18 : 0, t, 0.05);
-    Sound.roll.flt.frequency.setTargetAtTime(160 + v * 600, t, 0.1);
+    Sound.roll.flt.frequency.setTargetAtTime(enclosed ? 260 + v * 780 : 160 + v * 600, t, 0.1);
     Sound.wind.g.gain.setTargetAtTime(active && c.windOn !== false ? 0.02 + v * v * 0.16 : 0, t, 0.15);
-    Sound.wind.flt.frequency.setTargetAtTime(500 + v * 2400, t, 0.2);
+    Sound.wind.flt.frequency.setTargetAtTime(enclosed ? 240 + v * 640 : 500 + v * 2400, t, 0.09);
+    Sound.wind.flt.Q.setTargetAtTime(enclosed ? 1.6 : 0.6, t, 0.09);
+    Music.chain = active && run ? clamp((run.combo - 1) / 7, 0, 1) : 0;
     Music.intensity = active ? v : 0;
   },
   _env(g, t, a, peak, d, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d); },
@@ -114,7 +135,7 @@ const Sound = {
 
 // Generative music: a lookahead scheduler over a minor progression. Two moods: menu and run.
 const Music = {
-  mood: 'menu', intensity: 0, step: 0, next: 0, timer: 0,
+  mood: 'menu', intensity: 0, chain: 0, step: 0, next: 0, timer: 0,
   prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], // Am F C G (MIDI)
   start() {
     if (Music.timer || !Sound.ok) return;
@@ -150,6 +171,8 @@ const Music = {
     if (beat === 4 || beat === 12) Music._snare(t);
     // bass: driving eighths
     if (beat % 2 === 0) Music._voice('sawtooth', Music._f(ch[0] - 24 + (beat % 8 === 6 ? 7 : 0)), t, 0.18, 0.12, 500 + I * 900);
+    // A soft octave answer between bass notes, building from the second skill move.
+    if (Music.chain && beat % 4 === 2) Music._voice('sine', Music._f(ch[(beat >> 2) % ch.length] + 12), t, 0.3, 0.04 * Music.chain, 2400);
     // arp
     const arp = [0, 1, 2, 1, 2, 0, 2, 1];
     if (I > 0.15 || beat % 2 === 0) Music._voice('square', Music._f(ch[arp[beat % 8]] + 12), t, 0.12, 0.028 + I * 0.02, 1800 + I * 2500);

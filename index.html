@@ -160,8 +160,14 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .speedo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); width: 170px; transform: scale(var(--hs)); transform-origin: bottom right; }
 .speedo .v { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--speedo); }
 .speedo .u { font-size: 13px; opacity: .8; }
-.speedo .bar > i { background: var(--speedo); transition: width .1s; }
+.speedo .bar > i { background: var(--speedo); transform: scaleX(0); transform-origin: left; transition: transform .1s; }
+.speedo .bar > i.boosted { background-image: repeating-linear-gradient(115deg, #fff8 0 5px, #0005 5px 10px); }
+.reduced .speedo .bar > i { transition: none; }
 .combo { position: absolute; bottom: var(--combobot, max(16px, env(safe-area-inset-bottom))); left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: bottom left; font-size: 28px; color: var(--hud); }
+.combo:not(:empty) { padding-bottom: 6px; font-variant-numeric: tabular-nums; }
+.combo:not(:empty)::before, .combo:not(:empty)::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; border-radius: 2px; }
+.combo:not(:empty)::before { background: #080d20bb; box-shadow: 0 0 0 1px #fff4; }
+.combo:not(:empty)::after { background: currentColor; transform-origin: left; transform: scaleX(var(--remaining, 1)); }
 .combo small { display: block; font-size: 13px; color: var(--score); opacity: .8; }
 .timer { font-size: 26px; color: var(--hud); }
 .timer.low { color: #ff5a6a; }
@@ -1253,7 +1259,7 @@ const Save = {
 'use strict';
 const Sound = {
   ctx: null, ok: false, master: null, bus: {}, cfg: null, noise: null,
-  roll: null, wind: null, music: null,
+  roll: null, wind: null, ducked: false,
   init() {
     if (Sound.ctx) { if (Sound.ctx.state !== 'running' && !Sound.hidden) Sound.ctx.resume().catch(() => {}); return; }
     try {
@@ -1281,10 +1287,23 @@ const Sound = {
     if (!Sound.ok || !cfg) return;
     const t = Sound.ctx.currentTime;
     Sound.master.gain.setTargetAtTime(cfg.muted ? 0 : cfg.master, t, 0.05);
-    Sound.bus.music.gain.setTargetAtTime(cfg.musicOn ? cfg.music * 0.5 : 0, t, 0.1);
+    Sound._musicGain();
     Sound.bus.sfx.gain.setTargetAtTime(cfg.sfxOn ? cfg.sfx : 0, t, 0.05);
     Sound.bus.ui.gain.setTargetAtTime(cfg.uiOn ? cfg.ui : 0, t, 0.05);
     Sound.bus.env.gain.setTargetAtTime(cfg.sfxOn ? cfg.sfx : 0, t, 0.05);
+  },
+  _musicGain() {
+    const c = Sound.cfg;
+    if (c) Sound.bus.music.gain.setTargetAtTime(c.musicOn ? c.music * (Sound.ducked ? 0.2 : 0.5) : 0, Sound.ctx.currentTime, 0.1);
+  },
+  _insideTube(st) {
+    const row = Track.rowAt(st.s);
+    if (row && row.tubes) {
+      for (const [left, right, roof] of row.tubes) {
+        if (st.x >= left && st.x <= right && st.h < roof) return true;
+      }
+    }
+    return false;
   },
   _loops() {
     const ctx = Sound.ctx;
@@ -1299,14 +1318,22 @@ const Sound = {
     Sound.wind = mk('bandpass', 900, 0.6);
   },
   // continuous rolling / wind sounds from game state
-  update(speed, grounded, active) {
+  update(speed, grounded, active, run = null, paused = false) {
     if (!Sound.ok) return;
     const t = Sound.ctx.currentTime, c = Sound.cfg || {};
+    if (paused !== Sound.ducked) {
+      Sound.ducked = paused;
+      Sound._musicGain();
+    }
+    // Reshape the existing loops so the individual wind and rolling switches still apply.
+    const enclosed = active && run && Sound._insideTube(run.st);
     const v = clamp(speed / 80, 0, 1.3);
     Sound.roll.g.gain.setTargetAtTime(active && grounded && c.rollOn !== false ? 0.08 + v * 0.18 : 0, t, 0.05);
-    Sound.roll.flt.frequency.setTargetAtTime(160 + v * 600, t, 0.1);
+    Sound.roll.flt.frequency.setTargetAtTime(enclosed ? 260 + v * 780 : 160 + v * 600, t, 0.1);
     Sound.wind.g.gain.setTargetAtTime(active && c.windOn !== false ? 0.02 + v * v * 0.16 : 0, t, 0.15);
-    Sound.wind.flt.frequency.setTargetAtTime(500 + v * 2400, t, 0.2);
+    Sound.wind.flt.frequency.setTargetAtTime(enclosed ? 240 + v * 640 : 500 + v * 2400, t, 0.09);
+    Sound.wind.flt.Q.setTargetAtTime(enclosed ? 1.6 : 0.6, t, 0.09);
+    Music.chain = active && run ? clamp((run.combo - 1) / 7, 0, 1) : 0;
     Music.intensity = active ? v : 0;
   },
   _env(g, t, a, peak, d, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d); },
@@ -1365,7 +1392,7 @@ const Sound = {
 
 // Generative music: a lookahead scheduler over a minor progression. Two moods: menu and run.
 const Music = {
-  mood: 'menu', intensity: 0, step: 0, next: 0, timer: 0,
+  mood: 'menu', intensity: 0, chain: 0, step: 0, next: 0, timer: 0,
   prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], // Am F C G (MIDI)
   start() {
     if (Music.timer || !Sound.ok) return;
@@ -1401,6 +1428,8 @@ const Music = {
     if (beat === 4 || beat === 12) Music._snare(t);
     // bass: driving eighths
     if (beat % 2 === 0) Music._voice('sawtooth', Music._f(ch[0] - 24 + (beat % 8 === 6 ? 7 : 0)), t, 0.18, 0.12, 500 + I * 900);
+    // A soft octave answer between bass notes, building from the second skill move.
+    if (Music.chain && beat % 4 === 2) Music._voice('sine', Music._f(ch[(beat >> 2) % ch.length] + 12), t, 0.3, 0.04 * Music.chain, 2400);
     // arp
     const arp = [0, 1, 2, 1, 2, 0, 2, 1];
     if (I > 0.15 || beat % 2 === 0) Music._voice('square', Music._f(ch[arp[beat % 8]] + 12), t, 0.12, 0.028 + I * 0.02, 1800 + I * 2500);
@@ -4061,6 +4090,9 @@ const Render = {
   // outside the sampled range the mapping is extended linearly). With mirror (Mirror World) the position is mirrored
   // before it is kept on the track. Returns null without a 3D view. (passes BH, BI, BJ)
   TOUCH_L: 12, TOUCH_K: 0.3, camK: 1, touchCam: false, _tube: null,
+  // Preserve the original 60 Hz chase distance independently of frame spacing.
+  followLag: (1 / 60) / Math.expm1(11 / 60),
+  aimLag: (1 / 60) / Math.expm1(9 / 60),
   camKT() { return Render.touchCam ? Render.TOUCH_K : 1; },
   camAnchor(x, K) { const a = K * x, t = Render._tube; return t ? clamp(a, t[0], t[1]) : a; },
   touchTarget(st, px, mirror) {
@@ -4069,12 +4101,8 @@ const Render = {
     const rc = cv.getBoundingClientRect(); if (!(rc.width > 0)) return null;
     const T = Render._tt || (Render._tt = { cam: new THREE.PerspectiveCamera(), v: new THREE.Vector3(), p: [0, 0, 0], b: [0, 0, 0, 0, 0, 0, 0, 0, 0], a: [0, 0, 0], ab: [0, 0, 0, 0, 0, 0, 0, 0, 0], q: [0, 0, 0] });
     const C = T.cam, O = Render.origin, up = Render.camUp, h = st.h + PHYS.R, K = Render.camKT();
-    // the eased camera trails a moving target: by v·g along the track, g being the steady-state lag of its per-frame
-    // exponential easing at the current frame time (so the mapping holds at any frame rate)
-    const dt = Render._camDt, lag = (r) => { if (!(dt > 0)) return 1 / r; const k = 1 - Math.exp(-r * dt); return dt * (1 - k) / k; };
-    // the eased camera is close to its target delayed by that lag, so its pose is taken that far back along the track
-    // (curves and slopes included); the look point likewise
-    const back = 6.4, sc = st.s - st.vs * lag(11), sl = st.s + 14 - st.vs * lag(9);
+    // Touch mapping must predict the same steady-state lag as the chase camera.
+    const back = 6.4, sc = st.s - st.vs * Render.followLag, sl = st.s + 14 - st.vs * Render.aimLag;
     C.copy(cam, false);
     const u = (px - rc.left) / rc.width * 2 - 1, L = Render.TOUCH_L, N = 17;
     let u0 = null, x0 = 0, u1 = null, x1 = 0;
@@ -4180,7 +4208,7 @@ const Render = {
     return f;
   },
   dropCam() { if (Render._camSave) Render._camSave.ok = false; },
-  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
+  resetView() { if (Render.streaks) { Render.streaks.amt = 0; Render.streaks.mesh.visible = false; } /* pass BY P3-2 */ Render.drawDist = 0; Render._fogAt = 0; Render._applyFog(); Render.shake = 0; Render.shakeTime = 0; Render.fovKick = 0; Render._fovSnap = true; Render._midFresh = true; }, // no crash shake / boost zoom / speed FOV carried into a new run (passes AE, AF)
   viewDist(speed) {
     const base = (Render.gfx && Render.gfx.dist) || 160;
     return Math.max(base, Math.min(Render.PREVIEW_MAX, (speed || 0) * Render.PREVIEW_T));
@@ -4219,7 +4247,8 @@ const Render = {
     const w = Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
-    P.a = P.mk(w >> 2, h >> 2); P.b = P.mk(w >> 2, h >> 2);
+    const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
+    P.a = P.mk(bw, bh); P.b = P.mk(bw, bh);
     P.out = P.mk(w, h); P.prev = P.mk(w, h); P.fresh = true;
     P.w = w; P.h = h;
   },
@@ -4227,7 +4256,7 @@ const Render = {
   _render() {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
     const blur = g.motionBlur && !(g.reducedMotion);
-    if (!g.bloom && !blur) { r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
     // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
@@ -4242,10 +4271,18 @@ const Render = {
       }
     }
     P.comp.uniforms.t.value = P.main.texture; P.comp.uniforms.b.value = P.a.texture; P.comp.uniforms.bloom.value = g.bloom ? 0.92 : 0;
-    P.comp.uniforms.prev.value = P.prev.texture; P.comp.uniforms.mb.value = mb;
+    P.comp.uniforms.mb.value = mb;
+    // Only temporal blur needs a full-size history. Composite bloom straight to the canvas.
+    if (!blur) {
+      P.comp.uniforms.prev.value = P.main.texture;
+      Render._pass(P.comp, null);
+      P.fresh = true;
+      return;
+    }
+    P.comp.uniforms.prev.value = P.prev.texture;
     Render._pass(P.comp, P.out);
     P.copy.uniforms.t.value = P.out.texture; Render._pass(P.copy, null);
-    if (blur) { const t = P.prev; P.prev = P.out; P.out = t; }
+    const t = P.prev; P.prev = P.out; P.out = t;
     P.fresh = false;
   },
 
@@ -4381,11 +4418,16 @@ const Render = {
     }
     Render.camera.position.set(cx, cy, cz);
     Render.camera.lookAt(Render.camLook[0] - O[0], Render.camLook[1] - O[1], Render.camLook[2] - O[2]);
-    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) { // frozen time, frozen picture: no jitter over a paused run (pass AJ)
-      const a = Render.shake * 0.35;
-      Render.camera.position.x += (Math.random() - 0.5) * a; Render.camera.position.y += (Math.random() - 0.5) * a;
+    // A damped impact follows the same clock as the chase camera. Repeated frames
+    // between physics ticks keep the same offset. Paused pictures stay clean.
+    const impactDt = view.followDt != null && st.alive ? view.followDt : dt;
+    Render.shakeTime = Render.shake > 0 ? (Render.shakeTime || 0) + impactDt : 0;
+    Render.shake = Math.max(0, Render.shake - impactDt * 2.5);
+    if (Render.shake > 0 && dt > 0 && g.shake && !g.reducedMotion) {
+      const phase = Render.shakeTime * Math.PI * 2;
+      Render.camera.position.x += Math.sin(phase * 5) * Render.shake * 0.035;
+      Render.camera.position.y += Math.sin(phase * 7) * Render.shake * 0.085;
     }
-    Render.shake = Math.max(0, Render.shake - dt * 2.5);
     Render._updStreaks(st, g, dt); // after the camera is posed in this frame's origin (pass BY P3-3)
     if (view.snap && Render._post) Render._post.fresh = true; // a snapped view does not blend the previous picture (pass AL)
     const fovT = Render.fovTarget(st), fT0 = Render._fovT0; Render._fovT0 = fovT;
@@ -4408,7 +4450,7 @@ const Render = {
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
-    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; Render._camDt = dt; // Customise over a paused run still moves the camera (pass AH)
+    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
@@ -4433,7 +4475,11 @@ const Render = {
       }
     }
     if (view.snap) { C[0] = tx; C[1] = ty; C[2] = tz; L[0] = lx; L[1] = ly; L[2] = lz; return; }
-    const k = 1 - Math.exp(-dt * (Render.camMode === 'showcase' ? 4 : 11)), kl = 1 - Math.exp(-dt * 9);
+    // For a target moving at v, k = step / (lag + step) keeps the gap v * lag
+    // even when one frame runs one physics tick and the next runs three.
+    const step = Render.camMode === 'follow' && st.alive ? view.followDt : null;
+    const k = step != null ? step / (Render.followLag + step) : 1 - Math.exp(-dt * (Render.camMode === 'showcase' ? 4 : 11));
+    const kl = step != null ? step / (Render.aimLag + step) : 1 - Math.exp(-dt * 9);
     C[0] += (tx - C[0]) * k; C[1] += (ty - C[1]) * k; C[2] += (tz - C[2]) * k;
     L[0] += (lx - L[0]) * kl; L[1] += (ly - L[1]) * kl; L[2] += (lz - L[2]) * kl;
   },
@@ -6462,9 +6508,20 @@ const UI = {
     UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
-    const pct = clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 100;
-    if (Math.abs((H._pct || 0) - pct) > 0.5) { H._pct = pct; H.vbar.style.width = pct.toFixed(1) + '%'; }
+    // Quantise to half a percent, including both endpoints. The fill never changes layout.
+    const fill = Math.round(clamp(st.vs / Math.max(1, run.P.vmax * 1.3), 0, 1) * 200) / 200;
+    if (H._fill !== fill) { H._fill = fill; H.vbar.style.transform = 'scaleX(' + fill + ')'; }
+    const boosted = st.boostT > 0;
+    if (H._boosted !== boosted) { H._boosted = boosted; H.vbar.classList.toggle('boosted', boosted); }
     UI._set('combo', H.combo, run.combo > 1 ? `×${run.mult.toFixed(2)}` : '');
+    // Follow the simulation's four-second window, including pauses and slow motion.
+    if (run.combo > 1) {
+      const remaining = Math.ceil(clamp(run.comboT / 4, 0, 1) * 100);
+      if (H._comboPct !== remaining) {
+        H._comboPct = remaining;
+        H.combo.style.setProperty('--remaining', remaining / 100);
+      }
+    }
     UI._set('fps', H.fps, Save.data.settings.gfx.showFps ? `${Math.round(fps)} FPS` : '');
     UI.hudFit(H);
   },
@@ -6473,8 +6530,9 @@ const UI = {
   // that changes the layout changes: text lengths, the viewport, the scales or the touch layout.
   hudFit(H) {
     const A = Save.data.settings.access, app = $('#app');
+    // The stage fills #app. Use its cached viewport to avoid flushing layout after HUD text writes.
     const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length,
-      H.combo.textContent ? 1 : 0, app.clientWidth, app.clientHeight, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
+      H.combo.textContent ? 1 : 0, Render.W, Render.H, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
     if (H._fit === key) return; H._fit = key;
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
     const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
@@ -6616,13 +6674,24 @@ const UI = {
 // ---------------------------------------------------------------- small builders
 const W = {
   slider(label, val, min, max, step, onInput, fmt = (v) => v) {
-    const out = el('span', { class: 'val', text: fmt(val) });
+    const out = el('span', { class: 'val', text: fmt(val), 'aria-hidden': 'true' });
     const inp = el('input', { type: 'range', min, max, step, value: val, 'aria-label': label });
-    inp.addEventListener('input', () => { const v = Number(inp.value); out.textContent = fmt(v); onInput(v); });
+    inp.setAttribute('aria-valuetext', out.textContent);
+    inp.addEventListener('input', () => {
+      const v = Number(inp.value);
+      out.textContent = fmt(v);
+      inp.setAttribute('aria-valuetext', out.textContent);
+      onInput(v);
+    });
     return el('label', { class: 'f' }, el('span', { class: 'lab', text: label }), out, inp);
   },
   // show a value a slider's neighbour clamped (e.g. maximum speed raised with the starting speed)
-  setSlider(lab, v, fmt = (x) => x) { lab.querySelector('input').value = v; lab.querySelector('.val').textContent = fmt(v); },
+  setSlider(lab, v, fmt = (x) => x) {
+    const inp = lab.querySelector('input'), text = fmt(v);
+    inp.value = v;
+    inp.setAttribute('aria-valuetext', text);
+    lab.querySelector('.val').textContent = text;
+  },
   toggle(label, val, onChange, hint) {
     const inp = el('input', { type: 'checkbox', class: 'switch', checked: !!val, 'aria-label': label });
     inp.addEventListener('change', () => onChange(inp.checked));
@@ -6636,12 +6705,15 @@ const W = {
     }
     return wrap;
   },
-  field(label, ctl) { return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl); },
+  field(label, ctl) {
+    if (ctl.getAttribute('role') === 'group') ctl.setAttribute('aria-label', label);
+    return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
+  },
   tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
   segPicker(list, onChange) {
     // grouped by family, in a scrollable box (39 segment types)
     const FAMS = [['flow', 'Flow'], ['turn', 'Turns'], ['speed', 'Speed'], ['narrow', 'Narrow'], ['wave', 'Waves'], ['drop', 'Drops'], ['field', 'Obstacle fields'], ['branch', 'Branches'], ['air', 'Jumps'], ['moving', 'Moving'], ['floor', 'Floors'], ['tunnel', 'Tunnels']];
-    const wrap = el('div', { class: 'seg segpick' }), btns = [];
+    const wrap = el('div', { class: 'seg segpick', role: 'group' }), btns = [];
     for (const [fam, label] of FAMS) {
       const segs = SEGMENTS.filter((s) => s.fam === fam);
       if (!segs.length) continue;
@@ -7079,9 +7151,14 @@ const SCREENS = {
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
     const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
+    tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;
-    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => b.classList.toggle('on', b.textContent === 'Custom')); };
+    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => {
+      const selected = b.textContent === 'Custom';
+      b.classList.toggle('on', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    }); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
@@ -7208,7 +7285,7 @@ const SCREENS = {
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
-      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5; shards score at the current multiplier but do not extend the chain.' }),
+      el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -7899,7 +7976,7 @@ const Main = {
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
-    Main.last = performance.now();
+    Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW();
   },
@@ -8078,7 +8155,7 @@ const Main = {
     Main.prevState = Main.state; Main.state = 'paused';
     Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
-    UI.show('pause'); Sound.update(0, false, false);
+    UI.show('pause'); Sound.update(0, false, false, null, true);
   },
   // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
   graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
@@ -8091,7 +8168,7 @@ const Main = {
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main._camSave = false;
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
-    Main.last = performance.now();
+    Main.last = performance.now(); Main.nextRender = null;
   },
   // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
   // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
@@ -8260,12 +8337,19 @@ const Main = {
   loop(now) {
     requestAnimationFrame(Main.loop);
     let dt = (now - Main.last) / 1000;
-    Main.last = now;
     if (!(dt > 0)) return;
     const lim = Main.gfx && Main.gfx.fpsLimit;
-    if (lim && now - Main.lastRender < 1000 / lim - 2) { Main.last = now - dt * 1000; Main.lastSkip = true; return; }
-    if (Main.lastSkip) { dt = (now - Main.lastRender) / 1000; Main.lastSkip = false; }
-    Main.lastRender = now; Main.frameNo = (Main.frameNo || 0) + 1; // frames simulated (tests wait on it)
+    if (lim) {
+      // Keep the target cadence across refreshes that don't divide evenly (e.g. 144 Hz at 60 fps).
+      // Only the deadline carries over. Physics always uses actual elapsed time.
+      const interval = 1000 / lim;
+      if (Main.lastLimit !== lim || Main.nextRender == null) Main.nextRender = Main.last + interval;
+      Main.lastLimit = lim;
+      if (now + 0.5 < Main.nextRender) return;
+      Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
+    } else Main.lastLimit = 0;
+    Main.last = Main.lastRender = now;
+    Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
     try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
     Main.measure(dt);
@@ -8382,6 +8466,7 @@ const Main = {
         // the run clock is the physics clock: a crash stops it on the step it happened, and a Time Trial ends on the
         // same step at any frame rate (the frame clock ran ahead by the unsimulated remainder; pass AU)
         // rounded to a microsecond: summed 1/120 steps drift just below exact tenths (19.9999999999995 shown as 19.9; pass AV)
+        view.followDt = used; // advance the chase camera only as far as the ball advanced
         RunSim.clock(run);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
         if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
@@ -8413,7 +8498,7 @@ const Main = {
           else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }
-      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing');
+      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing', run, Main.state === 'paused');
       Render.ghost = Main.ghostPos(); // this frame's ghost, before the HUD measures the gap to it (pass AU)
       UI.updateHud(run, Main.fps);
     }
@@ -8443,10 +8528,11 @@ const Main = {
   },
   takeScreenshot() {
     const url = Render.screenshot();
-    if (!url) { UI.toast('Screenshot failed'); return; }
+    if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    if (!ok) { UI.toast('Your browser blocked the download'); return; }
     Progress.stat('screenshots');
-    UI.toast(ok ? 'Screenshot saved to your downloads' : 'Your browser blocked the download');
+    UI.toast('Screenshot download requested');
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {
