@@ -41,6 +41,15 @@ const assert = require('assert/strict');
     const passes = (await layouts()) - before;
     console.log({ passes, counts });
     assert(passes < 10, 'Frequent synchronous layout during steady HUD updates');
+    // whole-millisecond and jittered timestamps (pass CT a-F1): a cap equal to the refresh rate must not drop frames
+    const rough = await page.evaluate(() => [[60, 60, 0], [120, 120, 0], [144, 60, 0], [59.94, 60, 1]].map(([hz, limit, jit]) => {
+      Main.gfx.fpsLimit = limit; Main.lastRender = Main.last = 0; Main.nextRender = null; Main.frameNo = 0;
+      let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      for (let i = 1; i <= hz * 10; i++) Main.loop(Math.floor(1000 * i / hz + (jit ? (rnd() - 0.5) * 2 : 0)));
+      return { hz, limit, jit, frames: Main.frameNo };
+    }));
+    console.log({ rough });
+    for (const { hz, limit, frames } of rough) assert(Math.abs(frames - Math.min(hz, limit) * 10) <= 6, `dropped frames at ${hz} Hz capped at ${limit}: ${frames}`);
     for (const { hz, limit, frames, elapsed } of counts) {
       assert(Math.abs(frames - Math.min(hz, limit || hz) * 5) <= 1);
       assert(Math.abs(elapsed - 5) < 0.04);
