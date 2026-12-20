@@ -743,6 +743,11 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
       U.O.my = { classic: { score: 100, rank: 5 } }; U.O.results = { classic: { status: 'below', run: 300, best: 900, rank: 1 } };
       const b1 = U.O.bestAt('classic'), rows = [{ name: nm, score: 900 }, { name: 'Zed', score: 100 }];
       ok(b1.score === 900 && U.O.mineAt(rows, 'classic') === 0, 'CT b-P3-1: a stale my_scores does not hide the best the server just confirmed: ' + JSON.stringify(b1));
+      { const keepAt = U.O.myAt; U.O.results = { classic: { status: 'sent', run: 900, score: 900, best: 900, rank: 1, at: 1000 } };
+        U.O.my = { classic: { score: 900, rank: 56 } }; U.O.myAt = 2000; const later = U.O.bestAt('classic').rank;
+        U.O.myAt = 500; const earlier = U.O.bestAt('classic').rank; U.O.myAt = 2000; const line = U.O.statusText('classic');
+        U.O.myAt = keepAt; U.O.results = { classic: { status: 'below', run: 300, best: 900, rank: 1 } };
+        ok(later === 56 && earlier === 1 && /rank 56/.test(line), 'CU b-P2-2: at an equal best the later read gives the rank: ' + JSON.stringify([later, earlier, line])); }
       U.O.my = { classic: { score: 950, rank: 1 } };
       ok(U.O.bestAt('classic').score === 950, 'CT b-P3-1: a higher my_scores (another device) wins');
       U.O.my = {}; U.O.results = { classic: { status: 'rejected', run: 830, reason: 'x' } };

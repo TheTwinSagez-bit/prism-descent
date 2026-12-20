@@ -48,6 +48,7 @@ const Online = {
     try { if (!local && location.protocol === 'file:') return false; } catch (e) { /* ignore */ }
     Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
     Online.load();
+    Online._resK = Online.resKey(); // results from here on belong to this sign-in (pass CU b-P2-1)
     const took = Online.takeRedirect();
     // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
     // only this account's runs that waited for the network (a server's refusal or error keeps its wait; pass CB b-L8)
@@ -62,7 +63,12 @@ const Online = {
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
       const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
-      Online.load(); Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
+      Online.load();
+      // another tab signed in, out or as someone else: this tab's results, boards and verified bests were the old sign-in's
+      // (pass CU b-P2-1); the new account's are read at once
+      const k0 = Online._resK; Online.ownResults();
+      if (Online._resK !== k0 && Online.signedIn() && Online.uid()) Online.syncMine();
+      Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
@@ -263,7 +269,7 @@ const Online = {
     u = String(u || '').trim();
     const bad = Online.checkLogin(u, pw); if (bad) return bad;
     if (!/[A-Za-z0-9]/.test(u)) return 'A username needs at least one letter or digit.'; // (pass CT b-P4-5)
-    if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
+    if (Online.defaultForm(u)) return 'That form is kept for default names. Choose another username.';
     if (Online.STAFF_RE.test(u)) return 'That name could be mistaken for the game\'s staff. Choose another username.';
     if (pw.length < 8) return 'Use a password of at least 8 characters.';
     if (new TextEncoder().encode(pw).length > 72) return 'That password is too long in bytes. Use fewer special characters.'; // bcrypt's limit (pass CQ b-P3-4)
@@ -420,7 +426,7 @@ const Online = {
     if (!/[A-Za-z0-9]/.test(name)) return { ok: false, msg: 'A name needs at least one letter or digit.' }; // (pass CT b-P4-5)
     // An unchanged name is sent all the same: the name remembered here may be an old one, changed on another device
     // (pass CT b-P4-1). The server applies no rule to a name that does not change, so the checks below skip it.
-    if (name !== Online.st.name && /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
+    if (name !== Online.st.name && Online.defaultForm(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     if (Online.STAFF_RE.test(name) && name !== Online.st.name) return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another name.' }; // (pass CQ b-P3-3)
     try {
       // the changed row comes back, so a request that matched no row (PostgREST answers that with success too) is not
@@ -502,10 +508,13 @@ const Online = {
   ownResults() {
     // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
     // send) are kept when someone signs in
-    const s = Online.st && Online.st.session, k = s ? String(s.sid || '') : '';
-    if (Online._resK && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; }
+    const k = Online.resKey();
+    if (Online._resK != null && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; }
     Online._resK = k;
   },
+  // the default names' forms, also with other separators or none ("Player.ABCDEF12" beside "Player-ABCDEF12": pass CU b-P4-6)
+  defaultForm(n) { return /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(String(n).toLowerCase().replace(/[ ._-]/g, '')); },
+  resKey() { const s = Online.st && Online.st.session; return s ? String(s.sid || '') : ''; },
   submit(run, score) {
     if (!Online.eligible(run)) return false;
     Online.ownResults();
@@ -528,7 +537,7 @@ const Online = {
     // waiting runs share this site's storage with the save: together they keep under about 1.5 million characters. The
     // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
     { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
-      while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => a.at - b.at)[0]; if (!old) break; Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
+      while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => (Number(!!Online.mine(a)) - Number(!!Online.mine(b))) || a.at - b.at)[0]; if (!old) break; if (Online.mine(old) && typeof UI !== 'undefined' && UI.toast) UI.toast('An older run waiting to be sent was dropped to make room on this device.', 'Online'); /* other accounts' runs go first, and the player is told (pass CU b-P4-2) */ Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
     Online.st.queue = Online.st.queue.filter(Online.fresh);
     Online.save(); Online.emit(); Online.flush();
     return true;
@@ -598,7 +607,7 @@ const Online = {
         if (r.status >= 500) { R[K] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
-        R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+        R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged, at: Date.now() }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[K];
         if (r.status === 200 && d.ok) sent = true;
@@ -663,10 +672,16 @@ const Online = {
   // the player's verified best on board k as far as this page knows: the server's answer to a run sent from here (also
   // kept when a later run was below it) or my_scores, whichever is higher; my_scores may have been read just before
   // the server recorded that run (pass CT b-P3-1)
+  // (only the signed-in account's, pass CU b-P2-1; at an equal score the later read wins: the rank of an answer from an
+  // hour ago is older than my_scores read since, pass CU b-P2-2)
   bestAt(k) {
+    Online.ownResults();
+    if (!Online.signedIn()) return null;
     const res = Online.results[k], my = Online.my[k];
     const r = res && (res.status === 'sent' || res.status === 'below') && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : null;
-    return r && my ? (my.score > r.score ? my : r) : r || my || null;
+    if (!(r && my)) return r || my || null;
+    if (my.score !== r.score) return my.score > r.score ? my : r;
+    return (Online.myAt || 0) >= (res.at || 0) ? my : r;
   },
   // the name and the verified bests are read again when a board is shown, at most every 30 s: another device may have
   // renamed the account or set a better score (pass CS b-P3-1, b-P3-4). Never waited for.
@@ -687,7 +702,7 @@ const Online = {
     else if (my) out.mine = { rank: my.rank || null, score: my.score, verified: true };
     const ref = out.mine ? out.mine.score : score;
     // a run the server refused has no place on the board, and no row or gap is shown for it (passes CS b-P4-2, CT b-P4-2)
-    if (!out.mine && res && res.status === 'rejected') { out.refused = true; return out; }
+    if (!out.mine && res && res.status === 'rejected' && res.run === score) { out.refused = true; return out; } // (this run's refusal, not an earlier run's: pass CU b-P4-3)
     if (!Number.isFinite(ref)) return out;
     if (at >= 0) {
       for (let i = Math.max(0, at - 2); i <= Math.min(rows.length - 1, at + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: i === at }, rows[i]));
@@ -719,9 +734,11 @@ const Online = {
   // the results-screen line for a finished ranked run (day: its board key)
   statusText(day) {
     Online.ownResults();
-    const r = Online.results[day];
+    let r = Online.results[day];
     if (!r) return '';
     const when = Online.isDay(day) ? 'today' : 'on this board';
+    // the rank as last read (a sync since the answer may have a newer one at the same best: pass CU b-P2-2)
+    if ((r.status === 'sent' || r.status === 'below') && Number.isFinite(r.best)) { const b = Online.bestAt(day); if (b && b.score === r.best && b.rank) r = Object.assign({}, r, { rank: b.rank }); }
     // the rank is the player's best run's: said with the best when this run is below it (pass CE b-L3)
     if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best ${when} ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} ${when}` : ''}${r.flagged ? ' · flagged for review' : ''}`;
     if (r.status === 'below') return `Online: your verified best ${when} is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;

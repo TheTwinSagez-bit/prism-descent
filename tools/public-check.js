@@ -27,9 +27,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     for (let i = 0; i < 200 && /Loading/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
     return Object.assign(at, { score: Main.lastSummary.score, text: (document.querySelector('#ui .res-online') || {}).textContent, pb: (document.querySelector('#ui .res-pbbox') || {}).textContent });
   }, [mode, tag]);
+  let p = null; // (outside the try: the cleanup below uses it)
   try {
     // ---------------- desktop, guest
-    const c1 = await b.newContext({ viewport: { width: 1280, height: 720 } }); const p = await c1.newPage(); watch(p);
+    const c1 = await b.newContext({ viewport: { width: 1280, height: 720 } }); p = await c1.newPage(); watch(p);
     await boot(p);
     const menu = await p.evaluate(() => ({ version: VERSION, online: Online.enabled(), account: (document.querySelector('#nav-account') || {}).textContent, daily: !!document.querySelector('#nav-daily'), board: !!document.querySelector('#nav-online'), guest: /Playing as a guest/.test((document.querySelector('#ui .acct-chip') || {}).textContent || ''), focus: document.activeElement && document.activeElement.id }));
     ok(menu.version === VERSION_EXPECTED && menu.online && menu.account === 'Sign in / Create account' && menu.daily && menu.board && menu.guest, 'public ' + VERSION_EXPECTED + ' menu: ' + JSON.stringify(menu));
@@ -87,7 +88,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     const r3 = await play(q, 'classic', 'pub-m');
     const lay = await q.evaluate(() => { const r = document.querySelector('#res-retry').getBoundingClientRect(); return { restartTop: Math.round(r.top), restartBottom: Math.round(r.bottom), vh: innerHeight, online: !!document.querySelector('#ui .res-online') }; });
     ok(r3.screen === 'results' && lay.online && lay.restartBottom <= lay.vh && lay.restartTop >= 0, 'phone results: Restart on screen and the online panel present: ' + JSON.stringify(lay));
-    await q.screenshot({ path: process.argv[4] + '/pub-phone-results.png' });
+    if (process.argv[4]) await q.screenshot({ path: process.argv[4] + '/pub-phone-results.png' }); // (optional: no stray "undefined" folder)
     await q.evaluate(() => Main.quitToMenu());
     await p.evaluate(() => Main.quitToMenu ? (Main.state !== 'menu' && Main.quitToMenu()) : 0);
     // delete through the game's own path
@@ -95,7 +96,12 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     ok(!del.err && del.r && del.r.ok !== false && !del.signedIn, 'account deleted through the game: ' + JSON.stringify(del));
     ok(perr.length === 0, 'no page errors: ' + JSON.stringify(perr.slice(0, 5)));
     ok(reqErr.length === 0, 'no failed requests to the project (CORS or network): ' + JSON.stringify(reqErr.slice(0, 5)));
-  } catch (e) { fail++; console.log('FAIL exception ' + e.message); }
+  } catch (e) {
+    fail++; console.log('FAIL exception ' + e.message);
+    // the throwaway account must not stay on the real boards (pass CU b-P4-7, as tools/live-check.js since pass CS)
+    if (p) try { const left = await p.evaluate(async () => { if (!Online.signedIn()) return 'not signed in'; const r = await Online.deleteAccount(); return r && r.ok === false ? 'refused ' + JSON.stringify(r) : 'deleted'; }); console.log('     cleanup: ' + left); }
+    catch (e2) { console.log('     cleanup failed: ' + e2.message + ' — delete the throwaway account ' + USER + ' by hand'); }
+  }
   await b.close();
   console.log(`public: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

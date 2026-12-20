@@ -144,7 +144,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
-@media (max-width: 560px) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
+@media (max-width: 560px), (max-height: 500px) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
 
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px #000a; transform-origin: top center; }
@@ -403,12 +403,13 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
 .res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; }
 .res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; }
-.res-stat span { font-size: 12px; opacity: .75; }
+.res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
 .res-on-foot .acct-chip { margin-bottom: 0; }
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
-@media (max-width: 560px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } }
+@media (max-width: 560px), (max-height: 500px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* landscape phones too: 568×320 was 12 px too wide (pass CU) */
+@media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .res-final .lab { flex-basis: 100%; }
@@ -458,7 +459,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.6';
+const VERSION = '1.17.7';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5190,6 +5191,7 @@ const Online = {
     try { if (!local && location.protocol === 'file:') return false; } catch (e) { /* ignore */ }
     Online.api = { url: String(url).replace(/\/+$/, ''), key, local };
     Online.load();
+    Online._resK = Online.resKey(); // results from here on belong to this sign-in (pass CU b-P2-1)
     const took = Online.takeRedirect();
     // the network is back: runs that waited for it are sent now (the wait after a failure is for a server that refused or failed)
     // only this account's runs that waited for the network (a server's refusal or error keeps its wait; pass CB b-L8)
@@ -5204,7 +5206,12 @@ const Online = {
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
       const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
-      Online.load(); Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
+      Online.load();
+      // another tab signed in, out or as someone else: this tab's results, boards and verified bests were the old sign-in's
+      // (pass CU b-P2-1); the new account's are read at once
+      const k0 = Online._resK; Online.ownResults();
+      if (Online._resK !== k0 && Online.signedIn() && Online.uid()) Online.syncMine();
+      Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
     });
@@ -5405,7 +5412,7 @@ const Online = {
     u = String(u || '').trim();
     const bad = Online.checkLogin(u, pw); if (bad) return bad;
     if (!/[A-Za-z0-9]/.test(u)) return 'A username needs at least one letter or digit.'; // (pass CT b-P4-5)
-    if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
+    if (Online.defaultForm(u)) return 'That form is kept for default names. Choose another username.';
     if (Online.STAFF_RE.test(u)) return 'That name could be mistaken for the game\'s staff. Choose another username.';
     if (pw.length < 8) return 'Use a password of at least 8 characters.';
     if (new TextEncoder().encode(pw).length > 72) return 'That password is too long in bytes. Use fewer special characters.'; // bcrypt's limit (pass CQ b-P3-4)
@@ -5562,7 +5569,7 @@ const Online = {
     if (!/[A-Za-z0-9]/.test(name)) return { ok: false, msg: 'A name needs at least one letter or digit.' }; // (pass CT b-P4-5)
     // An unchanged name is sent all the same: the name remembered here may be an old one, changed on another device
     // (pass CT b-P4-1). The server applies no rule to a name that does not change, so the checks below skip it.
-    if (name !== Online.st.name && /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
+    if (name !== Online.st.name && Online.defaultForm(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     if (Online.STAFF_RE.test(name) && name !== Online.st.name) return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another name.' }; // (pass CQ b-P3-3)
     try {
       // the changed row comes back, so a request that matched no row (PostgREST answers that with success too) is not
@@ -5644,10 +5651,13 @@ const Online = {
   ownResults() {
     // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
     // send) are kept when someone signs in
-    const s = Online.st && Online.st.session, k = s ? String(s.sid || '') : '';
-    if (Online._resK && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; }
+    const k = Online.resKey();
+    if (Online._resK != null && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; }
     Online._resK = k;
   },
+  // the default names' forms, also with other separators or none ("Player.ABCDEF12" beside "Player-ABCDEF12": pass CU b-P4-6)
+  defaultForm(n) { return /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(String(n).toLowerCase().replace(/[ ._-]/g, '')); },
+  resKey() { const s = Online.st && Online.st.session; return s ? String(s.sid || '') : ''; },
   submit(run, score) {
     if (!Online.eligible(run)) return false;
     Online.ownResults();
@@ -5670,7 +5680,7 @@ const Online = {
     // waiting runs share this site's storage with the save: together they keep under about 1.5 million characters. The
     // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
     { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
-      while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => a.at - b.at)[0]; if (!old) break; Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
+      while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => (Number(!!Online.mine(a)) - Number(!!Online.mine(b))) || a.at - b.at)[0]; if (!old) break; if (Online.mine(old) && typeof UI !== 'undefined' && UI.toast) UI.toast('An older run waiting to be sent was dropped to make room on this device.', 'Online'); /* other accounts' runs go first, and the player is told (pass CU b-P4-2) */ Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
     Online.st.queue = Online.st.queue.filter(Online.fresh);
     Online.save(); Online.emit(); Online.flush();
     return true;
@@ -5740,7 +5750,7 @@ const Online = {
         if (r.status >= 500) { R[K] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
-        R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged }
+        R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged, at: Date.now() }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[K];
         if (r.status === 200 && d.ok) sent = true;
@@ -5805,10 +5815,16 @@ const Online = {
   // the player's verified best on board k as far as this page knows: the server's answer to a run sent from here (also
   // kept when a later run was below it) or my_scores, whichever is higher; my_scores may have been read just before
   // the server recorded that run (pass CT b-P3-1)
+  // (only the signed-in account's, pass CU b-P2-1; at an equal score the later read wins: the rank of an answer from an
+  // hour ago is older than my_scores read since, pass CU b-P2-2)
   bestAt(k) {
+    Online.ownResults();
+    if (!Online.signedIn()) return null;
     const res = Online.results[k], my = Online.my[k];
     const r = res && (res.status === 'sent' || res.status === 'below') && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : null;
-    return r && my ? (my.score > r.score ? my : r) : r || my || null;
+    if (!(r && my)) return r || my || null;
+    if (my.score !== r.score) return my.score > r.score ? my : r;
+    return (Online.myAt || 0) >= (res.at || 0) ? my : r;
   },
   // the name and the verified bests are read again when a board is shown, at most every 30 s: another device may have
   // renamed the account or set a better score (pass CS b-P3-1, b-P3-4). Never waited for.
@@ -5829,7 +5845,7 @@ const Online = {
     else if (my) out.mine = { rank: my.rank || null, score: my.score, verified: true };
     const ref = out.mine ? out.mine.score : score;
     // a run the server refused has no place on the board, and no row or gap is shown for it (passes CS b-P4-2, CT b-P4-2)
-    if (!out.mine && res && res.status === 'rejected') { out.refused = true; return out; }
+    if (!out.mine && res && res.status === 'rejected' && res.run === score) { out.refused = true; return out; } // (this run's refusal, not an earlier run's: pass CU b-P4-3)
     if (!Number.isFinite(ref)) return out;
     if (at >= 0) {
       for (let i = Math.max(0, at - 2); i <= Math.min(rows.length - 1, at + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: i === at }, rows[i]));
@@ -5861,9 +5877,11 @@ const Online = {
   // the results-screen line for a finished ranked run (day: its board key)
   statusText(day) {
     Online.ownResults();
-    const r = Online.results[day];
+    let r = Online.results[day];
     if (!r) return '';
     const when = Online.isDay(day) ? 'today' : 'on this board';
+    // the rank as last read (a sync since the answer may have a newer one at the same best: pass CU b-P2-2)
+    if ((r.status === 'sent' || r.status === 'below') && Number.isFinite(r.best)) { const b = Online.bestAt(day); if (b && b.score === r.best && b.rank) r = Object.assign({}, r, { rank: b.rank }); }
     // the rank is the player's best run's: said with the best when this run is below it (pass CE b-L3)
     if (r.status === 'sent') return `Online: verified ${fmtNum(r.score)}${r.best > r.score ? ` · your best ${when} ${fmtNum(r.best)}${r.rank ? `, rank ${fmtNum(r.rank)}` : ''}` : r.rank ? ` · rank ${fmtNum(r.rank)} ${when}` : ''}${r.flagged ? ' · flagged for review' : ''}`;
     if (r.status === 'below') return `Online: your verified best ${when} is ${fmtNum(r.best)}${r.rank ? ` (rank ${fmtNum(r.rank)})` : ''}; this run was not sent`;
@@ -6268,7 +6286,8 @@ const UI = {
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
-    const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
+    // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
   // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
@@ -6964,7 +6983,7 @@ const SCREENS = {
     const list = ACH.filter((a) => filter === 'all' || (filter === 'got' ? got[a[0]] : !got[a[0]]));
     return UI.wide('Achievements',
       el('div', { class: 'row' }, el('b', { text: `${comp.n} / ${comp.total} unlocked (${Math.round(comp.pct * 100)}%)` }), el('div', { class: 'spacer' }),
-        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v }), 'Show achievements')),
+        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v, focusTab: true }), 'Show achievements')),
       el('div', { class: 'bar', style: { margin: '10px 0 14px' } }, el('i', { style: { width: comp.pct * 100 + '%' } })),
       el('div', { class: 'list' }, list.map((a) => {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
@@ -7115,7 +7134,7 @@ const SCREENS = {
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
-    SCREENS.live(mine, () => { const m = Online.my[day]; const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
     box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
@@ -7129,7 +7148,7 @@ const SCREENS = {
     return UI.wide('Online leaderboards',
       el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k }), 'Board')),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusTab: true }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
@@ -7172,7 +7191,7 @@ const SCREENS = {
     return UI.wide('Records on this device',
       el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k }), 'Mode')),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k, focusTab: true }), 'Mode')),
       cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
@@ -7185,7 +7204,7 @@ const SCREENS = {
     const tab = data.tab || 'graphics';
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
-    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
+    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t, focusTab: true }));
     tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;

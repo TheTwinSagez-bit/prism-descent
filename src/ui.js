@@ -56,7 +56,8 @@ const UI = {
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
-    const f = node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
+    // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
   // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
@@ -752,7 +753,7 @@ const SCREENS = {
     const list = ACH.filter((a) => filter === 'all' || (filter === 'got' ? got[a[0]] : !got[a[0]]));
     return UI.wide('Achievements',
       el('div', { class: 'row' }, el('b', { text: `${comp.n} / ${comp.total} unlocked (${Math.round(comp.pct * 100)}%)` }), el('div', { class: 'spacer' }),
-        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v }), 'Show achievements')),
+        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v, focusTab: true }), 'Show achievements')),
       el('div', { class: 'bar', style: { margin: '10px 0 14px' } }, el('i', { style: { width: comp.pct * 100 + '%' } })),
       el('div', { class: 'list' }, list.map((a) => {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
@@ -903,7 +904,7 @@ const SCREENS = {
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
-    SCREENS.live(mine, () => { const m = Online.my[day]; const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
     box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
       el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
     load(false);
@@ -917,7 +918,7 @@ const SCREENS = {
     return UI.wide('Online leaderboards',
       el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k }), 'Board')),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusTab: true }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
@@ -960,7 +961,7 @@ const SCREENS = {
     return UI.wide('Records on this device',
       el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k }), 'Mode')),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k, focusTab: true }), 'Mode')),
       cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
@@ -973,7 +974,7 @@ const SCREENS = {
     const tab = data.tab || 'graphics';
     const S = Save.data.settings;
     const apply = () => { Save.touch(); Main.applySettings(); };
-    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t }));
+    const tabs = W.tabs([['graphics', 'Graphics'], ['audio', 'Audio'], ['controls', 'Controls'], ['access', 'Accessibility'], ['data', 'Data']].concat(Online.enabled() ? [['online', 'Online']] : []), tab, (t) => UI.show('settings', { tab: t, focusTab: true }));
     tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;

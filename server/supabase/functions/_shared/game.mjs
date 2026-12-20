@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.6';
+const VERSION = '1.17.7';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2873,7 +2873,7 @@ const LB_LIMITS = { bodyBytes: 600000, submitsPerHour: 30, signupsPerIpHour: 10,
 // username accounts (1.17): the sign-in name is also the first display name. Supabase Auth signs in by e-mail address,
 // so each username maps to an address on a reserved, undeliverable domain (RFC 2606 .invalid): no e-mail is ever sent
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
-const RESERVED_NAME = /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i;
+const RESERVED_NAME = { test: (n) => /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(String(n).toLowerCase().replace(/[ ._-]/g, '')) }; // the default forms with any separators (pass CU b-P4-6)
 // names that could pass for the game's own staff or its developer (pass CQ b-P3-3); the database refuses them as display
 // names too (profiles_reserved_names). An account that already had one before 1.17.2 keeps it.
 // Matched on a folded form (pass CR b-P4): lower case, separators removed, a trailing number dropped, look-alike digits

@@ -133,7 +133,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
-@media (max-width: 560px) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
+@media (max-width: 560px), (max-height: 500px) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
 
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px #000a; transform-origin: top center; }
@@ -392,12 +392,13 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
 .res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; }
 .res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; }
-.res-stat span { font-size: 12px; opacity: .75; }
+.res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
 .res-on-foot .acct-chip { margin-bottom: 0; }
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
-@media (max-width: 560px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } }
+@media (max-width: 560px), (max-height: 500px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* landscape phones too: 568×320 was 12 px too wide (pass CU) */
+@media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .res-final .lab { flex-basis: 100%; }

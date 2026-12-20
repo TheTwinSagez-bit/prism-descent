@@ -21,7 +21,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
 
 ## How a ranked Daily run works
 1. **Recording:** during a ranked Daily run, the client records one quantised input per physics step (`SIM_DT`): steering in 1/20 steps plus the jump and fast-fall flags. This is the encoding `tests/replay.js` already proves deterministic. The steering the physics receives is the quantised value in every Daily run, ranked or not, so what is recorded is exactly what was simulated.
-2. **Submission:** after the run, if signed in and online, the client sends `{ day, gen, sim, version, inputs (the compact recording: one character per physics step, not compressed), clientScore }`. Offline submissions queue in localStorage, and only for that day's board or the day before (a run finished just before midnight can still be sent the next day; older runs are dropped).
+2. **Submission:** after the run, if signed in and online, the client sends `{ day, gen, sim, version, inputs (the compact recording: one character per physics step, not compressed), clientScore }`. Offline submissions queue in localStorage: a Daily run for that day's board or the day before (a run finished just before midnight can still be sent the next day), a mode or Weekly run for up to a week; older runs are dropped. Waiting runs keep under about 1.5 million characters in total; the oldest is dropped first, other accounts' runs before the player's own, and the player is told.
 3. **Verification (server):** the Edge Function:
    - rebuilds the seed from `day` and `COURSE_GEN`; the client never chooses the seed;
    - re-simulates every step with the same physics and the same headless scoring;

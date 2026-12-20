@@ -89,9 +89,17 @@ do $$ declare n text; bad text := ''; begin foreach n in array array['Admin.', '
   begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when check_violation then null; end; end loop;
   insert into r values ('look-alike staff names reserved (CR b-P4)' || bad, bad = ''); end $$;
 do $$ begin update public.profiles set display_name = 'Modest Dev0n' where id = auth.uid(); update public.profiles set display_name = 'Prism Ace' where id = auth.uid(); insert into r values ('ordinary names still allowed (CR)', true); exception when others then insert into r values ('ordinary names still allowed (CR)', false); end $$;
-do $$ declare n text; bad text := ''; begin foreach n in array array['Player 22222222', 'player_22222222', 'PLAYER.2222-2222'] loop
+reset role; insert into auth.users (id, email) values ('55555555-5555-4555-8555-555555555555', 'top@example.com'); update public.profiles set display_name = 'Top Player' where id = '55555555-5555-4555-8555-555555555555'; set role authenticated;
+do $$ declare n text; bad text := ''; begin foreach n in array array['Top_Player', 'top.player', 'TOPPLAYER', 'T-o-p Player'] loop
   begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when unique_violation then null; end; end loop;
   insert into r values ('names differing only by separators are taken (CS b-P3-2)' || bad, bad = ''); end $$;
+-- a look-alike of another player's default name is refused too, as a default form (CU b-P4-6)
+do $$ declare n text; bad text := ''; begin foreach n in array array['Player 22222222', 'player_22222222', 'PLAYER.2222-2222'] loop
+  begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when unique_violation or check_violation then null; end; end loop;
+  insert into r values ('look-alikes of a default name are refused (CS b-P3-2, CU b-P4-6)' || bad, bad = ''); end $$;
+do $$ declare n text; bad text := ''; begin foreach n in array array['Player.ABCDEF12', 'player abcdef12', 'P_0123456789abcdef'] loop
+  begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when check_violation then null; end; end loop;
+  insert into r values ('default-name look-alikes reserved (CU b-P4-6)' || bad, bad = ''); end $$;
 do $$ declare n text; bad text := ''; begin foreach n in array array['...', '-_-', '. . .'] loop
   begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when check_violation then null; end; end loop;
   insert into r values ('names need a letter or digit (CT b-P4-5)' || bad, bad = ''); end $$;

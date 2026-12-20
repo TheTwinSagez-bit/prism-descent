@@ -4,11 +4,32 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.7] — 2026-12-21 — Account switches, stale ranks, Automatic quality (regression pass CU)
+
+Regression pass CU on 1.17.6: reviewer A (game core) found one P2 and ten P4s; reviewer B (UI, online, server) found two P2s, three P3s and nine P4s. No P0 or P1. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
 ### Fixed
+- **Another account's best shown as yours (P2, pass CU b-P2-1):** when another tab on the same device signed out, or signed in as someone else, this tab kept the previous account's verified answer. It showed that player's row as "(you)" and their best as "Your verified best", and a refresh did not cure it. Results, boards and verified bests are now dropped as soon as the sign-in changes in any tab, and the new account's are read at once. A signed-out tab shows no verified best. New two-tab test in `tests/onlinerace.js`.
+- **Old rank after others passed you (P2, pass CU b-P2-2):** at an equal best, the rank from a run's answer (possibly an hour old) beat the rank read since. The tile could read "#1 Your global rank" beside "+11,001 to pass". The later read now wins, and the results line uses the same rank.
+- **Landscape phones (P3):** the board tabs are one scrolling row on short screens too (568×320: the board started below the fold).
+- **320 px results board (P3):** long names no longer cut off the last digit of the score.
+- **Keyboard (P3):** choosing a tab keeps focus on the tab row. It went to Back, so a second Enter left Settings.
 - **Automatic quality on 30–45 fps screens (P2, pass CU a-P2-1):** with no FPS limit, Automatic judged every frame against 60 fps. A device whose screen or browser holds frames at 30–45 per second (iOS Low Power Mode, energy savers, 40/45/48 Hz display modes) was stepped down to Ultra Low at 60 % resolution within about 30 s, for no gain, and never climbed back. Each step down is now judged by the next 2.5 s: if frames did not get at least 8 % faster, the step is undone and the ladder holds (trying again after 30 s, then up to every 4 minutes). `tests/pacing.js` checks that zero-cost frames at 30, 40 and 45 per second keep full quality, and that frames whose cost falls with resolution still step down. Synthetic timestamps in Chromium; no real device measured.
 - **Error screen:** sporadic errors spread over a long session no longer add up to the fatal error screen; it needs 30 failed frames in a row (pass CU a-P4-1).
 - **Screen readers:** the tab rows on Online leaderboards, Records, Achievements and the account screen, and the track segment picker, now have names (pass CT b-P4-11).
 - **Standalone download offline:** the "Download standalone HTML" button says it needs a connection instead of starting a download that fails (pass CT a-F4).
+- **Names and runs (P4):**
+  - Look-alikes of the default names ("Player.ABCDEF12") are reserved, so they cannot stand beside a new account's default "Player-ABCDEF12" (migration `default_forms_folded`).
+  - A dropped waiting run is now announced; other accounts' runs go first.
+  - An earlier refused run no longer marks a later run on the same board as refused.
+  - "Your verified best here" and the "(you)" row use the same source.
+  - "to pass <long name>" wraps inside its tile.
+  - `tools/public-check.js` deletes its throwaway account after a failure, and no longer writes a stray `undefined` folder.
+
+### Known, not fixed (P4)
+- Frame-rate-dependent trail length and rainbow colour cadence; music voices scheduled while muted; a doubled frame now and then on a 60.5 Hz screen capped at 60.
+- The rank fallback can mark another player's row until the next sync when the best known here is out of date.
+- Bloom alone allocates two unused buffers.
 
 ## [1.17.6] — 2026-12-20 — Frame limiter on coarse timers (regression pass CT)
 

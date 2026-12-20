@@ -257,6 +257,19 @@ function world(mockOpts) {
     await T0.O.requestLink('b@example.com'); const T2 = W.tab(W.link()); await settle(); await T2.O.flush(); await settle();
     ok(refused && !W.sent.some((x) => x.score === 557 && x.as === 'b@example.com'), 'CN P3: a refused sign-in\'s unconfirmed run is not sent as the next player: ' + JSON.stringify({ refused, sent: W.sent }));
   }
+  // CU b-P2-1: tab 1 has A's verified answer; tab 2 signs in as B: tab 1 no longer shows A's best as the player's
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    T1.O.submit(run(), 9000); await settle();
+    const K = Object.keys(T1.O.results)[0], hadA = T1.O.bestAt(K);
+    await T0.O.requestLink('b@example.com'); const T2 = W.tab(W.link()); await settle();
+    const afterB = T1.O.bestAt(K);
+    ok(hadA && hadA.score === 9000 && !(afterB && afterB.score === 9000) && !T1.O.results[K], 'CU b-P2-1: another tab\'s sign-in drops the old account\'s answer here: ' + JSON.stringify({ hadA, afterB, res: T1.O.results[K] }));
+    await T2.O.signOut(); await settle();
+    ok(T1.O.bestAt(K) === null, 'CU b-P2-1: signed out in another tab: no verified best is shown as the player\'s');
+  }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

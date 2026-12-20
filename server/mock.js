@@ -137,7 +137,7 @@ function createMock(opts = {}) {
         const name = String(body.display_name == null ? '' : body.display_name).trim();
         if (name.length < LIMITS.nameMin || name.length > LIMITS.nameMax || !NAME_RE.test(name)) return err(400, 'invalid display name');
         // as the database's profiles_reserved_names trigger: default forms and staff-like names, unless the name is unchanged
-        if (name !== me.display_name && (!fold(name) || /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
+        if (name !== me.display_name && (!fold(name) || /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(fold(name)) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
         for (const o of db.users.values()) if (o.id !== me.id && fold(o.display_name) === fold(name)) return err(409, 'name taken'); // without separators too, as the database (1.17.4)
         me.display_name = name; return rep ? res(200, [{ display_name: name }]) : res(204);
       }
@@ -164,7 +164,7 @@ function createMock(opts = {}) {
     // and tests/supabase-sql.sh)
     if (method === 'POST' && path === '/functions/v1/create-account') {
       const name = typeof body.username === 'string' ? body.username.trim() : '';
-      if (!/^[A-Za-z0-9_-]{3,20}$/.test(name) || /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return err(400, 'bad username');
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(name) || !/[A-Za-z0-9]/.test(name) || /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(fold(name))) return err(400, 'bad username'); // as server/handler.js (pass CU b-P4-5, b-P4-6)
       if (STAFF_NAME.test(name)) return err(400, 'reserved username');
       if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 64 || Buffer.byteLength(body.password) > 72) return err(400, 'bad password');
       const t = now(); db.signups = db.signups.filter((x) => x > t - 3600e3);

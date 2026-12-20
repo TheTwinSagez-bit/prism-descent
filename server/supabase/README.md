@@ -24,6 +24,9 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 1.17.7 (2026-12-21)
+- Migration `default_forms_folded` (`20261225000000`): the default names' forms are matched on the folded name, so "Player.ABCDEF12" cannot be chosen beside a new account's default "Player-ABCDEF12". `create-account` refuses those usernames too.
+
 ### 1.17.6 (2026-12-20)
 - Migration `names_fold_guard` (`20261224000000`): the name trigger skips names over 20 characters (the length check refuses them), requires a letter or digit, and compares folded names under a transaction lock so two simultaneous renames cannot both pass.
 - `create-account` answers a name refused by the database's own rules with `reserved username` instead of a server error.
@@ -88,7 +91,7 @@ What is in this folder:
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
 - `migrations/…_board_by_course.sql`: one board per course version (pass CG b2).
-- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3), `names_folded_unique` (1.17.4), `names_fold_guard` (1.17.6). `db push` applies all files in order.
+- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3), `names_folded_unique` (1.17.4), `names_fold_guard` (1.17.6), `default_forms_folded` (1.17.7). `db push` applies all files in order.
 - `functions/`: `submit-daily`, `submit-run`, `create-account` (deployed without the JWT check) and `delete-account`.
 - `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
 
