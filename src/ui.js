@@ -802,7 +802,7 @@ const SCREENS = {
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
-          opts.here ? null : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account'));
+          opts.here ? '' : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account')); // ('' and not null: replaceChildren prints "null", pass CV b-P3-3)
       } else {
         box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
@@ -878,7 +878,8 @@ const SCREENS = {
       el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
       el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : '') },
         el('td', { text: r.gap ? '⋮' : r.rank ? String(r.rank) : '—' }),
-        el('td', null, r.gap ? '' : el('span', { class: 'bname', text: r.name }), r.me && !r.run ? ' (you)' : r.run ? ' (not verified)' : ''),
+        // the name gives way (an ellipsis), its tag and the score never do (pass CV b-P3-4)
+        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
         el('td', { text: r.gap ? '' : fmtNum(r.score) }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));
@@ -987,6 +988,7 @@ const SCREENS = {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Main.resetAutoTier(); } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
+        if (!Input.isTouch()) setTimeout(() => { const on = document.querySelector('#gfx-preset .btn.on'); if (on) UI.focus(on); }, 40); // focus stays on the preset, not Back (pass CV b-P4-1)
       });
       presetSeg.id = 'gfx-preset';
       body.append(W.field('Quality preset', presetSeg),
@@ -1181,7 +1183,7 @@ const SCREENS = {
       if (inTop) {
         for (const r of S.near) if (r.run && r.rank && r.rank <= 10) { rows.splice(r.rank - 1, 0, r); rows.length = Math.min(rows.length, 11); }
       } else if (S.near.length) {
-        rows.push({ gap: true });
+        if (!S.near.some((r) => r.rank === rows.length + 1 || (r.rank && r.rank <= 10))) rows.push({ gap: true }); // no gap mark when the rows follow the top 10 directly (pass CV b-P4-2)
         for (const r of S.near) if (!(r.rank && r.rank <= 10 && !r.me)) rows.push(r);
       }
       table.replaceChildren(rows.length ? SCREENS.boardTable(rows, { short: true }) : el('p', { class: 'small muted', text: 'No verified runs on this board yet' + (eligible ? '. Yours can be the first.' : '.') }));

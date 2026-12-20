@@ -92,7 +92,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -452,7 +452,9 @@ const Main = {
     Main.last = Main.lastRender = now;
     Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
+    const w0 = performance.now();
     try { Main.update(dt); Main.crashCount = 0; } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
+    Main.workAcc = (Main.workAcc || 0) + (performance.now() - w0) / 1000; Main.workN = (Main.workN || 0) + 1; // script time per frame, for Automatic quality
     Main.measure(dt);
   },
   measure(dt) {
@@ -465,33 +467,46 @@ const Main = {
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
       const target = 1 / Math.min(lim || 60, 60); // a 30 fps cap is not "slow"; a cap above the display's refresh is not a target (pass CT a-F2)
       Main.perfAcc = Main.perfN = Main.perfT = 0;
-      // Each step down is judged by the next window. A cadence that did not get faster is the display's or the
-      // browser's (30 fps in Low Power Mode, a 40 Hz screen, an energy saver), not the game's load: the step is undone
-      // and the ladder holds, trying again after 30 s, then 60, 120 and at most 240 s (pass CU a-P2-1). A hold ends
-      // early when frames get 15 % slower (more load) or reach the target.
+      const work = Main.workN ? Main.workAcc / Main.workN : 0; Main.workAcc = Main.workN = 0; // script time per frame
+      if (Main.autoSkip) { Main.autoSkip = 0; return; } // the window after a resolution change holds its hitch: not judged (pass CV a-F3)
+      // Slow frames are the game's load only if less work speeds them up. A cadence held by the display or the browser
+      // (30 fps in Low Power Mode, a 40 Hz screen, an energy saver) does not change (pass CU a-P2-1). So before the
+      // ladder runs, one probe: straight to the lowest resolution, judged a window later against the frames before it.
+      // Faster by 8 %, or scripts filling half the frame: the load is the game's, and the ladder runs as it always did,
+      // unjudged. Otherwise the resolution is put back and the ladder holds, probing again after 30 s, then 60, 120,
+      // 240 and at most every 12 minutes. A probe changes the resolution only, never the feature tier, so it never rebuilds the
+      // graphics context (pass CV a-F1, a-F2).
       const t = Main.autoTry; Main.autoTry = null;
-      if (t && avg > t.avg * 0.92) {
-        const tierChanged = Main.autoTier !== t.tier;
-        Main.autoTier = t.tier; Render.autoScale = t.scale;
-        if (tierChanged) Main.applySettings(); else Render.resize();
-        Main.autoBack = Math.min(8, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
-        Main.autoHold = t.avg; Main.autoWait = 12 * Main.autoBack; Main.autoFast = 0;
-        return;
+      if (t) {
+        if (avg <= t.avg * 0.92 || work > avg * 0.5) { Main.autoLoad = true; Main.autoBack = 0; }
+        else {
+          Render.autoScale = t.scale; Render.resize(); Main.autoSkip = 1;
+          Main.autoBack = Math.min(24, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
+          Main.autoHold = t.avg; Main.autoWait = 12 * Main.autoBack; Main.autoFast = 0;
+          return;
+        }
       }
-      if (t) Main.autoBack = 0; // the step helped: the load is the game's
       if (Main.autoHold) {
+        // a hold ends early when frames get 15 % slower (more load) or reach the target
         if (avg > Main.autoHold * 1.15 || avg < target * 1.05 || --Main.autoWait <= 0) Main.autoHold = 0;
         else return;
       }
       if (avg > target * 1.25) {
         Main.autoFast = 0;
-        const before = { avg, scale: Render.autoScale, tier: Main.autoTier };
-        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); Main.autoTry = before; }
-        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); Main.autoTry = before; } // resolution floor reached: drop features
+        if (!Main.autoLoad) {
+          if (work > avg * 0.5) Main.autoLoad = true; // scripts alone fill the frame: no probe needed
+          else if (Render.autoScale > 0.62) { Main.autoTry = { avg, scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return; }
+          else Main.autoLoad = true; // already at the lowest resolution: only features are left to drop
+        }
+        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
         if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
-        else if (++Main.autoFast >= 6 && Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+        else if (++Main.autoFast >= 6) {
+          if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+          else Main.autoLoad = false; // back at full quality with room to spare: the next slow spell is probed afresh
+        }
       } else Main.autoFast = 0;
     }
   },
@@ -500,7 +515,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= 0.05 && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms whatever the frame rate (pass CU a-P4-4) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

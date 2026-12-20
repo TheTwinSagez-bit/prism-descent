@@ -99,7 +99,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
   } catch (e) {
     fail++; console.log('FAIL exception ' + e.message);
     // the throwaway account must not stay on the real boards (pass CU b-P4-7, as tools/live-check.js since pass CS)
-    if (p) try { const left = await p.evaluate(async () => { if (!Online.signedIn()) return 'not signed in'; const r = await Online.deleteAccount(); return r && r.ok === false ? 'refused ' + JSON.stringify(r) : 'deleted'; }); console.log('     cleanup: ' + left); }
+    if (p) try { const left = await p.evaluate(async () => { if (!Online.signedIn()) return 'not signed in on the page: if the account was already created, it is still there and must be removed by the owner'; const r = await Online.deleteAccount(); return r && r.ok === false ? 'refused ' + JSON.stringify(r) : 'deleted'; }); console.log('     cleanup: ' + left); }
     catch (e2) { console.log('     cleanup failed: ' + e2.message + ' — delete the throwaway account ' + USER + ' by hand'); }
   }
   await b.close();

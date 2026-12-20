@@ -135,6 +135,7 @@ ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'The Mo
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Adm1n.' }, A).status >= 400, 'look-alike staff display name refused (1.17.3)');
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Suppor7' }, A).status >= 400, 'staff-like name with a trailing digit refused (1.17.4)');
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: '._-' }, A).status >= 400, 'a name of separators only refused (1.17.6)');
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player.ABCDEF12' }, A).status >= 400, 'a default-name look-alike refused (1.17.7)');
 const em = req('PUT', '/auth/v1/user', { email: 'grab' + EMAIL.split('@')[0].slice(-6) + '@players.prism-descent.invalid' }, A); // EMAIL: LIVE_EMAIL mode has no USER (pass CR b-P3)
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path

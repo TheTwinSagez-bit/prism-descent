@@ -25,7 +25,7 @@ throwaway accounts (by name, through the game's delete path). It never empties t
 (rows expire after a day). Live checks also no longer assume an empty board.
 
 ### 1.17.7 (2026-12-21)
-- Migration `default_forms_folded` (`20261225000000`): the default names' forms are matched on the folded name, so "Player.ABCDEF12" cannot be chosen beside a new account's default "Player-ABCDEF12". `create-account` refuses those usernames too.
+- Migration `default_forms_folded` (`20261225000000`): the default names' forms are matched on the folded name, so "Player.ABCDEF12" cannot be chosen beside a new account's default "Player-ABCDEF12". Applied to the live project on 2026-12-20; `tools/live-check.js` passed 46/46 after it. `create-account` is still version 9 (1.17.6): it does not yet refuse those usernames itself, the database trigger does (answered `reserved username`). `create-account` refuses those usernames too.
 
 ### 1.17.6 (2026-12-20)
 - Migration `names_fold_guard` (`20261224000000`): the name trigger skips names over 20 characters (the length check refuses them), requires a letter or digit, and compares folded names under a transaction lock so two simultaneous renames cannot both pass.

@@ -8,11 +8,24 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 The remaining small items of pass CU. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`). The owner's cross-device check is done (two devices, the same verified scores).
 
+Regression pass CV, reviewer A (game core; every file in scope read in full) found two P2s in the Automatic-quality change made for 1.17.7, before it was published; the pass is not clean and the count starts again.
+
+- **Automatic quality, redesigned (P2 ×2, pass CV a-F1, a-F2, and a-F3):** the 1.17.7 change judged each small step by itself. A device under real load with frames locked to the display's refresh showed no gain from one step, so it was never helped (mean frame 25.3 ms against 18.9 ms on 1.17.6 in the reviewer's run), and undoing a feature step rebuilt the graphics context again and again (8 one-second freezes in 150 s). Now, when frames are slow, the game makes one probe: straight to the lowest resolution for a few seconds. If frames get at least 8 % faster, or scripts alone fill half the frame, the load is the game's and quality steps down as it did in 1.17.6. If not, the cadence is the display's: the resolution is put back and quality holds, probing again after 30 s, then less and less often (at most every 12 minutes). A probe changes the resolution only, so it never rebuilds the graphics context.
+  - Measured with the reviewer's script (software rendering, 2560×1440, real frame loop): mean frame 18.6 ms and one context rebuild, the same as 1.17.6.
+  - `tests/pacing.js`: steady 30, 40 and 45 fps keep full quality for at least 80 % of two minutes with no context rebuild; a vsync-locked load reaches 60 fps; a heavy load drops features with at most one rebuild. Synthetic timestamps; no real device measured.
+
+Regression pass CV, reviewer B (UI, online, server; every file in scope read in full): **no P0–P2**; four P3s (two introduced by 1.17.7, which was not published on its own) and seven P4s, fixed here.
+
 ### Fixed
+- **A guest's waiting run lost its status line on sign-in (P3, from 1.17.7):** after creating an account from the results screen, the line "sending this run…" or "waiting to send this run" went blank, although the run was still queued and sent. A guest's waiting runs stay shown through the sign-in.
+- **Short desktop windows (P3, from 1.17.7):** the one-row tab strip and the hidden Distance and Time columns applied to any window 500 px high or less, so an 800×500 embed hid tabs a mouse could not reach. The strip now applies to narrow screens and to short touch screens only; columns are hidden by width only.
+- **"null" on the account screen (P3, since 1.17.1):** a signed-in player saw the word "null" beside their name on Online account.
+- **Large text on phones (P3):** at 125–150 % text size the results board cut off the scores. The name now shortens instead, so the score always fits (checked at 320–430 px wide at 150 %).
+- **Smaller items (P4):** choosing a quality preset keeps keyboard focus on the preset; no "⋮" between rank 10 and rank 11; the live check tests a default-name look-alike; docs brought up to date.
 - **Trail length (pass CU a-P4-3):** the trail covers the same stretch of time at any frame rate. It was about 0.4 s long at 144 Hz and 1.9 s at 30 fps. `tests/pacing.js` checks 30, 60 and 144 Hz.
-- **Rainbow themes (pass CU a-P4-4):** the colours change every 50 ms whatever the frame rate, not every third frame.
+- **Rainbow themes (pass CU a-P4-4, CV a-F6):** the colours change every 50 ms at 60 fps and above (not faster on fast screens); below that, every third frame as before.
 - **Smaller items (pass CU a-P4-7, 8, 9):** a screenshot during a lost graphics context reports a failure instead of saving a blank picture; the offline worker no longer logs an unhandled error when storage is unavailable; one debug check is consistent with the others.
-- **Music off (pass CU a-P4-5):** no music voices are created while music is off or at zero volume.
+- **Music off (pass CU a-P4-5, CV a-F4):** no music voices are created while music is off or at zero volume, or while everything is muted.
 
 ## [1.17.7] — 2026-12-21 — Account switches, stale ranks, Automatic quality (regression pass CU)
 
@@ -24,7 +37,7 @@ Regression pass CU on 1.17.6: reviewer A (game core) found one P2 and ten P4s; r
 - **Landscape phones (P3):** the board tabs are one scrolling row on short screens too (568×320: the board started below the fold).
 - **320 px results board (P3):** long names no longer cut off the last digit of the score.
 - **Keyboard (P3):** choosing a tab keeps focus on the tab row. It went to Back, so a second Enter left Settings.
-- **Automatic quality on 30–45 fps screens (P2, pass CU a-P2-1):** with no FPS limit, Automatic judged every frame against 60 fps. A device whose screen or browser holds frames at 30–45 per second (iOS Low Power Mode, energy savers, 40/45/48 Hz display modes) was stepped down to Ultra Low at 60 % resolution within about 30 s, for no gain, and never climbed back. Each step down is now judged by the next 2.5 s: if frames did not get at least 8 % faster, the step is undone and the ladder holds (trying again after 30 s, then up to every 4 minutes). `tests/pacing.js` checks that zero-cost frames at 30, 40 and 45 per second keep full quality, and that frames whose cost falls with resolution still step down. Synthetic timestamps in Chromium; no real device measured.
+- **Automatic quality on 30–45 fps screens (P2, pass CU a-P2-1):** with no FPS limit, Automatic judged every frame against 60 fps. A device whose screen or browser holds frames at 30–45 per second (iOS Low Power Mode, energy savers, 40/45/48 Hz display modes) was stepped down to Ultra Low at 60 % resolution within about 30 s, for no gain, and never climbed back. Fixed in 1.17.8 (see there); 1.17.7 was not published on its own.
 - **Error screen:** sporadic errors spread over a long session no longer add up to the fatal error screen; it needs 30 failed frames in a row (pass CU a-P4-1).
 - **Screen readers:** the tab rows on Online leaderboards, Records, Achievements and the account screen, and the track segment picker, now have names (pass CT b-P4-11).
 - **Standalone download offline:** the "Download standalone HTML" button says it needs a connection instead of starting a download that fails (pass CT a-F4).

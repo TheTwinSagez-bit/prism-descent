@@ -770,6 +770,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     await U.O.signOut(); U.O.results = { classic: { status: 'queued', run: 5 }, hardcore: { status: 'below', run: 1 } };
     await U.O.signIn('Tester_9', 'a fine password');
     ok(U.O.results.classic && U.O.results.classic.status === 'queued' && !U.O.results.hardcore, 'a guest run waiting to be sent stays shown after signing in: ' + JSON.stringify(U.O.results));
+    { const line = U.O.statusText('classic'); ok(U.O.results.classic && /sending|waiting to send/.test(line), 'CV b-P3-1: and its status line is still there once the results are looked at: ' + JSON.stringify(line)); }
     await settle();
     await U.O.deleteAccount(); hook = null; for (const t of tabs) t.listeners = {};
   }

@@ -56,21 +56,29 @@ const assert = require('assert/strict');
     const auto = await page.evaluate(() => {
       Main.measure = window._measure; Main.update = () => {};
       const G = Save.data.settings.gfx; G.preset = 'auto'; G.fpsLimit = 0; Main.state = 'playing';
-      const runCase = (interval) => {
-        Main.resetAutoTier(); Main.applySettings(); const tier0 = Main.autoTier;
+      let made = 0; const mk = Render._createRenderer; if (mk) Render._createRenderer = function () { made++; return mk.apply(this, arguments); };
+      const vs = (ms) => Math.ceil(ms / (1000 / 60) - 1e-9) * (1000 / 60); // shown at the next 60 Hz refresh
+      const tierCost = [1, 1, 0.7, 0.5]; // assumed: lower tiers draw less
+      const runCase = (interval, secs = 120) => {
+        Main.resetAutoTier(); Main.applySettings(); const tier0 = Main.autoTier, made0 = made;
         Main.perfAcc = Main.perfN = Main.perfT = 0; Main.lastRender = Main.last = 0; Main.nextRender = null;
-        let now = 0, minScale = 1;
-        for (let i = 0; i < 120 * 60 && now < 120e3; i++) { now += interval(); Main.loop(now); minScale = Math.min(minScale, Render.autoScale); }
-        return { tier0, tier: Main.autoTier, scale: +Render.autoScale.toFixed(2), minScale: +minScale.toFixed(2) };
+        let now = 0, full = 0, last = 0;
+        while (now < secs * 1e3) { const d = interval(); now += d; if (Render.autoScale >= 0.99 && Main.autoTier === tier0) full += d; last = d; Main.loop(now); }
+        return { tier0, tier: Main.autoTier, scale: +Render.autoScale.toFixed(2), fullShare: +(full / now).toFixed(2), lastMs: +last.toFixed(1), contexts: made - made0 };
       };
+      const px = () => { const g = Main.gfx || {}; return Math.pow((g.scale || 1) * Render.autoScale, 2); };
       return {
         hz30: runCase(() => 1000 / 30), hz40: runCase(() => 1000 / 40), hz45: runCase(() => 1000 / 45),
-        load: runCase(() => 30 * Render.autoScale * Render.autoScale), // 33 fps at full resolution, 60+ at 0.75
+        // real load, shown at the display's refresh (pass CV a-F1): 4 ms of script and 24 ms of fill at full resolution
+        vsync: runCase(() => vs(4 + 24 * px())),
+        // heavy load that resolution alone cannot fix: lower tiers must be reached
+        heavy: runCase(() => vs((6 + 70 * px()) * tierCost[Main.autoTier]), 240),
       };
     });
     console.log({ auto });
-    for (const k of ['hz30', 'hz40', 'hz45']) assert(auto[k].tier === auto[k].tier0 && auto[k].scale >= 0.99, `Automatic quality fell at a steady ${k}: ` + JSON.stringify(auto[k]));
-    assert(auto.load.scale < 0.9 && auto.load.tier === auto.load.tier0, 'Automatic quality must still step down under real load: ' + JSON.stringify(auto.load));
+    for (const k of ['hz30', 'hz40', 'hz45']) assert(auto[k].tier === auto[k].tier0 && auto[k].fullShare >= 0.8 && auto[k].contexts === 0, `Automatic quality fell at a steady ${k}: ` + JSON.stringify(auto[k]));
+    assert(auto.vsync.lastMs < 17 && auto.vsync.scale < 0.95, 'Automatic quality must reach 60 fps under vsync-locked load: ' + JSON.stringify(auto.vsync));
+    assert(auto.heavy.tier > auto.heavy.tier0 && auto.heavy.contexts <= 1, 'Automatic quality must drop features under heavy load, without rebuilding the context again and again: ' + JSON.stringify(auto.heavy));
     // the trail covers the same stretch of time at any frame rate (pass CU a-P4-3): a sphere moving 30 units a second
     const trail = await page.evaluate(() => [30, 60, 144].map((hz) => {
       Render.resetTrail(); const R = Render.R, st = { vs: 30 };

@@ -144,7 +144,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
-@media (max-width: 560px), (max-height: 500px) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
+/* (short screens only when touch-first: a mouse cannot scroll the row, and an 800×500 embed wraps as before: pass CV b-P3-2) */
+@media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
 
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px #000a; transform-origin: top center; }
@@ -408,7 +409,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-board { max-height: 340px; overflow: auto; }
 .res-on-foot .acct-chip { margin-bottom: 0; }
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
-@media (max-width: 560px), (max-height: 500px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* landscape phones too: 568×320 was 12 px too wide (pass CU) */
+@media (max-width: 600px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
+.board-table .bwrap { display: flex; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; } .board-table .btag { flex: none; white-space: pre; }
+/* phones: the name column takes what is left and shortens, at any text size (pass CV b-P3-4) */
+@media (max-width: 600px) { .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
 @media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
@@ -1408,7 +1412,7 @@ const Music = {
     if (!Sound.ok || Sound.ctx.state !== 'running') return;
     const ctx = Sound.ctx;
     if (Music.next < ctx.currentTime - 0.5) Music.next = ctx.currentTime + 0.05;
-    const c = Sound.cfg, silent = c && (!c.musicOn || !(c.music > 0)); // off or at zero: the beat keeps time, no voices are made (pass CU a-P4-5)
+    const c = Sound.cfg, silent = c && (c.muted || !(c.master > 0) || !c.musicOn || !(c.music > 0)); // off or at zero: the beat keeps time, no voices are made (pass CU a-P4-5)
     while (Music.next < ctx.currentTime + 0.15) { if (!silent) Music._note(Music.next); const bpm = Music.mood === 'menu' ? 84 : 118 + Music.intensity * 26; Music.next += 60 / bpm / 4; Music.step++; }
   },
   _voice(type, f, t, dur, vol, cutoff) {
@@ -5449,7 +5453,7 @@ const Online = {
         // another account's results are not
         const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
         Online.results = keep; Online.boards = {}; Online.my = {};
-        Online.setSession(r.data, true); Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
+        Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
       }
@@ -5608,7 +5612,7 @@ const Online = {
     }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0;
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0; Online._resK = ''; // a guest from here on
     // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
     // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
@@ -5630,7 +5634,7 @@ const Online = {
     const cur = Online.st.session;
     if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
     Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.save(); Online.emit();
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online._resK = Online.resKey(); Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
 
@@ -5664,7 +5668,13 @@ const Online = {
     // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
     // send) are kept when someone signs in
     const k = Online.resKey();
-    if (Online._resK != null && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; }
+    if (Online._resK != null && k !== Online._resK) {
+      // a guest's waiting runs stay shown through the sign-in that will send them (here or in another tab): only the
+      // run and that it waits, never an account's answer (pass CV b-P3-1)
+      const keep = {};
+      if (Online._resK === '' && k) for (const b in Online.results) { const r = Online.results[b]; if (r && (r.status === 'queued' || r.status === 'kept')) keep[b] = { status: r.status, run: r.run }; }
+      Online.results = keep; Online.boards = {}; Online.my = {}; Online.myAt = 0;
+    }
     Online._resK = k;
   },
   // the default names' forms, also with other separators or none ("Player.ABCDEF12" beside "Player-ABCDEF12": pass CU b-P4-6)
@@ -7044,7 +7054,7 @@ const SCREENS = {
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
-          opts.here ? null : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account'));
+          opts.here ? '' : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account')); // ('' and not null: replaceChildren prints "null", pass CV b-P3-3)
       } else {
         box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
           el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
@@ -7120,7 +7130,8 @@ const SCREENS = {
       el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
       el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : '') },
         el('td', { text: r.gap ? '⋮' : r.rank ? String(r.rank) : '—' }),
-        el('td', null, r.gap ? '' : el('span', { class: 'bname', text: r.name }), r.me && !r.run ? ' (you)' : r.run ? ' (not verified)' : ''),
+        // the name gives way (an ellipsis), its tag and the score never do (pass CV b-P3-4)
+        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
         el('td', { text: r.gap ? '' : fmtNum(r.score) }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));
@@ -7229,6 +7240,7 @@ const SCREENS = {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Main.resetAutoTier(); } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
+        if (!Input.isTouch()) setTimeout(() => { const on = document.querySelector('#gfx-preset .btn.on'); if (on) UI.focus(on); }, 40); // focus stays on the preset, not Back (pass CV b-P4-1)
       });
       presetSeg.id = 'gfx-preset';
       body.append(W.field('Quality preset', presetSeg),
@@ -7423,7 +7435,7 @@ const SCREENS = {
       if (inTop) {
         for (const r of S.near) if (r.run && r.rank && r.rank <= 10) { rows.splice(r.rank - 1, 0, r); rows.length = Math.min(rows.length, 11); }
       } else if (S.near.length) {
-        rows.push({ gap: true });
+        if (!S.near.some((r) => r.rank === rows.length + 1 || (r.rank && r.rank <= 10))) rows.push({ gap: true }); // no gap mark when the rows follow the top 10 directly (pass CV b-P4-2)
         for (const r of S.near) if (!(r.rank && r.rank <= 10 && !r.me)) rows.push(r);
       }
       table.replaceChildren(rows.length ? SCREENS.boardTable(rows, { short: true }) : el('p', { class: 'small muted', text: 'No verified runs on this board yet' + (eligible ? '. Yours can be the first.' : '.') }));
@@ -8060,7 +8072,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -8420,7 +8432,9 @@ const Main = {
     Main.last = Main.lastRender = now;
     Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
+    const w0 = performance.now();
     try { Main.update(dt); Main.crashCount = 0; } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
+    Main.workAcc = (Main.workAcc || 0) + (performance.now() - w0) / 1000; Main.workN = (Main.workN || 0) + 1; // script time per frame, for Automatic quality
     Main.measure(dt);
   },
   measure(dt) {
@@ -8433,33 +8447,46 @@ const Main = {
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
       const target = 1 / Math.min(lim || 60, 60); // a 30 fps cap is not "slow"; a cap above the display's refresh is not a target (pass CT a-F2)
       Main.perfAcc = Main.perfN = Main.perfT = 0;
-      // Each step down is judged by the next window. A cadence that did not get faster is the display's or the
-      // browser's (30 fps in Low Power Mode, a 40 Hz screen, an energy saver), not the game's load: the step is undone
-      // and the ladder holds, trying again after 30 s, then 60, 120 and at most 240 s (pass CU a-P2-1). A hold ends
-      // early when frames get 15 % slower (more load) or reach the target.
+      const work = Main.workN ? Main.workAcc / Main.workN : 0; Main.workAcc = Main.workN = 0; // script time per frame
+      if (Main.autoSkip) { Main.autoSkip = 0; return; } // the window after a resolution change holds its hitch: not judged (pass CV a-F3)
+      // Slow frames are the game's load only if less work speeds them up. A cadence held by the display or the browser
+      // (30 fps in Low Power Mode, a 40 Hz screen, an energy saver) does not change (pass CU a-P2-1). So before the
+      // ladder runs, one probe: straight to the lowest resolution, judged a window later against the frames before it.
+      // Faster by 8 %, or scripts filling half the frame: the load is the game's, and the ladder runs as it always did,
+      // unjudged. Otherwise the resolution is put back and the ladder holds, probing again after 30 s, then 60, 120,
+      // 240 and at most every 12 minutes. A probe changes the resolution only, never the feature tier, so it never rebuilds the
+      // graphics context (pass CV a-F1, a-F2).
       const t = Main.autoTry; Main.autoTry = null;
-      if (t && avg > t.avg * 0.92) {
-        const tierChanged = Main.autoTier !== t.tier;
-        Main.autoTier = t.tier; Render.autoScale = t.scale;
-        if (tierChanged) Main.applySettings(); else Render.resize();
-        Main.autoBack = Math.min(8, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
-        Main.autoHold = t.avg; Main.autoWait = 12 * Main.autoBack; Main.autoFast = 0;
-        return;
+      if (t) {
+        if (avg <= t.avg * 0.92 || work > avg * 0.5) { Main.autoLoad = true; Main.autoBack = 0; }
+        else {
+          Render.autoScale = t.scale; Render.resize(); Main.autoSkip = 1;
+          Main.autoBack = Math.min(24, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
+          Main.autoHold = t.avg; Main.autoWait = 12 * Main.autoBack; Main.autoFast = 0;
+          return;
+        }
       }
-      if (t) Main.autoBack = 0; // the step helped: the load is the game's
       if (Main.autoHold) {
+        // a hold ends early when frames get 15 % slower (more load) or reach the target
         if (avg > Main.autoHold * 1.15 || avg < target * 1.05 || --Main.autoWait <= 0) Main.autoHold = 0;
         else return;
       }
       if (avg > target * 1.25) {
         Main.autoFast = 0;
-        const before = { avg, scale: Render.autoScale, tier: Main.autoTier };
-        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); Main.autoTry = before; }
-        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); Main.autoTry = before; } // resolution floor reached: drop features
+        if (!Main.autoLoad) {
+          if (work > avg * 0.5) Main.autoLoad = true; // scripts alone fill the frame: no probe needed
+          else if (Render.autoScale > 0.62) { Main.autoTry = { avg, scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return; }
+          else Main.autoLoad = true; // already at the lowest resolution: only features are left to drop
+        }
+        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
         if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
-        else if (++Main.autoFast >= 6 && Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+        else if (++Main.autoFast >= 6) {
+          if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
+          else Main.autoLoad = false; // back at full quality with room to spare: the next slow spell is probed afresh
+        }
       } else Main.autoFast = 0;
     }
   },
@@ -8468,7 +8495,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= 0.05 && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms whatever the frame rate (pass CU a-P4-4) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

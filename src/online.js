@@ -294,7 +294,7 @@ const Online = {
         // another account's results are not
         const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
         Online.results = keep; Online.boards = {}; Online.my = {};
-        Online.setSession(r.data, true); Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
+        Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
       }
@@ -453,7 +453,7 @@ const Online = {
     }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0;
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0; Online._resK = ''; // a guest from here on
     // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
     // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
@@ -475,7 +475,7 @@ const Online = {
     const cur = Online.st.session;
     if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
     Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.save(); Online.emit();
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online._resK = Online.resKey(); Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
 
@@ -509,7 +509,13 @@ const Online = {
     // keyed by the sign-in id (kept across refreshes and the account look-up); signed-out results (runs any sign-in may
     // send) are kept when someone signs in
     const k = Online.resKey();
-    if (Online._resK != null && k !== Online._resK) { Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; }
+    if (Online._resK != null && k !== Online._resK) {
+      // a guest's waiting runs stay shown through the sign-in that will send them (here or in another tab): only the
+      // run and that it waits, never an account's answer (pass CV b-P3-1)
+      const keep = {};
+      if (Online._resK === '' && k) for (const b in Online.results) { const r = Online.results[b]; if (r && (r.status === 'queued' || r.status === 'kept')) keep[b] = { status: r.status, run: r.run }; }
+      Online.results = keep; Online.boards = {}; Online.my = {}; Online.myAt = 0;
+    }
     Online._resK = k;
   },
   // the default names' forms, also with other separators or none ("Player.ABCDEF12" beside "Player-ABCDEF12": pass CU b-P4-6)
