@@ -1,5 +1,14 @@
 # Session progress
 
+## Session 2026-12-20
+- **Released 1.17.6** (`86f3dc7`): CI 4/4 green; migration `names_fold_guard` applied and `create-account` version 9 deployed (shared code imported from GitHub at `86f3dc7`, bytes checked against the build); live check 46/46; Pages serves 1.17.6; public check 13/13. Test accounts deleted; 2 player accounts remain.
+- **Regression pass CT on 1.17.5 (not clean):**
+  - Reviewer A (game core, all files in full): one P2 (the frame limiter's 0.5 ms margin dropped frames with whole-millisecond or jittered frame times; synthetic timestamps, no real Safari or Firefox device), one P3 (Automatic quality with a limit above the refresh rate), five P4s. Fixed in 1.17.6 except two P4s (unused post buffers with bloom only; the standalone download offline).
+  - Reviewer B (UI, online, server; all in full except README.md): no P0–P2; two P3s (a stale verified best on the results after a new best; a rename undone by an older name read), eleven P4s. Fixed in 1.17.6 except: the rank fallback marking another player's row for a moment, and unnamed tab groups.
+  - The count of clean passes starts again with pass CU on 1.17.6.
+- **Released 1.17.5** (`20c333a`) on top of another contributor's changes on `main`: CI 4/4; public check 13/13; live check 44/44.
+- Another contributor now pushes to `main`. Fetch and merge before every push; never overwrite their commits.
+
 ## Session 2026-12-19 (continuing)
 - **Regression pass CS on 1.17.3:**
   - Reviewer B: one P2 (account form labels over their inputs on phones, since 1.17.0; the layout test only checked visibility), four P3s (own row marked by a stale name, names differing only by separators, sign-in username shown nowhere, stale verified bests), eleven P4s. The three staff-name matchers agreed on 327,008 names. Fixed in 1.17.4 except three P4s listed in KNOWN_ISSUES.

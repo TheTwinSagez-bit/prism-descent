@@ -27,6 +27,8 @@ throwaway accounts (by name, through the game's delete path). It never empties t
 ### 1.17.6 (2026-12-20)
 - Migration `names_fold_guard` (`20261224000000`): the name trigger skips names over 20 characters (the length check refuses them), requires a letter or digit, and compares folded names under a transaction lock so two simultaneous renames cannot both pass.
 - `create-account` answers a name refused by the database's own rules with `reserved username` instead of a server error.
+- `create-account` version 9 deployed (`verify_jwt` off). Its entry file imports `_shared/serve.ts` from this repository on GitHub, pinned to commit `86f3dc7e21cea242f04322e5d9734ed2d8cfa47c`; `serve.ts` and `handler.mjs` there were checked byte-identical to the build. `tools/live-check.js` passed 46/46.
+- `submit-run` v2, `submit-daily` v4 and `delete-account` v3 stay on their 1.17.1 deployments.
 
 ### 1.17.4 (2026-12-19)
 - Migration `names_folded_unique` (`20261223000000`) applied: display names are also unique without their separators, and staff-like names are matched with and without a trailing number.
