@@ -412,7 +412,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 600px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
 .board-table .bwrap { display: flex; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; } .board-table .btag { flex: none; white-space: pre; }
 /* phones: the name column takes what is left and shortens, at any text size (pass CV b-P3-4) */
-@media (max-width: 600px) { .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
+@media (max-width: 600px) { .scroll > table.board-table { min-width: 0; } .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
 @media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
@@ -5493,14 +5493,18 @@ const Online = {
       if (!(Online.st.session && Online.st.session.sid === sid) || r.status !== 200 || !Array.isArray(r.data)) return false;
       const m = {};
       for (const x of r.data) if (x && typeof x.board === 'string' && x.gen === COURSE_GEN) m[x.board] = { score: Math.max(0, Math.floor(Number(x.score) || 0)), rank: Math.max(1, Math.floor(Number(x.rank) || 1)) };
-      Online.my = m; Online.myAt = Date.now(); Online.emit();
+      // the name is read before the bests are shown, so the two arrive together (a second device showed "Player" with
+      // its scores for a moment); a failed name read does not hold the bests back
+      const uid = Online.uid(); let p = null; try { p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true); } catch (e) { p = null; }
+      if (!(Online.st.session && Online.st.session.sid === sid)) return false;
+      Online.my = m; Online.myAt = Date.now();
       // the display name too: it may have been changed on another device (pass CS b-P3-1)
-      const uid = Online.uid(), p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true);
       // (not an answer asked for before a rename made here: it would put the old name back, pass CT b-P3-2)
-      if (Online.st.session && Online.st.session.sid === sid && Online.uid() === uid && rev === (Online._nameRev || 0) && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
+      if (p && Online.uid() === uid && rev === (Online._nameRev || 0) && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
         const nm = String(p.data[0].display_name || '').slice(0, 40);
-        if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); Online.emit(); }
+        if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); }
       }
+      Online.emit();
       return true;
     } catch (e) { return false; } finally { Online._syncing = false; if (Online._again) { Online._again = false; Online.syncMine(); } }
   },

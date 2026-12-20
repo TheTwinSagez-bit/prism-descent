@@ -334,14 +334,18 @@ const Online = {
       if (!(Online.st.session && Online.st.session.sid === sid) || r.status !== 200 || !Array.isArray(r.data)) return false;
       const m = {};
       for (const x of r.data) if (x && typeof x.board === 'string' && x.gen === COURSE_GEN) m[x.board] = { score: Math.max(0, Math.floor(Number(x.score) || 0)), rank: Math.max(1, Math.floor(Number(x.rank) || 1)) };
-      Online.my = m; Online.myAt = Date.now(); Online.emit();
+      // the name is read before the bests are shown, so the two arrive together (a second device showed "Player" with
+      // its scores for a moment); a failed name read does not hold the bests back
+      const uid = Online.uid(); let p = null; try { p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true); } catch (e) { p = null; }
+      if (!(Online.st.session && Online.st.session.sid === sid)) return false;
+      Online.my = m; Online.myAt = Date.now();
       // the display name too: it may have been changed on another device (pass CS b-P3-1)
-      const uid = Online.uid(), p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true);
       // (not an answer asked for before a rename made here: it would put the old name back, pass CT b-P3-2)
-      if (Online.st.session && Online.st.session.sid === sid && Online.uid() === uid && rev === (Online._nameRev || 0) && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
+      if (p && Online.uid() === uid && rev === (Online._nameRev || 0) && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
         const nm = String(p.data[0].display_name || '').slice(0, 40);
-        if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); Online.emit(); }
+        if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); }
       }
+      Online.emit();
       return true;
     } catch (e) { return false; } finally { Online._syncing = false; if (Online._again) { Online._again = false; Online.syncMine(); } }
   },

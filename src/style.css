@@ -401,7 +401,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 600px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
 .board-table .bwrap { display: flex; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; } .board-table .btag { flex: none; white-space: pre; }
 /* phones: the name column takes what is left and shortens, at any text size (pass CV b-P3-4) */
-@media (max-width: 600px) { .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
+@media (max-width: 600px) { .scroll > table.board-table { min-width: 0; } .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
 @media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
