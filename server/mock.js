@@ -137,7 +137,7 @@ function createMock(opts = {}) {
         const name = String(body.display_name == null ? '' : body.display_name).trim();
         if (name.length < LIMITS.nameMin || name.length > LIMITS.nameMax || !NAME_RE.test(name)) return err(400, 'invalid display name');
         // as the database's profiles_reserved_names trigger: default forms and staff-like names, unless the name is unchanged
-        if (name !== me.display_name && (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
+        if (name !== me.display_name && (!fold(name) || /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name) || STAFF_NAME.test(name))) return err(400, 'reserved display name');
         for (const o of db.users.values()) if (o.id !== me.id && fold(o.display_name) === fold(name)) return err(409, 'name taken'); // without separators too, as the database (1.17.4)
         me.display_name = name; return rep ? res(200, [{ display_name: name }]) : res(204);
       }

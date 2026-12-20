@@ -24,6 +24,14 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 1.17.6 (2026-12-20)
+- Migration `names_fold_guard` (`20261224000000`): the name trigger skips names over 20 characters (the length check refuses them), requires a letter or digit, and compares folded names under a transaction lock so two simultaneous renames cannot both pass.
+- `create-account` answers a name refused by the database's own rules with `reserved username` instead of a server error.
+
+### 1.17.4 (2026-12-19)
+- Migration `names_folded_unique` (`20261223000000`) applied: display names are also unique without their separators, and staff-like names are matched with and without a trailing number.
+- `create-account` stayed on version 8 (the 1.17.3 build) until 1.17.6.
+
 ### 1.17.3 (2026-12-19)
 - Migration `staff_names_folded` applied (look-alike staff names) and `create-account` version 8 deployed from commit `24d7f8e`. `tools/live-check.js` passed 44/44.
 - The other three functions stay on their 1.17.1 deployments (unchanged paths, unchanged game logic).
@@ -78,7 +86,7 @@ What is in this folder:
   by `node tools/build.js` from `src/` and `server/` (the game's own logic, the verifier and the request handlers), so the
   server re-simulates runs with exactly the code the game runs. Tested by `tests/supabase.js` (Node, and Deno when available).
 - `migrations/…_board_by_course.sql`: one board per course version (pass CG b2).
-- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3), `names_folded_unique` (1.17.4). `db push` applies all files in order.
+- Later migrations: trigger grants, `mode_boards_accounts` and `name_new_account` (1.17.0), `signup_attempts_reserved_names` (1.17.2), `staff_names_folded` (1.17.3), `names_folded_unique` (1.17.4), `names_fold_guard` (1.17.6). `db push` applies all files in order.
 - `functions/`: `submit-daily`, `submit-run`, `create-account` (deployed without the JWT check) and `delete-account`.
 - `config.toml`: Supabase CLI settings (sign-in redirect to the GitHub Pages site).
 

@@ -64,6 +64,8 @@ if (USER) {
 }
 const tk = req('POST', '/auth/v1/token?grant_type=password', { email: EMAIL, password: pw }, { apikey: PK });
 ok(tk.status === 200 && tk.data.access_token, 'password sign-in for the throwaway account: ' + tk.status);
+// without a token the account cannot be deleted through the game's own path: say so plainly and stop (pass CT b-P4-10)
+if (!(tk.data && tk.data.access_token)) { console.log('FAIL the throwaway account ' + USER + ' was created but could not sign in: it is still there and must be removed by the owner'); process.exit(1); }
 const A = { apikey: PK, authorization: 'Bearer ' + tk.data.access_token };
 // a crash midway must not leave the throwaway account and its scores on the real boards (pass CS b-P4-9)
 let cleaned = false;
@@ -131,6 +133,8 @@ ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'ren
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player-ABCDEF12' }, A).status >= 400, 'reserved default name refused');
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'The Moderator' }, A).status >= 400, 'staff-like display name refused (1.17.2)');
 ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Adm1n.' }, A).status >= 400, 'look-alike staff display name refused (1.17.3)');
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Suppor7' }, A).status >= 400, 'staff-like name with a trailing digit refused (1.17.4)');
+ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: '._-' }, A).status >= 400, 'a name of separators only refused (1.17.6)');
 const em = req('PUT', '/auth/v1/user', { email: 'grab' + EMAIL.split('@')[0].slice(-6) + '@players.prism-descent.invalid' }, A); // EMAIL: LIVE_EMAIL mode has no USER (pass CR b-P3)
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path

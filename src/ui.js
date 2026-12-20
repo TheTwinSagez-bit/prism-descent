@@ -1165,6 +1165,7 @@ const SCREENS = {
       const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('span', { text: k }));
       const st = [];
       if (S.mine && S.mine.verified) st.push(big(S.mine.rank ? '#' + fmtNum(S.mine.rank) : '—', 'Your global rank', 'hl'), big(fmtNum(S.mine.score), 'Your verified best'));
+      else if (S.refused) st.push(big('—', 'This run was not verified, so it has no place here'));
       else if (S.would) st.push(big('#' + fmtNum(S.would), 'This score would place (not verified)'));
       else if (S.more) st.push(big('50+', 'This score would place below the top 50'));
       if (S.next) st.push(big('+' + fmtNum(S.next.gap), `to pass ${S.next.name}`));

@@ -75,7 +75,7 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
     const name = typeof b.username === 'string' ? b.username.trim() : '';
-    if (!USERNAME_RE.test(name) || RESERVED_NAME.test(name)) return err(400, 'bad username');
+    if (!USERNAME_RE.test(name) || !/[A-Za-z0-9]/.test(name) || RESERVED_NAME.test(name)) return err(400, 'bad username'); // (a letter or digit: pass CT b-P4-5)
     if (STAFF_NAME.test(name)) return err(400, 'reserved username');
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 64 || pwBytes(b.password) > 72) return err(400, 'bad password');
     // today's key and the one an hour ago: the hour before midnight UTC still counts after it (pass CQ b-P4-6)
@@ -90,6 +90,7 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
     }
     const r = await store.createUser(loginEmail(name), b.password, name);
     if (r && r.bad) return err(400, 'bad password');
+    if (r && r.reserved) return err(400, 'reserved username'); // a rule only the database knows yet (pass CT b-P4-8)
     if (!r || r.taken) return err(409, 'username taken');
     try { await store.signupDone(g.slot); } catch (e) { /* the attempt still counts for a while; the account is made */ }
     return { status: 200, body: { ok: true, username: name } };

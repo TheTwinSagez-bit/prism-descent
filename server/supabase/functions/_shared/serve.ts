@@ -86,6 +86,7 @@ export function makeStore(url: string, serviceKey: string) {
         const { error: e3 } = await db.auth.admin.deleteUser(id);
         if (e3) console.error('create-account: could not undo account', id, e3.message);
         if (e2.code === '23505') return { taken: true };
+        if (e2.code === '23514') return { reserved: true }; // the database's own name rules (pass CT b-P4-8)
         throw down(e2.message, e2.code);
       }
       return { id };

@@ -4,9 +4,37 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.6] — 2026-12-20 — Frame limiter on coarse timers (regression pass CT)
+
+Regression pass CT on 1.17.5: reviewer A (game core; every file in scope read in full) found one P2 and one P3, both in frame pacing, and five P4s. Reviewer B (UI, online, server; every file in scope read in full except README.md) found no P0–P2, two P3s and eleven P4s. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
 ### Fixed
+- **Frame limiter dropped frames on coarse timers (P2, since 1.17.4):**
+  - The limiter allowed a frame only 0.5 ms early. A browser that reports frame times in whole milliseconds, or with jitter, could miss that margin, and the game then skipped that refresh.
+  - The margin is now a fifth of the frame interval, at most 2 ms.
+  - `tests/pacing.js` now also runs with whole-millisecond and jittered timestamps (60 Hz at 60 FPS, 120 at 120, 144 at 60, 59.94 at 60) and checks that no frame is dropped. These are synthetic timestamps in Chromium; no real Safari or Firefox device was measured.
+- **Automatic quality with a high FPS limit (P3):** with the limit above the screen's refresh rate (for example 120 on a 60 Hz screen), Automatic judged every frame as late and stepped the quality down to the lowest preset. It now judges against at most 60 FPS.
 - **Phones 320–560 px wide:** the board tabs on Online leaderboards and Records are one row that scrolls sideways and opens at the chosen tab, instead of filling the first screen. A long screen title wraps beside Back instead of running under it (pass CS b-P4-8).
 - **Waiting runs:** runs waiting to be sent keep under about 1.5 million characters of storage in total; the oldest waiting run is dropped first (pass CS b-P4-10).
+- **Results screen after a new best (P3, since 1.17.4):** the player's verified bests could be read just before the server recorded a run. A lower run straight afterwards then showed the old best as "Your verified best", with a second row that was not on the board, for up to 30 s. The server's answer to the run is now kept as the best when it is higher, and a read that overlapped a verified run is repeated.
+- **Rename undone on this device (P3, since 1.17.4):** a name re-read that was already under way when the player saved a new name could put the old name back on this device until the next refresh. The older answer is now ignored.
+- **Names (P4):**
+  - A name needs at least one letter or digit ("..." was accepted).
+  - Saving a name always asks the server, so a name changed on another device is not reported as saved without a request.
+  - Two players saving names that differ only by separators at the same moment can no longer both succeed.
+  - A very long name is refused by the length check before the name patterns run.
+  - A username refused by the database's own rules is answered "reserved" instead of a server error.
+- **Refused runs (P4):** a run the server refused no longer gets a row, a gap to the next player or a "50+" place on the results screen. It says the run was not verified.
+- **Smaller items (P4):**
+  - The back gesture with a dialog open over the pause menu closes the dialog instead of resuming the run.
+  - A non-finite steering value also resets the smoothed steering.
+  - The error screen no longer writes the same error to the log on every frame.
+
+### Known, not fixed
+- If the verified best known on this device is out of date and another player holds that score at that rank, their row is marked "(you)" until the next refresh (P4).
+- Several tab groups have no accessible name (P4).
+- With bloom on and no other effect, two off-screen buffers are allocated and not used (P4).
+- The "Download standalone HTML" link needs a connection: the offline cache holds the game page, not the separate download (P4).
 
 ## [1.17.5] — 2026-12-20 — Game-core fixes from pass CS
 

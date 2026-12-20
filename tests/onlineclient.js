@@ -737,6 +737,30 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
       U.O.st.session.access = tok;
       ok(U.O.st.name === before && ln === 'tester_9' && ln2 === '' && U.O.loginName() === '', 'syncMine refreshes the name; the sign-in username comes from the token: ' + JSON.stringify([U.O.st.name, before, ln, ln2, U.O.loginName()])); }
     ok((await U.O.setName(U.O.st.name)).ok, 'saving the unchanged name is fine');
+    // pass CT b: the best this page knows is the higher of the server's answer to a run sent here and my_scores, also after
+    // a later lower run; a refused run gets no row
+    { const keepR = U.O.results, keepM = U.O.my, nm = U.O.st.name;
+      U.O.my = { classic: { score: 100, rank: 5 } }; U.O.results = { classic: { status: 'below', run: 300, best: 900, rank: 1 } };
+      const b1 = U.O.bestAt('classic'), rows = [{ name: nm, score: 900 }, { name: 'Zed', score: 100 }];
+      ok(b1.score === 900 && U.O.mineAt(rows, 'classic') === 0, 'CT b-P3-1: a stale my_scores does not hide the best the server just confirmed: ' + JSON.stringify(b1));
+      U.O.my = { classic: { score: 950, rank: 1 } };
+      ok(U.O.bestAt('classic').score === 950, 'CT b-P3-1: a higher my_scores (another device) wins');
+      U.O.my = {}; U.O.results = { classic: { status: 'rejected', run: 830, reason: 'x' } };
+      const rj = await U.O.standing('classic', 830, false);
+      ok(rj.would === null && rj.refused && !rj.near.length && !rj.next, 'CT b-P4-2: a refused run gets no row and no gap: ' + JSON.stringify(rj.near));
+      U.O.results = keepR; U.O.my = keepM; }
+    // a sync asked for while one is running is run again after it (CT b-P3-1)
+    { let n = 0; const req = U.O.req; U.O.req = async function (m, path) { if (/my_scores/.test(path)) n++; return req.apply(this, arguments); };
+      const p1 = U.O.syncMine(); U.O.syncMine(); await p1; await settle(); U.O.req = req;
+      ok(n === 2, 'CT b-P3-1: a sync asked for during a sync follows it: ' + n); }
+    // a rename made while the name is being re-read is not undone by the older answer (CT b-P3-2)
+    { const old = U.O.st.name, req = U.O.req; let hold = null, release;
+      U.O.req = async function (m, path) { const r = await req.apply(this, arguments); if (m === 'GET' && /profiles/.test(path) && !hold) { hold = new Promise((f) => { release = f; }); await hold; } return r; };
+      const s1 = U.O.syncMine(); while (!hold) await new Promise((f) => setTimeout(f, 5));
+      const rn = await U.O.setName('Renamed 9'); release(); await s1; await settle(); U.O.req = req;
+      ok(rn.ok && U.O.st.name === 'Renamed 9', 'CT b-P3-2: the older name answer does not undo a rename: ' + U.O.st.name);
+      ok(!(await U.O.setName('._-')).ok && /letter or digit/.test(U.O.checkUser('___', 'a fine password')), 'CT b-P4-5: a name needs a letter or digit');
+      await U.O.setName(old); }
     hook = null;
     await U.O.signOut(); U.O.results = { classic: { status: 'queued', run: 5 }, hardcore: { status: 'below', run: 1 } };
     await U.O.signIn('Tester_9', 'a fine password');

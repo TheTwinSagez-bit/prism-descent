@@ -37,7 +37,7 @@ Rejected: Cloudflare Workers Free, because its 10 ms CPU limit per request is to
    - a ghost-style plausibility check, so a run that never leaves the safe corridor bot-perfectly for minutes can be flagged for review. **Not implemented in v1.13.0.**
 
    Re-simulation stops forged scores. It cannot stop a perfect input stream made by a bot. That limit is stated in the game, in Settings → Online (since v1.13.2), and here.
-5. **Sync:** the board (the top 50) is fetched when the Leaderboards → Daily tab opens (a submission clears the cached board, so the next opening fetches it again; a board already on screen is not refreshed); the player's own verified best and rank come back in each submission's answer, and since 1.17.0 the `my_scores` function returns them for every board, so they follow the account to any device. Local records stay local as before.
+5. **Sync:** the board (the top 50) is fetched when a board is opened on the Online leaderboards screen or the results screen (a submission clears the cached board, so the next opening fetches it again; since 1.17.4 a board on screen is loaded again when the player's verified best or name changes); the player's own verified best and rank come back in each submission's answer, and since 1.17.0 the `my_scores` function returns them for every board, so they follow the account to any device. Local records stay local as before.
 
 ## Engineering work needed first
 - **Headless scoring:** scoring now lives inside `Main.update` (event handling mixed with effects and UI). It has to move into one pure function, shared by the client and the verifier, that applies the run events to the score. A golden test pins identical scores for recorded runs.

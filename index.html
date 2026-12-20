@@ -458,7 +458,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.5';
+const VERSION = '1.17.6';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5404,6 +5404,7 @@ const Online = {
   checkUser(u, pw) {
     u = String(u || '').trim();
     const bad = Online.checkLogin(u, pw); if (bad) return bad;
+    if (!/[A-Za-z0-9]/.test(u)) return 'A username needs at least one letter or digit.'; // (pass CT b-P4-5)
     if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(u)) return 'That form is kept for default names. Choose another username.';
     if (Online.STAFF_RE.test(u)) return 'That name could be mistaken for the game\'s staff. Choose another username.';
     if (pw.length < 8) return 'Use a password of at least 8 characters.';
@@ -5455,8 +5456,11 @@ const Online = {
   // device: { boardKey: { score, rank } } for this course version
   my: {},
   async syncMine() {
-    if (!Online.enabled() || !Online.signedIn() || !Online.uid() || Online._syncing) return false;
-    Online._syncing = true; const sid = Online.st.session.sid;
+    if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return false;
+    // asked for during a read (a run was verified meanwhile): that read may hold the bests from before it, so one more
+    // follows it (pass CT b-P3-1)
+    if (Online._syncing) { Online._again = true; return false; }
+    Online._syncing = true; Online._again = false; const sid = Online.st.session.sid, rev = Online._nameRev || 0;
     try {
       // a plain request: a refused token here never signs anyone out (the sends and the look-up deal with that); an
       // expiring session is refreshed first as for any other request
@@ -5469,12 +5473,13 @@ const Online = {
       Online.my = m; Online.myAt = Date.now(); Online.emit();
       // the display name too: it may have been changed on another device (pass CS b-P3-1)
       const uid = Online.uid(), p = await Online.req('GET', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', undefined, true);
-      if (Online.st.session && Online.st.session.sid === sid && Online.uid() === uid && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
+      // (not an answer asked for before a rename made here: it would put the old name back, pass CT b-P3-2)
+      if (Online.st.session && Online.st.session.sid === sid && Online.uid() === uid && rev === (Online._nameRev || 0) && p.status === 200 && Array.isArray(p.data) && p.data[0]) {
         const nm = String(p.data[0].display_name || '').slice(0, 40);
         if (nm && nm !== Online.st.name) { Online.st.name = nm; Online.save(); Online.emit(); }
       }
       return true;
-    } catch (e) { return false; } finally { Online._syncing = false; }
+    } catch (e) { return false; } finally { Online._syncing = false; if (Online._again) { Online._again = false; Online.syncMine(); } }
   },
 
   // ---- sign-in by email link. The link returns to the game with the session in the URL fragment.
@@ -5554,14 +5559,17 @@ const Online = {
     if (!Online.uid()) return { ok: false, msg: 'Still signing in. Try again in a moment.' }; // the account is not known yet (BX b-6)
     name = String(name || '').trim();
     if (name.length < 3 || name.length > 20 || !/^[A-Za-z0-9 _.-]+$/.test(name)) return { ok: false, msg: 'Use 3–20 letters, digits, spaces, dots, dashes or underscores.' };
-    if (name === Online.st.name) return { ok: true, msg: 'Name saved.' }; // unchanged: nothing to send, and no rule made since applies to it (pass CS b-P4-4)
-    if (/^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
+    if (!/[A-Za-z0-9]/.test(name)) return { ok: false, msg: 'A name needs at least one letter or digit.' }; // (pass CT b-P4-5)
+    // An unchanged name is sent all the same: the name remembered here may be an old one, changed on another device
+    // (pass CT b-P4-1). The server applies no rule to a name that does not change, so the checks below skip it.
+    if (name !== Online.st.name && /^(player-[0-9a-f]{8}|p-[0-9a-f]{16})$/i.test(name)) return { ok: false, msg: 'That form is kept for default names. Choose another name.' }; // the server refuses it (pass BY b-7)
     if (Online.STAFF_RE.test(name) && name !== Online.st.name) return { ok: false, msg: 'That name could be mistaken for the game\'s staff. Choose another name.' }; // (pass CQ b-P3-3)
     try {
       // the changed row comes back, so a request that matched no row (PostgREST answers that with success too) is not
       // reported as saved (pass CB b-L4)
+      Online._nameRev = (Online._nameRev || 0) + 1;
       const uid = Online.uid(), r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', { display_name: name }, { prefer: 'return=representation' });
-      if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online._nameRev = (Online._nameRev || 0) + 1; Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
       if (r.status === 200 || r.status === 204) return { ok: false, msg: 'The name was not saved: the account changed. Check Settings → Online.' };
       if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
       return { ok: false, msg: r.status === 409 ? 'That name is taken, or too close to another player\'s.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
@@ -5783,14 +5791,24 @@ const Online = {
   // b-P4, CS b-P3-1). A tie that cannot be told apart is left unmarked.
   mineAt(rows, k) {
     if (!Online.signedIn()) return -1;
-    const res = Online.results[k], v = res && res.status === 'sent' && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : Online.my[k];
+    const v = Online.bestAt(k);
     if (!v) return -1;
     const me = Online.meName(), c = [];
     rows.forEach((r, i) => { if (r.score === v.score) c.push(i); });
     const named = c.filter((i) => me && rows[i].name.toLowerCase() === me);
     if (named.length === 1) return named[0];
+    // (when the best known here is out of date and another player holds that score at that rank, their row is marked
+    // until the sync answers; a renamed account looks the same from here, so this is accepted: pass CT b-P4-3)
     if (c.length === 1 && c[0] === v.rank - 1) return c[0];
     return -1;
+  },
+  // the player's verified best on board k as far as this page knows: the server's answer to a run sent from here (also
+  // kept when a later run was below it) or my_scores, whichever is higher; my_scores may have been read just before
+  // the server recorded that run (pass CT b-P3-1)
+  bestAt(k) {
+    const res = Online.results[k], my = Online.my[k];
+    const r = res && (res.status === 'sent' || res.status === 'below') && Number.isFinite(res.best) ? { rank: res.rank, score: res.best } : null;
+    return r && my ? (my.score > r.score ? my : r) : r || my || null;
   },
   // the name and the verified bests are read again when a board is shown, at most every 30 s: another device may have
   // renamed the account or set a better score (pass CS b-P3-1, b-P3-4). Never waited for.
@@ -5802,15 +5820,16 @@ const Online = {
   async standing(k, score, force) {
     const rows = await Online.board(k, force), me = Online.meName();
     const out = { top: rows.slice(0, 10).map((r, i) => Object.assign({ rank: i + 1, me: !!me && r.name.toLowerCase() === me }, r)), mine: null, near: [], next: null, would: null, total: rows.length, more: rows.length >= 50 };
-    const res = Online.results[k], my = Online.my[k];
+    const res = Online.results[k], my = Online.bestAt(k);
     const at = Online.mineAt(rows, k);
     for (const t of out.top) t.me = false;
     if (at >= 0 && at < 10) out.top[at].me = true;
     Online.freshen();
     if (at >= 0) out.mine = { rank: at + 1, score: rows[at].score, verified: true };
-    else if (res && res.status === 'sent' && Number.isFinite(res.best)) out.mine = { rank: res.rank || null, score: res.best, verified: true };
-    else if (my) out.mine = { rank: my.rank, score: my.score, verified: true };
+    else if (my) out.mine = { rank: my.rank || null, score: my.score, verified: true };
     const ref = out.mine ? out.mine.score : score;
+    // a run the server refused has no place on the board, and no row or gap is shown for it (passes CS b-P4-2, CT b-P4-2)
+    if (!out.mine && res && res.status === 'rejected') { out.refused = true; return out; }
     if (!Number.isFinite(ref)) return out;
     if (at >= 0) {
       for (let i = Math.max(0, at - 2); i <= Math.min(rows.length - 1, at + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: i === at }, rows[i]));
@@ -5819,7 +5838,7 @@ const Online = {
       // where ref would sit among the rows read (ties: an earlier verified run stays ahead)
       let pos = rows.findIndex((r) => r.score < ref); if (pos < 0) pos = rows.length;
       if (pos < rows.length || !out.more) {
-        if (!out.mine && !(res && res.status === 'rejected')) out.would = pos + 1; // a run the server refused has no place (pass CS b-P4-2)
+        if (!out.mine) out.would = pos + 1;
         for (let i = Math.max(0, pos - 2); i < Math.min(rows.length, pos + 2); i++) out.near.push(Object.assign({ rank: i + 1, me: false }, rows[i]));
         // (not when the verified best is among the rows read but could not be told from a tie: no second row for it, pass CS b-P4-1)
         if (!(out.mine && rows.some((r) => r.score === ref))) out.near.splice(Math.min(2, pos), 0, { rank: out.mine ? out.mine.rank : pos + 1, name: out.mine ? Online.st.name || 'You' : 'This run', score: ref, me: true, run: !out.mine });
@@ -7358,6 +7377,7 @@ const SCREENS = {
       const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('span', { text: k }));
       const st = [];
       if (S.mine && S.mine.verified) st.push(big(S.mine.rank ? '#' + fmtNum(S.mine.rank) : '—', 'Your global rank', 'hl'), big(fmtNum(S.mine.score), 'Your verified best'));
+      else if (S.refused) st.push(big('—', 'This run was not verified, so it has no place here'));
       else if (S.would) st.push(big('#' + fmtNum(S.would), 'This score would place (not verified)'));
       else if (S.more) st.push(big('50+', 'This score would place below the top 50'));
       if (S.next) st.push(big('+' + fmtNum(S.next.gap), `to pass ${S.next.name}`));

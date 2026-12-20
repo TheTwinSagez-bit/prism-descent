@@ -92,6 +92,10 @@ do $$ begin update public.profiles set display_name = 'Modest Dev0n' where id = 
 do $$ declare n text; bad text := ''; begin foreach n in array array['Player 22222222', 'player_22222222', 'PLAYER.2222-2222'] loop
   begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when unique_violation then null; end; end loop;
   insert into r values ('names differing only by separators are taken (CS b-P3-2)' || bad, bad = ''); end $$;
+do $$ declare n text; bad text := ''; begin foreach n in array array['...', '-_-', '. . .'] loop
+  begin update public.profiles set display_name = n where id = auth.uid(); bad := bad || n || ','; exception when check_violation then null; end; end loop;
+  insert into r values ('names need a letter or digit (CT b-P4-5)' || bad, bad = ''); end $$;
+do $$ begin begin update public.profiles set display_name = repeat('admin', 2000) where id = auth.uid(); insert into r values ('an overlong name is refused by the length check (CT b-P4-6)', false); exception when check_violation then insert into r values ('an overlong name is refused by the length check (CT b-P4-6)', sqlerrm not like '%reserved%'); end; end $$;
 do $$ begin begin update public.profiles set display_name = 'PrismDescent fan' where id = auth.uid(); insert into r values ('the game''s name reserved (CQ b-P3-3)', false); exception when check_violation then insert into r values ('the game''s name reserved (CQ b-P3-3)', true); end; end $$;
 do $$ begin begin perform public.name_new_account(auth.uid(), 'Stolen'); insert into r values ('players cannot name accounts', false); exception when insufficient_privilege then insert into r values ('players cannot name accounts', true); end; end $$;
 reset role;
