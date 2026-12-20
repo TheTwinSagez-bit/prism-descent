@@ -87,7 +87,7 @@ Prism Descent is developed in continuous release cycles: audit → prioritise �
 - **Active tasks:**
   - regression pass BP on v1.12.51 (fresh-clone suite + new independent full review of the whole `src/`);
   - v1.13.0, the online Daily Challenge leaderboard (see *Online leaderboard* below), built against a mock backend until the owner sets up hosting. Phases 1–2 (shared scoring `RunSim`, Daily input recording, Node verifier) shipped in v1.12.41; phase 3 (client online layer + mock backend) is next.
-- **Exact next action:** v1.17.7 released after pass CU (not clean: three P2s). Next: regression pass CV on 1.17.7; two consecutive clean passes are needed before v2.0.0. Waiting on the owner: their own sign-in and cross-device check (v2.0.0 needs it). Deferred to the next logic release: the `save.js` daily clamps and legacy migrate, with `submit-run` and `submit-daily` redeployed; `create-account` v9 at the next server change. Another contributor pushes to `main`: fetch and merge before every push.
+- **Exact next action:** v1.17.7 released after pass CU (not clean: three P2s). Next: regression pass CV on 1.17.7; two consecutive clean passes are needed before v2.0.0. The owner's cross-device check is done (2026-12-21: signed in on two devices, same verified scores on both). Deferred to the next logic release: the `save.js` daily clamps and legacy migrate, with `submit-run` and `submit-daily` redeployed. Another contributor pushes to `main`: fetch and merge before every push.
 - **Parallel sessions:** two sessions released v1.12.37 independently on 2026-12-16. Before starting work, `git fetch` and check `main`; before releasing, fetch again and rebase.
 
 ## Plan toward v2.0.0 (owner direction, 2026-12-15)
