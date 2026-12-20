@@ -14,7 +14,7 @@ self.addEventListener('fetch', (e) => {
   if (!asset) return;
   const page = asset === './' || asset === './index.html';
   const key = page ? './index.html' : asset;
-  const cache = caches.open(CACHE);
+  const cache = caches.open(CACHE); cache.catch(() => {}); // storage unavailable: every use below has its own fallback (pass CU a-P4-8)
   const network = fetch(req);
   // Keep writes alive after responding. A storage failure must never discard a good response.
   e.waitUntil(network.then((res) => {

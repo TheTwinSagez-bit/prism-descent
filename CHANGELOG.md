@@ -7,6 +7,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 ### Fixed
 - **Trail length (pass CU a-P4-3):** the trail covers the same stretch of time at any frame rate. It was about 0.4 s long at 144 Hz and 1.9 s at 30 fps. `tests/pacing.js` checks 30, 60 and 144 Hz.
 - **Rainbow themes (pass CU a-P4-4):** the colours change every 50 ms whatever the frame rate, not every third frame.
+- **Smaller items (pass CU a-P4-7, 8, 9):** a screenshot during a lost graphics context reports a failure instead of saving a blank picture; the offline worker no longer logs an unhandled error when storage is unavailable; one debug check is consistent with the others.
 - **Music off (pass CU a-P4-5):** no music voices are created while music is off or at zero volume.
 
 ## [1.17.7] — 2026-12-21 — Account switches, stale ranks, Automatic quality (regression pass CU)

@@ -1527,6 +1527,7 @@ const Render = {
   // world point for a track-space position (absolute coords)
   worldAt(s, x, h) { return Track.world(s, x, h, [0, 0, 0]); },
   screenshot() {
+    if (Render.lost) return null; // a lost graphics context would give a blank picture (pass CU a-P4-9)
     try { Render._render(); return Render.canvas.toDataURL('image/png'); } catch (e) { Log.err(e, 'screenshot'); return null; }
   },
 };

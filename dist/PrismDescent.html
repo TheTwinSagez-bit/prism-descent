@@ -4541,6 +4541,7 @@ const Render = {
   // world point for a track-space position (absolute coords)
   worldAt(s, x, h) { return Track.world(s, x, h, [0, 0, 0]); },
   screenshot() {
+    if (Render.lost) return null; // a lost graphics context would give a blank picture (pass CU a-P4-9)
     try { Render._render(); return Render.canvas.toDataURL('image/png'); } catch (e) { Log.err(e, 'screenshot'); return null; }
   },
 };
@@ -8568,7 +8569,7 @@ const Main = {
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
         let keep = st.s - 30;
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);
-        if (!run.lethal || run.invincible || Main.dbg.invincible) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
+        if (!run.lethal || run.invincible || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
         Track.trim(keep);
       } else if (Main.state === 'dying') {
         Main.deadT += dt; Main.afterRun(st, dt);

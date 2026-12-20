@@ -601,7 +601,7 @@ const Main = {
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
         let keep = st.s - 30;
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);
-        if (!run.lethal || run.invincible || Main.dbg.invincible) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
+        if (!run.lethal || run.invincible || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
         Track.trim(keep);
       } else if (Main.state === 'dying') {
         Main.deadT += dt; Main.afterRun(st, dt);
