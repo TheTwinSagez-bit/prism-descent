@@ -3,6 +3,7 @@
 ## Session 2026-12-19 (continuing)
 - **Regression pass CS on 1.17.3:**
   - Reviewer B: one P2 (account form labels over their inputs on phones, since 1.17.0; the layout test only checked visibility), four P3s (own row marked by a stale name, names differing only by separators, sign-in username shown nowhere, stale verified bests), eleven P4s. The three staff-name matchers agreed on 327,008 names. Fixed in 1.17.4 except three P4s listed in KNOWN_ISSUES.
+  - Reviewer A (game core, all files in full): no P0–P2; four P4s, three fixed in 1.17.4, one (save.js legacy migrate) deferred with the other save.js item to the next logic release.
   - Not clean. Next pass: CT.
 - **Regression pass CR on 1.17.2:**
   - Reviewer A (game core, 15 files in full): no P0–P2; 48/48 live-versus-replay runs matched. Three P4s: two fixed, one (save.js daily clamp) deferred to the next logic release because it would change `SIM_REV`.

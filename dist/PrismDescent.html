@@ -7868,7 +7868,8 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') Main.guardBack(); else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && UI.current !== 'pause') UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
+       else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
@@ -8266,7 +8267,7 @@ const Main = {
     if (Main.lastSkip) { dt = (now - Main.lastRender) / 1000; Main.lastSkip = false; }
     Main.lastRender = now; Main.frameNo = (Main.frameNo || 0) + 1; // frames simulated (tests wait on it)
     dt = Math.min(dt, 0.1); // clamp long stalls
-    try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30) { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } }
+    try { Main.update(dt); } catch (e) { Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
     Main.measure(dt);
   },
   measure(dt) {
@@ -8363,6 +8364,7 @@ const Main = {
           const s0 = st.s, roofBot = auto && Main.autopilot === 'roof'; // test hook: ride rooftop routes
           if (roofBot && Bot.wantJump(st, run.P)) { Physics.requestJump(st); if (run.rec) run.rec.jump = true; }
           let sv = auto ? Bot.steer(st, run.P, roofBot) : xt != null ? Physics.aimSteer(st, run.P, xt, Input.cfg.touchSens, opts.sens) : steer;
+          if (!Number.isFinite(sv)) sv = 0; // every mode, not only recorded ones: a NaN steer broke a Zen run for good (pass CS a-F1)
           if (run.rec) sv = Main.record(run, sv, opts); // a ranked run: the physics gets exactly what is recorded
           Main.ev.length = 0; Main.fxq.length = 0; // nothing left over from a step an exception cut short (pass BH)
           const air0 = run.airTime; // grows on any landing in this step, even one the sphere leaves again before it ends
