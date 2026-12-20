@@ -4,6 +4,10 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.8] — 2026-12-21 — Frame-rate-independent trail and colours
+
+The remaining small items of pass CU. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`). The owner's cross-device check is done (two devices, the same verified scores).
+
 ### Fixed
 - **Trail length (pass CU a-P4-3):** the trail covers the same stretch of time at any frame rate. It was about 0.4 s long at 144 Hz and 1.9 s at 30 fps. `tests/pacing.js` checks 30, 60 and 144 Hz.
 - **Rainbow themes (pass CU a-P4-4):** the colours change every 50 ms whatever the frame rate, not every third frame.
