@@ -4,6 +4,10 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### Fixed
+- **Screen readers:** the tab rows on Online leaderboards, Records, Achievements and the account screen, and the track segment picker, now have names (pass CT b-P4-11).
+- **Standalone download offline:** the "Download standalone HTML" button says it needs a connection instead of starting a download that fails (pass CT a-F4).
+
 ## [1.17.6] — 2026-12-20 — Frame limiter on coarse timers (regression pass CT)
 
 Regression pass CT on 1.17.5: reviewer A (game core; every file in scope read in full) found one P2 and one P3, both in frame pacing, and five P4s. Reviewer B (UI, online, server; every file in scope read in full except README.md) found no P0–P2, two P3s and eleven P4s. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

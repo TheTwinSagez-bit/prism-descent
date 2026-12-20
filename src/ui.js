@@ -520,10 +520,12 @@ const W = {
     return wrap;
   },
   field(label, ctl) {
-    if (ctl.getAttribute('role') === 'group') ctl.setAttribute('aria-label', label);
+    // (a control that wraps its group, as the segment picker, is named on the group inside: pass CT b-P4-11)
+    const grp = ctl.getAttribute('role') === 'group' ? ctl : ctl.querySelector('[role="group"]');
+    if (grp) grp.setAttribute('aria-label', label);
     return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
   },
-  tabs(names, cur, onPick) { return W.seg(names, cur, onPick); },
+  tabs(names, cur, onPick, label) { const t = W.seg(names, cur, onPick); if (label) t.setAttribute('aria-label', label); return t; },
   segPicker(list, onChange) {
     // grouped by family, in a scrollable box (39 segment types)
     const FAMS = [['flow', 'Flow'], ['turn', 'Turns'], ['speed', 'Speed'], ['narrow', 'Narrow'], ['wave', 'Waves'], ['drop', 'Drops'], ['field', 'Obstacle fields'], ['branch', 'Branches'], ['air', 'Jumps'], ['moving', 'Moving'], ['floor', 'Floors'], ['tunnel', 'Tunnels']];
@@ -750,7 +752,7 @@ const SCREENS = {
     const list = ACH.filter((a) => filter === 'all' || (filter === 'got' ? got[a[0]] : !got[a[0]]));
     return UI.wide('Achievements',
       el('div', { class: 'row' }, el('b', { text: `${comp.n} / ${comp.total} unlocked (${Math.round(comp.pct * 100)}%)` }), el('div', { class: 'spacer' }),
-        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v }))),
+        W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v }), 'Show achievements')),
       el('div', { class: 'bar', style: { margin: '10px 0 14px' } }, el('i', { style: { width: comp.pct * 100 + '%' } })),
       el('div', { class: 'list' }, list.map((a) => {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
@@ -828,7 +830,7 @@ const SCREENS = {
         if (r.ok) { Sound.play('record'); if (UI.ret) setTimeout(() => { if (UI.current === 'account' && UI.ret) UI.back(); }, 900); }
       };
       const submit = el('button', { class: 'btn primary', id: 'acct-submit', type: 'submit' }, mode === 'create' ? 'Create account' : 'Sign in');
-      const kids = [W.tabs([['signin', 'Sign in'], ['create', 'Create account']], mode, (m) => { mode = m; fill(); }),
+      const kids = [W.tabs([['signin', 'Sign in'], ['create', 'Create account']], mode, (m) => { mode = m; fill(); }, 'Account'),
         el('form', { class: 'acct-form', onsubmit: (e) => { e.preventDefault(); e.stopPropagation(); go(); } },
           el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Username' }), user),
           el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Password' }), pw),
@@ -915,7 +917,7 @@ const SCREENS = {
     return UI.wide('Online leaderboards',
       el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k }))),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
@@ -958,7 +960,7 @@ const SCREENS = {
     return UI.wide('Records on this device',
       el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k }))),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k }), 'Mode')),
       cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
@@ -1081,7 +1083,7 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html' }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
+          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)

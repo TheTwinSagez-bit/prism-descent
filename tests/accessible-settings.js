@@ -32,6 +32,12 @@ const path = require('path');
       change(document.querySelector('[aria-label="Render distance"]'), 200);
       const pressed = quality.querySelectorAll('[aria-pressed=true]');
       if (pressed.length !== 1 || pressed[0].textContent !== 'Custom') throw Error('Stale quality preset');
+      // every button group on these screens has a name (pass CT b-P4-11)
+      for (const screen of ['achievements', 'boards', 'modes', 'settings']) {
+        UI.show(screen);
+        for (const g of document.querySelectorAll('.screen [role=group], #ui [role=group]'))
+          if (!g.getAttribute('aria-label')) throw Error('Unnamed group on ' + screen + ': ' + g.textContent.slice(0, 40));
+      }
       UI.show('modes');
       verify();
       const max = document.querySelector('[aria-label="Maximum speed"]');
