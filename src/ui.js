@@ -984,7 +984,7 @@ const SCREENS = {
     }); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
-        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
+        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Main.resetAutoTier(); } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
       });
       presetSeg.id = 'gfx-preset';

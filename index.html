@@ -7196,7 +7196,7 @@ const SCREENS = {
     }); };
     if (tab === 'graphics') {
       const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
-        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Render.autoScale = 1; Main.autoTier = null; } // Automatic starts again from its first tier
+        G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Main.resetAutoTier(); } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
       });
       presetSeg.id = 'gfx-preset';
@@ -8029,7 +8029,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -8389,7 +8389,7 @@ const Main = {
     Main.last = Main.lastRender = now;
     Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
-    try { Main.update(dt); } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
+    try { Main.update(dt); Main.crashCount = 0; } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
     Main.measure(dt);
   },
   measure(dt) {
@@ -8401,16 +8401,35 @@ const Main = {
     if (Main.perfT >= 2.5) {
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
       const target = 1 / Math.min(lim || 60, 60); // a 30 fps cap is not "slow"; a cap above the display's refresh is not a target (pass CT a-F2)
+      Main.perfAcc = Main.perfN = Main.perfT = 0;
+      // Each step down is judged by the next window. A cadence that did not get faster is the display's or the
+      // browser's (30 fps in Low Power Mode, a 40 Hz screen, an energy saver), not the game's load: the step is undone
+      // and the ladder holds, trying again after 30 s, then 60, 120 and at most 240 s (pass CU a-P2-1). A hold ends
+      // early when frames get 15 % slower (more load) or reach the target.
+      const t = Main.autoTry; Main.autoTry = null;
+      if (t && avg > t.avg * 0.92) {
+        const tierChanged = Main.autoTier !== t.tier;
+        Main.autoTier = t.tier; Render.autoScale = t.scale;
+        if (tierChanged) Main.applySettings(); else Render.resize();
+        Main.autoBack = Math.min(8, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
+        Main.autoHold = t.avg; Main.autoWait = 12 * Main.autoBack; Main.autoFast = 0;
+        return;
+      }
+      if (t) Main.autoBack = 0; // the step helped: the load is the game's
+      if (Main.autoHold) {
+        if (avg > Main.autoHold * 1.15 || avg < target * 1.05 || --Main.autoWait <= 0) Main.autoHold = 0;
+        else return;
+      }
       if (avg > target * 1.25) {
         Main.autoFast = 0;
-        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
-        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
+        const before = { avg, scale: Render.autoScale, tier: Main.autoTier };
+        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); Main.autoTry = before; }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); Main.autoTry = before; } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
         if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
         else if (++Main.autoFast >= 6 && Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
       } else Main.autoFast = 0;
-      Main.perfAcc = Main.perfN = Main.perfT = 0;
     }
   },
   update(dt) {

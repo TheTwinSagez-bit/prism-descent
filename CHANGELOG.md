@@ -5,6 +5,8 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 ## [Unreleased]
 
 ### Fixed
+- **Automatic quality on 30–45 fps screens (P2, pass CU a-P2-1):** with no FPS limit, Automatic judged every frame against 60 fps. A device whose screen or browser holds frames at 30–45 per second (iOS Low Power Mode, energy savers, 40/45/48 Hz display modes) was stepped down to Ultra Low at 60 % resolution within about 30 s, for no gain, and never climbed back. Each step down is now judged by the next 2.5 s: if frames did not get at least 8 % faster, the step is undone and the ladder holds (trying again after 30 s, then up to every 4 minutes). `tests/pacing.js` checks that zero-cost frames at 30, 40 and 45 per second keep full quality, and that frames whose cost falls with resolution still step down. Synthetic timestamps in Chromium; no real device measured.
+- **Error screen:** sporadic errors spread over a long session no longer add up to the fatal error screen; it needs 30 failed frames in a row (pass CU a-P4-1).
 - **Screen readers:** the tab rows on Online leaderboards, Records, Achievements and the account screen, and the track segment picker, now have names (pass CT b-P4-11).
 - **Standalone download offline:** the "Download standalone HTML" button says it needs a connection instead of starting a download that fails (pass CT a-F4).
 
