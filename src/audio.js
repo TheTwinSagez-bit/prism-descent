@@ -148,7 +148,8 @@ const Music = {
     if (!Sound.ok || Sound.ctx.state !== 'running') return;
     const ctx = Sound.ctx;
     if (Music.next < ctx.currentTime - 0.5) Music.next = ctx.currentTime + 0.05;
-    while (Music.next < ctx.currentTime + 0.15) { Music._note(Music.next); const bpm = Music.mood === 'menu' ? 84 : 118 + Music.intensity * 26; Music.next += 60 / bpm / 4; Music.step++; }
+    const c = Sound.cfg, silent = c && (!c.musicOn || !(c.music > 0)); // off or at zero: the beat keeps time, no voices are made (pass CU a-P4-5)
+    while (Music.next < ctx.currentTime + 0.15) { if (!silent) Music._note(Music.next); const bpm = Music.mood === 'menu' ? 84 : 118 + Music.intensity * 26; Music.next += 60 / bpm / 4; Music.step++; }
   },
   _voice(type, f, t, dur, vol, cutoff) {
     const ctx = Sound.ctx, o = ctx.createOscillator(), g = ctx.createGain(), fl = ctx.createBiquadFilter();

@@ -4,6 +4,11 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### Fixed
+- **Trail length (pass CU a-P4-3):** the trail covers the same stretch of time at any frame rate. It was about 0.4 s long at 144 Hz and 1.9 s at 30 fps. `tests/pacing.js` checks 30, 60 and 144 Hz.
+- **Rainbow themes (pass CU a-P4-4):** the colours change every 50 ms whatever the frame rate, not every third frame.
+- **Music off (pass CU a-P4-5):** no music voices are created while music is off or at zero volume.
+
 ## [1.17.7] — 2026-12-21 — Account switches, stale ranks, Automatic quality (regression pass CU)
 
 Regression pass CU on 1.17.6: reviewer A (game core) found one P2 and ten P4s; reviewer B (UI, online, server) found two P2s, three P3s and nine P4s. No P0 or P1. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

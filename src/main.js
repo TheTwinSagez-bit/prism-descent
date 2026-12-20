@@ -500,7 +500,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.frameN % 3 === 0 && !(Main.state === 'paused' && UI.current === 'pause')) Main.refreshColors(); // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= 0.05 && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms whatever the frame rate (pass CU a-P4-4) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };

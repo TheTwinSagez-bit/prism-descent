@@ -71,6 +71,14 @@ const assert = require('assert/strict');
     console.log({ auto });
     for (const k of ['hz30', 'hz40', 'hz45']) assert(auto[k].tier === auto[k].tier0 && auto[k].scale >= 0.99, `Automatic quality fell at a steady ${k}: ` + JSON.stringify(auto[k]));
     assert(auto.load.scale < 0.9 && auto.load.tier === auto.load.tier0, 'Automatic quality must still step down under real load: ' + JSON.stringify(auto.load));
+    // the trail covers the same stretch of time at any frame rate (pass CU a-P4-3): a sphere moving 30 units a second
+    const trail = await page.evaluate(() => [30, 60, 144].map((hz) => {
+      Render.resetTrail(); const R = Render.R, st = { vs: 30 };
+      for (let i = 1; i <= hz * 3; i++) Render._updTrail(st, 0, 0, -30 * i / hz, 1, 0, 0, 1 / hz, true);
+      return { hz, n: R.n, length: +Math.abs(R.pts[(R.n - 1) * 3 + 2] - R.pts[2]).toFixed(2) };
+    }));
+    console.log({ trail });
+    for (const t of trail) assert(Math.abs(t.length - trail[1].length) <= trail[1].length * 0.08, 'trail length depends on frame rate: ' + JSON.stringify(trail));
     for (const { hz, limit, frames, elapsed } of counts) {
       assert(Math.abs(frames - Math.min(hz, limit || hz) * 5) <= 1);
       assert(Math.abs(elapsed - 5) < 0.04);

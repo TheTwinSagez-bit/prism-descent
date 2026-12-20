@@ -660,7 +660,7 @@ const Render = {
     R.mesh.frustumCulled = false;
     Render.scene.add(R.mesh);
   },
-  resetTrail() { Render.R.n = 0; },
+  resetTrail() { Render.R.n = 0; Render.R.ptAcc = 0; },
 
   // ------------------------------------------------------------------ particles
   _buildParticles() {
@@ -1478,11 +1478,21 @@ const Render = {
     const style = Render.trailStyle || 'ribbon';
     R.mesh.visible = show && style !== 'none';
     if (!R.mesh.visible) { R.n = 0; return; }
-    // push a new point every frame (shift older); not while time is frozen, or the trail collapses onto the sphere (pass Z)
+    // not while time is frozen (dt 0), or the trail collapses onto the sphere (pass Z)
     const N = R.N;
-    if (dt > 0 || R.n === 0) {
+    // one point per 1/60 s of game time (the trail was 0.4 s long at 144 Hz and 1.9 s at 30 fps: pass CU a-P4-3); several
+    // when a frame covers more than one, the newest at the sphere
+    R.ptAcc = (R.ptAcc || 0) + Math.max(0, dt);
+    let np = Math.floor(R.ptAcc * 60); R.ptAcc -= np / 60; np = Math.min(np, 4);
+    if (R.n === 0) np = Math.max(np, 1);
+    const hy = by - PHYS.R * 0.6;
+    if (np === 0 && dt > 0) { R.pts[0] = bx; R.pts[1] = hy; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz; } // between points the head follows the sphere
+    // several points in one long frame are spread from the last head to the sphere, not stacked
+    const hx0 = R.n ? R.pts[0] : bx, hy0 = R.n ? R.pts[1] : hy, hz0 = R.n ? R.pts[2] : bz;
+    for (let m = 1; m <= np; m++) {
+      const f = m / np;
       R.pts.copyWithin(3, 0, (N - 1) * 3); R.rights.copyWithin(3, 0, (N - 1) * 3);
-      R.pts[0] = bx; R.pts[1] = by - PHYS.R * 0.6; R.pts[2] = bz; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
+      R.pts[0] = hx0 + (bx - hx0) * f; R.pts[1] = hy0 + (hy - hy0) * f; R.pts[2] = hz0 + (bz - hz0) * f; R.rights[0] = rx; R.rights[1] = ry; R.rights[2] = rz;
       R.n = Math.min(N, R.n + 1);
     }
     const pos = R.mesh.geometry.attributes.position.array;
