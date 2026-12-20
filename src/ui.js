@@ -880,6 +880,13 @@ const SCREENS = {
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));
   },
+  // many tabs on a phone: one row that scrolls sideways, opened at the chosen tab, instead of filling the first screen
+  // (pass CS b-P4-8); wider screens wrap as before
+  tabStrip(seg) {
+    seg.classList.add('tabstrip');
+    requestAnimationFrame(() => { const on = seg.querySelector('.on'); if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2); });
+    return seg;
+  },
   // one online board (top 50), with the player's own verified best
   onlineBoard(day) {
     const box = el('div', { class: 'online-board' });
@@ -908,7 +915,7 @@ const SCREENS = {
     return UI.wide('Online leaderboards',
       el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
-      W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k })),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k }))),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
@@ -951,7 +958,7 @@ const SCREENS = {
     return UI.wide('Records on this device',
       el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
-      W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k })),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k }))),
       cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),

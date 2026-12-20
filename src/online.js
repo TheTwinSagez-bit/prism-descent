@@ -242,6 +242,7 @@ const Online = {
 
   // ---- username accounts (1.17): created by the create-account Edge Function (no e-mail address; the sign-in name maps
   // to an address on a reserved, undeliverable domain), then signed in with Supabase Auth's password grant
+  QUEUE_CHARS: 1500000,
   USER_RE: /^[A-Za-z0-9_-]{3,20}$/,
   // names that could pass for the game's staff or developer: the server refuses them (pass CQ b-P3-3; server/handler.js)
   // folded as server/handler.js staffFold: separators removed, a trailing number dropped, look-alike digits read as letters
@@ -516,6 +517,10 @@ const Online = {
     else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
        Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
     else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online.results[K] = { status: 'queued', run: score }; }
+    // waiting runs share this site's storage with the save: together they keep under about 1.5 million characters. The
+    // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
+    { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
+      while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => a.at - b.at)[0]; if (!old) break; Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
     Online.st.queue = Online.st.queue.filter(Online.fresh);
     Online.save(); Online.emit(); Online.flush();
     return true;

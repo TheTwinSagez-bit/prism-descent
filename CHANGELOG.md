@@ -4,6 +4,10 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### Fixed
+- **Phones 320–560 px wide:** the board tabs on Online leaderboards and Records are one row that scrolls sideways and opens at the chosen tab, instead of filling the first screen. A long screen title wraps beside Back instead of running under it (pass CS b-P4-8).
+- **Waiting runs:** runs waiting to be sent keep under about 1.5 million characters of storage in total; the oldest waiting run is dropped first (pass CS b-P4-10).
+
 ## [1.17.5] — 2026-12-20 — Game-core fixes from pass CS
 
 1.17.4 was published from the shared `main` together with another contributor's gameplay, audio, HUD and offline changes. This release adds the three game-core fixes from pass CS that were not in it. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

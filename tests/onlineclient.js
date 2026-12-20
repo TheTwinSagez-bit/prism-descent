@@ -745,6 +745,12 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     await U.O.deleteAccount(); hook = null; for (const t of tabs) t.listeners = {};
   }
 
+  // pass CS b-P4-10: waiting guest runs keep under the size cap; the oldest goes first, never the newest
+  { const G = tab('http://localhost:8000/index.html?online=local'); G.O.QUEUE_CHARS = 250;
+    const mk = (mode, n) => ({ mode, day: today(), seed: 'ABCDEFGH', competitive: true, rec: { inputs: ['*D3'].concat(new Array(n).fill('A')), full: false } });
+    G.O.submit(mk('classic', 100), 5); await new Promise((r) => setTimeout(r, 5)); G.O.submit(mk('hardcore', 100), 6); await new Promise((r) => setTimeout(r, 5)); G.O.submit(mk('rooftop', 100), 7);
+    const left = G.O.st.queue.map((x) => x.board);
+    ok(JSON.stringify(left) === JSON.stringify(['hardcore', 'rooftop']) && !G.O.results.classic && G.O.results.rooftop.status === 'queued', 'waiting runs are capped in size, oldest first: ' + JSON.stringify(left)); }
   finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
