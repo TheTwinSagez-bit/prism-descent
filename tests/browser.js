@@ -3202,7 +3202,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           const xs = (await st()).x; const xt = await p.evaluate((f) => Render.touchTarget(Main.run.st, f), fj);
           await touch('touchStart', [[fj, cy]]); await p.waitForTimeout(80); const sj0 = await st();
           if (!sj0.gr || !sj0.alive) { await touch('touchEnd', []); continue; }
-          await swipe(fj, cy, cy - D * 1.4); const sj1 = await st(); await p.waitForTimeout(220); const sj2 = await st();
+          await swipe(fj, cy, cy - D * 1.4); const sj1 = await st(); await p.waitForTimeout(220); let sj2 = await st();
+          // a loaded runner can run no frame at all in those 220 ms (the sphere had not moved and the jump was still buffered:
+          // CI run of 1.17.7): the jump is waited for up to 1.2 s of wall time, as the movement below; still exactly one hop
+          for (let i = 0; i < 10 && sj2.hops === sj0.hops && sj2.x === sj0.x; i++) { await p.waitForTimeout(100); sj2 = await st(); }
           const dir = Math.abs(xt - xs) > 0.6 ? Math.sign(xt - xs) : 0;
           // movement is judged over up to 1.2 s of wall time, not a fixed 220 ms: under CPU load the
           // page runs fewer frames, and the check is that steering continues, not how fast (pass BP flake)
