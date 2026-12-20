@@ -4,6 +4,17 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.5] — 2026-12-20 — Game-core fixes from pass CS
+
+1.17.4 was published from the shared `main` together with another contributor's gameplay, audio, HUD and offline changes. This release adds the three game-core fixes from pass CS that were not in it. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Game core (reviewer A: no P0–P2, four P4s; 48 recorded runs and 1,248,272 steps re-played with no mismatch):**
+  - A non-finite steering value is treated as straight ahead in every mode, not only recorded ones.
+  - The error screen is shown once, so its buttons can be clicked with a mouse.
+  - The back gesture on a screen opened from the pause menu returns to the pause menu.
+  - Deferred to the next logic release: a hand-edited legacy save with a non-object `settings` (it is recovered, with a raw error text on import).
+
 ## [1.17.4] — 2026-12-19 — Account form on phones, own-row marking (regression pass CS)
 
 Regression pass CS on 1.17.3: reviewer B (UI, online, server; every file in scope read in full) found one P2, four P3s and eleven P4s. Reviewer A (game core) found no P0–P2. The pass is not clean, so the count starts again. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
@@ -31,11 +42,6 @@ Regression pass CS on 1.17.3: reviewer B (UI, online, server; every file in scop
   - A refused account request that is not about the password is a logged server error, not "bad password".
   - The results screen is shown even if the online send throws.
   - `tools/live-check.js` deletes its account if it crashes; `tools/public-check.js` runs without a proxy.
-- **Game core (reviewer A: no P0–P2, four P4s; 48 recorded runs and 1,248,272 steps re-played with no mismatch):**
-  - A non-finite steering value is treated as straight ahead in every mode, not only recorded ones.
-  - The error screen is shown once, so its buttons can be clicked with a mouse.
-  - The back gesture on a screen opened from the pause menu returns to the pause menu.
-  - Deferred to the next logic release: a hand-edited legacy save with a non-object `settings` (it is recovered, with a raw error text on import).
 
 ### Not changed (listed in KNOWN_ISSUES.md)
 - A crash between creating an account and naming it can leave a username taken (P4, plausible).
