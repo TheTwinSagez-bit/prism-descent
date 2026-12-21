@@ -39,7 +39,7 @@ CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull reque
 | Combo HUD | `node tests/combo.js` | the combo timer on the HUD |
 | Frame pacing | `node tests/pacing.js` | the frame limiter with synthetic timestamps: exact, whole-millisecond and jittered, at 60, 120, 144 and 59.94 Hz; no frame may be dropped. Synthetic only, not a real-device measurement |
 | Camera | `node tests/camera.js` | the chase camera stays in step with the fixed physics steps |
-| Live check (manual) | `node tools/live-check.js` | the live Supabase project end to end with a throwaway account that it deletes afterwards (not part of `run-all.sh`) |
+| Live check (manual) | `node tools/live-check.js` | the live Supabase project end to end with a throwaway account that it deletes afterwards, including revived runs on ranked and unranked boards (2.1.0; 56 checks; not part of `run-all.sh`) |
 | Public check (manual) | `node tools/public-check.js` | the published GitHub Pages build in Chromium: version, online screens, sign-in errors (not part of `run-all.sh`) |
 
 Screenshots from the browser suite are written to `.shots/` (ignored by git).

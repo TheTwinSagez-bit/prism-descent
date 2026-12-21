@@ -219,6 +219,9 @@ Out of scope unless stability allows: engine-level changes (loops, gravity flips
 ## Releases after that
 Taken from PRODUCT_BACKLOG.md (grind rails, photo mode, audio layers, the course editor beyond codes, and v2.0 candidates).
 
+## 2.1.0 (owner request, 2026-12-21)
+Released: Ranked / Unranked switch, revives (1 ranked, 3 unranked; shards or a rewarded ad), shard wallet, and ads adapter with mobile banner slots. The owner allowed ads for these features only. No ad network is connected yet; it needs the owner's own account (for example CrazyGames or Poki) and a build that calls `Ads.use(provider)`. Never show a placeholder or fake ad.
+
 ## Continuation steps for a new session
 1. `cd /home/user/prism-descent` (or clone `TheTwinSagez-bit/prism-descent`) and run `git pull`.
 2. Read CLAUDE.md, this file, SESSION_PROGRESS.md and KNOWN_ISSUES.md.

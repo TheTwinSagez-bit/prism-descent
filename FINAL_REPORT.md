@@ -85,3 +85,7 @@ No P0, P1 or P2 defect is known. Open P3/P4 items are listed in KNOWN_ISSUES.md;
 - Source: `src/` (classic scripts, one global scope); build: `node tools/build.js`; tests: `bash tests/run-all.sh` (TESTING.md).
 - Server: `server/` and `server/supabase/` (migrations, Edge Functions); setup and deployment history in `server/supabase/README.md`; design in ONLINE_LEADERBOARD.md.
 - History: CHANGELOG.md, RELEASE_HISTORY.md, SESSION_PROGRESS.md; open items: KNOWN_ISSUES.md, ROADMAP.md, PRODUCT_BACKLOG.md.
+
+## Addendum: 2.1.0 (2026-12-21)
+
+2.1.0 adds the owner's requested Ranked / Unranked switch, with unranked runs kept on their own online boards (`u-` boards). It also adds revives: one on ranked runs and up to three on unranked runs, paid with shards from a new wallet or with a rewarded ad. Finally, it adds an ads adapter with mobile banner slots on menus, pause and results. No ad network is connected, so no ad is shown and the ad revive button is hidden. The server re-plays revived runs and refuses any revive over the limit. Verification: fresh-clone full suite, CI 4/4, public check 13/13 and live check 56/56 (details in RELEASE_HISTORY.md). Not verified: any real ad provider (none is connected), and any physical phone.

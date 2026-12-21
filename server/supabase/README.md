@@ -24,6 +24,12 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 2.1.0 (2026-12-21)
+- Migration `unranked_boards` applied (`mode_scores_board_check` now also allows the `u-` boards).
+- `submit-run` deployed as version 3 and `submit-daily` as version 5, `verify_jwt` on. Both import `game.mjs` pinned to the 2.1.0 commit `a790cc6f20e3a71186a8e7c2ab9a93b6b24ff9d5` (sha256 `76168866da85ad7f677a954987d5f2dc249242963a4d6e85e79bc70f25e85d5a`, checked byte-identical to the build), plus the current `_shared/serve.ts` and `_shared/handler.mjs` (both checked byte-identical at that commit).
+- `create-account` and `delete-account` are unchanged.
+- `tools/live-check.js` passed 56/56 after deployment, including revived unranked Classic (3 revives) and unranked Daily (2), ranked Hardcore (1), and refusals of 3 revives on a ranked board and of 2 on the ranked Daily.
+
 ### 1.17.8 (2026-12-21)
 - `create-account` deployed as version 10, pinned to the 1.17.8 commit `7705900` (the three shared files compared byte for byte with the tested ones; `verify_jwt` off as before). It now refuses default-name look-alikes itself. `tools/live-check.js` passed 47/47 before and after.
 - `submit-run`, `submit-daily` and `delete-account` are unchanged (their code did not change).

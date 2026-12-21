@@ -49,3 +49,7 @@ The table above stops at 1.16.0. From 1.16.1 to 1.17.10 the per-release results 
 | Touch simulation / finger gestures | 6 / 6, 11 / 11 |
 | Live check (live project) / public check (published site) | see FINAL_REPORT.md |
 | Open P0 / P1 / P2 defects | 0 / 0 / 0 |
+
+## 2.1.0 (2026-12-21)
+
+Release commit `a790cc6`, run from a fresh clone with `bash tests/run-all.sh` (Deno included): unit 85/85, touch simulation 6/6, finger gestures 11/11, replay 56/56, score 57/57, server verifier 61/61, online mock 65/65, online client 132/132, two-tab races 25/25, Supabase package 43/43, Supabase SQL 65/65, browser E2E 136/136, layout 734/734, deployment 12/12, and reachability, tunnels and stress with 0 failures. CI 4/4 green. Public check 13/13; live check 56/56.

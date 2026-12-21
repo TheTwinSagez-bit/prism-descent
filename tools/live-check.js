@@ -127,6 +127,45 @@ const my = req('POST', '/rest/v1/rpc/my_scores', {}, A);
 ok(my.status === 200 && M.every((m) => my.data.some((r) => r.board === m.board && r.score === m.rec.score)) && my.data.some((r) => r.board === DAY),
   'my_scores (another device signing in sees them): ' + JSON.stringify(my.data));
 ok(req('POST', '/rest/v1/rpc/my_scores', {}, { apikey: PK }).status >= 400, 'my_scores needs a session');
+// revives and unranked boards (2.1): a run revived the way the game does it, on the unranked boards (up to three revives)
+// and the ranked ones (one); the server refuses a revive over the limit
+function reviveRun(mode, seed, unranked, revives) {
+  const run = G.createRun(mode, JSON.parse(JSON.stringify(S)), mode === 'daily' ? null : seed, { day: DAY, unranked });
+  run.rec = { inputs: [], jump: false, sq: -1, cf: -1, full: false };
+  const st = run.st, ev = [], fx = [], rng = G.RNG('lv-' + seed), opts = { lethal: run.lethal, invincible: false, sens: 1 };
+  let done = 0;
+  for (let i = 0; i < 120 * 70; i++) {
+    if (!st.alive) {
+      if (done >= revives) break;
+      st.vh -= 30; st.h -= 5; st.s += 7; st.spin += 3; G.Physics.collapse(st, st.t + 2.5); // the crash animation, as main.js runs it
+      G.RunRec.revive(run); if (!G.RunSim.revive(run)) break; done++;
+    }
+    const off = (i % 2400) > 2000;
+    if (!off && G.Bot.wantJump(st, run.P)) { G.Physics.requestJump(st); run.rec.jump = true; }
+    const sv = G.RunRec.record(run, off ? 1 : G.Bot.steer(st, run.P, true) + (rng.next() - 0.5) * 0.3, opts);
+    G.RunSim.step(run, sv, opts, ev, fx); fx.length = 0;
+    G.Track.ensure(st.s + 260); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+  }
+  G.RunSim.clock(run);
+  return { inputs: run.rec.inputs.join(''), score: G.Scoring.score(run), revives: run.revives };
+}
+const RV = [
+  { mode: 'classic', unranked: true, n: 3, board: 'u-classic', rec: reviveRun('classic', SEED, true, 3) },
+  { mode: 'daily', unranked: true, n: 2, board: 'u-' + DAY, rec: reviveRun('daily', SEED, true, 2) },
+  { mode: 'hardcore', unranked: false, n: 1, board: 'hardcore', rec: reviveRun('hardcore', SEED, false, 1) },
+];
+for (const m of RV) {
+  const body = { mode: m.mode, seed: m.mode === 'daily' ? undefined : SEED, day: DAY, gen: R.gen, sim: SIM, version: R.version, inputs: m.rec.inputs, clientScore: m.rec.score, unranked: m.unranked };
+  x = req('POST', '/functions/v1/submit-run', body, A);
+  ok(m.rec.revives === m.n && x.status === 200 && x.data.board === m.board && x.data.score === m.rec.score && x.data.flagged === false,
+    m.board + ': run with ' + m.rec.revives + ' revive(s) verified ' + JSON.stringify(x.data) + ' (here ' + m.rec.score + ')');
+  const mb = req('GET', '/rest/v1/mode_board?board=eq.' + m.board + '&gen=eq.' + R.gen + '&order=score.desc&limit=50&select=display_name,score', undefined, { apikey: PK });
+  ok(mb.status === 200 && mb.data.some((r) => r.score === m.rec.score), m.board + ': guest board shows it');
+}
+x = req('POST', '/functions/v1/submit-run', { mode: 'classic', seed: SEED, gen: R.gen, sim: SIM, version: R.version, inputs: RV[0].rec.inputs, clientScore: RV[0].rec.score }, A);
+ok(x.status === 422, 'three revives refused on the ranked board: ' + x.status);
+x = req('POST', '/functions/v1/submit-daily', { day: DAY, gen: R.gen, sim: SIM, version: R.version, inputs: RV[1].rec.inputs, clientScore: RV[1].rec.score }, A);
+ok(x.status === 422, 'two revives refused on the ranked Daily: ' + x.status);
 // own profile: read and rename
 const p = req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub + '&select=display_name', { display_name: 'E2E Check' }, Object.assign({ prefer: 'return=representation' }, A));
 ok(p.status === 200 && p.data[0] && p.data[0].display_name === 'E2E Check', 'rename own profile: ' + JSON.stringify(p.data));
@@ -145,5 +184,7 @@ const b2 = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&select=displa
 ok(b2.status === 200 && !b2.data.some((r) => r.display_name === 'E2E Check'), 'scores gone from the board after deletion');
 const b3 = req('GET', '/rest/v1/mode_board?board=eq.classic&select=display_name', undefined, { apikey: PK });
 ok(b3.status === 200 && !b3.data.some((r) => r.display_name === 'E2E Check'), 'mode scores gone after deletion');
+const b4 = req('GET', '/rest/v1/mode_board?board=eq.u-classic&select=display_name', undefined, { apikey: PK });
+ok(b4.status === 200 && !b4.data.some((r) => r.display_name === 'E2E Check'), 'unranked scores gone after deletion');
 console.log(`live-check: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
