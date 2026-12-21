@@ -56,9 +56,10 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
     const me = await who(auth); if (!me) return err(401, 'not signed in');
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
-    if (b.mode == null || b.mode === 'daily') return submitDaily(auth, bodyText, me);
+    // a ranked Daily run has its own table; an unranked one (2.1) goes on an unranked mode board
+    if ((b.mode == null || b.mode === 'daily') && b.unranked !== true) return submitDaily(auth, bodyText, me);
     if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
-    const v = verifyRun({ mode: b.mode, seed: b.seed, tt: b.tt, week: b.week, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore }, now());
+    const v = verifyRun({ mode: b.mode, seed: b.seed, tt: b.tt, week: b.week, day: b.day, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore, unranked: b.unranked === true }, now());
     if (!v.ok && v.reason === 'update') return { status: 409, body: { error: 'update', message: 'the leaderboard runs another game version', version: v.version } };
     if (!v.ok) return err(422, v.reason);
     const r = await store.recordMode({ user_id: me.id, board: v.board, gen: String(b.gen), score: v.score, dist: v.dist, time_s: v.time, seed: v.seed,

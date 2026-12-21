@@ -37,6 +37,7 @@ const UI = {
     const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
     UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
+    if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -87,6 +88,7 @@ const UI = {
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
+    if (c === 'revive' || Main.state === 'revive') { Main.declineRevive(); return; } // no thanks: on to the results
     if (c === 'tutorial') { UI.show('menu'); return; }
     if (Main.state === 'over') { Main.quitToMenu(); return; } // never a menu over a finished run (pass CP b-F4)
     if (c && c !== 'menu' && Main.state !== 'playing') UI.show('menu');
@@ -311,7 +313,7 @@ const UI = {
     UI._set('score', H.score, fmtNum(score));
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
-    const pb = run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
+    const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
     UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : MODES[run.mode].name) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
@@ -598,7 +600,7 @@ UI.statGroups = (S, D) => {
 const SCREENS = {
   menu() {
     const D = Save.data, L = Progress.levelInfo();
-    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom' && k !== 'zen').map(([, r]) => r.best || 0)); // Zen keeps its own record
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom' && k !== 'zen' && !k.startsWith('u-')).map(([, r]) => r.best || 0)); // Zen keeps its own record; unranked runs theirs (2.1)
     const nav = [
       ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
       ['daily', 'Daily Challenge', () => Main.startRun('daily')],
@@ -624,7 +626,28 @@ const SCREENS = {
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
-        el('div', { class: 'menu-right' }, menuCards())));
+        el('div', { class: 'menu-right' }, menuCards())),
+      SCREENS.rankSwitch());
+  },
+  // the Ranked / Unranked switch (2.1), top right of the main menu, with the shard wallet beside it
+  rankSwitch() {
+    const S = Save.data.settings;
+    const btn = el('button', { class: 'btn sm rank-switch', id: 'rank-switch', role: 'switch' });
+    const wallet = el('span', { class: 'wallet', id: 'menu-wallet', title: 'Shards to spend on revives' });
+    const fill = () => {
+      const u = !!S.unranked;
+      btn.setAttribute('aria-checked', String(!u));
+      btn.setAttribute('aria-label', 'Ranked play: ' + (u ? 'off (unranked)' : 'on'));
+      btn.title = u ? 'Unranked: up to 3 revives per run, on separate leaderboards. Click for ranked play.' : 'Ranked: 1 revive per run. Click for unranked play (up to 3 revives, separate leaderboards).';
+      btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
+      wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
+    };
+    btn.onclick = () => {
+      S.unranked = !S.unranked; Save.touch(); fill(); Sound.play('click');
+      UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores go to the separate unranked boards.' : 'Ranked: 1 revive per run. Scores go to the ranked boards.', S.unranked ? 'Unranked play' : 'Ranked play');
+    };
+    fill();
+    return el('div', { class: 'rank-bar' }, wallet, btn);
   },
   modes() {
     const S = Save.data.settings, D = Save.data;
@@ -804,7 +827,9 @@ const SCREENS = {
     return SCREENS.live(n, () => { n.textContent = Online.statusText(day); });
   },
   // the online board keys shown in Online leaderboards, in order (today's Daily, this week's Weekly, then the modes)
-  onlineKeys() { return [localDateKey(), 'weekly-' + isoWeekKey(), 'classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision']; },
+  onlineKeys(unr) { return [localDateKey(), 'weekly-' + isoWeekKey(), 'classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision'].map((k) => (unr ? 'u-' : '') + k); },
+  // Ranked | Unranked tabs over the boards and records (2.1); the main menu's switch picks which side opens first
+  rankTabs(unr, onPick) { const t = W.tabs([['r', 'Ranked'], ['u', 'Unranked']], unr ? 'u' : 'r', (v) => onPick(v === 'u'), 'Ranked or unranked'); t.classList.add('rank-tabs'); return t; },
   // the account line: who is signed in, or a Sign in / Create account button (opens the account screen)
   accountChip(opts = {}) {
     // rebuilt only when what it shows changes: every online event would otherwise replace a focused button (pass CP b-F5,
@@ -884,7 +909,7 @@ const SCREENS = {
     return SCREENS.live(box, () => {
       if (!Online.signedIn()) { box.replaceChildren(); return; }
       if (!asked && Online.uid()) { asked = true; ask(); }
-      const keys = SCREENS.onlineKeys().filter((k) => Online.my[k]);
+      const keys = SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
         keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
           : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
@@ -931,17 +956,19 @@ const SCREENS = {
   },
   // Online leaderboards: every ranked mode's verified board; anyone can look, signing in is only needed to be on it
   online(data) {
-    const keys = SCREENS.onlineKeys(), cur = keys.includes(data.key) ? data.key : keys[0];
-    const short = (k) => (Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k));
-    const modeOf = (k) => (Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k);
+    const unr = data.key ? Online.unranked(data.key) : data.unr != null ? !!data.unr : !!Save.data.settings.unranked;
+    const keys = SCREENS.onlineKeys(unr), cur = keys.includes(data.key) ? data.key : keys[0];
+    const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
+    const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
     return UI.wide('Online leaderboards',
       el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusTab: true }), 'Board')),
+      SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
-        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur); if (m === 'timetrial') { Save.data.settings.timeTrial = Number(cur.split('-')[1]); Save.touch(); } Main.startRun(m); } }, 'Play ' + short(cur)),
-        el('button', { class: 'btn', onclick: () => UI.show('boards', { key: modeOf(cur) === 'timetrial' ? cur : modeOf(cur) }) }, 'My records on this device')));
+        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
+        el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
   },
   onlinePanel() {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
@@ -974,19 +1001,21 @@ const SCREENS = {
     });
   },
   boards(data) {
-    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
-    const cur = data.key || 'classic';
+    const unr = data.key ? data.key.startsWith('u-') : data.unr != null ? !!data.unr : !!Save.data.settings.unranked, u = unr ? 'u-' : '';
+    const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'].map((k) => u + k);
+    const cur = keys.includes(data.key) ? data.key : keys[0], base = cur.slice(u.length);
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Records on this device',
       el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
-        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: cur === 'daily' ? localDateKey() : cur === 'weekly' ? 'weekly-' + isoWeekKey() : cur }) }, 'Online leaderboards →') : null),
-      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k)]), cur, (k) => UI.show('boards', { key: k, focusTab: true }), 'Mode')),
-      cur === 'daily' ? el('h3', { text: 'Your top 10 Daily runs on this device (all days)' }) : null,
+        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards →') : null),
+      SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
+      SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k.slice(u.length))]), cur, (k) => UI.show('boards', { key: k, focusSel: '.tabstrip .btn.on' }), 'Mode')),
+      base === 'daily' ? el('h3', { text: `Your top 10${unr ? ' unranked' : ''} Daily runs on this device (all days)` }) : null,
       rows.length ? el('div', { class: 'scroll' }, el('table', null,
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
-          el('td', null, cur !== 'daily' && cur !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (cur.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(cur.split('-')[1]); } Main.startRun(cur.startsWith('timetrial') ? 'timetrial' : cur, { seed: r.seed }); } }, 'Replay seed') : null))))))
+          el('td', null, base !== 'daily' && base !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (base.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(base.split('-')[1]); } Main.startRun(base.startsWith('timetrial') ? 'timetrial' : base, { seed: r.seed }); } }, 'Replay seed') : null))))))
         : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
   },
   settings(data) {
@@ -1130,6 +1159,8 @@ const SCREENS = {
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
+      el('h3', { text: 'Revives and unranked play' }),
+      el('p', { text: `Every shard you collect also goes into your shard wallet (◆, top right of the main menu). After a crash or fall in a mode with an online board you can spend shards to revive: you go on from just before it with your score kept. A ranked run has one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Switch the main menu to Unranked for up to three revives a run (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}); unranked runs keep their own records and go on their own online boards.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -1155,6 +1186,24 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
+  },
+  // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
+  revive(d) {
+    const run = d.run, cost = Progress.reviveCost(run), have = Save.data.wallet.shards, afford = have >= cost;
+    const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
+    const left = run.reviveMax - run.revives;
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
+      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Revive?' : 'Crashed! Revive?' }),
+      el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
+      el('p', { class: 'small', text: `Go on from just before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}, with your score kept. ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
+      busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
+      el('div', { class: 'nav' },
+        ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, 'data-autofocus': '', onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
+        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, 'data-autofocus': !ad && afford ? '' : null, onclick: () => Main.revive('shards') },
+          `Revive for ◆ ${fmtNum(cost)} shards`),
+        el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
+        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': !ad && !afford ? '' : null, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
+        el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart'))));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
@@ -1231,7 +1280,7 @@ const SCREENS = {
       : sum.newBest ? (sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'Your first record for this mode.')
         : sum.prevBest ? `${fmtNum(sum.prevBest - sum.score)} short of your best` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.';
     const left = el('div', { class: 'res-left' },
-      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''))),
+      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
       el('div', { class: 'res-scores' },
         el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
         recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab', text: 'Personal best' }), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
@@ -1244,6 +1293,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(sum.wallet)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },

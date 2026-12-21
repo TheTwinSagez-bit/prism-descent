@@ -673,6 +673,15 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(!U.O.eligible(Object.assign({}, run, { seeded: true })) && U.O.boardOf({ mode: 'zen' }) === null && U.O.boardOf({ mode: 'timetrial', timeLimit: 60 }) === 'timetrial-60' && U.O.boardOf({ mode: 'weekly', weekKey: '2026-W51' }) === 'weekly-2026-W51', 'board keys; chosen-course runs and unranked modes are not sent');
     const si = await U.O.signIn('TESTER_9', 'a fine password'); await settle(); await settle();
     ok(si.ok && sent.length === 1 && sent[0].mode === 'classic' && sent[0].seed === 'ABCDEFGH' && sent[0].clientScore === 77 && !('day' in sent[0]), 'signing in sends the waiting run to submit-run: ' + JSON.stringify(sent.map((x) => x.mode)));
+    // an unranked Daily run (2.1) goes to submit-run with its day and the unranked flag, keyed 'u-<day>'; an unranked Classic run 'u-classic'
+    sent.length = 0;
+    const ud = { mode: 'daily', dailyKey: today(), unranked: true, competitive: true, rec: { inputs: ['*D3', 'A', 'A'], full: false } };
+    const uc = Object.assign({}, run, { unranked: true });
+    ok(U.O.boardOf(ud) === 'u-' + today() && U.O.boardOf(uc) === 'u-classic' && U.O.submit(ud, 5) && U.O.submit(uc, 6), 'unranked runs are queued under their own boards');
+    for (let i = 0; i < 6 && sent.length < 2; i++) await settle();
+    const sd = sent.find((x) => x.mode === 'daily'), sc = sent.find((x) => x.mode === 'classic');
+    ok(sd && sd.unranked === true && sd.day === today() && sc && sc.unranked === true && !('day' in sc), 'both go to submit-run marked unranked (the Daily one with its day): ' + JSON.stringify(sent.map((x) => [x.mode, x.unranked, x.day])));
+    ok(U.O.results['u-' + today()] && U.O.results['u-classic'] && U.O.label('u-' + today()) === "Today's Daily Challenge · Unranked", 'their answers are kept under the unranked boards: ' + JSON.stringify(Object.keys(U.O.results)));
     // the mock re-plays the three-step recording: a crash-free short run is still verified (or refused with a reason); either way the result is keyed by board
     ok(U.O.results.classic && ['sent', 'rejected'].includes(U.O.results.classic.status), 'the answer is kept under its board: ' + JSON.stringify(U.O.results.classic));
     // standing: rows from the board only; a guest's run "would place", with the points to the next row

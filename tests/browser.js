@@ -38,6 +38,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+  // the revive offer (2.1) would stand between a crash and the results in the many tests written before it: it is off in
+  // every page of this suite (the page's own Main.offerRevive kept as window.__offerRevive) and the revive tests put it back
+  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; } })); return c; }; }
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   const errors = [];
@@ -3778,6 +3781,164 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(vis.every(Boolean), 'arrows, jump and fast-fall buttons shown: ' + JSON.stringify(vis));
     ok(s1 > 0 && s2 === 0, 'mouse on the right arrow steers right, release stops: ' + JSON.stringify([s1, s2]));
     ok(k1 === -1 && k2 === 1, 'keyboard steering unchanged: ' + JSON.stringify([k1, k2]));
+    await toMenu();
+  });
+
+  // ---- 2.1: revives, the shard wallet, the Ranked / Unranked switch and the ad adapter
+  // plays a run in the page with the real controller: steering hard right until the run crashes, offering a revive
+  // (paid as `pay` says) each time it is offered, then the run's recording and score for the server's verifier
+  const reviveRun = (mode, unranked, pay, maxRevives = 9) => ev(([mode, unranked, pay, maxRevives]) => {
+    Save.data.settings.tutorialDone = true; Save.data.settings.unranked = unranked;
+    const ap = Main.autoPause, rf = Render.frame, isr = Input.steer; Main.autoPause = () => {}; Render.frame = () => {};
+    Main.offerRevive = window.__offerRevive;
+    Main.startRun(mode, { instant: true }); const run = Main.run;
+    let off = false, offers = 0, paid = 0; const states = [];
+    Input.steer = () => (off ? 1 : clamp(Bot.steer(run.st, run.P, true), -1, 1));
+    for (let f = 0; f < 20000 && Main.run === run && Main.state !== 'over'; f++) {
+      Main.paused = false; if (Main.state === 'paused') Main.resume();
+      off = f % 600 > 300; // a few seconds on the bot, then off the edge
+      if (Main.state === 'revive') {
+        offers++; states.push(UI.current + ':' + !!document.querySelector('#revive-shards:not([disabled])') + ':' + !!document.querySelector('#revive-ad'));
+        if (pay === 'shards' && offers <= maxRevives) { document.querySelector('#revive-shards').click(); paid++; } else Main.declineRevive();
+        continue;
+      }
+      Main.update(1 / 60);
+    }
+    const out = { mode, state: Main.state, screen: UI.current, offers, paid, states, revives: run.revives, max: run.reviveMax, unranked: run.unranked, key: run.key, board: Online.boardOf(run),
+      day: run.dailyKey, seed: run.seed, week: run.weekKey, tt: run.timeLimit, inputs: run.rec.inputs.join(''), score: Scoring.score(run), dist: Math.floor(run.dist), time: run.time,
+      wallet: Save.data.wallet.shards, sim: SIM_REV, gen: COURSE_GEN, resText: (document.querySelector('#ui .res-kv') || {}).textContent || '' };
+    Main.autoPause = ap; Render.frame = rf; Input.steer = isr; Main.offerRevive = () => false; Save.data.settings.unranked = false;
+    return out;
+  }, [mode, unranked, pay, maxRevives]);
+
+  await t('2.1 revive: a ranked run is revived once for shards, re-plays on the server, and shows it in the results', async () => {
+    const { verifyRun } = require('../server/verify');
+    await ev(() => { Save.data.wallet.shards = 1000; });
+    const r = await reviveRun('classic', false, 'shards');
+    ok(r.offers === 1 && r.revives === 1 && r.max === 1 && r.state === 'over' && r.screen === 'results', 'one offer, one revive, then the results: ' + JSON.stringify([r.offers, r.revives, r.max, r.state, r.screen]));
+    ok(r.states[0] === 'revive:true:false', 'the offer screen, shards button on, no ad button without an ad provider: ' + r.states[0]);
+    ok(r.wallet >= 900 && r.wallet < 1000, 'the ranked revive cost 100 shards (the wallet then gains the run\'s own shards): ' + r.wallet);
+    ok((r.inputs.match(/!/g) || []).length === 1 && r.key === 'classic' && r.board === 'classic', 'one revive mark; ranked keys: ' + JSON.stringify([r.key, r.board]));
+    ok(/1 of 1\s*Revives/.test(r.resText) && /◆ [\d,]+\s*Shard wallet/.test(r.resText), 'the results list the revive and the wallet: ' + r.resText.slice(0, 200));
+    const v = verifyRun({ mode: 'classic', seed: r.seed, gen: r.gen, sim: r.sim, inputs: r.inputs, clientScore: r.score });
+    ok(v.ok && v.score === r.score && v.dist === r.dist && v.time === r.time && v.revives === 1 && !v.flagged && v.board === 'classic', 'the server re-plays the revived run to the same score: ' + JSON.stringify([r.score, r.dist, r.time, v]));
+    await toMenu();
+  });
+
+  await t('2.1 revive: unranked runs (main menu switch) revive three times at 50 / 100 / 200 and go on their own boards', async () => {
+    const { verifyRun } = require('../server/verify');
+    await toMenu();
+    const sw0 = await ev(() => { const b = document.querySelector('#rank-switch'); const r = b.getBoundingClientRect(); return { checked: b.getAttribute('aria-checked'), right: innerWidth - r.right, top: r.top, role: b.getAttribute('role') }; });
+    await ev(() => document.querySelector('#rank-switch').click());
+    const sw1 = await ev(() => ({ checked: document.querySelector('#rank-switch').getAttribute('aria-checked'), u: Save.data.settings.unranked }));
+    ok(sw0.role === 'switch' && sw0.checked === 'true' && sw0.right < 60 && sw0.top < 60 && sw1.checked === 'false' && sw1.u === true, 'the switch sits at the top right and turns unranked on: ' + JSON.stringify([sw0, sw1]));
+    await ev(() => document.querySelector('#rank-switch').click());
+    await ev(() => { Save.data.wallet.shards = 350; Save.data.daily.history = {}; Save.data.daily.best = 0; Save.data.daily.date = ''; });
+    const r = await reviveRun('daily', true, 'shards');
+    ok(r.offers >= 3 && r.revives === 3 && r.max === 3 && r.state === 'over', 'three revives on an unranked run: ' + JSON.stringify([r.offers, r.revives, r.max, r.state]));
+    ok(r.key === 'u-daily' && r.board === 'u-' + r.day, 'unranked keys: ' + JSON.stringify([r.key, r.board]));
+    const after = await ev(() => ({ rec: !!Save.data.records['u-daily'], daily: Save.data.daily.best, hist: Object.keys(Save.data.daily.history).length }));
+    ok(after.rec && after.daily === 0 && after.hist === 0, 'an unranked Daily run keeps its own record, not today\'s Daily best: ' + JSON.stringify(after));
+    ok(r.wallet < 350 && r.wallet >= 0, 'the three revives cost 350 shards in all (the wallet then gains the run\'s shards): ' + r.wallet);
+    const v = verifyRun({ mode: 'daily', day: r.day, gen: r.gen, sim: r.sim, inputs: r.inputs, clientScore: r.score, unranked: true });
+    ok(v.ok && v.score === r.score && v.revives === 3 && v.board === 'u-' + r.day && !v.flagged, 'the server re-plays the unranked Daily run onto its unranked board: ' + JSON.stringify([r.score, v]));
+    const vr = verifyRun({ mode: 'daily', day: r.day, gen: r.gen, sim: r.sim, inputs: r.inputs, clientScore: r.score });
+    ok(!vr.ok, 'the same run is refused on the ranked Daily board (three revives): ' + JSON.stringify(vr));
+    await toMenu();
+  });
+
+  await t('2.1 revive: no offer without shards or ads; No thanks, Esc and R; restart counts the crashed run', async () => {
+    await ev(() => { Save.data.wallet.shards = 0; });
+    const r0 = await reviveRun('classic', false, 'shards');
+    ok(r0.offers === 0 && r0.revives === 0 && r0.state === 'over', 'nothing to pay with: straight to the results: ' + JSON.stringify([r0.offers, r0.state]));
+    const esc = await ev(() => {
+      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.autoPause = () => {};
+      Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      const s1 = [Main.state, UI.current];
+      Main.onAction('pause'); const s2 = [Main.state, UI.current, run.over];
+      Main.startRun('rooftop', { instant: true }); const run2 = Main.run; const runs0 = Save.data.stats.runs;
+      Physics._die(run2.st, Main.ev, 'fall'); Main.die(run2, 'fall', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      const s3 = [Main.state, UI.current];
+      Main.onAction('restart'); const s4 = [Main.state, Main.run !== run2, run2.over, Save.data.stats.runs - runs0, Save.data.wallet.shards];
+      Main.offerRevive = () => false; Main.quitToMenu();
+      return { s1, s2, s3, s4 };
+    });
+    ok(esc.s1[0] === 'revive' && esc.s1[1] === 'revive' && esc.s2[0] === 'over' && esc.s2[1] === 'results' && esc.s2[2], 'Esc on the offer is No thanks: ' + JSON.stringify(esc));
+    ok(esc.s3[0] === 'revive' && esc.s4[0] === 'playing' && esc.s4[1] && esc.s4[2] && esc.s4[3] === 1 && esc.s4[4] === 500, 'R restarts from the offer, the crashed run counts and nothing is spent: ' + JSON.stringify(esc));
+    await toMenu();
+  });
+
+  await t('2.1 ads: a test-only provider (never in the game) gives an ad revive; a skipped ad gives none; no provider shows nothing', async () => {
+    const r = await ev(async () => {
+      const out = {};
+      out.none = [Ads.enabled(), Ads.canReward(), document.querySelector('#ad-top').hidden, document.querySelector('#ad-bottom').hidden];
+      let answer = true, calls = 0, mutedDuring = null;
+      Ads.use({ name: 'test', rewarded: async () => { calls++; mutedDuring = Save.data.settings.audio.muted; return answer; } });
+      Save.data.wallet.shards = 0; Main.offerRevive = window.__offerRevive; Main.autoPause = () => {};
+      Main.startRun('precision', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      out.offer = [Main.state, !!document.querySelector('#revive-ad'), !!document.querySelector('#revive-shards[disabled]')];
+      answer = false; await Main.revive('ad'); out.skipped = [Main.state, run.revives, calls, mutedDuring, Save.data.settings.audio.muted];
+      answer = true; await Main.revive('ad'); out.watched = [Main.state, run.revives, calls, Save.data.wallet.shards, run.rec.inputs.filter((x) => x === '!').length];
+      Ads.use(null); Main.offerRevive = () => false; Main.quitToMenu();
+      out.after = [Ads.enabled(), Ads.canReward()];
+      return out;
+    });
+    ok(r.none.join() === 'false,false,true,true', 'no provider: no ads, no reward, empty slots: ' + JSON.stringify(r.none));
+    ok(r.offer[0] === 'revive' && r.offer[1] && r.offer[2], 'with a provider and no shards the offer has an ad button: ' + JSON.stringify(r.offer));
+    ok(r.skipped[0] === 'revive' && r.skipped[1] === 0 && r.skipped[2] === 1 && r.skipped[3] === true && r.skipped[4] === false, 'a skipped ad: no revive; the sound was off during it and back after: ' + JSON.stringify(r.skipped));
+    ok(r.watched[0] === 'countdown' && r.watched[1] === 1 && r.watched[3] === 0 && r.watched[4] === 1, 'a watched ad revives, no shards spent: ' + JSON.stringify(r.watched));
+    ok(r.after.join() === 'false,false', 'the provider can be taken away: ' + JSON.stringify(r.after));
+    await toMenu();
+  });
+
+  await t('2.1 ads: phone banners only on menus, pause and results, moving the screens in; none during a run; none in the download', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const p = await m.newPage(); watch(p);
+    try {
+      await p.goto(url);
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      const r = await p.evaluate(async () => {
+        const tick = () => new Promise((res) => setTimeout(res, 50));
+        const look = () => { const t = document.querySelector('#ad-top'), b = document.querySelector('#ad-bottom'), u = document.querySelector('#ui').getBoundingClientRect(); return [t.hidden ? 0 : t.offsetHeight, b.hidden ? 0 : b.offsetHeight, Math.round(u.top), Math.round(innerHeight - u.bottom)]; };
+        Save.data.settings.tutorialDone = true; Main.autoPause = () => {};
+        const out = { before: look() };
+        Ads.use({ name: 'test', banner: (slot, el) => { el.textContent = 'test banner ' + slot; return 50; } }); await tick();
+        out.menu = look();
+        Main.startRun('classic', { instant: true }); await tick(); out.run = look();
+        Main.pause(); await tick(); out.pause = look();
+        Main.resume(); Main.endRun('quit'); await tick(); out.results = look();
+        const btn = [...document.querySelectorAll('#ui button')].find((x) => x.textContent === 'Restart').getBoundingClientRect();
+        out.restartClear = btn.top >= 50 && btn.bottom <= innerHeight - 50;
+        Main.quitToMenu(); Ads.use(null); await tick(); out.gone = look();
+        return out;
+      });
+      ok(r.before.join() === '0,0,0,0', 'no banners before a provider: ' + JSON.stringify(r.before));
+      ok(r.menu.join() === '50,50,50,50' && r.pause.join() === '50,50,50,50' && r.results.join() === '50,50,50,50', 'top and bottom banners on the menu, pause and results, screens moved in: ' + JSON.stringify([r.menu, r.pause, r.results]));
+      ok(r.run.join() === '0,0,0,0', 'no banners during a run: ' + JSON.stringify(r.run));
+      ok(r.restartClear && r.gone.join() === '0,0,0,0', 'Restart is clear of the banners; they go with the provider: ' + JSON.stringify([r.restartClear, r.gone]));
+    } finally { await m.close(); }
+    // the offline download never shows ads, whatever an integration passes in
+    const d = await ev(() => { const was = window.PD_STANDALONE; window.PD_STANDALONE = true; Ads.use({ name: 'test', rewarded: async () => true, banner: () => 50 }); const r = [Ads.enabled(), Ads.canReward()]; Ads.use(null); window.PD_STANDALONE = was; return r; });
+    ok(d.join() === 'false,false', 'the download build ignores a provider: ' + JSON.stringify(d));
+  });
+
+  await t('2.1 boards: Ranked / Unranked tabs on the online boards and records; unranked labels; save keeps the wallet', async () => {
+    const r = await ev(() => {
+      UI.show('boards', { unr: true });
+      const rec = [document.querySelector('.rank-tabs .btn.on') && document.querySelector('.rank-tabs .btn.on').textContent, [...document.querySelectorAll('.tabstrip .btn')].map((b) => b.textContent).slice(0, 2).join('|')];
+      const lab = [Online.label('u-classic'), Online.label('u-' + localDateKey()), Modes.label('u-timetrial-60'), Online.boardOf({ mode: 'timetrial', timeLimit: 30, unranked: true })];
+      const v = Save.validate(JSON.parse(JSON.stringify(Object.assign({}, Save.data, { wallet: { shards: 77.9, earned: -5, spent: 'x' } })))).wallet;
+      const old = Save.validate({ v: 3, stats: { shards: 1234 } }).wallet, fresh = Save.validate({}).wallet;
+      UI.show('menu');
+      return { rec, lab, v, old, fresh };
+    });
+    ok(r.rec[0] === 'Unranked' && r.rec[1] === 'Classic|Hardcore', 'records open on the unranked side: ' + JSON.stringify(r.rec));
+    ok(r.lab[0] === 'Classic · Unranked' && /Daily Challenge · Unranked$/.test(r.lab[1]) && r.lab[2] === 'Time Trial 60s (unranked)' && r.lab[3] === 'u-timetrial-30', 'unranked labels and keys: ' + JSON.stringify(r.lab));
+    ok(r.v.shards === 77 && r.v.earned === 0 && r.v.spent === 0, 'the wallet is validated: ' + JSON.stringify(r.v));
+    ok(r.old.shards === 300 && r.fresh.shards === 0, 'a save from before the wallet starts with up to 300 shards; a new save with none: ' + JSON.stringify([r.old, r.fresh]));
     await toMenu();
   });
 

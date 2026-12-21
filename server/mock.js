@@ -177,12 +177,12 @@ function createMock(opts = {}) {
       db.users.set(uid, { id: uid, email, display_name: name, created_at: t });
       return res(200, { ok: true, username: name });
     }
-    if (method === 'POST' && path === '/functions/v1/submit-run' && (body.mode == null || body.mode === 'daily')) return handle(method, url.replace('submit-run', 'submit-daily'), headers, bodyText);
+    if (method === 'POST' && path === '/functions/v1/submit-run' && (body.mode == null || body.mode === 'daily') && body.unranked !== true) return handle(method, url.replace('submit-run', 'submit-daily'), headers, bodyText);
     if (method === 'POST' && path === '/functions/v1/submit-run') {
       const me = userOf(headers); if (!me) return err(401, 'not signed in');
       const hour = Math.floor(now() / 3600e3), rk = me.id + '|' + hour, n = (db.submits.get(rk) || 0) + 1;
       if (n > LIMITS.submitsPerHour) return err(429, 'too many submissions'); db.submits.set(rk, n);
-      const v = verifyRun({ mode: body.mode, seed: body.seed, tt: body.tt, week: body.week, gen: body.gen, sim: body.sim, inputs: body.inputs, clientScore: body.clientScore }, now());
+      const v = verifyRun({ mode: body.mode, seed: body.seed, tt: body.tt, week: body.week, day: body.day, gen: body.gen, sim: body.sim, inputs: body.inputs, clientScore: body.clientScore, unranked: body.unranked === true }, now());
       if (!v.ok && v.reason === 'update') return res(409, { error: 'update', message: 'the leaderboard runs another game version', version: v.version });
       if (!v.ok) return err(422, v.reason);
       const key = me.id + '|' + v.board + '|' + body.gen, old = db.modeScores.get(key);

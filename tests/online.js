@@ -123,7 +123,7 @@ ok(uidA3 !== uidA, 'signing in again after deletion is a new account');
   ok(call('GET', '/rest/v1/profiles?id=eq.' + L.data.user.id + '&select=display_name', tok).data[0].display_name === 'Runner_1', 'the username is the display name');
   function recordMode(mode, extra, steps) {
     const S2 = JSON.parse(JSON.stringify(S)); if (extra.tt) S2.timeTrial = extra.tt;
-    const run = G.createRun(mode, S2, extra.seed || null, { week: extra.week }), st = run.st, ev = [], fx = [], rng = G.RNG('m-' + mode), out = ['*' + String.fromCharCode(0x30 + 20, 0x33)];
+    const run = G.createRun(mode, S2, extra.seed || null, { week: extra.week, day: extra.day }), st = run.st, ev = [], fx = [], rng = G.RNG('m-' + mode), out = ['*' + String.fromCharCode(0x30 + 20, 0x33)];
     const cap = run.timeLimit ? run.timeLimit * 120 : steps;
     for (let i = 0; i < Math.min(steps, cap) && st.alive; i++) {
       const jump = G.Bot.wantJump(st, run.P); if (jump) G.Physics.requestJump(st); st.drop = false;
@@ -151,6 +151,17 @@ ok(uidA3 !== uidA, 'signing in again after deletion is a new account');
   ok(subRun(null, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score }).status === 401, 'submitting needs an account');
   const forged = subRun(B.access, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score + 9999 });
   ok(forged.status === 200 && forged.data.score === c1.score && forged.data.flagged, 'a forged claim is replaced by the verified score and flagged');
+  // unranked runs (2.1) go on their own boards: 'u-' + the board, and 'u-<day>' for the Daily Challenge through submit-run
+  const ru = subRun(tok, { mode: 'classic', seed: 'ABCDEFGH', inputs: c1.inputs, clientScore: c1.score, unranked: true });
+  ok(ru.status === 200 && ru.data.board === 'u-classic' && ru.data.score === c1.score && ru.data.rank === 1, 'an unranked Classic run goes on the unranked Classic board: ' + JSON.stringify(ru.data));
+  const d1 = recordMode('daily', { day: DAY }, 120 * 20);
+  const rdu = subRun(tok, { mode: 'daily', day: DAY, inputs: d1.inputs, clientScore: d1.score, unranked: true });
+  ok(rdu.status === 200 && rdu.data.board === 'u-' + DAY && rdu.data.score === d1.score, 'an unranked Daily run goes on the unranked Daily board: ' + JSON.stringify(rdu.data));
+  ok(call('GET', '/rest/v1/daily_board?day_key=eq.' + DAY).data.every((x) => x.display_name !== 'Runner_1'), 'the ranked Daily board is not touched by it');
+  const ub = call('GET', '/rest/v1/mode_board?board=eq.u-' + DAY + '&gen=eq.' + G.COURSE_GEN);
+  ok(ub.status === 200 && ub.data.length === 1 && ub.data[0].score === d1.score, 'the unranked Daily board is read like a mode board: ' + JSON.stringify(ub.data));
+  const rrd = subRun(tok, { mode: 'daily', day: DAY, inputs: d1.inputs, clientScore: d1.score });
+  ok(rrd.status === 200 && rrd.data.board === DAY, 'a ranked Daily run sent to submit-run still goes to the Daily table: ' + JSON.stringify(rrd.data));
   const bd = call('GET', '/rest/v1/mode_board?board=eq.classic&gen=eq.' + G.COURSE_GEN + '&order=score.desc,verified_at.asc&limit=50&select=display_name,score,dist,time_s');
   ok(bd.status === 200 && bd.data.length === 2 && bd.data[0].display_name === 'Runner_1' && !('user_id' in bd.data[0]), 'guests read a mode board: names and scores only');
   const above = call('GET', '/rest/v1/mode_board?board=eq.classic&gen=eq.' + G.COURSE_GEN + '&score=gt.0&order=score.asc&limit=1&select=display_name,score');

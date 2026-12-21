@@ -111,6 +111,14 @@ insert into auth.users (id, email) values ('44444444-4444-4444-4444-444444444444
 set role service_role;
 insert into r select 'mode score stored and ranked', (select best = 800 and rank = 1 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'classic', '1.9', 800, 300, 40, 'ABCDEFGH', '1.17.0', 'm1', false));
 insert into r select 'a lower mode score keeps the best', (select best = 800 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'classic', '1.9', 100, 30, 4, 'HGFEDCBA', '1.17.0', 'm2', false));
+-- 2.1: unranked boards ('u-' + a board, 'u-<day>' for the Daily Challenge) are accepted; other names still are not
+insert into r select 'unranked boards stored (2.1)', (select best = 500 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'u-classic', '1.9', 500, 100, 20, 'ABCDEFGH', '2.1.0', 'u1', false))
+  and (select best = 400 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'u-2026-12-21', '1.9', 400, 90, 18, 'DAILY-2026-12-21-1.9', '2.1.0', 'u2', false))
+  and (select best = 300 from public.record_mode_score('11111111-1111-1111-1111-111111111111', 'u-weekly-2026-W52', '1.9', 300, 80, 16, 'WEEKLY', '2.1.0', 'u3', false));
+do $$ declare n text; bad text := ''; begin foreach n in array array['u-zen', 'u-daily', 'u-u-classic', 'x-classic', 'u-2026-12-21x', '2026-12-21', 'u-timetrial-45'] loop
+  begin perform public.record_mode_score('11111111-1111-1111-1111-111111111111', n, '1.9', 1, 1, 1, 'ABCDEFGH', '', 'x', false); bad := bad || n || ','; exception when check_violation then null; end; end loop;
+  insert into r values ('other board names still refused (2.1) ' || bad, bad = ''); end $$;
+insert into r select 'my_scores lists the unranked boards (2.1)', (select count(*) = 3 from public.mode_scores where user_id = '11111111-1111-1111-1111-111111111111' and board like 'u-%');
 insert into r select 'second player ranked below on the mode board', (select best = 500 and rank = 2 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'classic', '1.9', 500, 200, 30, 'ABCDEFGH', '1.17.0', 'm3', false));
 insert into r select 'boards are separate per mode, duration and week', (select rank = 1 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'timetrial-60', '1.9', 50, 20, 60, 'ABCDEFGH', '1.17.0', 'm4', false)) and (select rank = 1 from public.record_mode_score('22222222-2222-2222-2222-222222222222', 'weekly-2026-W51', '1.9', 60, 20, 6, 'WEEKLY', '1.17.0', 'm5', false));
 do $$ begin begin perform public.record_mode_score('22222222-2222-2222-2222-222222222222', 'zen', '1.9', 50, 20, 60, 'ABCDEFGH', '1.17.0', 'm6', false); insert into r values ('unknown boards are refused', false); exception when check_violation then insert into r values ('unknown boards are refused', true); end; end $$;

@@ -126,6 +126,14 @@ function record(seed, maxSteps, crash) {
     const day = await Hd.submitRun('Bearer good', JSON.stringify({ day: DAY, gen: G.COURSE_GEN, inputs: recs[2].inputs, clientScore: recs[2].score }));
     const anon = await Hd.submitRun('', JSON.stringify({ mode: 'classic' }));
     ok(cls.status === 200 && cls.body.board === 'classic' && day.status === 200 && day.body.board === DAY && anon.status === 401 && calls[0][0] === 'mode' && calls[1][0] === 'daily', 'submitRun routes by mode: ' + JSON.stringify([cls.status, day.status, anon.status, calls]));
+    // unranked (2.1): through the packaged handler an unranked Daily run goes to a mode board 'u-<day>' with its course seed,
+    // an unranked Classic run to 'u-classic'; a ranked Daily run still goes to the Daily table
+    calls.length = 0;
+    const ud = await Hd.submitRun('Bearer good', JSON.stringify({ mode: 'daily', day: DAY, unranked: true, gen: G.COURSE_GEN, inputs: recs[2].inputs, clientScore: recs[2].score }));
+    const uc = await Hd.submitRun('Bearer good', JSON.stringify({ mode: 'classic', seed: 'ABCDEFGH', unranked: true, gen: G.COURSE_GEN, inputs: inp.slice(0, 300), clientScore: 1 }));
+    const rd = await Hd.submitRun('Bearer good', JSON.stringify({ mode: 'daily', day: DAY, gen: G.COURSE_GEN, inputs: recs[2].inputs, clientScore: recs[2].score }));
+    ok(ud.status === 200 && ud.body.board === 'u-' + DAY && uc.status === 200 && uc.body.board === 'u-classic' && rd.status === 200 && rd.body.board === DAY
+      && calls[0][0] === 'mode' && calls[0][1] === 'u-' + DAY && /^DAILY-/.test(calls[0][2]) && calls[1][1] === 'u-classic' && calls[2][0] === 'daily', 'unranked runs go on their own boards: ' + JSON.stringify([ud.body, uc.body, rd.body, calls]));
     const okAcct = await Hd.createAccount(JSON.stringify({ username: 'New_one', password: 'long enough' }), '1.2.3.4');
     const taken = await Hd.createAccount(JSON.stringify({ username: 'taken_1', password: 'long enough' }), '1.2.3.4');
     const bad = await Hd.createAccount(JSON.stringify({ username: 'x', password: 'long enough' }), '1.2.3.4');

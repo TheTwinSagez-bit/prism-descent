@@ -44,7 +44,7 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying' || Main.state === 'revive') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
        else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
     });
@@ -187,7 +187,7 @@ const Main = {
     const debugOn = Main.debug && !MODES[mode].competitive;
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
-    Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey });
+    Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey, unranked: !!S.unranked });
     // the countdown generates no track: the towers' window ahead is generated now, or towers 90–120 m ahead appeared at
     // "Go!" (pass CC a-1); how far ahead the track exists never changes the course or its results
     Track.ensure(Main.run.st.s + Math.max(Main.gfx.dist || 160, Render.viewDist(Main.run.st.vs)) + 40 + Render.midAhead());
@@ -215,7 +215,7 @@ const Main = {
     const seed = sameSeed && Main.run ? Main.run.seed : null;
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
-    if (Main.run && Main.state === 'dying' && !Main.run.over) {
+    if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
       const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
@@ -307,6 +307,45 @@ const Main = {
     UI.show('results', { run, sum });
   },
 
+  // ---- revives (2.1): after the crash animation a run that can still be revived offers it (shards, or a rewarded ad when
+  // the game has an ad provider); No thanks, Esc or back go on to the results, R restarts. Nothing is simulated or recorded
+  // while the offer is open; the revive itself is a mark in the recording that the leaderboard re-plays (RunSim.revive)
+  offerRevive(run) {
+    if (!run || run.over || !RunSim.canRevive(run) || run.noRevive) return false;
+    if (!Progress.canAfford(run) && !Ads.canReward()) return false; // nothing to pay with: straight on to the results
+    Main.state = 'revive'; Main.reviveBusy = false;
+    Input.clearTouch(); UI.hud(false);
+    UI.show('revive', { run });
+    return true;
+  },
+  declineRevive() {
+    const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy) return;
+    run.noRevive = true; Main.endRun(run.st.cause);
+  },
+  // how: 'shards' | 'ad'. Returns true once the run goes on
+  async revive(how) {
+    const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
+    if (Main.graphicsLost()) return false;
+    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run))) { UI.toast('Not enough shards for a revive.'); return false; } }
+    else if (how === 'ad') {
+      Main.reviveBusy = true; UI.show('revive', { run });
+      let ok = false; try { ok = await Ads.rewarded('revive'); } catch (e) { ok = false; }
+      Main.reviveBusy = false;
+      if (Main.run !== run || Main.state !== 'revive') return false; // restarted or left meanwhile
+      if (!ok) { UI.show('revive', { run }); UI.toast('The ad did not finish, so there is no revive this time.'); return false; }
+    } else return false;
+    RunRec.revive(run); RunSim.revive(run);
+    const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
+    Main.guardBack();
+    Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops();
+    Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main._snap = true;
+    run.lastInput = run.time;
+    Sound.play('recover');
+    UI.hud(true);
+    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count');
+    return true;
+  },
+
   // ------------------------------------------------------------ input actions
   onAction(a) {
     const st = Main.state, scr = UI.current;
@@ -316,12 +355,14 @@ const Main = {
       if (UI.modal) { UI.closeModal(); return; } // Esc in a dialog closes the dialog, nothing else
       if (st === 'playing' || st === 'countdown') return Main.pause();
       if (st === 'paused' && scr === 'pause') return Main.resume();
+      if (st === 'revive' && scr === 'revive') return Main.declineRevive();
       return UI.back();
     }
     if (a === 'restart') {
       if (st === 'paused' && (scr !== 'pause' || UI.modal)) return false; // not from Settings / Customise / a dialog over a paused run (pass Y)
       if (st === 'over' && scr !== 'results') return false; // the account screen opened from the results (1.17)
-      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
+      if (st === 'revive' && (scr !== 'revive' || UI.modal || Main.reviveBusy)) return false; // not while a rewarded ad plays
+      if (st === 'playing' || st === 'over' || st === 'dying' || st === 'paused' || st === 'revive') { if (Main.canCheckpoint()) return Main.restartCheckpoint(); return Main.restart(false); }
       return false;
     }
     if (a === 'jump' || (a === 'start' && (st === 'playing' || st === 'countdown'))) {
@@ -640,16 +681,17 @@ const Main = {
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
         let keep = st.s - 30;
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);
-        if (!run.lethal || run.invincible || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
+        // (and of every run that can be revived: the revive goes back to the last safe spot as the verifier's replay does, pass 2.1)
+        if (!run.lethal || run.invincible || run.reviveMax || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
         Track.trim(keep);
       } else if (Main.state === 'dying') {
         Main.deadT += dt; Main.afterRun(st, dt);
         view.dead = true; view.showDead = st.cause === 'fall';
         if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
         else view.hideBall = true;
-        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) Main.endRun(st.cause);
-      } else if (Main.state === 'over' || Main.state === 'paused') {
-        if (Main.state === 'over') Main.afterRun(st, dt);
+        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) { if (!Main.offerRevive(run)) Main.endRun(st.cause); }
+      } else if (Main.state === 'over' || Main.state === 'paused' || Main.state === 'revive') {
+        if (Main.state === 'over' || Main.state === 'revive') Main.afterRun(st, dt);
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
         if (Main.state === 'paused') {
           view.dt = 0;
@@ -673,7 +715,7 @@ const Main = {
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     Render.ghost = Main.ghostPos();
-    if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' ? (Main.deadClock || 0) : 0);
+    if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' || Main.state === 'revive' ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)
     // announce a new biome once it dominates the view

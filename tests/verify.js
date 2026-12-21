@@ -96,5 +96,70 @@ ok(G.createRun('daily', S, null, { day: DAY }).seed === 'DAILY-' + DAY + '-' + G
   ok(hits.length === 0, 'Math.hypot in re-simulated files: ' + hits.join(', '));
 }
 
+// --- revives (2.1): a run revived the way the game does it (RunRec.revive + RunSim.revive after the crash animation has
+// moved the sphere and the render clock has collapsed tiles) re-plays to the same score, distance, time and revives;
+// the server allows one revive on a ranked run and three on an unranked one, and only where the run had crashed
+{
+  const { makeRunVerifier } = require('../server/verify');
+  const verifyRun = makeRunVerifier(loadGame());
+  // steers off the edge for a while every `every` steps, revives after each crash (up to `revives`), then quits
+  function reviveRun(mode, seed, unranked, revives, { every = 2400, total = 120 * 70, extraMark = false } = {}) {
+    const S2 = JSON.parse(JSON.stringify(S));
+    const run = G.createRun(mode, S2, mode === 'daily' || mode === 'weekly' ? null : seed, { day: DAY, week: G.isoWeekKey(new Date(Date.parse(DAY + 'T12:00:00Z'))), unranked });
+    run.rec = { inputs: [], jump: false, sq: -1, cf: -1, full: false };
+    const st = run.st, ev = [], fx = [], rng = G.RNG('rv-' + seed), opts = { lethal: run.lethal, invincible: false, sens: 1 };
+    let done = 0, i = 0;
+    for (; i < total; i++) {
+      if (!st.alive) {
+        if (done >= revives) break;
+        // the crash animation and the world moving on behind it, as main.js does before the revive is chosen
+        st.vh -= 30; st.h -= 5; st.s += 7; st.spin += 3; G.Physics.collapse(st, st.t + 2.5);
+        G.RunRec.revive(run); if (!G.RunSim.revive(run)) break; done++;
+        if (extraMark) G.RunRec.revive(run); // a second mark while alive: the server must refuse the recording
+      }
+      const off = (i % every) > every - 400;
+      if (!off && G.Bot.wantJump(st, run.P)) { G.Physics.requestJump(st); run.rec.jump = true; }
+      const sv = G.RunRec.record(run, off ? 1 : G.Bot.steer(st, run.P, true) + (rng.next() - 0.5) * 0.3, opts);
+      G.RunSim.step(run, sv, opts, ev, fx); fx.length = 0;
+      G.Track.ensure(st.s + 260); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW)); // the game's own trim rule for revivable runs
+    }
+    G.RunSim.clock(run);
+    return { run, inputs: run.rec.inputs.join(''), score: G.Scoring.score(run), dist: Math.floor(run.dist), time: run.time, revives: run.revives };
+  }
+  const W = G.isoWeekKey(new Date(Date.parse(DAY + 'T12:00:00Z')));
+  const sub = (R, mode, unranked) => ({ mode, seed: R.run.seed, tt: R.run.timeLimit || undefined, week: mode === 'weekly' ? W : undefined, day: DAY, gen: G.COURSE_GEN, sim: G.SIM_REV, inputs: R.inputs, clientScore: R.score, unranked });
+  for (const [mode, unranked, n] of [['classic', false, 1], ['classic', true, 3], ['hardcore', true, 3], ['rooftop', false, 1], ['daily', true, 3], ['weekly', true, 2], ['precision', true, 3]]) {
+    const R = reviveRun(mode, 'ABCDEFGH', unranked, n);
+    ok(R.revives === n, `${mode}${unranked ? ' unranked' : ''}: ${R.revives} revives made (want ${n})`);
+    const v = verifyRun(sub(R, mode, unranked), NOW);
+    ok(v.ok && v.score === R.score && v.dist === R.dist && v.time === R.time && v.revives === n && !v.flagged,
+      `${mode}${unranked ? ' unranked' : ''} revived run re-plays: ${JSON.stringify(v).slice(0, 200)} vs ${R.score} ${R.dist} ${R.time}`);
+    const want = (unranked ? 'u-' : '') + (mode === 'daily' ? DAY : mode === 'weekly' ? 'weekly-' + W : mode);
+    ok(v.board === want, `board of a ${unranked ? 'un' : ''}ranked ${mode} run: ${v.board} (want ${want})`);
+  }
+  // the same recordings sent with the other side's limit
+  const R3 = reviveRun('classic', 'ABCDEFGH', true, 3);
+  ok(verifyRun(sub(R3, 'classic', false), NOW).reason === 'bad inputs', 'three revives refused on a ranked board');
+  const R2 = reviveRun('classic', 'ABCDEFGH', false, 1);
+  ok(verifyRun(sub(R2, 'classic', true), NOW).ok, 'one revive is fine on an unranked board');
+  // a fourth revive on an unranked run, a revive mark while the sphere is alive, and a mark at the very start
+  const R4 = reviveRun('classic', 'ABCDEFGH', true, 3);
+  ok(!G.RunSim.canRevive(R4.run) || R4.run.revives === 3, 'no fourth revive in the game');
+  ok(verifyRun(Object.assign(sub(R4, 'classic', true), { inputs: R4.inputs.replace(/!/g, '!!') }), NOW).reason === 'bad inputs', 'double revive marks refused');
+  const RX = reviveRun('classic', 'ABCDEFGH', true, 1, { extraMark: true });
+  ok(verifyRun(sub(RX, 'classic', true), NOW).reason === 'bad inputs', 'a revive mark while alive refused');
+  ok(verifyRun(Object.assign(sub(R2, 'classic', true), { inputs: R2.inputs.slice(0, 3) + '!' + R2.inputs.slice(3) }), NOW).reason === 'bad inputs', 'a revive before any crash refused');
+  // the Daily table (submit-daily) is always ranked: one revive
+  const RD = reviveRun('daily', 'x', false, 1);
+  const vd = verify({ day: DAY, gen: G.COURSE_GEN, sim: G.SIM_REV, inputs: RD.inputs, clientScore: RD.score }, NOW);
+  ok(vd.ok && vd.score === RD.score && vd.revives === 1, 'ranked Daily with one revive verifies: ' + JSON.stringify(vd).slice(0, 160));
+  const RD3 = reviveRun('daily', 'x', true, 2);
+  ok(verify({ day: DAY, gen: G.COURSE_GEN, sim: G.SIM_REV, inputs: RD3.inputs, clientScore: RD3.score }, NOW).reason === 'bad inputs', 'the ranked Daily refuses two revives');
+  // Time Trial: steps are counted without the revive marks against the clock
+  const RT = reviveRun('timetrial', 'ABCDEFGH', true, 2, { every: 1500, total: 120 * 60 });
+  const vt = verifyRun(sub(RT, 'timetrial', true), NOW);
+  ok(G.RunRec.steps(RT.inputs) <= 7200 && vt.ok && vt.score === RT.score && vt.board === 'u-timetrial-60', 'unranked Time Trial with revives: ' + JSON.stringify(vt).slice(0, 160));
+}
+
 console.log(`verify: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

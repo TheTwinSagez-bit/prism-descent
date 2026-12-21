@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -612,6 +612,7 @@ const DEFAULT_SAVE = {
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2, haptics: 'auto' },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30, theater: false,
+    unranked: false, // the main menu's Ranked / Unranked switch (2.1): unranked runs have up to three revives and their own boards
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
     custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '', name: '' },
   },
@@ -632,10 +633,12 @@ const DEFAULT_SAVE = {
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
+  wallet: { shards: 0, earned: 0, spent: 0 }, // shards to spend on revives (2.1): earned by collecting them in runs
 };
 
 const Save = {
   data: null,
+  WALLET_START: 300, // the most shards a save from before the wallet starts with
   status: 'ok', // ok | new | recovered | unavailable
   _timer: 0,
   // Recursively merge `val` onto `def`, keeping only well-typed values.
@@ -732,6 +735,10 @@ const Save = {
     d.progress.seenThemes = [...new Set(d.progress.seenThemes.filter((x) => typeof x === 'string'))].slice(0, 200); // no duplicates: each counts once (pass BA)
     d.progress.seenModes = [...new Set(d.progress.seenModes.filter((x) => typeof x === 'string'))].slice(0, 64);
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
+    // the shard wallet (2.1): whole shards. A save from before it starts with the shards it has collected, up to 300
+    { const w = d.wallet, had = o && o.wallet && typeof o.wallet === 'object' && !Array.isArray(o.wallet);
+      for (const k of ['shards', 'earned', 'spent']) w[k] = clamp(Math.floor(w[k]), 0, 1e9);
+      if (!had) { w.shards = Math.min(Save.WALLET_START, Math.floor(d.stats.shards)); w.earned = w.shards; } }
     d.stats.biomesSeen = (d.stats.biomesSeen | 0) & 0xff; d.stats.bestBiomes = Math.min(Math.floor(d.stats.bestBiomes), 8);
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);
@@ -2398,6 +2405,10 @@ const MODES = {
 };
 // modes with an online board (each verified by the server re-playing the recorded run)
 const RANKED_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
+// revives (2.1): a ranked run can be revived once; an unranked run (the main menu's Ranked / Unranked switch) up to three
+// times, on its own online boards. Only the modes with an online board have revives (Zen catches falls; Practice has
+// checkpoints; Custom keeps course bests)
+const REVIVES = { ranked: 1, unranked: 3 };
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
@@ -2419,7 +2430,12 @@ const Modes = {
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
-  label(key) { if (key.startsWith('timetrial-')) return `Time Trial ${key.split('-')[1]}s`; return MODES[key] ? MODES[key].name : key; },
+  // an unranked run keeps its records, top 10 and ghost apart from the ranked ones: its key starts with 'u-'
+  label(key) {
+    key = String(key);
+    if (key.startsWith('u-')) return Modes.label(key.slice(2)) + ' (unranked)';
+    if (key.startsWith('timetrial-')) return `Time Trial ${key.split('-')[1]}s`; return MODES[key] ? MODES[key].name : key;
+  },
   // XP needed to reach level n (cumulative)
   xpFor(n) { return Math.round(100 * Math.pow(Math.max(0, n - 1), 1.45)); },
   level(xp) { let n = 1; while (n < 99 && xp >= Modes.xpFor(n + 1)) n++; return n; },
@@ -2443,8 +2459,10 @@ function createRun(mode, S, seed, opts = {}) {
   const P = Track.P;
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
+  // unranked (2.1): only the modes with an online board have a ranked and an unranked side
+  const unranked = !!opts.unranked && RANKED_MODES.includes(mode);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
+    mode, key: (unranked ? 'u-' : '') + Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -2453,6 +2471,7 @@ function createRun(mode, S, seed, opts = {}) {
     nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
+    unranked, revives: 0, reviveMax: RANKED_MODES.includes(mode) ? (unranked ? REVIVES.unranked : REVIVES.ranked) : 0,
     log: [], sens: S.controls.sensitivity,
     // ranked recording (RunRec): every mode with an online board. A run on a chosen course (a seed link, Same seed,
     // Replay seed) is played and recorded like any other but is not sent online (seeded): its course was not random
@@ -2546,6 +2565,18 @@ const RunSim = {
       case 'die': out.push(['die', e[1]]); break;
     }
   },
+  // a revive (2.1): the crashed run goes on from its last safe spot (Physics.recover, as Zen catches a fall), with no
+  // combo, rooftop or shard chain carried over the crash. The game and the leaderboard's verifier both call this at the
+  // recorded revive mark, so a revived run re-plays exactly. Returns false when the run cannot be revived.
+  canRevive(run) { return !!run && !run.st.alive && run.revives < (run.reviveMax || 0); },
+  revive(run) {
+    if (!RunSim.canRevive(run)) return false;
+    const st = run.st;
+    Physics.recover(st); st.cause = '';
+    run.revives++;
+    run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; run.shardChain = 0; run.shardAt = null;
+    return true;
+  },
   // rooftops: distance there scores double; touching anything else ends a rooftop chain
   roofTick(run, st, ds, out) {
     if (!st.grounded || !st.tile) return;
@@ -2562,7 +2593,8 @@ const RunSim = {
 // One character per physics step: steering in 1/20 steps (-20..20) and two flags (1 = jump pressed, 2 = fast fall held),
 // as in tests/replay.js. The physics of a recorded run receives exactly the recorded (quantised) values. Whenever the
 // control settings that reach the physics change (steering sensitivity in 1/20 steps, Manual jump, Fast fall: they can
-// be changed from the pause menu), a three-character token '*' + sensitivity + flags precedes the next step.
+// be changed from the pause menu), a three-character token '*' + sensitivity + flags precedes the next step. A revive
+// (2.1) is the one character '!' right after the step the run crashed on.
 const RunRec = {
   MAX: 120 * 60 * 30, // 30 minutes of steps; a longer run is not recorded to the end (and cannot be ranked)
   enc(q, f) { return String.fromCharCode(0x30 + (q + 20) + 41 * f); },
@@ -2581,6 +2613,10 @@ const RunRec = {
     R.jump = false;
     return q / 20;
   },
+  // marks a revive in the recording; the caller then calls RunSim.revive (Main.revive)
+  revive(run) { const R = run.rec; if (!R) return; if (R.inputs.length < RunRec.MAX) R.inputs.push('!'); else R.full = true; },
+  // the number of physics steps in a recording (settings tokens and revive marks are not steps)
+  steps(inputs) { let n = 0; for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else if (inputs[i] !== '!') n++; return n; },
   // replays a recording headlessly on a fresh run; returns the number of steps, or null if the recording is malformed
   // (unknown characters, bad tokens, or steps after the run ended)
   play(run, inputs) {
@@ -2594,6 +2630,7 @@ const RunRec = {
         opts.sens = sq / 20; if (!run.P.forceNoJump) run.P.jump = !!(cf & 1); run.P.fastFall = !!(cf & 2);
         i += 2; continue;
       }
+      if (inputs[i] === '!') { if (!RunSim.revive(run)) return null; continue; } // a revive only where the run allows one
       if (!(n >= 0 && n < 164) || !st.alive || steps >= RunRec.MAX) return null;
       if (Math.floor(n / 41) & 1) Physics.requestJump(st);
       st.drop = !!(Math.floor(n / 41) & 2);
@@ -2741,7 +2778,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '34c1e894e6b8ee0b';
+;const SIM_REV = 'df9f91a9f18ef9eb';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
@@ -2773,14 +2810,14 @@ function makeVerifier(G) {
     if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
     if (gen !== G.COURSE_GEN) return bad('course version');
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
-    const run = G.createRun('daily', S, null, { day });
+    const run = G.createRun('daily', S, null, { day, unranked: sub.unranked === true }); // unranked (2.1): up to three revives
     const steps = G.RunRec.play(run, inputs);
     if (steps === null) return bad('bad inputs');
     if (steps < 1) return bad('empty recording'); // the game never sends one; nothing to rank (pass BX b-8)
     // a run still going when the recording filled up was not recorded to the end (the game does not submit it either)
     if (steps >= G.RunRec.MAX && run.st.alive) return bad('too long');
     const score = G.Scoring.score(run);
-    const out = { ok: true, day, score, dist: Math.floor(run.dist), time: run.time, steps, ended: run.st.alive ? 'quit' : run.st.cause };
+    const out = { ok: true, day, score, dist: Math.floor(run.dist), time: run.time, steps, revives: run.revives || 0, ended: run.st.alive ? 'quit' : run.st.cause };
     for (const k of STATS) out[k] = run[k];
     // kept but flagged for review when the client's claim disagrees (a modified client, or an engine difference); the game
     // always sends its claim, so a missing one is flagged too (pass BW F6)
@@ -2796,8 +2833,10 @@ function openWeeks(G, now, graceH = 2) {
   return weeks;
 }
 // every ranked mode (1.17): sub = { mode, seed, tt (Time Trial seconds), week (Weekly), day (Daily), gen, sim, inputs,
-// clientScore }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
-// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'.
+// clientScore, unranked }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
+// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'. An unranked run
+// (2.1: up to three revives instead of one) goes to the same board name with 'u-' in front; an unranked Daily run to
+// 'u-<day>'.
 const BOARD_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'weekly'];
 const SEED_RE = /^[A-HJ-NP-Z2-9]{8}$/; // the game's own random seeds (randomSeed): a chosen word is not a ranked course
 function makeRunVerifier(G) {
@@ -2805,7 +2844,8 @@ function makeRunVerifier(G) {
   return function verifyRun(sub, now = Date.now()) {
     const bad = (reason) => ({ ok: false, reason });
     if (!sub || typeof sub !== 'object') return bad('malformed');
-    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) v.board = v.day; return v; }
+    const unranked = sub.unranked === true;
+    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) { v.board = (unranked ? 'u-' : '') + v.day; v.mode = 'daily'; v.seed = 'DAILY-' + v.day + '-' + G.COURSE_GEN; } return v; }
     const { mode, gen, inputs } = sub;
     if (typeof mode !== 'string' || !BOARD_MODES.includes(mode)) return bad('bad mode');
     if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
@@ -2826,19 +2866,18 @@ function makeRunVerifier(G) {
       seed = sub.seed;
     }
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
-    const run = G.createRun(mode, S, seed, { week });
+    const run = G.createRun(mode, S, seed, { week, unranked });
+    if (unranked) board = 'u-' + board;
     // a Time Trial ends when its clock runs out: no step after it may count (the game never simulates past it)
     const cap = run.timeLimit ? Math.round(run.timeLimit * 120) : G.RunRec.MAX;
-    let steps = 0;
-    for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else steps++;
-    if (steps > cap) return bad('too long');
+    if (G.RunRec.steps(inputs) > cap) return bad('too long');
     const played = G.RunRec.play(run, inputs);
     if (played === null) return bad('bad inputs');
     if (played < 1) return bad('empty recording');
     if (!run.timeLimit && played >= G.RunRec.MAX && run.st.alive) return bad('too long');
     if (run.timeLimit && played >= cap) run.time = run.timeLimit; // as the game ends it (main.js)
     const score = G.Scoring.score(run);
-    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played,
+    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played, revives: run.revives || 0,
       ended: run.st.alive ? (run.timeLimit && played >= cap ? 'time' : 'quit') : run.st.cause };
     for (const k of STATS) out[k] = run[k];
     out.flagged = !Number.isFinite(sub.clientScore) || sub.clientScore !== score;
@@ -2906,9 +2945,10 @@ function createHandlers({ verify, verifyRun = (_sub, _now) => ({ ok: false, reas
     const me = await who(auth); if (!me) return err(401, 'not signed in');
     let b; try { b = JSON.parse(bodyText); } catch (e) { return err(400, 'bad json'); }
     if (!b || typeof b !== 'object') return err(400, 'bad json');
-    if (b.mode == null || b.mode === 'daily') return submitDaily(auth, bodyText, me);
+    // a ranked Daily run has its own table; an unranked one (2.1) goes on an unranked mode board
+    if ((b.mode == null || b.mode === 'daily') && b.unranked !== true) return submitDaily(auth, bodyText, me);
     if (!(await store.allowSubmit(me.id, limits.submitsPerHour))) return err(429, 'too many submissions');
-    const v = verifyRun({ mode: b.mode, seed: b.seed, tt: b.tt, week: b.week, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore }, now());
+    const v = verifyRun({ mode: b.mode, seed: b.seed, tt: b.tt, week: b.week, day: b.day, gen: b.gen, sim: b.sim, inputs: b.inputs, clientScore: b.clientScore, unranked: b.unranked === true }, now());
     if (!v.ok && v.reason === 'update') return { status: 409, body: { error: 'update', message: 'the leaderboard runs another game version', version: v.version } };
     if (!v.ok) return err(422, v.reason);
     const r = await store.recordMode({ user_id: me.id, board: v.board, gen: String(b.gen), score: v.score, dist: v.dist, time_s: v.time, seed: v.seed,

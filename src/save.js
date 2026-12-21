@@ -19,6 +19,7 @@ const DEFAULT_SAVE = {
     controls: { keys: DEFAULT_KEYS, manualJump: true, fastFall: true, sensitivity: 1, invert: false, touchSens: 1, touchButtons: 'auto', gamepad: true, deadzone: 0.2, haptics: 'auto' },
     access: { highContrast: false, textSize: 1, hudScale: 1, flashReduce: false, contrastProtect: true },
     tutorialDone: false, timeTrial: 60, zenSpeed: 30, theater: false,
+    unranked: false, // the main menu's Ranked / Unranked switch (2.1): unranked runs have up to three revives and their own boards
     practice: { startSpeed: 22, accel: 1, gravity: 1, jumpH: 1.6, invincible: false, checkpoints: true, segments: [], tunnel: '' },
     custom: { startSpeed: 22, maxSpeed: 60, accel: 1, gravity: 1, jumpH: 1.6, width: 1, obstacles: 1, jumps: 1, moving: 1, segments: [], seed: '', name: '' },
   },
@@ -39,10 +40,12 @@ const DEFAULT_SAVE = {
   lastRun: null,
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
+  wallet: { shards: 0, earned: 0, spent: 0 }, // shards to spend on revives (2.1): earned by collecting them in runs
 };
 
 const Save = {
   data: null,
+  WALLET_START: 300, // the most shards a save from before the wallet starts with
   status: 'ok', // ok | new | recovered | unavailable
   _timer: 0,
   // Recursively merge `val` onto `def`, keeping only well-typed values.
@@ -139,6 +142,10 @@ const Save = {
     d.progress.seenThemes = [...new Set(d.progress.seenThemes.filter((x) => typeof x === 'string'))].slice(0, 200); // no duplicates: each counts once (pass BA)
     d.progress.seenModes = [...new Set(d.progress.seenModes.filter((x) => typeof x === 'string'))].slice(0, 64);
     for (const k of Object.keys(d.stats)) d.stats[k] = Math.max(0, d.stats[k]);
+    // the shard wallet (2.1): whole shards. A save from before it starts with the shards it has collected, up to 300
+    { const w = d.wallet, had = o && o.wallet && typeof o.wallet === 'object' && !Array.isArray(o.wallet);
+      for (const k of ['shards', 'earned', 'spent']) w[k] = clamp(Math.floor(w[k]), 0, 1e9);
+      if (!had) { w.shards = Math.min(Save.WALLET_START, Math.floor(d.stats.shards)); w.earned = w.shards; } }
     d.stats.biomesSeen = (d.stats.biomesSeen | 0) & 0xff; d.stats.bestBiomes = Math.min(Math.floor(d.stats.bestBiomes), 8);
     // records / leaderboard rows: every field a finite number (or a clean seed string), so screens never show NaN
     const num = (v) => (Number.isFinite(v) ? Math.max(0, v) : 0);

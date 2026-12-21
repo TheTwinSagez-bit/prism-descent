@@ -163,6 +163,8 @@ const Progress = {
       if (run.mode === 'weekly') S.weeklyPlayed = (S.weeklyPlayed || 0) + 1;
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
+      // the shard wallet (2.1): every shard collected in a counted run can be spent on revives
+      const w = D.wallet, got = Math.max(0, Math.floor(run.shards || 0)); w.shards = Math.min(1e9, w.shards + got); w.earned = Math.min(1e9, w.earned + got);
     }
     Progress.markMode(run.mode);
     const key = run.key;
@@ -170,10 +172,10 @@ const Progress = {
     const cbest = run.courseKey && D.courseBests && D.courseBests[run.courseKey];
     const recPrev = D.records[key] ? D.records[key].best : 0;
     // what "best" means to the player: the course best (Custom), today's best (Daily, "Beat your daily best"), else the record
-    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : recPrev;
+    const prev = run.courseKey ? (cbest ? cbest.best : 0) : run.unranked ? recPrev : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : recPrev;
     const keepRecord = run.mode !== 'practice' && !run.debugUsed && !run.courseKey;
     // the day's first Daily run has nothing to beat yet: it is not announced as a new best
-    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : run.mode !== 'daily' && run.mode !== 'weekly' && score > 0);
+    const newBest = (keepRecord || (run.courseKey && !run.debugUsed)) && score > prev && (prev > 0 ? true : ((run.mode !== 'daily' && run.mode !== 'weekly') || run.unranked) && score > 0);
     if (keepRecord && score > recPrev) {
       // dist / time / date / seed describe the record run; maxDist is the furthest any run of this mode went (achievements, Zen best distance) (passes AG, AH)
       const prevMax = D.records[key] ? Math.max(D.records[key].maxDist || 0, D.records[key].dist || 0) : 0;
@@ -190,14 +192,14 @@ const Progress = {
       b.push({ score, dist, time: Math.floor(run.time * 10) / 10, speed: Math.floor(run.st.maxSpeed * KMH), date: Date.now(), seed: run.seed });
       b.sort((x, y) => y.score - x.score); b.length = Math.min(b.length, 10);
     }
-    if (run.mode === 'daily') {
+    if (run.mode === 'daily' && !run.unranked) {
       const dk = run.dailyKey || localDateKey(); // the day whose course was raced (a run can end after midnight)
       if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
     }
-    if (run.mode === 'weekly' && !run.debugUsed) {
+    if (run.mode === 'weekly' && !run.debugUsed && !run.unranked) {
       const wk = run.weekKey || isoWeekKey(), W = D.weekly;
       if (W.week !== wk) { W.week = wk; W.best = 0; W.attempts = 0; }
       W.attempts++;
@@ -206,7 +208,7 @@ const Progress = {
     }
     // 'vs previous run' only against a run of the same competition (record key, Custom course, Daily day, Weekly week),
     // and never with developer tools on either side (passes BB, BC)
-    const cmpKey = run.courseKey ? 'c:' + run.courseKey : run.mode === 'daily' ? 'd:' + (run.dailyKey || '') : run.mode === 'weekly' ? 'w:' + (run.weekKey || isoWeekKey()) : 'k:' + run.key;
+    const cmpKey = run.courseKey ? 'c:' + run.courseKey : run.unranked ? 'k:' + run.key : run.mode === 'daily' ? 'd:' + (run.dailyKey || '') : run.mode === 'weekly' ? 'w:' + (run.weekKey || isoWeekKey()) : 'k:' + run.key;
     // Practice setups (speed, gravity, segments) are free-form, so a Practice run is never compared (pass BD-b2)
     const L0 = D.lastRun, last = L0 && L0.k === cmpKey && !L0.dev && !run.debugUsed && run.mode !== 'practice' ? L0 : null;
     // a Practice run reopened at a checkpoint and finished again earns only the XP it has not earned yet
@@ -215,10 +217,23 @@ const Progress = {
     const lvlBefore = Progress.level();
     if (xp > 0) Progress.addXP(xp); // developer-tool runs earn nothing
     // per-run achievements need a real run: not practice, not invincible (lifetime totals still count)
+    // an unranked Daily / Weekly run (2.1) has its own record ('u-daily' / 'u-weekly'), not today's or this week's best
     const ach = Progress.check(run.mode === 'practice' || run.mode === 'zen' || run.invincible || run.debugUsed ? null : run);
     D.lastRun = { score, dist, time: run.time, mode: run.mode, speed: run.st.maxSpeed, date: Date.now(), k: cmpKey, dev: !!run.debugUsed };
     Save.write();
-    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo };
+    return { score, dist, time: run.time, maxSpeed: run.st.maxSpeed, prevBest: prev, newBest, xp, levelUp: Progress.level() > lvlBefore, level: Progress.level(), ach, last, nearMisses: run.nearMisses, perfects: run.perfects, shards: run.shards, bestCombo: run.bestCombo, revives: run.revives || 0, wallet: D.wallet.shards };
+  },
+  // ---- revives (2.1): paid with shards from the wallet (or a rewarded ad, when the game has an ad provider). A ranked
+  // run has one revive; an unranked run three, each dearer than the one before. About two minutes of good play collects
+  // the first unranked one (a careful player picks up 20 to 40 shards a minute)
+  REVIVE_COST: { ranked: [100], unranked: [50, 100, 200] },
+  reviveCost(run) { const c = Progress.REVIVE_COST[run && run.unranked ? 'unranked' : 'ranked']; return c[Math.min(c.length - 1, run ? run.revives || 0 : 0)]; },
+  canAfford(run) { return Save.data.wallet.shards >= Progress.reviveCost(run); },
+  spendShards(n) {
+    const w = Save.data.wallet; n = Math.floor(n);
+    if (!(n > 0) || w.shards < n) return false;
+    w.shards -= n; w.spent = Math.min(1e9, w.spent + n); Save.write();
+    return true;
   },
   icon(a, size = 40, unlocked = true) {
     const tier = a[4];

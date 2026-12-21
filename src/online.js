@@ -492,17 +492,22 @@ const Online = {
   // is the day ('2026-12-18') for the Daily Challenge, else the mode, 'timetrial-<s>' or 'weekly-<week>'
   // (a run on a chosen course, a seed link or Same seed, is not ranked: run.seeded)
   RANKED: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'], // as RANKED_MODES (modes.js)
+  // an unranked run (2.1: the main menu's switch, up to three revives) has its own boards: the same key with 'u-' in front
   boardOf(run) {
     if (!run) return null;
-    if (run.mode === 'daily') return run.dailyKey;
+    const u = run.unranked ? 'u-' : '';
+    if (run.mode === 'daily') return run.dailyKey ? u + run.dailyKey : null;
     if (!(typeof RANKED_MODES !== 'undefined' ? RANKED_MODES : Online.RANKED).includes(run.mode)) return null;
-    if (run.mode === 'weekly') return 'weekly-' + run.weekKey;
-    if (run.mode === 'timetrial') return 'timetrial-' + run.timeLimit;
-    return run.mode;
+    if (run.mode === 'weekly') return u + 'weekly-' + run.weekKey;
+    if (run.mode === 'timetrial') return u + 'timetrial-' + run.timeLimit;
+    return u + run.mode;
   },
+  unranked(k) { return /^u-/.test(String(k)); },
+  base(k) { return String(k).replace(/^u-/, ''); }, // the ranked board's key
   isDay(k) { return /^\d{4}-\d{2}-\d{2}$/.test(String(k)); },
   kOf(e) { return e.board || e.day; }, // a queued run's board (runs queued before 1.17 are all Daily)
   label(k) {
+    if (Online.unranked(k)) return Online.label(Online.base(k)) + ' · Unranked';
     if (Online.isDay(k)) return k === localDateKey() ? "Today's Daily Challenge" : 'Daily Challenge ' + k;
     if (/^weekly-/.test(k)) return 'Weekly Challenge ' + k.slice(7).replace(/^\d{4}-/, '');
     return Modes.label(k);
@@ -511,7 +516,7 @@ const Online = {
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
   // a queued run still worth sending: a Daily run of today or yesterday; another mode's run for a week (the Weekly board
   // closes with its week on the server)
-  fresh(x) { if (!x.board) return Online.recent(x.day); const w = new Date(); w.setDate(w.getDate() - 7); return x.day >= localDateKey(w); },
+  fresh(x) { if (!x.board || Online.isDay(Online.base(x.board))) return Online.recent(x.day); const w = new Date(); w.setDate(w.getDate() - 7); return x.day >= localDateKey(w); },
   // results (sent / below / kept…) belong to the sign-in they were made under: another account's verified best must
   // not keep this account's run from being sent (another tab signed in, or a refresh adopted it: pass CD b-L1)
   ownResults() {
@@ -535,6 +540,8 @@ const Online = {
     Online.ownResults();
     const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
+    else if (run.unranked) { e.board = Online.boardOf(run); e.mode = 'daily'; } // an unranked Daily run goes to the every-mode endpoint (2.1)
+    if (run.unranked) e.unranked = true;
     const K = Online.kOf(e);
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
@@ -567,7 +574,7 @@ const Online = {
       const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
       // ... by day and time played: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2)
-      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at)); };
+      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && Online.kOf(x) === Online.kOf(e))); }; // (and board: two runs queued in the same millisecond, 2.1)
       for (;;) {
         if (!Online.signedIn()) break;
         Online.st.queue = Online.st.queue.filter(Online.fresh);
@@ -581,6 +588,8 @@ const Online = {
         const K = Online.kOf(e);
         const body = e.board ? { mode: e.mode, seed: e.seed, tt: e.tt, week: e.week, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore }
           : { day: e.day, gen: e.gen, version: e.version, inputs: e.inputs, clientScore: e.clientScore };
+        if (e.board && e.mode === 'daily') body.day = e.day;
+        if (e.unranked) body.unranked = true;
         if (e.sim) body.sim = e.sim;
         try { r = await Online.authed('POST', e.board ? '/functions/v1/submit-run' : '/functions/v1/submit-daily', body); } catch (x) { r = null; }
         // the answer belongs to the sign-in that sent it: if another one was stored meanwhile (another tab), it is not

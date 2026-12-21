@@ -25,14 +25,14 @@ function makeVerifier(G) {
     if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
     if (gen !== G.COURSE_GEN) return bad('course version');
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
-    const run = G.createRun('daily', S, null, { day });
+    const run = G.createRun('daily', S, null, { day, unranked: sub.unranked === true }); // unranked (2.1): up to three revives
     const steps = G.RunRec.play(run, inputs);
     if (steps === null) return bad('bad inputs');
     if (steps < 1) return bad('empty recording'); // the game never sends one; nothing to rank (pass BX b-8)
     // a run still going when the recording filled up was not recorded to the end (the game does not submit it either)
     if (steps >= G.RunRec.MAX && run.st.alive) return bad('too long');
     const score = G.Scoring.score(run);
-    const out = { ok: true, day, score, dist: Math.floor(run.dist), time: run.time, steps, ended: run.st.alive ? 'quit' : run.st.cause };
+    const out = { ok: true, day, score, dist: Math.floor(run.dist), time: run.time, steps, revives: run.revives || 0, ended: run.st.alive ? 'quit' : run.st.cause };
     for (const k of STATS) out[k] = run[k];
     // kept but flagged for review when the client's claim disagrees (a modified client, or an engine difference); the game
     // always sends its claim, so a missing one is flagged too (pass BW F6)
@@ -48,8 +48,10 @@ function openWeeks(G, now, graceH = 2) {
   return weeks;
 }
 // every ranked mode (1.17): sub = { mode, seed, tt (Time Trial seconds), week (Weekly), day (Daily), gen, sim, inputs,
-// clientScore }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
-// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'.
+// clientScore, unranked }. The Daily Challenge is checked by verify() above; the other modes the same way, on the submitted course.
+// The answer names the board the run belongs to: the mode, 'timetrial-<seconds>' or 'weekly-<week>'. An unranked run
+// (2.1: up to three revives instead of one) goes to the same board name with 'u-' in front; an unranked Daily run to
+// 'u-<day>'.
 const BOARD_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'weekly'];
 const SEED_RE = /^[A-HJ-NP-Z2-9]{8}$/; // the game's own random seeds (randomSeed): a chosen word is not a ranked course
 function makeRunVerifier(G) {
@@ -57,7 +59,8 @@ function makeRunVerifier(G) {
   return function verifyRun(sub, now = Date.now()) {
     const bad = (reason) => ({ ok: false, reason });
     if (!sub || typeof sub !== 'object') return bad('malformed');
-    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) v.board = v.day; return v; }
+    const unranked = sub.unranked === true;
+    if (sub.mode == null || sub.mode === 'daily') { const v = daily(sub, now); if (v.ok) { v.board = (unranked ? 'u-' : '') + v.day; v.mode = 'daily'; v.seed = 'DAILY-' + v.day + '-' + G.COURSE_GEN; } return v; }
     const { mode, gen, inputs } = sub;
     if (typeof mode !== 'string' || !BOARD_MODES.includes(mode)) return bad('bad mode');
     if ((sub.sim != null && sub.sim !== G.SIM_REV) || (sub.sim != null && gen !== G.COURSE_GEN)) return { ok: false, reason: 'update', version: G.VERSION };
@@ -78,19 +81,18 @@ function makeRunVerifier(G) {
       seed = sub.seed;
     }
     if (typeof inputs !== 'string' || inputs[0] !== '*' || inputs.length > G.RunRec.MAX * 1.05 + 3) return bad('bad inputs');
-    const run = G.createRun(mode, S, seed, { week });
+    const run = G.createRun(mode, S, seed, { week, unranked });
+    if (unranked) board = 'u-' + board;
     // a Time Trial ends when its clock runs out: no step after it may count (the game never simulates past it)
     const cap = run.timeLimit ? Math.round(run.timeLimit * 120) : G.RunRec.MAX;
-    let steps = 0;
-    for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else steps++;
-    if (steps > cap) return bad('too long');
+    if (G.RunRec.steps(inputs) > cap) return bad('too long');
     const played = G.RunRec.play(run, inputs);
     if (played === null) return bad('bad inputs');
     if (played < 1) return bad('empty recording');
     if (!run.timeLimit && played >= G.RunRec.MAX && run.st.alive) return bad('too long');
     if (run.timeLimit && played >= cap) run.time = run.timeLimit; // as the game ends it (main.js)
     const score = G.Scoring.score(run);
-    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played,
+    const out = { ok: true, board, mode, seed: seed || run.seed, score, dist: Math.floor(run.dist), time: run.time, steps: played, revives: run.revives || 0,
       ended: run.st.alive ? (run.timeLimit && played >= cap ? 'time' : 'quit') : run.st.cause };
     for (const k of STATS) out[k] = run[k];
     out.flagged = !Number.isFinite(sub.clientScore) || sub.clientScore !== score;

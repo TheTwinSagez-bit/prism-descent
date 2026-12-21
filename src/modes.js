@@ -27,6 +27,10 @@ const MODES = {
 };
 // modes with an online board (each verified by the server re-playing the recorded run)
 const RANKED_MODES = ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'];
+// revives (2.1): a ranked run can be revived once; an unranked run (the main menu's Ranked / Unranked switch) up to three
+// times, on its own online boards. Only the modes with an online board have revives (Zen catches falls; Practice has
+// checkpoints; Custom keeps course bests)
+const REVIVES = { ranked: 1, unranked: 3 };
 const MODE_ORDER = ['classic', 'hardcore', 'zen', 'timetrial', 'rooftop', 'nojump', 'precision', 'practice', 'daily', 'weekly', 'custom'];
 
 const Modes = {
@@ -48,7 +52,12 @@ const Modes = {
   msToMidnight(d = new Date()) { const n = new Date(d); n.setHours(24, 0, 0, 0); return n - d; },
   // key for records / boards (time trial keeps one per duration)
   key(mode, S) { return mode === 'timetrial' ? 'timetrial-' + S.timeTrial : mode; },
-  label(key) { if (key.startsWith('timetrial-')) return `Time Trial ${key.split('-')[1]}s`; return MODES[key] ? MODES[key].name : key; },
+  // an unranked run keeps its records, top 10 and ghost apart from the ranked ones: its key starts with 'u-'
+  label(key) {
+    key = String(key);
+    if (key.startsWith('u-')) return Modes.label(key.slice(2)) + ' (unranked)';
+    if (key.startsWith('timetrial-')) return `Time Trial ${key.split('-')[1]}s`; return MODES[key] ? MODES[key].name : key;
+  },
   // XP needed to reach level n (cumulative)
   xpFor(n) { return Math.round(100 * Math.pow(Math.max(0, n - 1), 1.45)); },
   level(xp) { let n = 1; while (n < 99 && xp >= Modes.xpFor(n + 1)) n++; return n; },
@@ -72,8 +81,10 @@ function createRun(mode, S, seed, opts = {}) {
   const P = Track.P;
   const st = Physics.create(P);
   Track.ensure(st.s + 400);
+  // unranked (2.1): only the modes with an online board have a ranked and an unranked side
+  const unranked = !!opts.unranked && RANKED_MODES.includes(mode);
   const run = {
-    mode, key: Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
+    mode, key: (unranked ? 'u-' : '') + Modes.key(mode, S), seed, P, st, M, dailyKey, weekKey, day: dailyKey || localDateKey(), // the run's own day (share card, pass BM)
     lethal: params.lethal !== false, invincible: mode === 'practice' && S.practice.invincible,
     checkpoints: mode === 'practice' && S.practice.checkpoints,
     timeLimit: mode === 'timetrial' ? S.timeTrial : 0,
@@ -82,6 +93,7 @@ function createRun(mode, S, seed, opts = {}) {
     nearMisses: 0, perfects: 0, landings: 0, shards: 0, boosts: 0, jumps: 0, hops: 0, fastFalls: 0, hurdles: 0, gapJumps: 0, shortcuts: 0, airTime: 0, maxAir: 0,
     roofLandings: 0, roofChain: 0, bestRoofChain: 0, roofDist: 0, onRoof: false, roofSeen: false, ceilings: 0,
     over: false, result: '', cps: [], nextCp: 300, debugUsed: !!opts.debug, recovers: 0,
+    unranked, revives: 0, reviveMax: RANKED_MODES.includes(mode) ? (unranked ? REVIVES.unranked : REVIVES.ranked) : 0,
     log: [], sens: S.controls.sensitivity,
     // ranked recording (RunRec): every mode with an online board. A run on a chosen course (a seed link, Same seed,
     // Replay seed) is played and recorded like any other but is not sent online (seeded): its course was not random
@@ -175,6 +187,18 @@ const RunSim = {
       case 'die': out.push(['die', e[1]]); break;
     }
   },
+  // a revive (2.1): the crashed run goes on from its last safe spot (Physics.recover, as Zen catches a fall), with no
+  // combo, rooftop or shard chain carried over the crash. The game and the leaderboard's verifier both call this at the
+  // recorded revive mark, so a revived run re-plays exactly. Returns false when the run cannot be revived.
+  canRevive(run) { return !!run && !run.st.alive && run.revives < (run.reviveMax || 0); },
+  revive(run) {
+    if (!RunSim.canRevive(run)) return false;
+    const st = run.st;
+    Physics.recover(st); st.cause = '';
+    run.revives++;
+    run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; run.shardChain = 0; run.shardAt = null;
+    return true;
+  },
   // rooftops: distance there scores double; touching anything else ends a rooftop chain
   roofTick(run, st, ds, out) {
     if (!st.grounded || !st.tile) return;
@@ -191,7 +215,8 @@ const RunSim = {
 // One character per physics step: steering in 1/20 steps (-20..20) and two flags (1 = jump pressed, 2 = fast fall held),
 // as in tests/replay.js. The physics of a recorded run receives exactly the recorded (quantised) values. Whenever the
 // control settings that reach the physics change (steering sensitivity in 1/20 steps, Manual jump, Fast fall: they can
-// be changed from the pause menu), a three-character token '*' + sensitivity + flags precedes the next step.
+// be changed from the pause menu), a three-character token '*' + sensitivity + flags precedes the next step. A revive
+// (2.1) is the one character '!' right after the step the run crashed on.
 const RunRec = {
   MAX: 120 * 60 * 30, // 30 minutes of steps; a longer run is not recorded to the end (and cannot be ranked)
   enc(q, f) { return String.fromCharCode(0x30 + (q + 20) + 41 * f); },
@@ -210,6 +235,10 @@ const RunRec = {
     R.jump = false;
     return q / 20;
   },
+  // marks a revive in the recording; the caller then calls RunSim.revive (Main.revive)
+  revive(run) { const R = run.rec; if (!R) return; if (R.inputs.length < RunRec.MAX) R.inputs.push('!'); else R.full = true; },
+  // the number of physics steps in a recording (settings tokens and revive marks are not steps)
+  steps(inputs) { let n = 0; for (let i = 0; i < inputs.length; i++) if (inputs[i] === '*') i += 2; else if (inputs[i] !== '!') n++; return n; },
   // replays a recording headlessly on a fresh run; returns the number of steps, or null if the recording is malformed
   // (unknown characters, bad tokens, or steps after the run ended)
   play(run, inputs) {
@@ -223,6 +252,7 @@ const RunRec = {
         opts.sens = sq / 20; if (!run.P.forceNoJump) run.P.jump = !!(cf & 1); run.P.fastFall = !!(cf & 2);
         i += 2; continue;
       }
+      if (inputs[i] === '!') { if (!RunSim.revive(run)) return null; continue; } // a revive only where the run allows one
       if (!(n >= 0 && n < 164) || !st.alive || steps >= RunRec.MAX) return null;
       if (Math.floor(n / 41) & 1) Physics.requestJump(st);
       st.drop = !!(Math.floor(n / 41) & 2);
