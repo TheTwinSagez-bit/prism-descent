@@ -3274,7 +3274,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // jumps and stays on thumb A's line: B's touch never pulls it sideways
         // the stroke is a valid quick swipe only if its gap stays under SWIPE_T; on a stalled runner the 30 ms timer can
         // fire much later, which makes it a slow stroke (rightly not a jump), so such a try is repeated (CI flake, 1.15.4)
-        let tt;
+        let tt, settle = [];
         for (let tr = 0; tr < 3; tr++) {
         await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
         await touch('touchStart', [[cx, cy, 0]]); await p.waitForTimeout(700); await ground();
@@ -3282,7 +3282,6 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // and its last travel toward A counted as a pull by B (CI of 2.0.0: 0.63 and 0.67; locally under load at most 0.06)
         // ... and the run is actually being simulated between the two samples (s moved): a page that had not run a frame
         // yet passed the settle check at once, and its first frames' travel toward A was then counted (CI of 2.1.0: 0.625)
-        let settle = [];
         for (let i = 0, last = null; i < 40; i++) { const q = await p.evaluate(() => [Main.run.st.x, Main.run.st.s, Main.state]); settle = [i, q[2]]; if (last != null && q[1] - last[1] > 0.5 && Math.abs(q[0] - last[0]) < 0.01) break; last = q; await p.waitForTimeout(100); }
         tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
           const stage = document.getElementById('stage'), x0 = Main.run.st.x, h0 = Main.run.hops, g0 = Main.run.st.grounded, ids = [...Input.touch.pts.keys()];
