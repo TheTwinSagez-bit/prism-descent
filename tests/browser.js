@@ -565,6 +565,31 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await page.setViewportSize({ width: 1280, height: 720 }); }
   });
 
+  await t('board rows: the score stays in its box and the own row keeps its name and tag, at every width and text size (pass CW b-P3-1, b-P3-2)', async () => {
+    const r = await ev(() => {
+      const ts0 = Save.data.settings.access.textSize, bad = [];
+      const rows = [{ rank: 1, name: 'WWWWWWWWWWWWWWWWWWWW', score: 98765 }, { rank: 2, name: 'Ana', score: 54321 }, { gap: true }, { rank: 31, name: 'Rolling_Rita', score: 30100, me: true }, { rank: 32, name: 'This run', score: 30050, me: true, run: true }];
+      for (const ts of [1, 1.25, 1.5]) {
+        Save.data.settings.access.textSize = ts; Main.applySettings();
+        for (const w of [254, 284, 378, 446, 640]) { // (the 214 px box of a 320 px phone has tighter cells, by viewport: the layout suite covers it)
+          const box = el('div', { class: 'res-board', style: { width: w + 'px' } }, SCREENS.boardTable(rows, { short: true }));
+          const host = el('div', { class: 'panel', style: { position: 'fixed', left: '0', top: '0', padding: '0' } }, box); document.body.append(host);
+          const b = box.getBoundingClientRect(); if (box.scrollWidth > box.clientWidth + 1) bad.push([ts, w, 'sideways', box.scrollWidth - box.clientWidth]);
+          for (const tr of box.querySelectorAll('tbody tr:not(.gap)')) {
+            const sc = tr.children[2].getBoundingClientRect(), td = tr.children[1].getBoundingClientRect(), n = tr.querySelector('.bname'), g = tr.querySelector('.btag');
+            if (sc.right > b.right + 1) bad.push([ts, w, 'score out', Math.round(sc.right - b.right)]);
+            if (n.clientWidth < Math.min(n.scrollWidth, 40)) bad.push([ts, w, 'name squeezed', n.textContent, n.clientWidth]);
+            if (g) { const q = g.getBoundingClientRect(); if (q.right > sc.left + 1 || q.right > td.right + 1 || g.scrollWidth > g.clientWidth + 1) bad.push([ts, w, 'tag cut', g.textContent, Math.round(q.right - sc.left)]); }
+          }
+          host.remove();
+        }
+      }
+      Save.data.settings.access.textSize = ts0; Main.applySettings();
+      return bad;
+    });
+    ok(r.length === 0, 'board rows fit: ' + JSON.stringify(r.slice(0, 8)));
+  });
+
   await t('pop-ups do not outlive their run (pass BV9)', async () => {
     const r = await ev(() => {
       const old = () => [...UI._hud.pops.children].filter((c) => /OLD-RUN/.test(c.textContent)).length;

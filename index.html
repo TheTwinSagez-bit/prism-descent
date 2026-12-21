@@ -392,7 +392,6 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; }
 .board-table tr.gap td { opacity: .6; padding: 0 8px; text-align: center; }
 .board-table .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-@media (max-width: 560px) { .board-table .bname { max-width: 12ch; } } /* after the rule above, which used to override the phone width too (pass CR b-P4) */
 .results.with-online { width: min(1040px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .res-scores { display: flex; align-items: stretch; gap: 12px; margin: 10px 0 6px; flex-wrap: wrap; }
 .res-final { display: grid; gap: 4px; flex: 1 1 auto; }
@@ -409,11 +408,16 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-board { max-height: 340px; overflow: auto; }
 .res-on-foot .acct-chip { margin-bottom: 0; }
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
-@media (max-width: 600px) { .board-table .opt { display: none; } .board-table .bname { max-width: 12ch; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
-.board-table .bwrap { display: flex; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; } .board-table .btag { flex: none; white-space: pre; }
+@media (max-width: 700px) { .board-table .opt { display: none; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
+.board-table .bwrap { display: flex; flex-wrap: wrap; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; max-width: 100%; } .board-table .btag { flex: none; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* room kept for the tag beside the name; where that would leave the name under eight characters the tag takes a second line and the name the whole first one */
+.board-table .bwrap.tg-you .bname { --tg: 5.5ch; } .board-table .bwrap.tg-run .bname { --tg: 12.5ch; }
+.board-table .bwrap[class*="tg-"] .bname { max-width: max(100% - var(--tg), min(100%, (8ch + var(--tg) - 100%) * 9999)); }
+/* the name cell takes what the other columns leave, at every width: the score is never pushed out of the box; a tag that
+   would squeeze its name under five characters drops to a second line (pass CW b-P3-1, b-P3-2) */
+.scroll > table.board-table { min-width: 0; } .board-table td.bcell { width: 100%; max-width: 0; }
 /* phones: the name column takes what is left and shortens, at any text size (pass CV b-P3-4) */
-@media (max-width: 600px) { .scroll > table.board-table { min-width: 0; } .board-table td.bcell { width: 100%; max-width: 0; } .board-table .bwrap .bname { max-width: none; } }
-@media (max-width: 360px) { .board-table .bname { max-width: 9ch; } .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
+@media (max-width: 360px) { .board-table td, .board-table th { padding: 5px 4px; } } /* 320 px: the score column stays whole beside a long name (pass CU b-P3-2) */
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .res-final .lab { flex-basis: 100%; }
@@ -463,7 +467,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.8';
+const VERSION = '1.17.9';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5226,7 +5230,10 @@ const Online = {
       // another tab signed in, out or as someone else: this tab's results, boards and verified bests were the old sign-in's
       // (pass CU b-P2-1); the new account's are read at once
       const k0 = Online._resK; Online.ownResults();
-      if (Online._resK !== k0 && Online.signedIn() && Online.uid()) Online.syncMine();
+      // a waiting run another tab has sent (or dropped) waits no longer: its line here would never change (pass CW b-P3-3)
+      const waits = new Set(Online.st.queue.filter((x) => Online.mine(x)).map((x) => Online.kOf(x))); let gone = false;
+      for (const b in Online.results) { const r = Online.results[b]; if (r && (r.status === 'queued' || r.status === 'kept') && !waits.has(b)) { delete Online.results[b]; gone = true; } }
+      if ((Online._resK !== k0 || gone) && Online.signedIn() && Online.uid()) Online.syncMine();
       Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
@@ -5367,11 +5374,12 @@ const Online = {
     // was never "switched" while the account was still unknown, and a delete could go out with another account's token
     // (pass CK b-P2-2)
     const sid0 = s.sid, switched = () => !Online.st.session || Online.st.session.sid !== sid0;
-    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
+    const out = () => Online.st.session ? { status: -1, data: null, switched: true } : { status: 401, data: null }; // signed out by the server is not "another account" (pass CW b-P4-2)
+    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return out(); }
     let r = await Online.req(method, path, body, true, extra);
     if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
       const f = await Online.refresh();
-      if (switched()) return { status: -1, data: null, switched: true };
+      if (switched()) return out();
       if (f === 'ok') r = await Online.req(method, path, body, true, extra);
       if (r.status === 401 || r.status === 403) { if (f === 'failed') r = Object.assign({}, r, { status: 401, refreshFailed: true }); else if (r.status === 401) Online.dropSession(Online.st.session); }
     }
@@ -5451,7 +5459,7 @@ const Online = {
         // a run waiting from before signing in stays shown as waiting (or as kept, a better one waiting: pass CR b-P4): it is
         // sent under this account (pass CQ b-P4-5);
         // another account's results are not
-        const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
+        const keep = Online.signedIn() || Online._resK ? {} /* also a sign-in the server ended: its waiting runs are not this account's (pass CW b-P4-1) */ : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
         Online.results = keep; Online.boards = {}; Online.my = {};
         Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
@@ -7118,24 +7126,26 @@ const SCREENS = {
   // the signed-in player's verified bests on every board (from the server: the same on every device)
   myScores() {
     const box = el('div', { class: 'my-scores' });
-    let asked = false;
+    let asked = false, tries = 0;
+    // asked again a few times while the screen is open: a failed first read left "Loading…" for good (pass CW b-P4-4)
+    const ask = () => { if (!Online.signedIn() || !Online.uid() || Online.myAt || (tries && !box.isConnected)) return; if (tries++ < 4) { Online.syncMine(); setTimeout(ask, 8000); } else Online.emit(); };
     return SCREENS.live(box, () => {
       if (!Online.signedIn()) { box.replaceChildren(); return; }
-      if (!asked && Online.uid()) { asked = true; Online.syncMine(); }
+      if (!asked && Online.uid()) { asked = true; ask(); }
       const keys = SCREENS.onlineKeys().filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
         keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
-          : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : 'Loading…' }));
+          : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
     });
   },
   // the table of one online board; rows from the server only (a row marked run is this run's own, unverified score)
   boardTable(rows, opts = {}) {
     return el('table', { class: 'board-table' },
-      el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
-      el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : '') },
+      el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, scope: 'col', class: k > 2 ? 'opt' : null })))),
+      el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : ''), 'aria-hidden': r.gap ? 'true' : null },
         el('td', { text: r.gap ? '⋮' : r.rank ? String(r.rank) : '—' }),
         // the name gives way (an ellipsis), its tag and the score never do (pass CV b-P3-4)
-        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
+        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' + (r.run ? ' tg-run' : r.me ? ' tg-you' : '') }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
         el('td', { text: r.gap ? '' : fmtNum(r.score) }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));
@@ -8076,7 +8086,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -8445,7 +8455,7 @@ const Main = {
     Main.fpsAcc += dt; Main.fpsN++;
     if (Main.fpsAcc >= 0.5) { Main.fps = Main.fpsN / Main.fpsAcc; Main.fpsAcc = 0; Main.fpsN = 0; }
     // automatic performance scaling
-    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') return;
+    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') { Main.workAcc = Main.workN = 0; return; } // (script time is not carried into the next measured window: pass CW a-P4-4)
     Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
     if (Main.perfT >= 2.5) {
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
@@ -8472,26 +8482,36 @@ const Main = {
       }
       if (Main.autoHold) {
         // a hold ends early when frames get 15 % slower (more load) or reach the target
-        if (avg > Main.autoHold * 1.15 || avg < target * 1.05 || --Main.autoWait <= 0) Main.autoHold = 0;
+        // (slower for two windows running: one stutter does not end it. Pass CW a-P3-1)
+        const slower = avg > Main.autoHold * 1.15; Main.autoSlow = slower ? (Main.autoSlow || 0) + 1 : 0;
+        if (avg < target * 1.05) { Main.autoHold = 0; Main.autoBack = 0; } // at full speed again: the next slow spell starts from a short hold (pass CW a-P4-3)
+        else if (Main.autoSlow >= 2 || --Main.autoWait <= 0) Main.autoHold = 0;
         else return;
+        Main.autoSlow = 0; Main.autoPrev = 0;
       }
       if (avg > target * 1.25) {
         Main.autoFast = 0;
         if (!Main.autoLoad) {
           if (work > avg * 0.5) Main.autoLoad = true; // scripts alone fill the frame: no probe needed
-          else if (Render.autoScale > 0.62) { Main.autoTry = { avg, scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return; }
+          else if (Render.autoScale > 0.62) {
+            // the probe is judged against the better of two slow windows in a row, so a stutter in one of them cannot
+            // pass for load that the probe then seems to cure (pass CW a-P3-1)
+            const prev = Main.autoPrev; Main.autoPrev = avg; if (!prev) return;
+            Main.autoPrev = 0; Main.autoTry = { avg: Math.min(prev, avg), scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return;
+          }
           else Main.autoLoad = true; // already at the lowest resolution: only features are left to drop
         }
         if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
         else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
+        Main.autoPrev = 0;
         if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
         else if (++Main.autoFast >= 6) {
           if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
           else Main.autoLoad = false; // back at full quality with room to spare: the next slow spell is probed afresh
         }
-      } else Main.autoFast = 0;
+      } else { Main.autoFast = 0; Main.autoPrev = 0; }
     }
   },
   update(dt) {

@@ -862,24 +862,26 @@ const SCREENS = {
   // the signed-in player's verified bests on every board (from the server: the same on every device)
   myScores() {
     const box = el('div', { class: 'my-scores' });
-    let asked = false;
+    let asked = false, tries = 0;
+    // asked again a few times while the screen is open: a failed first read left "Loading…" for good (pass CW b-P4-4)
+    const ask = () => { if (!Online.signedIn() || !Online.uid() || Online.myAt || (tries && !box.isConnected)) return; if (tries++ < 4) { Online.syncMine(); setTimeout(ask, 8000); } else Online.emit(); };
     return SCREENS.live(box, () => {
       if (!Online.signedIn()) { box.replaceChildren(); return; }
-      if (!asked && Online.uid()) { asked = true; Online.syncMine(); }
+      if (!asked && Online.uid()) { asked = true; ask(); }
       const keys = SCREENS.onlineKeys().filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
         keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
-          : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : 'Loading…' }));
+          : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
     });
   },
   // the table of one online board; rows from the server only (a row marked run is this run's own, unverified score)
   boardTable(rows, opts = {}) {
     return el('table', { class: 'board-table' },
-      el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, class: k > 2 ? 'opt' : null })))),
-      el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : '') },
+      el('thead', null, el('tr', null, ['#', 'Player', 'Score'].concat(opts.short ? [] : ['Distance', 'Time']).map((h, k) => el('th', { text: h, scope: 'col', class: k > 2 ? 'opt' : null })))),
+      el('tbody', null, rows.map((r) => el('tr', { class: (r.me ? 'me' : '') + (r.run ? ' run' : '') + (r.gap ? ' gap' : ''), 'aria-hidden': r.gap ? 'true' : null },
         el('td', { text: r.gap ? '⋮' : r.rank ? String(r.rank) : '—' }),
         // the name gives way (an ellipsis), its tag and the score never do (pass CV b-P3-4)
-        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
+        el('td', { class: 'bcell' }, r.gap ? '' : el('div', { class: 'bwrap' + (r.run ? ' tg-run' : r.me ? ' tg-you' : '') }, el('span', { class: 'bname', text: r.name }), r.me && !r.run ? el('span', { class: 'btag', text: ' (you)' }) : r.run ? el('span', { class: 'btag', text: ' (not verified)' }) : null)),
         el('td', { text: r.gap ? '' : fmtNum(r.score) }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.dist == null ? '' : fmtNum(r.dist) + ' m' }),
         opts.short ? null : el('td', { class: 'opt', text: r.gap || r.time == null ? '' : fmtTime(r.time) })))));

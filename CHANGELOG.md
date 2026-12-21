@@ -4,6 +4,38 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.9] — 2026-12-21 — A stutter is not load
+
+Regression pass CW on 1.17.8, reviewer A (game core; every file in scope read in full): **clean**, two P3s and five P4s, all in Automatic quality. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Automatic quality: one stutter on a screen held at 30 or 45 fps could send the game to the lowest quality for the rest of the session** (P3, borderline P2; reproduced in the reviewer's model and with about ten 100 ms frames in the real loop, not from ordinary play). The slow window became the probe's baseline, so normal frames afterwards looked like an improvement. The probe is now judged against the better of two slow windows in a row, and a hold ends early only after two slower windows in a row. The reviewer's model cases 2, 3 and 5 now stay at full quality; the loaded cases (9, 10, 11, 15) behave as before, starting 2.5 s later.
+- A stutter on a fast device no longer costs about 25 s at reduced resolution (P4): the same two-window rule.
+- After a long spell at a capped rate, a return to full speed resets the probe back-off (P4).
+- Script time measured while paused or on a fixed preset is not carried into the next window (P4).
+
+Reviewer B (UI, online, server; every file in scope read in full): **clean**, three P3s and six P4s. Pass CW is the first clean pass; one more in a row is needed before 2.0.0.
+
+- **Phone results board: the player's own row lost its name, and at 150 % text its tag printed over the score** (P3, a regression in 1.17.8). The name now keeps room beside its tag; where that would leave it under eight characters, the tag takes a second line.
+- **Results and Online boards wider than their box above 600 px** at large text or with long names: the Score column was cut and needed a sideways scroll (P3, present since before 1.17.6). The name cell now takes what the other columns leave at every width, so a board never scrolls sideways; Distance and Time hide below 700 px.
+- **A guest's waiting run that another tab signed in and sent stayed "waiting to send"** in the first tab for good (P3).
+- Signing in after the server ended another account's session no longer shows that account's waiting run as this one's (P4).
+- A session the server ended is reported as "Signed out: sign in again", not as another account signing in (P4).
+- "Your verified online bests" retries a failed read a few times and then says it could not load, instead of "Loading…" for good (P4).
+- Board tables: column headers carry their scope and the "⋮" row is hidden from screen readers (P4).
+- Docs: stale board notes in KNOWN_ISSUES and a contradiction in the server README (P4).
+
+### Kept as it is
+- On a display-bound device the first probe (about 5 s at the lowest resolution) runs a few seconds after loading, on the menu (P3). The menu is the least harmful place for it; delaying it would put it in the first run.
+- Load that the lowest resolution cannot move across a refresh boundary stays at full quality (P4, model only; measured script time is under 1 ms a frame).
+- After unmuting, the menu pad returns at the next bar (P4).
+
+### Tests
+- `tests/pacing.js`: two stutter cases (after 100 s, and in the first window).
+- `tests/browser.js`: board rows at five widths and three text sizes (score inside the box, own name not squeezed, tag not cut); it fails on 1.17.8.
+- `tests/onlinerace.js`: the waiting run sent by another tab (24 checks).
+- The reviewer's layout probe (19 viewports, three text sizes, long and short names, 5- and 6-digit scores) on the fixed build: no cut scores, squeezed names or cut tags. Left: the results panel is 2–24 px too wide in 8 of its cases with 6-digit scores at 150 % text on 375–390 px phones (as before).
+
 ## [1.17.8] — 2026-12-21 — Frame-rate-independent trail and colours
 
 The remaining small items of pass CU. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`). The owner's cross-device check is done (two devices, the same verified scores).

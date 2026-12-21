@@ -270,6 +270,17 @@ function world(mockOpts) {
     await T2.O.signOut(); await settle();
     ok(T1.O.bestAt(K) === null, 'CU b-P2-1: signed out in another tab: no verified best is shown as the player\'s');
   }
+  // CW b-P3-3: a guest's waiting run that another tab signs in and sends does not stay "waiting to send" here
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    const T0 = W.tab('file:///g/index.html?online=local');
+    T0.O.submit(run(), 500); await settle();
+    const K = Object.keys(T0.O.results)[0], before = T0.O.results[K] && T0.O.results[K].status;
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    await T1.O.flush(); await settle();
+    const res = T0.O.results[K], line = T0.O.statusText(K);
+    ok(before === 'queued' && T1.O.results[K] && T1.O.results[K].status === 'sent' && !(res && (res.status === 'queued' || res.status === 'kept')) && !/waiting/.test(line), 'CW b-P3-3: a run sent by another tab no longer waits here: ' + JSON.stringify({ before, other: T1.O.results[K], res, line }));
+  }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

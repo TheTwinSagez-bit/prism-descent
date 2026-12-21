@@ -69,6 +69,10 @@ const assert = require('assert/strict');
       const px = () => { const g = Main.gfx || {}; return Math.pow((g.scale || 1) * Render.autoScale, 2); };
       return {
         hz30: runCase(() => 1000 / 30), hz40: runCase(() => 1000 / 40), hz45: runCase(() => 1000 / 45),
+        // one stutter on a display-bound device must not pass for load (pass CW a-P3-1): six 100 ms frames after
+        // 100 s, and four in the very first window
+        stutter: (() => { let n = 0; return runCase(() => { n++; return n > 3000 && n <= 3006 ? 100 : 1000 / 30; }, 240); })(),
+        stutter0: (() => { let n = 0; return runCase(() => { n++; return n > 20 && n <= 24 ? 100 : 1000 / 30; }, 240); })(),
         // real load, shown at the display's refresh (pass CV a-F1): 4 ms of script and 24 ms of fill at full resolution
         vsync: runCase(() => vs(4 + 24 * px())),
         // heavy load that resolution alone cannot fix: lower tiers must be reached
@@ -77,6 +81,7 @@ const assert = require('assert/strict');
     });
     console.log({ auto });
     for (const k of ['hz30', 'hz40', 'hz45']) assert(auto[k].tier === auto[k].tier0 && auto[k].fullShare >= 0.8 && auto[k].contexts === 0, `Automatic quality fell at a steady ${k}: ` + JSON.stringify(auto[k]));
+    for (const k of ['stutter', 'stutter0']) assert(auto[k].tier === auto[k].tier0 && auto[k].scale === 1 && auto[k].fullShare >= 0.85, `a stutter sent Automatic quality down the ladder (${k}): ` + JSON.stringify(auto[k]));
     assert(auto.vsync.lastMs < 17 && auto.vsync.scale < 0.95, 'Automatic quality must reach 60 fps under vsync-locked load: ' + JSON.stringify(auto.vsync));
     assert(auto.heavy.tier > auto.heavy.tier0 && auto.heavy.contexts <= 1, 'Automatic quality must drop features under heavy load, without rebuilding the context again and again: ' + JSON.stringify(auto.heavy));
     // the trail covers the same stretch of time at any frame rate (pass CU a-P4-3): a sphere moving 30 units a second

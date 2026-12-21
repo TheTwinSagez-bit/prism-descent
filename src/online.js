@@ -67,7 +67,10 @@ const Online = {
       // another tab signed in, out or as someone else: this tab's results, boards and verified bests were the old sign-in's
       // (pass CU b-P2-1); the new account's are read at once
       const k0 = Online._resK; Online.ownResults();
-      if (Online._resK !== k0 && Online.signedIn() && Online.uid()) Online.syncMine();
+      // a waiting run another tab has sent (or dropped) waits no longer: its line here would never change (pass CW b-P3-3)
+      const waits = new Set(Online.st.queue.filter((x) => Online.mine(x)).map((x) => Online.kOf(x))); let gone = false;
+      for (const b in Online.results) { const r = Online.results[b]; if (r && (r.status === 'queued' || r.status === 'kept') && !waits.has(b)) { delete Online.results[b]; gone = true; } }
+      if ((Online._resK !== k0 || gone) && Online.signedIn() && Online.uid()) Online.syncMine();
       Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
       const news = Online.seen !== was || Online.st.queue.some((x) => !had.has(key(x)));
       if (news && Online.st.queue.length && Online.signedIn()) setTimeout(() => Online.flush(), 500);
@@ -208,11 +211,12 @@ const Online = {
     // was never "switched" while the account was still unknown, and a delete could go out with another account's token
     // (pass CK b-P2-2)
     const sid0 = s.sid, switched = () => !Online.st.session || Online.st.session.sid !== sid0;
-    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return { status: -1, data: null, switched: true }; }
+    const out = () => Online.st.session ? { status: -1, data: null, switched: true } : { status: 401, data: null }; // signed out by the server is not "another account" (pass CW b-P4-2)
+    if (s.exp && Date.now() > s.exp - 60e3) { await Online.refresh(); if (switched()) return out(); }
     let r = await Online.req(method, path, body, true, extra);
     if (r.status === 401 || (r.status === 403 && path.startsWith('/auth/v1/'))) {
       const f = await Online.refresh();
-      if (switched()) return { status: -1, data: null, switched: true };
+      if (switched()) return out();
       if (f === 'ok') r = await Online.req(method, path, body, true, extra);
       if (r.status === 401 || r.status === 403) { if (f === 'failed') r = Object.assign({}, r, { status: 401, refreshFailed: true }); else if (r.status === 401) Online.dropSession(Online.st.session); }
     }
@@ -292,7 +296,7 @@ const Online = {
         // a run waiting from before signing in stays shown as waiting (or as kept, a better one waiting: pass CR b-P4): it is
         // sent under this account (pass CQ b-P4-5);
         // another account's results are not
-        const keep = Online.signedIn() ? {} : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
+        const keep = Online.signedIn() || Online._resK ? {} /* also a sign-in the server ended: its waiting runs are not this account's (pass CW b-P4-1) */ : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
         Online.results = keep; Online.boards = {}; Online.my = {};
         Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();

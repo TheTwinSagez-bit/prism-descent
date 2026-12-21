@@ -92,7 +92,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -461,7 +461,7 @@ const Main = {
     Main.fpsAcc += dt; Main.fpsN++;
     if (Main.fpsAcc >= 0.5) { Main.fps = Main.fpsN / Main.fpsAcc; Main.fpsAcc = 0; Main.fpsN = 0; }
     // automatic performance scaling
-    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') return;
+    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') { Main.workAcc = Main.workN = 0; return; } // (script time is not carried into the next measured window: pass CW a-P4-4)
     Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
     if (Main.perfT >= 2.5) {
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
@@ -488,26 +488,36 @@ const Main = {
       }
       if (Main.autoHold) {
         // a hold ends early when frames get 15 % slower (more load) or reach the target
-        if (avg > Main.autoHold * 1.15 || avg < target * 1.05 || --Main.autoWait <= 0) Main.autoHold = 0;
+        // (slower for two windows running: one stutter does not end it. Pass CW a-P3-1)
+        const slower = avg > Main.autoHold * 1.15; Main.autoSlow = slower ? (Main.autoSlow || 0) + 1 : 0;
+        if (avg < target * 1.05) { Main.autoHold = 0; Main.autoBack = 0; } // at full speed again: the next slow spell starts from a short hold (pass CW a-P4-3)
+        else if (Main.autoSlow >= 2 || --Main.autoWait <= 0) Main.autoHold = 0;
         else return;
+        Main.autoSlow = 0; Main.autoPrev = 0;
       }
       if (avg > target * 1.25) {
         Main.autoFast = 0;
         if (!Main.autoLoad) {
           if (work > avg * 0.5) Main.autoLoad = true; // scripts alone fill the frame: no probe needed
-          else if (Render.autoScale > 0.62) { Main.autoTry = { avg, scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return; }
+          else if (Render.autoScale > 0.62) {
+            // the probe is judged against the better of two slow windows in a row, so a stutter in one of them cannot
+            // pass for load that the probe then seems to cure (pass CW a-P3-1)
+            const prev = Main.autoPrev; Main.autoPrev = avg; if (!prev) return;
+            Main.autoPrev = 0; Main.autoTry = { avg: Math.min(prev, avg), scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return;
+          }
           else Main.autoLoad = true; // already at the lowest resolution: only features are left to drop
         }
         if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
         else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
+        Main.autoPrev = 0;
         if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
         else if (++Main.autoFast >= 6) {
           if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
           else Main.autoLoad = false; // back at full quality with room to spare: the next slow spell is probed afresh
         }
-      } else Main.autoFast = 0;
+      } else { Main.autoFast = 0; Main.autoPrev = 0; }
     }
   },
   update(dt) {
