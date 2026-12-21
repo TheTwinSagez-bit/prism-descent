@@ -7,7 +7,10 @@
 - **1.17.8 published** (`7705900`): CI 4/4 green; full local run passed (unit 85, replay 56, score 57, verify 31, online 60, onlineclient 129, onlinerace 23, supabase 42, supabase-sql 62, browser 127/127, layout 734/734, deploy 12/12). GitHub Pages serves 1.17.8. Public check 13/13 and live check 47/47 against the live project; `create-account` redeployed as version 10 pinned to `7705900` (shared files compared byte for byte), live check 47/47 again. Test accounts deleted through the game's path; the project has its 2 real accounts.
 - CI's emulated-touch tests failed on two earlier work-in-progress commits ("swipe up while steering jumps", "two thumbs"). Six parallel local runs showed the same failures on 1.17.6 (3 of 6) as on the new build (2 of 6): runner load, not a regression. The swipe check now waits a little longer only while the sphere has not moved. They passed on `7705900`.
 - The owner confirmed the cross-device check (same verified scores on two devices).
-- **Clean passes in a row: 0.** Pass CW on 1.17.8 is running. Real phones remain untested.
+- **Pass CW on 1.17.8: clean.** Reviewer A (game core): no P0–P2, two P3s and five P4s, all in Automatic quality. Reviewer B (UI, online, server): no P0–P2, three P3s (one a regression of 1.17.8 in the phone results board) and six P4s. Fixed as 1.17.9, or noted in KNOWN_ISSUES.
+- Owner's request: the Themes screen shows Rainbow Rush third and Midnight Purple fourth (shown order only).
+- **1.17.9 published** (`adb53d2`): CI 4/4 green; full local run passed (unit 85, replay 56, score 57, verify 31, touchsim 6, fingers 11, online 60, onlineclient 129, onlinerace 24, supabase 42, supabase-sql 62, browser 129/129, layout 734/734, deploy 12/12). GitHub Pages serves 1.17.9. Public check 13/13 and live check 47/47. No server change (the Edge Functions and the database are as in 1.17.8). Test accounts deleted; the project has its 2 real accounts.
+- **Clean passes in a row: 1.** Pass CX on 1.17.9 is running. Real phones remain untested.
 
 ## Session 2026-12-20
 - **Released 1.17.6** (`86f3dc7`): CI 4/4 green; migration `names_fold_guard` applied and `create-account` version 9 deployed (shared code imported from GitHub at `86f3dc7`, bytes checked against the build); live check 46/46; Pages serves 1.17.6; public check 13/13. Test accounts deleted; 2 player accounts remain.
