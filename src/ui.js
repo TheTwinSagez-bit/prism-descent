@@ -38,6 +38,7 @@ const UI = {
     UI.root.textContent = '';
     UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
+    { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -614,7 +615,7 @@ const SCREENS = {
     return el('div', { id: 'menu', class: '' },
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
-          el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
+          el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
@@ -627,13 +628,14 @@ const SCREENS = {
             (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
         el('div', { class: 'menu-right' }, menuCards())),
-      SCREENS.rankSwitch());
+      SCREENS.rankSwitch('float'));
   },
-  // the Ranked / Unranked switch (2.1), top right of the main menu, with the shard wallet beside it
-  rankSwitch() {
+  // the Ranked / Unranked switch (2.1), top right of the main menu, with the shard wallet beside it: floating at the top
+  // right of the screen where there is room ('float'), in the logo row of the menu panel on phones ('inline'); CSS shows one
+  rankSwitch(kind) {
     const S = Save.data.settings;
-    const btn = el('button', { class: 'btn sm rank-switch', id: 'rank-switch', role: 'switch' });
-    const wallet = el('span', { class: 'wallet', id: 'menu-wallet', title: 'Shards to spend on revives' });
+    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch' });
+    const wallet = el('span', { class: 'wallet', title: 'Shards to spend on revives' });
     const fill = () => {
       const u = !!S.unranked;
       btn.setAttribute('aria-checked', String(!u));
@@ -642,12 +644,13 @@ const SCREENS = {
       btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
       wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
     };
+    btn._fill = fill;
     btn.onclick = () => {
-      S.unranked = !S.unranked; Save.touch(); fill(); Sound.play('click');
+      S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
       UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores go to the separate unranked boards.' : 'Ranked: 1 revive per run. Scores go to the ranked boards.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
-    return el('div', { class: 'rank-bar' }, wallet, btn);
+    return el('div', { class: 'rank-bar ' + kind }, wallet, btn);
   },
   modes() {
     const S = Save.data.settings, D = Save.data;
@@ -1293,7 +1296,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
-        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(sum.wallet)) : null,
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },

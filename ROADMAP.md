@@ -33,6 +33,7 @@
 | 1.15.6 | Pass CN fixes (second consecutive clean pass): Studio no-op resets, latent online P3s | ✅ (fresh-clone run-all; onlinerace 21 cases) |
 | 1.16.0 | Live leaderboard backend: the owner's free-plan Supabase project set up through the connector (migrations, Edge Functions, RLS), publishable-key client, verified live end to end | ✅ (22 live checks + 30-minute live verify; fresh-clone run-all) · ✅ 1.16.1: online play on in the published game (live browser check) · 🟡 the owner's cross-device check |
 | 1.17.0 | Online for every ranked mode: menu account bar, Daily and Online buttons, username accounts, per-mode verified boards, ranked results screen, cross-device sync | ✅ live checks 39/39 · ✅ the owner's cross-device check (2026-12-21: the owner signed in on two devices and saw the same verified scores) |
+| 2.1.0 | Revives (1 ranked, 3 unranked) paid with a shard wallet; Ranked / Unranked switch with separate online boards; ads adapter ready with no provider | ✅ tested (verify, online, browser, layout suites); live check after deployment in RELEASE_HISTORY.md |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ✅ passes CW and CX clean, change review of 1.17.10 clean; see FINAL_REPORT.md |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

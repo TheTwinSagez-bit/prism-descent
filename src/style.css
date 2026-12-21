@@ -201,7 +201,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #app.touchui .combo { bottom: auto; top: var(--combotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top left; }
 
 /* toasts */
-#toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
+#toasts { position: absolute; top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top))); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
 .toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; }
 .toast b { display: block; }
 @keyframes toast { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
@@ -424,11 +424,18 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   .res-pbbox b { font-size: calc(16px * var(--fs)); overflow-wrap: anywhere; }
 }
 
-/* the Ranked / Unranked switch and shard wallet (2.1): top right of the main menu */
-.rank-bar { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; z-index: 2; }
+/* the Ranked / Unranked switch and shard wallet (2.1): top right of the main menu. Floating at the top right of the screen
+   where there is room; on phones in the logo row of the menu panel (its top right) */
+.logo-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.rank-bar { display: flex; align-items: center; gap: 10px; }
+.rank-bar.float { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; }
+.rank-bar.inline { display: none; margin-left: auto; flex-direction: column; align-items: flex-end; gap: 4px; }
 .rank-bar .wallet { font-weight: 700; color: #ffd34d; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; }
 .rank-switch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; }
 .rank-switch .rs-opt { padding: 4px 10px; border-radius: 999px; opacity: .65; white-space: nowrap; }
 .rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: #0d0a1f; }
-@media (max-width: 760px), (max-height: 500px) { #menu { padding-top: calc(max(12px, env(safe-area-inset-top)) + 48px); } }
+@media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
+@media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
+@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
+@media (min-width: 761px) and (max-height: 500px) { .menu-right { padding-top: 48px; } }
 .revive-panel .nav .btn[disabled] { opacity: .5; }

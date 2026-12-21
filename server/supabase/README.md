@@ -140,6 +140,10 @@ What is in this folder:
    live project yet. If the function is stopped for CPU, the game gives that run up after four server errors instead
    of retrying it for ever.
 
+### 2.1.0 (2026-12-21)
+- Migration `unranked_boards` (`20261226000000`): `mode_scores` also accepts the unranked boards (`u-` + a board, `u-<day>`). Existing rows untouched.
+- `submit-run` and `submit-daily` must be redeployed (new `SIM_REV`: revives); `submit-run` routes unranked runs, Daily ones included, to the unranked boards. Deployment record: see RELEASE_HISTORY.md.
+
 ## Every release afterwards: keep the server on the game's logic (passes CG b1, CH b-F4)
 With the Supabase connector (how the live project was set up), Claude redeploys `submit-daily` and `submit-run` with their game-logic
 import pinned to the release commit (after that commit is on GitHub, and its `game.mjs` checked byte-identical), and

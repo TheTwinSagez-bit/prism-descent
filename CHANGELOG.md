@@ -4,6 +4,27 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-21 — Revives, shard wallet and unranked play
+
+Asked for by the owner: a Ranked / Unranked switch on the main menu with separate leaderboards, revives (up to three unranked, one ranked) paid with ads or shards, and room for ads at the top and bottom of the mobile screen.
+
+### Added
+- **Revives.** After a crash or fall in a mode with an online board (Classic, Hardcore, Time Trial, Rooftop, No-Jump, Precision, Daily, Weekly), the game offers a revive: the run goes on from just before it, score kept, after a 3-2-1 countdown and a moment of protection. **Ranked runs: one revive (◆ 100). Unranked runs: up to three (◆ 50, 100, 200).** No thanks, Esc or back go to the results; R restarts (the crashed run still counts). The offer only appears when it can be paid for.
+- **Shard wallet.** Every shard collected in a counted run goes into a wallet shown at the top right of the main menu and on the results. A save from before 2.1 starts with the shards it had collected, up to 300.
+- **Ranked / Unranked switch** at the top right of the main menu (in the menu panel's top row on phones). Unranked runs keep their own records, top 10 and ghost on this device and go on **separate online boards**; the Online leaderboards and Records screens have Ranked / Unranked tabs.
+- **Server:** a revive is one mark (`!`) in the run's recording. The leaderboard re-plays it and allows one on a ranked board and three on an unranked one, only where the run had crashed. Unranked boards are named `u-` + the ranked board (`u-<day>` for the Daily Challenge). Migration `unranked_boards`.
+- **Ads, ready but off.** `src/ads.js` is the game's side of an ad network with no network in it: nothing is loaded or shown, and the revive offer has no ad button, until a portal build passes in a provider (`Ads.use`). Then: a "Watch an ad to revive" button (sound off during the ad, revive only if it was watched to the end), and banners at the top and bottom of phone screens on the menus, pause and results only, never during a run; the screens move in by the banner's height. The offline download never shows ads.
+- How to play explains revives and unranked play.
+
+### Changed
+- A sent run is taken off the queue by its board as well as its day and time (two runs queued in the same millisecond, found by the new tests).
+- `SIM_REV` changed (new game logic): pages on 2.0.0 are asked to reload before their runs are sent.
+
+### Known
+- The shard wallet is stored on the device like the rest of the save, so it can be edited. It never changes what the server allows: one revive ranked, three unranked.
+- Ranked boards now include runs with one revive; runs before 2.1 had none.
+- There is no ad provider in this build. An ad network (CrazyGames or Poki, as discussed) needs the owner's account and a portal build.
+
 ## [2.0.0] — 2026-12-21 — Consolidation release
 
 Every required feature, the verified cross-device leaderboard included, is implemented and tested, and two consecutive independent regression passes were clean (CW on 1.17.8, CX on 1.17.9; no P0–P2). The changes made after them (1.17.10) had their own review, also clean. See FINAL_REPORT.md. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`): ranked scores and the live server carry over as they are.

@@ -16,6 +16,13 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - New accounts are limited to 10 an hour per caller address (an IPv6 caller by its /64), 30 attempts an hour per caller, and 200 an hour for the whole game (1.17.2). A large class behind one address may still have to wait. Someone with many addresses could fill the game-wide limit for an hour at a time; CAPTCHA (Cloudflare Turnstile, free) on account creation would let the limits be raised. Protecting account creation that way would need an owner account with the CAPTCHA provider and a small change to `create-account`; it is not set up.
 - Names that could pass for the game's staff or developer are reserved from 1.17.2. One account created before then already shows such a name; it is a real player's and is left as it is.
 
+## Revives, wallet and ads (2.1.0, by design)
+- The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
+- Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.
+- No ad network is connected: the ad-revive button and phone banners appear only once a portal build passes in a provider (`Ads.use`). Nothing about ads is shown or loaded now.
+- Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
+- After a revive the ghost recording jumps back with the sphere to its last safe spot.
+
 ## P0
 | # | Issue | Evidence | Status |
 |---|---|---|---|

@@ -212,7 +212,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #app.touchui .combo { bottom: auto; top: var(--combotop, var(--hudtop, calc(max(12px, env(safe-area-inset-top)) + 54px))); transform-origin: top left; }
 
 /* toasts */
-#toasts { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
+#toasts { position: absolute; top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top))); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
 .toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; }
 .toast b { display: block; }
 @keyframes toast { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
@@ -435,13 +435,20 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   .res-pbbox b { font-size: calc(16px * var(--fs)); overflow-wrap: anywhere; }
 }
 
-/* the Ranked / Unranked switch and shard wallet (2.1): top right of the main menu */
-.rank-bar { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; z-index: 2; }
+/* the Ranked / Unranked switch and shard wallet (2.1): top right of the main menu. Floating at the top right of the screen
+   where there is room; on phones in the logo row of the menu panel (its top right) */
+.logo-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.rank-bar { display: flex; align-items: center; gap: 10px; }
+.rank-bar.float { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; }
+.rank-bar.inline { display: none; margin-left: auto; flex-direction: column; align-items: flex-end; gap: 4px; }
 .rank-bar .wallet { font-weight: 700; color: #ffd34d; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; }
 .rank-switch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; }
 .rank-switch .rs-opt { padding: 4px 10px; border-radius: 999px; opacity: .65; white-space: nowrap; }
 .rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: #0d0a1f; }
-@media (max-width: 760px), (max-height: 500px) { #menu { padding-top: calc(max(12px, env(safe-area-inset-top)) + 48px); } }
+@media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
+@media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
+@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
+@media (min-width: 761px) and (max-height: 500px) { .menu-right { padding-top: 48px; } }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
 </style>
 <script>
@@ -6457,6 +6464,7 @@ const UI = {
     UI.root.textContent = '';
     UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
+    { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     if (!name) return;
     const build = SCREENS[name];
@@ -7033,7 +7041,7 @@ const SCREENS = {
     return el('div', { id: 'menu', class: '' },
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
-          el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))),
+          el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
@@ -7046,13 +7054,14 @@ const SCREENS = {
             (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
         el('div', { class: 'menu-right' }, menuCards())),
-      SCREENS.rankSwitch());
+      SCREENS.rankSwitch('float'));
   },
-  // the Ranked / Unranked switch (2.1), top right of the main menu, with the shard wallet beside it
-  rankSwitch() {
+  // the Ranked / Unranked switch (2.1), top right of the main menu, with the shard wallet beside it: floating at the top
+  // right of the screen where there is room ('float'), in the logo row of the menu panel on phones ('inline'); CSS shows one
+  rankSwitch(kind) {
     const S = Save.data.settings;
-    const btn = el('button', { class: 'btn sm rank-switch', id: 'rank-switch', role: 'switch' });
-    const wallet = el('span', { class: 'wallet', id: 'menu-wallet', title: 'Shards to spend on revives' });
+    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch' });
+    const wallet = el('span', { class: 'wallet', title: 'Shards to spend on revives' });
     const fill = () => {
       const u = !!S.unranked;
       btn.setAttribute('aria-checked', String(!u));
@@ -7061,12 +7070,13 @@ const SCREENS = {
       btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
       wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
     };
+    btn._fill = fill;
     btn.onclick = () => {
-      S.unranked = !S.unranked; Save.touch(); fill(); Sound.play('click');
+      S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
       UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores go to the separate unranked boards.' : 'Ranked: 1 revive per run. Scores go to the ranked boards.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
-    return el('div', { class: 'rank-bar' }, wallet, btn);
+    return el('div', { class: 'rank-bar ' + kind }, wallet, btn);
   },
   modes() {
     const S = Save.data.settings, D = Save.data;
@@ -7712,7 +7722,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
-        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(sum.wallet)) : null,
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },
