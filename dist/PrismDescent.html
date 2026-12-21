@@ -4335,7 +4335,8 @@ const Render = {
   _tA: null, _tB: null,
   // st: physics state; view: { dt, time, demo, dead }
   frame(st, view) {
-    if (!Render.ok || Render.lost) return;
+    // (the context can be lost a frame before its event arrives: pass CX a2-P4-4)
+    if (!Render.ok || Render.lost || (Render.renderer && Render.renderer.getContext().isContextLost())) return;
     const dt = view.dt, time = view.time;
     // the render clock and frame count towers fade in on: the clock stands still while the paused picture is frozen, so
     // a fade does not complete during a pause and pop on resume (Main.time runs on: pass CF a-F1)

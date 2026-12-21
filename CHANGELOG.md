@@ -6,7 +6,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [1.17.10] — 2026-12-21 — Steadier Automatic quality, one-line board rows
 
-Fixes from regression pass CX on 1.17.9. Reviewer B (UI, online, server; every file in scope read in full): **clean**, three P3s and four P4s. Reviewer A (game core): reported clean with two P3s and three P4s; because that review was much shorter than earlier full reads, a second game-core review of the same commit was run before the pass is counted (see SESSION_PROGRESS.md). Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+Fixes from regression pass CX on 1.17.9. Reviewer B (UI, online, server; every file in scope read in full): **clean**, three P3s and four P4s. Reviewer A (game core): reported clean with two P3s and three P4s; because that review was much shorter than earlier full reads, a second game-core review of the same commit was run: also clean, six P4s (a launch from a ramp foot with one-substep jump timing, hand-edited save edge cases), noted in KNOWN_ISSUES. **Pass CX is clean: two clean passes in a row (CW, CX).** Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
 
 ### Fixed
 - **Online leaderboards on tablets and desktop: every row was two lines tall** (P3, a regression in 1.17.9): with the name taking the spare room, "12,345 m" broke before the "m". Cells beside the name stay on one line, and a board is at most 860 px wide so a name stays near its score.
@@ -18,6 +18,7 @@ Fixes from regression pass CX on 1.17.9. Reviewer B (UI, online, server; every f
 - Results tiles: a very long number wraps instead of widening the panel (P4). With 6- and 7-digit scores the results panel no longer overflows at 375–430 px; left: at 320 px and 150 % text a 7-digit score makes the board scroll sideways by 17–18 px.
 - Deleting the account after the server ended the session says "Signed out: sign in again" (P4).
 - The results board box can be reached and scrolled by keyboard in every browser (P4).
+- A frame drawn after the graphics context is lost but before the browser reports it is skipped (P4; it logged one caught error).
 
 ### Tests
 - `tests/pacing.js`: stutters in two windows running; load just past a refresh boundary (slow frames under 12 %).
