@@ -40,7 +40,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   // the revive offer (2.1) would stand between a crash and the results in the many tests written before it: it is off in
   // every page of this suite (the page's own Main.offerRevive kept as window.__offerRevive) and the revive tests put it back
-  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; } })); return c; }; }
+  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; window.__canOffer = Main.canOffer; Main.canOffer = () => false; } })); return c; }; }
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   const errors = [];
@@ -3792,7 +3792,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   const reviveRun = (mode, unranked, pay, maxRevives = 9) => ev(([mode, unranked, pay, maxRevives]) => {
     Save.data.settings.tutorialDone = true; Save.data.settings.unranked = unranked;
     const ap = Main.autoPause, rf = Render.frame, isr = Input.steer; Main.autoPause = () => {}; Render.frame = () => {};
-    Main.offerRevive = window.__offerRevive;
+    Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer;
     Main.startRun(mode, { instant: true }); const run = Main.run;
     let off = false, offers = 0, paid = 0; const states = [];
     Input.steer = () => (off ? 1 : clamp(Bot.steer(run.st, run.P, true), -1, 1));
@@ -3809,7 +3809,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const out = { mode, state: Main.state, screen: UI.current, offers, paid, states, revives: run.revives, max: run.reviveMax, unranked: run.unranked, key: run.key, board: Online.boardOf(run),
       day: run.dailyKey, seed: run.seed, week: run.weekKey, tt: run.timeLimit, inputs: run.rec.inputs.join(''), score: Scoring.score(run), dist: Math.floor(run.dist), time: run.time,
       wallet: Save.data.wallet.shards, sim: SIM_REV, gen: COURSE_GEN, resText: (document.querySelector('#ui .res-kv') || {}).textContent || '' };
-    Main.autoPause = ap; Render.frame = rf; Input.steer = isr; Main.offerRevive = () => false; Save.data.settings.unranked = false;
+    Main.autoPause = ap; Render.frame = rf; Input.steer = isr; Main.offerRevive = () => false; Main.canOffer = () => false; Save.data.settings.unranked = false;
     return out;
   }, [mode, unranked, pay, maxRevives]);
 
@@ -3854,7 +3854,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const r0 = await reviveRun('classic', false, 'shards');
     ok(r0.offers === 0 && r0.revives === 0 && r0.state === 'over', 'nothing to pay with: straight to the results: ' + JSON.stringify([r0.offers, r0.state]));
     const esc = await ev(() => {
-      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.autoPause = () => {};
+      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
       Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
       for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
       const s1 = [Main.state, UI.current];
@@ -3864,7 +3864,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
       const s3 = [Main.state, UI.current];
       Main.onAction('restart'); const s4 = [Main.state, Main.run !== run2, run2.over, Save.data.stats.runs - runs0, Save.data.wallet.shards];
-      Main.offerRevive = () => false; Main.quitToMenu();
+      Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu();
       return { s1, s2, s3, s4 };
     });
     ok(esc.s1[0] === 'revive' && esc.s1[1] === 'revive' && esc.s2[0] === 'over' && esc.s2[1] === 'results' && esc.s2[2], 'Esc on the offer is No thanks: ' + JSON.stringify(esc));
@@ -3872,19 +3872,75 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('2.1 revive review fixes: Space on the offer is No thanks, back is No thanks, no offer with under 3 s of a Time Trial, the wallet survives a 2.0 write', async () => {
+    const crash = () => ev(() => {
+      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+      Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      return [Main.state, document.activeElement && document.activeElement.id];
+    });
+    const z = await ev(() => {
+      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+      Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      Main.update(1 / 60); const s0 = Main.state; Main.onAction('start');
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      const out = [s0, Main.run === run, Main.state]; Main.declineRevive(); Main.quitToMenu(); return out;
+    });
+    ok(z[0] === 'dying' && z[1] && z[2] === 'revive', 'Space / Enter while crashing does not skip the revive offer: ' + JSON.stringify(z));
+    const a = await crash(); await wait(120); a[1] = await ev(async () => { for (let i = 0; i < 40 && !(document.activeElement && document.activeElement.id); i++) await new Promise((r) => setTimeout(r, 50)); const x = document.activeElement; return x && (x.id || x.tagName + ':' + UI.canFocus() + ':' + Input.isTouch() + ':' + UI.current + ':' + document.hasFocus()); });
+    await page.keyboard.press('Space'); await wait(150);
+    const a2 = await ev(() => [Main.state, UI.current, Save.data.wallet.shards >= 500, Main.run.revives]);
+    ok(a[0] === 'revive' && a[1] === 'revive-no' && a2[0] === 'over' && a2[1] === 'results' && a2[2] && a2[3] === 0, 'No thanks has the focus and Space on it buys nothing: ' + JSON.stringify([a, a2]));
+    await ev(() => Main.quitToMenu());
+    const b = await crash();
+    const b2 = await ev(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); return [Main.state, UI.current, Main.run.over, Main.run.revives]; });
+    ok(b[0] === 'revive' && b2[0] === 'over' && b2[1] === 'results' && b2[2] && b2[3] === 0, 'back on the offer goes on to the results: ' + JSON.stringify([b, b2]));
+    const c = await ev(() => {
+      Main.quitToMenu(); const tt = Save.data.settings.timeTrial; Save.data.settings.timeTrial = 30;
+      Main.startRun('timetrial', { instant: true }); const run = Main.run; run.st.t = 28.5;
+      Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      const out = [Main.state, Save.data.wallet.shards >= 500]; Save.data.settings.timeTrial = tt; Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return out;
+    });
+    ok(c[0] === 'over' && c[1], 'a Time Trial with 1.5 s left offers no revive: ' + JSON.stringify(c));
+    const d = await ev(() => {
+      Save.data.wallet = { shards: 1234, earned: 1500, spent: 266 }; Save.write();
+      const K = 'prism-descent-save', o = JSON.parse(localStorage.getItem(K)); delete o.wallet; localStorage.setItem(K, JSON.stringify(o)); // as a 2.0 page writes it
+      const w = Save.load().wallet; return [w.shards, w.earned, w.spent];
+    });
+    ok(d[0] === 1234 && d[1] === 1500 && d[2] === 266, 'a save written without the wallet gets it back from its own copy: ' + JSON.stringify(d));
+    await toMenu();
+  });
+  await t('2.1 switch layout: clear of the Daily card on wide short screens, and its notification clear of it on 561-760 px screens', async () => {
+    const vp = page.viewportSize(), out = [];
+    for (const [w, h] of [[780, 520], [1280, 540], [1366, 560], [600, 900], [740, 900]]) {
+      await page.setViewportSize({ width: w, height: h }); await ev(() => { Main.quitToMenu(); UI.show('menu'); }); await wait(150);
+      out.push([w, h, await ev(() => new Promise((res) => {
+        const vis = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0 ? e.getBoundingClientRect() : null;
+        const bar = vis(document.querySelector('.rank-bar.float')) ? document.querySelector('.rank-bar.float') : document.querySelector('.rank-bar.inline'), sw = bar.getBoundingClientRect();
+        const ov = (c) => Math.max(0, Math.min(sw.right, c.right) - Math.max(sw.left, c.left)) * Math.max(0, Math.min(sw.bottom, c.bottom) - Math.max(sw.top, c.top));
+        let card = 0; for (const e of document.querySelectorAll('#ui .menu-right *')) if (!e.children.length && e.textContent.trim()) card += ov(e.getBoundingClientRect());
+        const btn = bar.querySelector('.rank-switch'); btn.click();
+        setTimeout(() => { let toast = 0; for (const e of document.querySelectorAll('#toasts > *')) toast += ov(e.getBoundingClientRect()); btn.click(); res([Math.round(card), Math.round(toast)]); }, 300);
+      }))]);
+    }
+    await page.setViewportSize(vp); await ev(() => UI.show('menu'));
+    ok(out.every((r) => r[2][0] === 0 && r[2][1] === 0), 'no overlap with the Daily card or the notification: ' + JSON.stringify(out));
+    await toMenu();
+  });
   await t('2.1 ads: a test-only provider (never in the game) gives an ad revive; a skipped ad gives none; no provider shows nothing', async () => {
     const r = await ev(async () => {
       const out = {};
       out.none = [Ads.enabled(), Ads.canReward(), document.querySelector('#ad-top').hidden, document.querySelector('#ad-bottom').hidden];
       let answer = true, calls = 0, mutedDuring = null;
       Ads.use({ name: 'test', rewarded: async () => { calls++; mutedDuring = Save.data.settings.audio.muted; return answer; } });
-      Save.data.wallet.shards = 0; Main.offerRevive = window.__offerRevive; Main.autoPause = () => {};
+      Save.data.wallet.shards = 0; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
       Main.startRun('precision', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
       for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
       out.offer = [Main.state, !!document.querySelector('#revive-ad'), !!document.querySelector('#revive-shards[disabled]')];
       answer = false; await Main.revive('ad'); out.skipped = [Main.state, run.revives, calls, mutedDuring, Save.data.settings.audio.muted];
       answer = true; await Main.revive('ad'); out.watched = [Main.state, run.revives, calls, Save.data.wallet.shards, run.rec.inputs.filter((x) => x === '!').length];
-      Ads.use(null); Main.offerRevive = () => false; Main.quitToMenu();
+      Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu();
       out.after = [Ads.enabled(), Ads.canReward()];
       return out;
     });

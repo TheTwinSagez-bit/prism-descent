@@ -53,7 +53,7 @@ const UI = {
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
+    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
@@ -634,12 +634,11 @@ const SCREENS = {
   // right of the screen where there is room ('float'), in the logo row of the menu panel on phones ('inline'); CSS shows one
   rankSwitch(kind) {
     const S = Save.data.settings;
-    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch' });
+    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch', 'aria-label': 'Ranked play' });
     const wallet = el('span', { class: 'wallet', title: 'Shards to spend on revives' });
     const fill = () => {
       const u = !!S.unranked;
       btn.setAttribute('aria-checked', String(!u));
-      btn.setAttribute('aria-label', 'Ranked play: ' + (u ? 'off (unranked)' : 'on'));
       btn.title = u ? 'Unranked: up to 3 revives per run, on separate leaderboards. Click for ranked play.' : 'Ranked: 1 revive per run. Click for unranked play (up to 3 revives, separate leaderboards).';
       btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
       wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
@@ -970,7 +969,7 @@ const SCREENS = {
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
-        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
+        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
         el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
   },
   onlinePanel() {
@@ -1198,14 +1197,14 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
       el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Revive?' : 'Crashed! Revive?' }),
       el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
-      el('p', { class: 'small', text: `Go on from just before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}, with your score kept. ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
+      el('p', { class: 'small', text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again (and scored once). ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
+      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
-        ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, 'data-autofocus': '', onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
-        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, 'data-autofocus': !ad && afford ? '' : null, onclick: () => Main.revive('shards') },
+        ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
+        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, onclick: () => Main.revive('shards') },
           `Revive for ◆ ${fmtNum(cost)} shards`),
-        el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
-        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': !ad && !afford ? '' : null, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
+        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': '', onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart'))));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },

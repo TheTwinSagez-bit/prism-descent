@@ -4,6 +4,27 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-21 — Revive review fixes
+
+Fixes from the independent regression review of 2.1.0 (game core; UI, online and server). No P0 or P1 was found. The game logic the leaderboard re-plays (`SIM_REV`) is unchanged, so the server is unchanged.
+- **Revive offer focus (P2).** The offer now focuses "No thanks", so Space, Enter or a gamepad A press carried over from the crash cannot buy a revive. Before, "Revive with shards" (or "Watch an ad") had the focus.
+- **Space during the crash (P2).** Space or Enter pressed during the crash animation no longer restarts the run and throws away a revive it is about to offer. R still restarts.
+- **Revive text (P3).** The offer says plainly that the run goes on from the last safe spot, so the ground covered since then is ridden again. It no longer says the score is kept.
+- **Time Trial (P3).** No revive is offered with under 3 s left.
+- **Wallet copy (P3).** The wallet is also kept under its own storage key. A 2.0 page left open across the update can no longer lose it, and the starting shards are no longer granted a second time.
+- **Back on the revive offer (P4).** Back now works as No thanks.
+- **Ranked/Unranked switch layout (P3).**
+  - On wide but short screens (501–600 px tall) it no longer covers the Daily Challenge card.
+  - On 561–760 px wide screens its notification is shown in the menu panel instead of over the switch.
+- **Switch accessibility (P4).** The switch has a fixed accessible name, "Ranked play"; its state is given by `aria-checked` alone.
+- **Online Play button (P4).** Play on an Unranked or Ranked tab now says when it changes the main menu switch.
+- **Revive panel (P4).** The wallet line sits above the buttons.
+- **Ads (only once an ad network is connected).** Banner slots keep clear of the iPhone notch and home indicator. A rewarded ad that never answers times out after 3 minutes instead of locking the offer.
+- **Offline queue (P4).** One more queue lookup matches the board too: two runs queued in the same millisecond.
+- **Tests.**
+  - Browser tests for each fix above, and for the switch layout at the reported screen sizes.
+  - `tools/live-check.js` now covers revived ranked and unranked runs (56 checks).
+
 ## [2.1.0] — 2026-12-21 — Revives, shard wallet and unranked play
 
 Asked for by the owner: a Ranked / Unranked switch on the main menu with separate leaderboards, revives (up to three unranked, one ranked) paid with ads or shards, and room for ads at the top and bottom of the mobile screen.

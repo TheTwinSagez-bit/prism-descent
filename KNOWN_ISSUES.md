@@ -22,6 +22,11 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - No ad network is connected: the ad-revive button and phone banners appear only once a portal build passes in a provider (`Ads.use`). Nothing about ads is shown or loaded now.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
+- A revive goes back to the last safe spot (typically 10–90 m behind the crash). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).
+- The server checks how many revives a run used, not how they were paid for: shards and rewarded ads are on the device, so a modified game gets its one (ranked) or three (unranked) revives free.
+- An unranked Daily or Weekly run is compared with one device record across all days and weeks (as Classic is); the ranked ones keep a record per day or week.
+- With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
+- A tap that starts at the moment the revive offer appears could land on a button. Reported by review, not reproduced; the offer's buttons are below the centre and "No thanks" has the focus.
 
 ## P0
 | # | Issue | Evidence | Status |

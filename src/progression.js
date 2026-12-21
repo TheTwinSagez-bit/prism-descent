@@ -241,3 +241,24 @@ const Progress = {
     return `<svg class="ach-ic${unlocked ? '' : ' locked'}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8l10.4 6v10.4L12 23.2 1.6 17.2V6.8z" fill="none" stroke="${ring}" stroke-width="1.3"/><g transform="translate(5.4 5.4) scale(.55)"><path d="${ICONS[a[3]] || ICONS.hidden}" fill="currentColor"/></g></svg>`;
   },
 };
+
+// The shard wallet's own copy (2.1.1). A 2.0 page left open across the update writes the save without the wallet (it keeps
+// only the keys it knows); the next load would then give the starting shards again, or lose a bigger wallet. Every save
+// write also keeps the wallet under its own key, and a save loaded without one gets it back from there (pass 2.1-A4).
+// Kept here, outside save.js, so the leaderboard's game logic (SIM_REV) is unchanged.
+const WALLET_KEY = SAVE_KEY + '-wallet';
+{
+  const load = Save.load, write = Save.write;
+  Save.load = function () {
+    const raw = Store.raw(SAVE_KEY), d = load.apply(Save, arguments);
+    let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
+    const w = o && typeof o === 'object' && !(o.wallet && typeof o.wallet === 'object') ? Store.get(WALLET_KEY) : null;
+    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
+    return d;
+  };
+  Save.write = function () {
+    const ok = write.apply(Save, arguments);
+    if (Save.data && Save.data.wallet) Store.set(WALLET_KEY, Save.data.wallet);
+    return ok;
+  };
+}

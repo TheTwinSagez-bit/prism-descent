@@ -44,7 +44,8 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying' || Main.state === 'revive') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); if (Main.state === 'revive') Main.guardBack(); } // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
+      else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
        else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
     });
@@ -310,9 +311,15 @@ const Main = {
   // ---- revives (2.1): after the crash animation a run that can still be revived offers it (shards, or a rewarded ad when
   // the game has an ad provider); No thanks, Esc or back go on to the results, R restarts. Nothing is simulated or recorded
   // while the offer is open; the revive itself is a mark in the recording that the leaderboard re-plays (RunSim.revive)
-  offerRevive(run) {
+  // whether a crashed run will be offered a revive
+  canOffer(run) {
     if (!run || run.over || !RunSim.canRevive(run) || run.noRevive) return false;
     if (!Progress.canAfford(run) && !Ads.canReward()) return false; // nothing to pay with: straight on to the results
+    if (run.timeLimit && run.timeLimit - run.st.t < 3) return false; // a Time Trial with under 3 s left: nothing a revive could still win (pass 2.1-A3)
+    return true;
+  },
+  offerRevive(run) {
+    if (!Main.canOffer(run)) return false;
     Main.state = 'revive'; Main.reviveBusy = false;
     Input.clearTouch(); UI.hud(false);
     UI.show('revive', { run });
@@ -375,6 +382,8 @@ const Main = {
       if (a === 'jump') return false;
     }
     if (a === 'start') {
+      // Space / Enter mashed around a crash do not throw away a revive the run is about to offer; R still restarts (pass 2.1-B1)
+      if (st === 'dying' && Main.run && Main.canOffer(Main.run)) return true;
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();

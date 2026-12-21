@@ -40,8 +40,8 @@ a { color: var(--accent); }
 /* ad banners (2.1, ads.js): only with an ad provider, on menus / pause / results on phones; the screens move in by their height */
 .ad-slot { position: absolute; left: 0; right: 0; z-index: 11; display: flex; justify-content: center; align-items: center; overflow: hidden; background: rgba(0,0,0,.55); pointer-events: auto; }
 .ad-slot[hidden] { display: none; }
-#ad-top { top: 0; }
-#ad-bottom { bottom: 0; }
+#ad-top { top: env(safe-area-inset-top, 0px); }
+#ad-bottom { bottom: env(safe-area-inset-bottom, 0px); }
 .screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
 .screen.center { align-items: center; justify-content: center; }
 /* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
@@ -448,7 +448,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
-@media (min-width: 761px) and (max-height: 500px) { .menu-right { padding-top: 48px; } }
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: 48px; } } /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2) */
 .revive-panel .nav .btn[disabled] { opacity: .5; }
 </style>
 <script>
@@ -491,7 +491,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.0';
+const VERSION = '2.1.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5236,6 +5236,27 @@ const Progress = {
   },
 };
 
+// The shard wallet's own copy (2.1.1). A 2.0 page left open across the update writes the save without the wallet (it keeps
+// only the keys it knows); the next load would then give the starting shards again, or lose a bigger wallet. Every save
+// write also keeps the wallet under its own key, and a save loaded without one gets it back from there (pass 2.1-A4).
+// Kept here, outside save.js, so the leaderboard's game logic (SIM_REV) is unchanged.
+const WALLET_KEY = SAVE_KEY + '-wallet';
+{
+  const load = Save.load, write = Save.write;
+  Save.load = function () {
+    const raw = Store.raw(SAVE_KEY), d = load.apply(Save, arguments);
+    let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
+    const w = o && typeof o === 'object' && !(o.wallet && typeof o.wallet === 'object') ? Store.get(WALLET_KEY) : null;
+    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
+    return d;
+  };
+  Save.write = function () {
+    const ok = write.apply(Save, arguments);
+    if (Save.data && Save.data.wallet) Store.set(WALLET_KEY, Save.data.wallet);
+    return ok;
+  };
+}
+
 ;PD_LOAD(75,"progression.js");</script>
 <script>/* online.js */
 // Online leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md): the Daily Challenge board and, since 1.17, a
@@ -5838,7 +5859,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && Online.kOf(x) === K)
           || Online.st.queue.find((x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
         // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any
@@ -6045,11 +6066,12 @@ const Ads = {
     try { return typeof p.rewardReady === 'function' ? !!p.rewardReady() : true; } catch (e) { return false; }
   },
   // a rewarded video; resolves true only when the provider says it was watched in full. The game's sound is off meanwhile
+  REWARD_TIMEOUT: 180000, // a provider that never answers does not lock the revive offer (pass 2.1-B9)
   async rewarded(placement) {
     if (!Ads.canReward()) return false;
     const au = Save.data.settings.audio, was = au.muted;
     if (!was) { au.muted = true; Sound.apply(au); } // not saved: only for the length of the ad
-    try { return (await Ads.provider.rewarded(placement)) === true; } catch (e) { Log.err(e, 'rewarded ad'); return false; } finally { if (!was) { au.muted = false; Sound.apply(au); } }
+    try { return (await Promise.race([Ads.provider.rewarded(placement), new Promise((r) => setTimeout(() => r(false), Ads.REWARD_TIMEOUT))])) === true; } catch (e) { Log.err(e, 'rewarded ad'); return false; } finally { if (!was) { au.muted = false; Sound.apply(au); } }
   },
   // phones and small tablets (the owner's choice: banners at the top and bottom of the mobile screen)
   mobile() { try { return UI.touchOnly() || matchMedia('(max-width: 900px)').matches; } catch (e) { return false; } },
@@ -6479,7 +6501,7 @@ const UI = {
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 560px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
+    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
@@ -7060,12 +7082,11 @@ const SCREENS = {
   // right of the screen where there is room ('float'), in the logo row of the menu panel on phones ('inline'); CSS shows one
   rankSwitch(kind) {
     const S = Save.data.settings;
-    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch' });
+    const btn = el('button', { class: 'btn sm rank-switch', id: kind === 'inline' ? 'rank-switch-inline' : 'rank-switch', role: 'switch', 'aria-label': 'Ranked play' });
     const wallet = el('span', { class: 'wallet', title: 'Shards to spend on revives' });
     const fill = () => {
       const u = !!S.unranked;
       btn.setAttribute('aria-checked', String(!u));
-      btn.setAttribute('aria-label', 'Ranked play: ' + (u ? 'off (unranked)' : 'on'));
       btn.title = u ? 'Unranked: up to 3 revives per run, on separate leaderboards. Click for ranked play.' : 'Ranked: 1 revive per run. Click for unranked play (up to 3 revives, separate leaderboards).';
       btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
       wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
@@ -7396,7 +7417,7 @@ const SCREENS = {
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row' },
-        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
+        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
         el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
   },
   onlinePanel() {
@@ -7624,14 +7645,14 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
       el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Revive?' : 'Crashed! Revive?' }),
       el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
-      el('p', { class: 'small', text: `Go on from just before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}, with your score kept. ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
+      el('p', { class: 'small', text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again (and scored once). ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
+      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
-        ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, 'data-autofocus': '', onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
-        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, 'data-autofocus': !ad && afford ? '' : null, onclick: () => Main.revive('shards') },
+        ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
+        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, onclick: () => Main.revive('shards') },
           `Revive for ◆ ${fmtNum(cost)} shards`),
-        el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
-        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': !ad && !afford ? '' : null, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
+        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': '', onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart'))));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -8271,7 +8292,8 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'paused' || Main.state === 'dying' || Main.state === 'revive') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); if (Main.state === 'revive') Main.guardBack(); } // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
+      else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
        else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
     });
@@ -8537,9 +8559,15 @@ const Main = {
   // ---- revives (2.1): after the crash animation a run that can still be revived offers it (shards, or a rewarded ad when
   // the game has an ad provider); No thanks, Esc or back go on to the results, R restarts. Nothing is simulated or recorded
   // while the offer is open; the revive itself is a mark in the recording that the leaderboard re-plays (RunSim.revive)
-  offerRevive(run) {
+  // whether a crashed run will be offered a revive
+  canOffer(run) {
     if (!run || run.over || !RunSim.canRevive(run) || run.noRevive) return false;
     if (!Progress.canAfford(run) && !Ads.canReward()) return false; // nothing to pay with: straight on to the results
+    if (run.timeLimit && run.timeLimit - run.st.t < 3) return false; // a Time Trial with under 3 s left: nothing a revive could still win (pass 2.1-A3)
+    return true;
+  },
+  offerRevive(run) {
+    if (!Main.canOffer(run)) return false;
     Main.state = 'revive'; Main.reviveBusy = false;
     Input.clearTouch(); UI.hud(false);
     UI.show('revive', { run });
@@ -8602,6 +8630,8 @@ const Main = {
       if (a === 'jump') return false;
     }
     if (a === 'start') {
+      // Space / Enter mashed around a crash do not throw away a revive the run is about to offer; R still restarts (pass 2.1-B1)
+      if (st === 'dying' && Main.run && Main.canOffer(Main.run)) return true;
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();

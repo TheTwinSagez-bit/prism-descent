@@ -598,7 +598,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at)
+        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && Online.kOf(x) === K)
           || Online.st.queue.find((x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
         // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any

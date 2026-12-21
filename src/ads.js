@@ -27,11 +27,12 @@ const Ads = {
     try { return typeof p.rewardReady === 'function' ? !!p.rewardReady() : true; } catch (e) { return false; }
   },
   // a rewarded video; resolves true only when the provider says it was watched in full. The game's sound is off meanwhile
+  REWARD_TIMEOUT: 180000, // a provider that never answers does not lock the revive offer (pass 2.1-B9)
   async rewarded(placement) {
     if (!Ads.canReward()) return false;
     const au = Save.data.settings.audio, was = au.muted;
     if (!was) { au.muted = true; Sound.apply(au); } // not saved: only for the length of the ad
-    try { return (await Ads.provider.rewarded(placement)) === true; } catch (e) { Log.err(e, 'rewarded ad'); return false; } finally { if (!was) { au.muted = false; Sound.apply(au); } }
+    try { return (await Promise.race([Ads.provider.rewarded(placement), new Promise((r) => setTimeout(() => r(false), Ads.REWARD_TIMEOUT))])) === true; } catch (e) { Log.err(e, 'rewarded ad'); return false; } finally { if (!was) { au.muted = false; Sound.apply(au); } }
   },
   // phones and small tablets (the owner's choice: banners at the top and bottom of the mobile screen)
   mobile() { try { return UI.touchOnly() || matchMedia('(max-width: 900px)').matches; } catch (e) { return false; } },
