@@ -28,3 +28,24 @@ Recorded for every release. Only executed results are recorded here.
 | Replay: recorded runs replaying identically and matching goldens | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | — | 21 cases, 42 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 28 cases, 56 checks, 0 failures | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 | 56 |
 
 Values for 1.1.0 marked "audit probe" were measured on the 1.1.0 code during the 1.2 audit.
+
+## 2.0.0 (2026-12-21)
+
+The table above stops at 1.16.0. From 1.16.1 to 1.17.10 the per-release results are in RELEASE_HISTORY.md and SESSION_PROGRESS.md. The 2.0.0 release commit `5a1c552`, run from a fresh clone with `bash tests/run-all.sh` (Deno included):
+
+| Metric | 2.0.0 |
+|---|---|
+| Unit tests | 85 / 85 |
+| Browser E2E tests (SwiftShader) | 130 / 130 |
+| Layout checks | 734 / 734 |
+| Deployment tests | 12 / 12 |
+| Reachability: autopilot deaths, static corridor problems | 0, 0 (156 runs) |
+| Tunnels: failures | 0 / 192; 1,003 transitions, 0 failures |
+| Stress failures | 0 |
+| Replay / score goldens | 56 / 56, 57 / 57 |
+| Server verifier | 31 / 31 |
+| Online mock / client / two-tab races | 60 / 60, 129 / 129, 25 / 25 |
+| Supabase package (Node + Deno) / SQL | 42 / 42, 62 / 62 |
+| Touch simulation / finger gestures | 6 / 6, 11 / 11 |
+| Live check (live project) / public check (published site) | see FINAL_REPORT.md |
+| Open P0 / P1 / P2 defects | 0 / 0 / 0 |

@@ -1,0 +1,87 @@
+# Prism Descent 2.0.0 — final report
+
+**Developer:** TheTwinSagez · **Released:** 2026-12-21 · **Play:** https://thetwinsagez-bit.github.io/prism-descent/ · **Offline download:** https://thetwinsagez-bit.github.io/prism-descent/dist/PrismDescent.html
+
+This report closes the 2.0.0 consolidation goal set in ROADMAP.md: every required feature implemented and tested, the verified cross-device leaderboard included, followed by two consecutive clean independent regression passes. It states what was built, how it was checked, what was checked on live services, and what has never been checked. Every number below comes from a run that was executed; nothing is estimated.
+
+## 1. What 2.0.0 is
+
+An original 3D endless-downhill rolling game for the browser. One HTML file (Three.js, styles and every script inlined), no runtime dependencies, works offline, no account needed to play, no ads, no tracking.
+
+- **Game:** fixed 120 Hz physics with sub-stepping; manual jump with buffer and coyote time; fast fall; 39 segment types and 50 course variations from a seeded generator with a difficulty director; rideable tunnels; six biomes.
+- **Modes:** Classic, Hardcore, Zen, Time Trial (30/60/90/180 s), Practice, Daily Challenge, Weekly Challenge, Rooftop, No-Jump and Precision challenges, Custom course.
+- **Customisation:** a studio for every colour of the sphere, trail, track, environment, hazards and interface; 50 built-in themes (Rainbow Rush third and Midnight Purple fourth in the list, at the owner's request); theme codes; 12 materials, 10 patterns and 11 trails unlocked by levelling (visual only).
+- **Progression:** combo scoring, XP and levels, 71 achievements, per-mode records, ghosts, statistics, versioned save data with export, import and corruption recovery.
+- **Online (optional):** username accounts and per-mode leaderboards on the owner's free Supabase project. The server replays every submitted run with the game's own logic and ranks only its own result. Guests can read every board; runs played offline or signed out wait on the device and are sent later.
+- **Platforms:** keyboard, gamepad and touch (absolute finger-position steering, swipe up to jump, swipe down to fast-fall); graphics presets from Ultra Low to Ultra with an Automatic mode; colour-vision presets, text and HUD scaling, reduced motion and flashing; installable PWA; Google Sites embed.
+
+## 2. How it was checked
+
+### Automated suites (fresh clone of the release commit)
+Run with `bash tests/run-all.sh` on a fresh clone of commit `5a1c552` (2.0.0), Deno 2 included, on 2026-12-21. Exit code 0, "all tests passed".
+
+| Suite | Result |
+|---|---|
+| Unit (logic) | 85 passed, 0 failed |
+| Reachability (autopilot on generated courses) | 156 runs, 0 autopilot deaths, 0 static corridor problems |
+| Tunnels | 192 variant/config/seed combinations, 0 failures; 1,003 tunnel transitions in 112 runs |
+| Stress (generated segments, manual jumps, restarts) | 0 failures |
+| Touch simulation / finger gestures | 6 passed / 11 passed, 0 failed |
+| Replay (recorded runs replay identically) / score goldens | 56 passed / 57 passed, 0 failed |
+| Server verifier | 31 passed, 0 failed |
+| Online mock / online client / two-tab races | 60 / 129 / 25 passed, 0 failed |
+| Supabase package (Node and Deno) / SQL migrations on PostgreSQL 16 | 42 / 62 passed, 0 failed |
+| Offline shell, settings accessibility, audio, bloom, screenshot, combo HUD, frame pacing, camera | passed |
+| Browser end-to-end (headless Chromium, SwiftShader WebGL) | 130 passed, 0 failed |
+| Layout (phones, tablets, desktop, text sizes) | 734 passed, 0 failed |
+| Deployment (GitHub Pages site, offline download, cross-origin embed) | 12 passed, 0 failed |
+
+The same suites run in CI on every push (four jobs: logic, browser heavy, browser rest, layout). On `5a1c552` CI failed one check twice in the browser job: the emulated two-thumbs touch test measured 0.63 and 0.67 of sideways movement against its 0.6 limit. Run 12 times next to 1.17.10 under identical local load, both versions behaved the same (2 timing failures in 12 each, on the same checks; largest movement 0.02 and 0.06). The test had started measuring before the sphere settled under the first thumb on a slow runner. The release commit adds only a wait for the sphere to settle to that test (limit and conditions unchanged) and the documentation; CI_RESULT
+
+### Independent regression passes
+Each pass: a fresh-clone run of the whole suite, plus independent reviewers who read every file in their half of the code in full (game core; UI, online and server) and probed suspected defects before reporting. A pass is *clean* when it finds no P0–P2 defect (owner decision 2026-12-16; latent online P2s count). P3 and P4 findings are fixed or recorded in KNOWN_ISSUES.md.
+
+| Pass | Commit | Result |
+|---|---|---|
+| CV | 1.17.7 work | not clean (two P2s in Automatic quality); fixed in 1.17.8 |
+| CW | 1.17.8 | **clean** — game core: 2 P3, 5 P4; UI/online/server: 3 P3, 6 P4 |
+| CX | 1.17.9 | **clean** — game core (two separate reviews): 2 P3, 3 P4 and 6 P4; UI/online/server: 3 P3, 4 P4 |
+| change review | 1.17.10 (the pass CX fixes) | **clean** — 1 P3, 4 P4; fixed in 2.0.0 |
+
+Earlier history: 2.0.0 was first in reach after passes CM and CN (1.15.6) and held for the owner's live leaderboard check; the online integration that followed was reviewed in every later pass (SESSION_PROGRESS.md lists them).
+
+### Live checks
+- **Published site** (`tools/public-check.js`, Chromium against GitHub Pages and the live project, throwaway account deleted at the end): PUBLIC_RESULT.
+- **Live server** (`tools/live-check.js`: account creation, name rules, verified Daily and mode submissions, an inflated claim re-scored by the server, a tampered recording refused, direct writes and private tables refused by row-level security, rename, account deletion removing every score): LIVE_RESULT.
+- **Owner's cross-device check** (2026-12-21): signed in on two devices and saw the same verified scores on both.
+- Test accounts are deleted after every check; the live project keeps only real players' data.
+
+## 3. What has not been verified
+
+- **Real phones and tablets.** Touch controls, layout and performance were tested in emulation (Playwright touch events, phone viewports, a logic-level finger simulator), not on a physical iPhone, iPad or Android device.
+- **A real Chromebook.** Performance work was measured with headless Chromium and SwiftShader; frame rates on real low-end hardware are unknown. Automatic quality was tuned with a deterministic model and synthetic frame timings.
+- **Real GPUs and gamepads.** Gamepad support was read and unit-tested, not tried with hardware.
+- **Supabase free-plan limits under real load.** Verification fits the documented per-request CPU limit in testing; heavy concurrent use was not tried.
+
+## 4. Known issues at release
+
+No P0, P1 or P2 defect is known. Open P3/P4 items are listed in KNOWN_ISSUES.md; the main ones:
+
+- At 320 px width and 150 % text a 7-digit score makes the results board scroll sideways by about 18 px.
+- Automatic quality on a screen held at 30–45 fps briefly tries the lowest resolution a few seconds after loading and at growing intervals after that (at most every 12 minutes), then restores it.
+- Rolling sideways onto the foot of a raised ramp and jumping on exactly the next physics step launches far higher than a normal jump (constructed input only; deterministic, so ranked replays agree).
+- A second tab of the same account learns of a run verified in the first only at its next sync.
+- No password reset for username accounts (there is no e-mail address to send one to).
+- The free Supabase project pauses after a period without activity; the game then shows the boards as unreachable and keeps runs queued.
+
+## 5. Deferred to after 2.0.0
+
+- `save.js` validation tightening (daily clamps, legacy migration) — changes the verified game logic, so it ships with a redeploy of `submit-run` and `submit-daily`.
+- Dropping the unused `allow_signup` setting; an automated test of the name-uniqueness advisory lock.
+- Backlog ideas: gravity loops, weather, destructible obstacles, grind rails, photo mode (PRODUCT_BACKLOG.md).
+
+## 6. Where things are
+
+- Source: `src/` (classic scripts, one global scope); build: `node tools/build.js`; tests: `bash tests/run-all.sh` (TESTING.md).
+- Server: `server/` and `server/supabase/` (migrations, Edge Functions); setup and deployment history in `server/supabase/README.md`; design in ONLINE_LEADERBOARD.md.
+- History: CHANGELOG.md, RELEASE_HISTORY.md, SESSION_PROGRESS.md; open items: KNOWN_ISSUES.md, ROADMAP.md, PRODUCT_BACKLOG.md.

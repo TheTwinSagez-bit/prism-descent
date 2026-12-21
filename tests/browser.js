@@ -3275,6 +3275,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         for (let tr = 0; tr < 3; tr++) {
         await ground(); await p.evaluate(() => { const s = Main.run.st; s.x = Bot.corr(s.s); s.vx = 0; });
         await touch('touchStart', [[cx, cy, 0]]); await p.waitForTimeout(700); await ground();
+        // the measurement starts once the sphere has settled under thumb A: on a slow runner 700 ms was not always enough,
+        // and its last travel toward A counted as a pull by B (CI of 2.0.0: 0.63 and 0.67; locally under load at most 0.06)
+        for (let i = 0, last = null; i < 30; i++) { const x = await p.evaluate(() => Main.run.st.x); if (last != null && Math.abs(x - last) < 0.01) break; last = x; await p.waitForTimeout(100); }
         tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
           const stage = document.getElementById('stage'), x0 = Main.run.st.x, h0 = Main.run.hops, g0 = Main.run.st.grounded, ids = [...Input.touch.pts.keys()];
           const a = ids[0], b = 77, ta = new Touch({ identifier: a, target: stage, clientX: Input.touch.pts.get(a).x, clientY: Input.touch.pts.get(a).y });
