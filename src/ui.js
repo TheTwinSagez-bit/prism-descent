@@ -57,7 +57,7 @@ const UI = {
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
-    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
   },
   // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
@@ -718,10 +718,12 @@ const SCREENS = {
     // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
     const apply = (t) => {
       const top = (document.querySelector('#ui .body') || {}).scrollTop || 0;
-      Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`);
-      const b = document.querySelector('#ui .body'), c = document.querySelector('#ui .theme-card.sel');
+      // (focus through UI.show, whose own focus came later and took it to the last button: change review CY-1)
+      const sel = 'button.theme-card.sel, .theme-card.sel .btn.primary';
+      Main.setTheme(t); UI.show('themes', { focusSel: sel }); UI.toast(`${t.name} applied`);
+      const b = document.querySelector('#ui .body'), f = document.querySelector('#ui ' + sel.split(', ').join(', #ui '));
       if (b) b.scrollTop = top;
-      const f = c && (c.matches('button') ? c : c.querySelector('button')); if (f) f.focus({ preventScroll: true });
+      if (f) f.focus({ preventScroll: true });
     };
     const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
       SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
@@ -1168,7 +1170,7 @@ const SCREENS = {
     const why = run.seeded ? 'This run was on a chosen course (a seed link or Same seed), so it is not sent to the online board.'
       : run.debugUsed ? 'Developer tools were used: this run is not sent online.'
         : run.rec && run.rec.full ? 'This run was too long to record in full, so it cannot be verified.' : '';
-    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board', tabindex: '0', role: 'group', 'aria-label': 'Online board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board', role: 'group', 'aria-label': 'Online board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const tail = el('div', { class: 'res-on-foot' });
     box.append(head(label), stand, table, tail);
     const eligible = Online.eligible(run);
@@ -1203,6 +1205,8 @@ const SCREENS = {
         for (const r of S.near) if (!(r.rank && r.rank <= 10 && !r.me)) rows.push(r);
       }
       table.replaceChildren(rows.length ? SCREENS.boardTable(rows, { short: true }) : el('p', { class: 'small muted', text: 'No verified runs on this board yet' + (eligible ? '. Yours can be the first.' : '.') }));
+      // a focus stop only where the box scrolls (on narrow screens it grows instead: change review CY-3)
+      requestAnimationFrame(() => { if (table.isConnected) { if (table.scrollHeight > table.clientHeight + 1) table.tabIndex = 0; else table.removeAttribute('tabindex'); } });
     };
     // the account line and the run's own status; the board reloads when a send is verified (or the player signs in)
     const line = eligible ? SCREENS.onlineLine(key) : null;

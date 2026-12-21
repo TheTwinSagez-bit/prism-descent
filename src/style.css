@@ -374,7 +374,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
 .online-msg.bad { color: #ff8a8a; }
-.board-table { width: 100%; max-width: 860px; border-collapse: collapse; } /* (the cap keeps a name near its score on a wide screen) */
+.board-table { width: 100%; border-collapse: collapse; }
 .board-table td, .board-table th { padding: 5px 8px; text-align: left; }
 .board-table th, .board-table td:not(.bcell) { white-space: nowrap; } /* "12,345 m" stays on one line now that the name takes the spare room (pass CX b-P3-1) */
 .board-table td:nth-child(3), .board-table th:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }

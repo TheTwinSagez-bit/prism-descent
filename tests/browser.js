@@ -605,10 +605,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('themes: applying one far down the list keeps the list where it was and the focus on that card (pass CX b-P3-3)', async () => {
-    const r = await ev(() => {
+    const r = await ev(async () => {
       const cur = Main.theme; UI.show('themes');
       const cards = [...document.querySelectorAll('#ui .theme-card')], c = cards[30], b = document.querySelector('#ui .body');
       c.scrollIntoView({ block: 'center' }); const before = b.scrollTop, name = c.querySelector('.nm').textContent; c.click();
+      await new Promise((res) => setTimeout(res, 150)); // after UI.show's own delayed focus (change review CY-1)
       const b2 = document.querySelector('#ui .body'), a = document.activeElement;
       const out = { before, after: b2.scrollTop, focus: a && a.classList.contains('sel') && a.querySelector('.nm').textContent === name, applied: Main.theme.name === name };
       Main.setTheme(cur, false); UI.show('menu'); return out;

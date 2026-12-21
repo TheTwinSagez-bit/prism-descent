@@ -4,6 +4,19 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-21 — Consolidation release
+
+Every required feature, the verified cross-device leaderboard included, is implemented and tested, and two consecutive independent regression passes were clean (CW on 1.17.8, CX on 1.17.9; no P0–P2). The changes made after them (1.17.10) had their own review, also clean. See FINAL_REPORT.md. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`): ranked scores and the live server carry over as they are.
+
+### Fixed (from the 1.17.10 change review: no P0–P2, one P3, four P4s)
+- **Applying a theme kept the list in place but focus still jumped to "Import code / JSON"** a moment later (P3): the applied card keeps the focus, so pressing Enter or A again no longer opens an empty import.
+- The results board box is a keyboard stop only where it scrolls (P4).
+- Deleting the account when only the session refresh failed no longer says "Signed out" (P4).
+- Online boards on wide screens use the full panel width again (P4).
+
+### Known (recorded in KNOWN_ISSUES)
+- Automatic quality judges its probe without the slowest 8 % of frames, so load concentrated in fewer frames than that is not helped (model only; no game feature is known to cause it). After load ends, the climb back to full resolution can take up to about two minutes.
+
 ## [1.17.10] — 2026-12-21 — Steadier Automatic quality, one-line board rows
 
 Fixes from regression pass CX on 1.17.9. Reviewer B (UI, online, server; every file in scope read in full): **clean**, three P3s and four P4s. Reviewer A (game core): reported clean with two P3s and three P4s; because that review was much shorter than earlier full reads, a second game-core review of the same commit was run: also clean, six P4s (a launch from a ramp foot with one-substep jump timing, hand-edited save edge cases), noted in KNOWN_ISSUES. **Pass CX is clean: two clean passes in a row (CW, CX).** Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

@@ -477,7 +477,7 @@ const Online = {
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
       if (r.switched) return { ok: false, msg: 'Another sign-in was made in another tab: nothing was deleted.' };
-      if (r.status === 401) return { ok: false, msg: 'Signed out: sign in again.' }; // the server ended the session (pass CX b-P4-2)
+      if (r.status === 401 && !r.refreshFailed) return { ok: false, msg: 'Signed out: sign in again.' }; // the server ended the session (pass CX b-P4-2)
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
