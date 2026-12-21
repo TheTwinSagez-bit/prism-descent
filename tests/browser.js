@@ -3280,7 +3280,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         await touch('touchStart', [[cx, cy, 0]]); await p.waitForTimeout(700); await ground();
         // the measurement starts once the sphere has settled under thumb A: on a slow runner 700 ms was not always enough,
         // and its last travel toward A counted as a pull by B (CI of 2.0.0: 0.63 and 0.67; locally under load at most 0.06)
-        for (let i = 0, last = null; i < 30; i++) { const x = await p.evaluate(() => Main.run.st.x); if (last != null && Math.abs(x - last) < 0.01) break; last = x; await p.waitForTimeout(100); }
+        // ... and the run is actually being simulated between the two samples (s moved): a page that had not run a frame
+        // yet passed the settle check at once, and its first frames' travel toward A was then counted (CI of 2.1.0: 0.625)
+        let settle = [];
+        for (let i = 0, last = null; i < 40; i++) { const q = await p.evaluate(() => [Main.run.st.x, Main.run.st.s, Main.state]); settle = [i, q[2]]; if (last != null && q[1] - last[1] > 0.5 && Math.abs(q[0] - last[0]) < 0.01) break; last = q; await p.waitForTimeout(100); }
         tt = await p.evaluate(([bx, by, D]) => new Promise((res) => {
           const stage = document.getElementById('stage'), x0 = Main.run.st.x, h0 = Main.run.hops, g0 = Main.run.st.grounded, ids = [...Input.touch.pts.keys()];
           const a = ids[0], b = 77, ta = new Touch({ identifier: a, target: stage, clientX: Input.touch.pts.get(a).x, clientY: Input.touch.pts.get(a).y });
@@ -3299,7 +3302,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         if (!tt.slow) break;
         await touch('touchEnd', []);
         }
-        ok(!tt.slow && tt.hops === 1 && tt.other === 0 && tt.mx < 0.6 && tt.aimA && tt.drag, 'two thumbs: a swipe up by the second thumb jumps and does not pull the sphere toward it: ' + JSON.stringify(tt));
+        ok(!tt.slow && tt.hops === 1 && tt.other === 0 && tt.mx < 0.6 && tt.aimA && tt.drag, 'two thumbs: a swipe up by the second thumb jumps and does not pull the sphere toward it: ' + JSON.stringify(Object.assign({ settle }, tt)));
         await touch('touchEnd', []);
         // diagonals: a 45-degree stroke up or down steers but neither jumps nor fast-falls
         await ground(); const e0 = await st();
