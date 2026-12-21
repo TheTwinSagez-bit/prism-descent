@@ -24,6 +24,10 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 1.17.8 (2026-12-21)
+- `create-account` deployed as version 10, pinned to the 1.17.8 commit `7705900` (the three shared files compared byte for byte with the tested ones; `verify_jwt` off as before). It now refuses default-name look-alikes itself. `tools/live-check.js` passed 47/47 before and after.
+- `submit-run`, `submit-daily` and `delete-account` are unchanged (their code did not change).
+
 ### 1.17.7 (2026-12-21)
 - Migration `default_forms_folded` (`20261225000000`): the default names' forms are matched on the folded name, so "Player.ABCDEF12" cannot be chosen beside a new account's default "Player-ABCDEF12". Applied to the live project on 2026-12-20; `tools/live-check.js` passed 46/46 after it. `create-account` is still version 9 (1.17.6): it does not yet refuse those usernames itself, the database trigger does (answered `reserved username`). `create-account` refuses those usernames too.
 
