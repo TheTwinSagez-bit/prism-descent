@@ -6970,11 +6970,18 @@ const SCREENS = {
     };
     return UI.wide('Game modes', el('div', { class: 'grid modes-grid' }, MODE_ORDER.map(card)));
   },
+  // the order the built-in themes are shown in (owner's request, 1.17.9): Rainbow Rush third, Midnight Purple fourth.
+  // Shown order only: PRESETS itself is part of the verified game logic and stays as it is
+  themeOrder() {
+    const pick = ['Rainbow Rush', 'Midnight Purple'].map((n) => PRESETS.find((p) => p.name === n)).filter(Boolean);
+    const rest = PRESETS.filter((p) => !pick.includes(p));
+    return rest.slice(0, 2).concat(pick, rest.slice(2));
+  },
   themes() {
     const D = Save.data;
     const apply = (t) => { Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`); };
     const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
-      PRESETS.map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
+      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
     const customs = D.theme.custom;
     const customGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))' } },

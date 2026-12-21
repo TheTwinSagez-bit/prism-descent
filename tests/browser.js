@@ -590,6 +590,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.length === 0, 'board rows fit: ' + JSON.stringify(r.slice(0, 8)));
   });
 
+  await t('theme list: Rainbow Rush is third and Midnight Purple fourth; every built-in theme is listed once (owner, 1.17.9)', async () => {
+    const r = await ev(() => { UI.show('themes'); const n = [...document.querySelectorAll('#ui .theme-card .nm')].slice(0, PRESETS.length).map((x) => x.textContent); UI.show('menu'); return { first: n.slice(0, 4), n: n.length, uniq: new Set(n).size, all: PRESETS.every((p) => n.includes(p.name)), presets0: PRESETS[0].name }; });
+    ok(r.first[0] === 'Prism' && r.first[1] === 'Toxic Green' && r.first[2] === 'Rainbow Rush' && r.first[3] === 'Midnight Purple' && r.uniq === r.n && r.all && r.presets0 === 'Prism', JSON.stringify(r));
+  });
+
   await t('pop-ups do not outlive their run (pass BV9)', async () => {
     const r = await ev(() => {
       const old = () => [...UI._hud.pops.children].filter((c) => /OLD-RUN/.test(c.textContent)).length;

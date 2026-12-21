@@ -8,6 +8,9 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 Regression pass CW on 1.17.8, reviewer A (game core; every file in scope read in full): **clean**, two P3s and five P4s, all in Automatic quality. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
 
+### Changed
+- **Theme list order (owner's request):** Rainbow Rush is the third theme shown and Midnight Purple the fourth. Only the shown order changed; saved themes, the default theme and ranked verification are untouched.
+
 ### Fixed
 - **Automatic quality: one stutter on a screen held at 30 or 45 fps could send the game to the lowest quality for the rest of the session** (P3, borderline P2; reproduced in the reviewer's model and with about ten 100 ms frames in the real loop, not from ordinary play). The slow window became the probe's baseline, so normal frames afterwards looked like an improvement. The probe is now judged against the better of two slow windows in a row, and a hold ends early only after two slower windows in a row. The reviewer's model cases 2, 3 and 5 now stay at full quality; the loaded cases (9, 10, 11, 15) behave as before, starting 2.5 s later.
 - A stutter on a fast device no longer costs about 25 s at reduced resolution (P4): the same two-window rule.
