@@ -15,6 +15,7 @@
 - Because 1.17.10 changed Automatic quality and the board layout after pass CX, its diff had its own independent review before 2.0.0: clean, one P3 (theme focus still moved away a moment later) and four P4s, fixed in 2.0.0 or recorded.
 - Owner's request: a list of goals and priorities for 2.0.0 (given in the conversation); then "GO GO GO".
 - 2.0.0 candidate `5a1c552`: fresh-clone run passed (unit 85, browser 130/130, layout 734/734, deploy 12/12, every other suite 0 failures). CI failed the emulated two-thumbs touch check twice (movement 0.63, 0.67 against 0.6). Local comparison under identical load, 12 runs each: 2.0.0 and 1.17.10 the same (2 timing failures each on the same checks; largest movement 0.02 and 0.06). The test now waits for the sphere to settle under the first thumb before it measures; nothing else changed.
+- **2.0.0 published** (`b4f63a3`): CI 4/4 green; GitHub Pages serves 2.0.0; public check 13/13, live check 47/47; test accounts deleted (2 real accounts). FINAL_REPORT.md written. No server change: the Edge Functions and database are as in 1.17.8.
 - Owner's questions: ads (2.0.0 has none; the original directive excludes them; options to be discussed after 2.0.0 ships, at the owner's request).
 
 ## Session 2026-12-20

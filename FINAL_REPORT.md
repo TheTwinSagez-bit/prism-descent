@@ -36,7 +36,7 @@ Run with `bash tests/run-all.sh` on a fresh clone of commit `5a1c552` (2.0.0), D
 | Layout (phones, tablets, desktop, text sizes) | 734 passed, 0 failed |
 | Deployment (GitHub Pages site, offline download, cross-origin embed) | 12 passed, 0 failed |
 
-The same suites run in CI on every push (four jobs: logic, browser heavy, browser rest, layout). On `5a1c552` CI failed one check twice in the browser job: the emulated two-thumbs touch test measured 0.63 and 0.67 of sideways movement against its 0.6 limit. Run 12 times next to 1.17.10 under identical local load, both versions behaved the same (2 timing failures in 12 each, on the same checks; largest movement 0.02 and 0.06). The test had started measuring before the sphere settled under the first thumb on a slow runner. The release commit adds only a wait for the sphere to settle to that test (limit and conditions unchanged) and the documentation; CI_RESULT
+The same suites run in CI on every push (four jobs: logic, browser heavy, browser rest, layout). On `5a1c552` CI failed one check twice in the browser job: the emulated two-thumbs touch test measured 0.63 and 0.67 of sideways movement against its 0.6 limit. Run 12 times next to 1.17.10 under identical local load, both versions behaved the same (2 timing failures in 12 each, on the same checks; largest movement 0.02 and 0.06). The test had started measuring before the sphere settled under the first thumb on a slow runner. The release commit adds only a wait for the sphere to settle to that test (limit and conditions unchanged) and the documentation; CI was green on all four jobs for the release commit `b4f63a3`.
 
 ### Independent regression passes
 Each pass: a fresh-clone run of the whole suite, plus independent reviewers who read every file in their half of the code in full (game core; UI, online and server) and probed suspected defects before reporting. A pass is *clean* when it finds no P0–P2 defect (owner decision 2026-12-16; latent online P2s count). P3 and P4 findings are fixed or recorded in KNOWN_ISSUES.md.
@@ -51,10 +51,10 @@ Each pass: a fresh-clone run of the whole suite, plus independent reviewers who 
 Earlier history: 2.0.0 was first in reach after passes CM and CN (1.15.6) and held for the owner's live leaderboard check; the online integration that followed was reviewed in every later pass (SESSION_PROGRESS.md lists them).
 
 ### Live checks
-- **Published site** (`tools/public-check.js`, Chromium against GitHub Pages and the live project, throwaway account deleted at the end): PUBLIC_RESULT.
-- **Live server** (`tools/live-check.js`: account creation, name rules, verified Daily and mode submissions, an inflated claim re-scored by the server, a tampered recording refused, direct writes and private tables refused by row-level security, rename, account deletion removing every score): LIVE_RESULT.
+- **Published site** (`tools/public-check.js`, Chromium against GitHub Pages and the live project, throwaway account deleted at the end): **13 passed, 0 failed** on 2.0.0 (version, online status, guest board, a ranked run verified and ranked from the results screen, Restart not waiting for the board, a second phone-sized device seeing the same verified scores, account deletion, no page errors, no failed requests).
+- **Live server** (`tools/live-check.js`: account creation, name rules, verified Daily and mode submissions, an inflated claim re-scored by the server, a tampered recording refused, direct writes and private tables refused by row-level security, rename, account deletion removing every score): **47 passed, 0 failed** on 2.0.0.
 - **Owner's cross-device check** (2026-12-21): signed in on two devices and saw the same verified scores on both.
-- Test accounts are deleted after every check; the live project keeps only real players' data.
+- Test accounts are deleted after every check; after the 2.0.0 checks the live project holds its 2 real accounts and no test account.
 
 ## 3. What has not been verified
 
