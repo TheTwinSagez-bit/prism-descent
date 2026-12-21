@@ -4,6 +4,26 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [1.17.10] — 2026-12-21 — Steadier Automatic quality, one-line board rows
+
+Fixes from regression pass CX on 1.17.9. Reviewer B (UI, online, server; every file in scope read in full): **clean**, three P3s and four P4s. Reviewer A (game core): reported clean with two P3s and three P4s; because that review was much shorter than earlier full reads, a second game-core review of the same commit was run before the pass is counted (see SESSION_PROGRESS.md). Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).
+
+### Fixed
+- **Online leaderboards on tablets and desktop: every row was two lines tall** (P3, a regression in 1.17.9): with the name taking the spare room, "12,345 m" broke before the "m". Cells beside the name stay on one line, and a board is at most 860 px wide so a name stays near its score.
+- **"Your verified online bests" said "No verified runs…" after signing out and in again without reloading**, and a failed read was not retried (P3): signing in, out or deleting the account now forgets that the bests were read.
+- **Applying a theme threw the list back to the top and moved keyboard focus away** (P3, since 0.9.0): the list keeps its place and the applied card the focus.
+- **Automatic quality: stutters in two windows running could still pass for load** on a screen held at 30–45 fps (P3; reproduced only with injected long frames). Probes are judged on the mean without the slowest 8 % of frames.
+- **Automatic quality: with load just past a refresh boundary the resolution climbed back across it every few seconds for good** (P3, as in every earlier version): the resolution that was too much is remembered and the climb stops short of it for a while, longer each time. In the reviewer's model the share of slow frames falls from 26–29 % to 4 %, and resolution changes from about 238 to about 30 in ten minutes.
+- Automatic quality: load in bursts is probed when two of three windows are slow (P4); three refreshes a frame at 144 Hz count as slow (P4); a reset clears the partial window (P4).
+- Results tiles: a very long number wraps instead of widening the panel (P4). With 6- and 7-digit scores the results panel no longer overflows at 375–430 px; left: at 320 px and 150 % text a 7-digit score makes the board scroll sideways by 17–18 px.
+- Deleting the account after the server ended the session says "Signed out: sign in again" (P4).
+- The results board box can be reached and scrolled by keyboard in every browser (P4).
+
+### Tests
+- `tests/pacing.js`: stutters in two windows running; load just past a refresh boundary (slow frames under 12 %).
+- `tests/browser.js`: five-column board cells on one line at three widths; applying a theme far down the list keeps place and focus. Both fail on 1.17.9.
+- `tests/onlinerace.js`: signing out forgets that the bests were read (25 checks).
+
 ## [1.17.9] — 2026-12-21 — A stutter is not load
 
 Regression pass CW on 1.17.8, reviewer A (game core; every file in scope read in full): **clean**, two P3s and five P4s, all in Automatic quality. Game logic is unchanged (`SIM_REV` `34c1e894e6b8ee0b`).

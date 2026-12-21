@@ -715,7 +715,14 @@ const SCREENS = {
   },
   themes() {
     const D = Save.data;
-    const apply = (t) => { Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`); };
+    // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
+    const apply = (t) => {
+      const top = (document.querySelector('#ui .body') || {}).scrollTop || 0;
+      Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`);
+      const b = document.querySelector('#ui .body'), c = document.querySelector('#ui .theme-card.sel');
+      if (b) b.scrollTop = top;
+      const f = c && (c.matches('button') ? c : c.querySelector('button')); if (f) f.focus({ preventScroll: true });
+    };
     const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
       SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
@@ -1161,7 +1168,7 @@ const SCREENS = {
     const why = run.seeded ? 'This run was on a chosen course (a seed link or Same seed), so it is not sent to the online board.'
       : run.debugUsed ? 'Developer tools were used: this run is not sent online.'
         : run.rec && run.rec.full ? 'This run was too long to record in full, so it cannot be verified.' : '';
-    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board', tabindex: '0', role: 'group', 'aria-label': 'Online board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const tail = el('div', { class: 'res-on-foot' });
     box.append(head(label), stand, table, tail);
     const eligible = Online.eligible(run);

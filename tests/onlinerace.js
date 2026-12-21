@@ -281,6 +281,15 @@ function world(mockOpts) {
     const res = T0.O.results[K], line = T0.O.statusText(K);
     ok(before === 'queued' && T1.O.results[K] && T1.O.results[K].status === 'sent' && !(res && (res.status === 'queued' || res.status === 'kept')) && !/waiting/.test(line), 'CW b-P3-3: a run sent by another tab no longer waits here: ' + JSON.stringify({ before, other: T1.O.results[K], res, line }));
   }
+  // CX b-P3-2: after signing out, the verified bests count as not yet read (the next sign-in shows "Loading…", and a failed read is retried)
+  {
+    const W = world({ verify: (s) => ({ ok: true, day: s.day, score: s.clientScore, dist: 1, time: 1, flagged: false }) });
+    const T0 = W.tab('file:///g/index.html?online=local');
+    await T0.O.requestLink('a@example.com'); const T1 = W.tab(W.link()); await settle();
+    T1.O.submit(run(), 800); await settle(); await T1.O.syncMine(); await settle();
+    const read = T1.O.myAt; await T1.O.signOut(); await settle();
+    ok(read > 0 && T1.O.myAt === 0 && Object.keys(T1.O.my).length === 0, 'CX b-P3-2: signing out forgets that the bests were read: ' + JSON.stringify({ read, after: T1.O.myAt }));
+  }
   console.log(`onlinerace: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

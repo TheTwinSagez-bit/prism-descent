@@ -584,6 +584,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           host.remove();
         }
       }
+      // the five-column table: "12,345 m" and the other cells beside the name stay on one line (pass CX b-P3-1)
+      Save.data.settings.access.textSize = 1; Main.applySettings();
+      for (const w of [720, 1000, 1600]) {
+        const box = el('div', { class: 'scroll', style: { width: w + 'px' } }, SCREENS.boardTable(rows.map((r) => Object.assign({ dist: 12345, time: 754.2 }, r))));
+        const host = el('div', { class: 'panel', style: { position: 'fixed', left: '0', top: '0', padding: '0' } }, box); document.body.append(host);
+        for (const td of box.querySelectorAll('tbody tr:not(.gap) td:not(.bcell), th')) { const fs = parseFloat(getComputedStyle(td).fontSize); if (td.getBoundingClientRect().height > fs * 2 + 12) bad.push([w, 'cell wraps', td.textContent, Math.round(td.getBoundingClientRect().height)]); }
+        if (box.scrollWidth > box.clientWidth + 1) bad.push([w, 'sideways', box.scrollWidth - box.clientWidth]);
+        host.remove();
+      }
       Save.data.settings.access.textSize = ts0; Main.applySettings();
       return bad;
     });
@@ -593,6 +602,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('theme list: Rainbow Rush is third and Midnight Purple fourth; every built-in theme is listed once (owner, 1.17.9)', async () => {
     const r = await ev(() => { UI.show('themes'); const n = [...document.querySelectorAll('#ui .theme-card .nm')].slice(0, PRESETS.length).map((x) => x.textContent); UI.show('menu'); return { first: n.slice(0, 4), n: n.length, uniq: new Set(n).size, all: PRESETS.every((p) => n.includes(p.name)), presets0: PRESETS[0].name }; });
     ok(r.first[0] === 'Prism' && r.first[1] === 'Toxic Green' && r.first[2] === 'Rainbow Rush' && r.first[3] === 'Midnight Purple' && r.uniq === r.n && r.all && r.presets0 === 'Prism', JSON.stringify(r));
+  });
+
+  await t('themes: applying one far down the list keeps the list where it was and the focus on that card (pass CX b-P3-3)', async () => {
+    const r = await ev(() => {
+      const cur = Main.theme; UI.show('themes');
+      const cards = [...document.querySelectorAll('#ui .theme-card')], c = cards[30], b = document.querySelector('#ui .body');
+      c.scrollIntoView({ block: 'center' }); const before = b.scrollTop, name = c.querySelector('.nm').textContent; c.click();
+      const b2 = document.querySelector('#ui .body'), a = document.activeElement;
+      const out = { before, after: b2.scrollTop, focus: a && a.classList.contains('sel') && a.querySelector('.nm').textContent === name, applied: Main.theme.name === name };
+      Main.setTheme(cur, false); UI.show('menu'); return out;
+    });
+    ok(r.before > 100 && Math.abs(r.after - r.before) <= 2 && r.focus && r.applied, JSON.stringify(r));
   });
 
   await t('pop-ups do not outlive their run (pass BV9)', async () => {

@@ -62,9 +62,9 @@ const assert = require('assert/strict');
       const runCase = (interval, secs = 120) => {
         Main.resetAutoTier(); Main.applySettings(); const tier0 = Main.autoTier, made0 = made;
         Main.perfAcc = Main.perfN = Main.perfT = 0; Main.lastRender = Main.last = 0; Main.nextRender = null;
-        let now = 0, full = 0, last = 0;
-        while (now < secs * 1e3) { const d = interval(); now += d; if (Render.autoScale >= 0.99 && Main.autoTier === tier0) full += d; last = d; Main.loop(now); }
-        return { tier0, tier: Main.autoTier, scale: +Render.autoScale.toFixed(2), fullShare: +(full / now).toFixed(2), lastMs: +last.toFixed(1), contexts: made - made0 };
+        let now = 0, full = 0, last = 0, slow = 0;
+        while (now < secs * 1e3) { const d = interval(); now += d; if (Render.autoScale >= 0.99 && Main.autoTier === tier0) full += d; if (d > 17) slow += d; last = d; Main.loop(now); }
+        return { tier0, tier: Main.autoTier, scale: +Render.autoScale.toFixed(2), fullShare: +(full / now).toFixed(2), slowShare: +(slow / now).toFixed(2), lastMs: +last.toFixed(1), contexts: made - made0 };
       };
       const px = () => { const g = Main.gfx || {}; return Math.pow((g.scale || 1) * Render.autoScale, 2); };
       return {
@@ -72,6 +72,10 @@ const assert = require('assert/strict');
         // one stutter on a display-bound device must not pass for load (pass CW a-P3-1): six 100 ms frames after
         // 100 s, and four in the very first window
         stutter: (() => { let n = 0; return runCase(() => { n++; return n > 3000 && n <= 3006 ? 100 : 1000 / 30; }, 240); })(),
+        // stutters in the first two windows running (pass CX a-P3-1)
+        stutter2: (() => { let n = 0; return runCase(() => { n++; return (n > 20 && n <= 24) || (n > 95 && n <= 99) ? 100 : 1000 / 30; }, 240); })(),
+        // load just past a refresh boundary: the climb back must not cross it every few seconds for good (pass CX a-P3-2)
+        edge: runCase(() => vs(4 + 14 * Render.autoScale * Render.autoScale), 600),
         stutter0: (() => { let n = 0; return runCase(() => { n++; return n > 20 && n <= 24 ? 100 : 1000 / 30; }, 240); })(),
         // real load, shown at the display's refresh (pass CV a-F1): 4 ms of script and 24 ms of fill at full resolution
         vsync: runCase(() => vs(4 + 24 * px())),
@@ -81,7 +85,8 @@ const assert = require('assert/strict');
     });
     console.log({ auto });
     for (const k of ['hz30', 'hz40', 'hz45']) assert(auto[k].tier === auto[k].tier0 && auto[k].fullShare >= 0.8 && auto[k].contexts === 0, `Automatic quality fell at a steady ${k}: ` + JSON.stringify(auto[k]));
-    for (const k of ['stutter', 'stutter0']) assert(auto[k].tier === auto[k].tier0 && auto[k].scale === 1 && auto[k].fullShare >= 0.85, `a stutter sent Automatic quality down the ladder (${k}): ` + JSON.stringify(auto[k]));
+    for (const k of ['stutter', 'stutter0', 'stutter2']) assert(auto[k].tier === auto[k].tier0 && auto[k].scale === 1 && auto[k].fullShare >= 0.85, `a stutter sent Automatic quality down the ladder (${k}): ` + JSON.stringify(auto[k]));
+    assert(auto.edge.slowShare < 0.12 && auto.edge.tier === auto.edge.tier0, 'Automatic quality keeps crossing a refresh boundary: ' + JSON.stringify(auto.edge));
     assert(auto.vsync.lastMs < 17 && auto.vsync.scale < 0.95, 'Automatic quality must reach 60 fps under vsync-locked load: ' + JSON.stringify(auto.vsync));
     assert(auto.heavy.tier > auto.heavy.tier0 && auto.heavy.contexts <= 1, 'Automatic quality must drop features under heavy load, without rebuilding the context again and again: ' + JSON.stringify(auto.heavy));
     // the trail covers the same stretch of time at any frame rate (pass CU a-P4-3): a sphere moving 30 units a second

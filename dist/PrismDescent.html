@@ -385,8 +385,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
 .online-msg.bad { color: #ff8a8a; }
-.board-table { width: 100%; border-collapse: collapse; }
+.board-table { width: 100%; max-width: 860px; border-collapse: collapse; } /* (the cap keeps a name near its score on a wide screen) */
 .board-table td, .board-table th { padding: 5px 8px; text-align: left; }
+.board-table th, .board-table td:not(.bcell) { white-space: nowrap; } /* "12,345 m" stays on one line now that the name takes the spare room (pass CX b-P3-1) */
 .board-table td:nth-child(3), .board-table th:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
 .board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; }
 .board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; }
@@ -402,7 +403,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-online { background: #0003; border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
 .res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; }
-.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; }
+.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
@@ -467,7 +468,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '1.17.9';
+const VERSION = '1.17.10';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5460,7 +5461,7 @@ const Online = {
         // sent under this account (pass CQ b-P4-5);
         // another account's results are not
         const keep = Online.signedIn() || Online._resK ? {} /* also a sign-in the server ended: its waiting runs are not this account's (pass CW b-P4-1) */ : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
-        Online.results = keep; Online.boards = {}; Online.my = {};
+        Online.results = keep; Online.boards = {}; Online.my = {}; Online.myAt = 0; // (not yet read for this sign-in: pass CX b-P3-2)
         Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
@@ -5624,7 +5625,7 @@ const Online = {
     }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0; Online._resK = ''; // a guest from here on
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; Online.st.pending = 0; Online._resK = ''; // a guest from here on
     // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
     // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
@@ -5640,13 +5641,14 @@ const Online = {
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
       if (r.switched) return { ok: false, msg: 'Another sign-in was made in another tab: nothing was deleted.' };
+      if (r.status === 401) return { ok: false, msg: 'Signed out: sign in again.' }; // the server ended the session (pass CX b-P4-2)
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
     const cur = Online.st.session;
     if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
     Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online._resK = Online.resKey(); Online.save(); Online.emit();
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; Online._resK = Online.resKey(); Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
 
@@ -6979,7 +6981,14 @@ const SCREENS = {
   },
   themes() {
     const D = Save.data;
-    const apply = (t) => { Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`); };
+    // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
+    const apply = (t) => {
+      const top = (document.querySelector('#ui .body') || {}).scrollTop || 0;
+      Main.setTheme(t); UI.show('themes'); UI.toast(`${t.name} applied`);
+      const b = document.querySelector('#ui .body'), c = document.querySelector('#ui .theme-card.sel');
+      if (b) b.scrollTop = top;
+      const f = c && (c.matches('button') ? c : c.querySelector('button')); if (f) f.focus({ preventScroll: true });
+    };
     const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
       SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
@@ -7425,7 +7434,7 @@ const SCREENS = {
     const why = run.seeded ? 'This run was on a chosen course (a seed link or Same seed), so it is not sent to the online board.'
       : run.debugUsed ? 'Developer tools were used: this run is not sent online.'
         : run.rec && run.rec.full ? 'This run was too long to record in full, so it cannot be verified.' : '';
-    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    const stand = el('div', { class: 'res-stand' }), table = el('div', { class: 'res-board', tabindex: '0', role: 'group', 'aria-label': 'Online board' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     const tail = el('div', { class: 'res-on-foot' });
     box.append(head(label), stand, table, tail);
     const eligible = Online.eligible(run);
@@ -8093,7 +8102,7 @@ const Main = {
 
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
-  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; },
+  resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; Main.autoGap = 0; Main.autoCeil = 0; Main.autoCeilN = 0; Main.autoCeilT = 0; Main.autoFast = 0; Main.perfAcc = Main.perfN = Main.perfT = 0; Main.perfD = []; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -8463,8 +8472,12 @@ const Main = {
     if (Main.fpsAcc >= 0.5) { Main.fps = Main.fpsN / Main.fpsAcc; Main.fpsAcc = 0; Main.fpsN = 0; }
     // automatic performance scaling
     if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') { Main.workAcc = Main.workN = 0; return; } // (script time is not carried into the next measured window: pass CW a-P4-4)
-    Main.perfAcc += dt; Main.perfN++; Main.perfT += dt;
+    Main.perfAcc += dt; Main.perfN++; Main.perfT += dt; (Main.perfD || (Main.perfD = [])).push(dt);
     if (Main.perfT >= 2.5) {
+      // rob: the mean without the slowest 8 % of frames. Probes are judged on it, so a few long frames in a window (a
+      // stutter, even in two windows running) cannot pass for load that the probe then seems to cure (pass CX a-P3-1)
+      const D = Main.perfD.sort((a, b) => a - b), keep = Math.max(1, D.length - Math.floor(D.length * 0.08)); let rs = 0; for (let i = 0; i < keep; i++) rs += D[i];
+      const rob = rs / keep; Main.perfD = [];
       const avg = Main.perfAcc / Main.perfN, lim = Main.gfx && Main.gfx.fpsLimit;
       const target = 1 / Math.min(lim || 60, 60); // a 30 fps cap is not "slow"; a cap above the display's refresh is not a target (pass CT a-F2)
       Main.perfAcc = Main.perfN = Main.perfT = 0;
@@ -8479,7 +8492,7 @@ const Main = {
       // graphics context (pass CV a-F1, a-F2).
       const t = Main.autoTry; Main.autoTry = null;
       if (t) {
-        if (avg <= t.avg * 0.92 || work > avg * 0.5) { Main.autoLoad = true; Main.autoBack = 0; }
+        if (rob <= t.avg * 0.92 || work > avg * 0.5) { Main.autoLoad = true; Main.autoBack = 0; }
         else {
           Render.autoScale = t.scale; Render.resize(); Main.autoSkip = 1;
           Main.autoBack = Math.min(24, (Main.autoBack || 0) ? Main.autoBack * 2 : 1);
@@ -8490,35 +8503,45 @@ const Main = {
       if (Main.autoHold) {
         // a hold ends early when frames get 15 % slower (more load) or reach the target
         // (slower for two windows running: one stutter does not end it. Pass CW a-P3-1)
-        const slower = avg > Main.autoHold * 1.15; Main.autoSlow = slower ? (Main.autoSlow || 0) + 1 : 0;
+        const slower = rob > Main.autoHold * 1.15; Main.autoSlow = slower ? (Main.autoSlow || 0) + 1 : 0;
         if (avg < target * 1.05) { Main.autoHold = 0; Main.autoBack = 0; } // at full speed again: the next slow spell starts from a short hold (pass CW a-P4-3)
         else if (Main.autoSlow >= 2 || --Main.autoWait <= 0) Main.autoHold = 0;
         else return;
         Main.autoSlow = 0; Main.autoPrev = 0;
       }
-      if (avg > target * 1.25) {
+      if (avg > target * 1.24) { // (1.24: three refreshes a frame at 144 Hz are exactly 1.25. Pass CX a-P4-2)
         Main.autoFast = 0;
         if (!Main.autoLoad) {
           if (work > avg * 0.5) Main.autoLoad = true; // scripts alone fill the frame: no probe needed
           else if (Render.autoScale > 0.62) {
             // the probe is judged against the better of two slow windows in a row, so a stutter in one of them cannot
             // pass for load that the probe then seems to cure (pass CW a-P3-1)
-            const prev = Main.autoPrev; Main.autoPrev = avg; if (!prev) return;
-            Main.autoPrev = 0; Main.autoTry = { avg: Math.min(prev, avg), scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return;
+            // (one window that is not slow may come between the two: load in bursts is still probed. Pass CX a-P4-1)
+            const prev = Main.autoPrev; Main.autoPrev = rob; Main.autoGap = 0; if (!prev) return;
+            Main.autoPrev = 0; Main.autoTry = { avg: Math.min(prev, rob), scale: Render.autoScale }; Render.autoScale = 0.6; Render.resize(); Main.autoSkip = 1; return;
           }
           else Main.autoLoad = true; // already at the lowest resolution: only features are left to drop
         }
-        if (Render.autoScale > 0.62) { Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize(); }
-        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.applySettings(); } // resolution floor reached: drop features
+        if (Render.autoScale > 0.62) {
+          // the resolution that was just too much is remembered: the climb back stops short of it for a while, longer
+          // each time, instead of crossing it every few seconds for good (pass CX a-P3-2)
+          Main.autoCeil = Render.autoScale; Main.autoCeilN = Math.min(48, (Main.autoCeilN || 3) * 2); Main.autoCeilT = Main.autoCeilN;
+          Render.autoScale = Math.max(0.6, Render.autoScale * 0.86); Render.resize();
+        }
+        else if (Main.autoTier < 3) { Main.autoTier++; Render.autoScale = 0.9; Main.autoCeil = 0; Main.applySettings(); } // resolution floor reached: drop features
       } else if (avg < target * 1.05) {
-        Main.autoPrev = 0;
-        if (Render.autoScale < 1) { Render.autoScale = Math.min(1, Render.autoScale + 0.05); Render.resize(); }
+        if (Main.autoPrev && ++Main.autoGap > 1) Main.autoPrev = 0;
+        if (Render.autoScale < 1) {
+          const next = Math.min(1, Render.autoScale + 0.05), near = Main.autoCeil && next > Main.autoCeil - 0.045;
+          if (near && Main.autoCeilT-- > 0) { /* wait below the resolution that was too much */ }
+          else { if (near) Main.autoCeil = 0; Render.autoScale = next; Render.resize(); }
+        }
         // plenty of headroom for a while: climb back one tier (never back to anti-aliasing: that recreates the context)
         else if (++Main.autoFast >= 6) {
-          if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.applySettings(); }
-          else Main.autoLoad = false; // back at full quality with room to spare: the next slow spell is probed afresh
+          if (Main.autoTier > 1) { Main.autoTier--; Main.autoFast = 0; Render.autoScale = 0.85; Main.autoCeil = 0; Main.applySettings(); }
+          else { Main.autoLoad = false; Main.autoCeilN = 0; } // back at full quality with room to spare: the next slow spell is probed afresh
         }
-      } else { Main.autoFast = 0; Main.autoPrev = 0; }
+      } else { Main.autoFast = 0; if (Main.autoPrev && ++Main.autoGap > 1) Main.autoPrev = 0; }
     }
   },
   update(dt) {

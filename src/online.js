@@ -297,7 +297,7 @@ const Online = {
         // sent under this account (pass CQ b-P4-5);
         // another account's results are not
         const keep = Online.signedIn() || Online._resK ? {} /* also a sign-in the server ended: its waiting runs are not this account's (pass CW b-P4-1) */ : Object.fromEntries(Object.entries(Online.results).filter(([, v]) => v && (v.status === 'queued' || v.status === 'kept')));
-        Online.results = keep; Online.boards = {}; Online.my = {};
+        Online.results = keep; Online.boards = {}; Online.my = {}; Online.myAt = 0; // (not yet read for this sign-in: pass CX b-P3-2)
         Online.setSession(r.data, true); Online._resK = Online.resKey(); /* what is kept now belongs to this sign-in */ Online.st.name = ''; Online.st.pending = 0; Online.save(); Online.emit();
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
@@ -461,7 +461,7 @@ const Online = {
     }
     // the queue keeps each run's account, so the next player to sign in on this device never sends it (pass BV3); a
     // session another tab stored meanwhile is not erased (BW F4); a pending sign-in link is forgotten (BW F1)
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online.st.pending = 0; Online._resK = ''; // a guest from here on
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; Online.st.pending = 0; Online._resK = ''; // a guest from here on
     // dropSession retires the sign-in: its runs played before the account was known stay with that account when it is
     // known now, otherwise they are given up (the next sign-in may be someone else: pass CM b-P3-3)
     const gone = Online.dropSession(s, true);
@@ -477,13 +477,14 @@ const Online = {
     try {
       const r = await Online.authed('POST', '/functions/v1/delete-account', {});
       if (r.switched) return { ok: false, msg: 'Another sign-in was made in another tab: nothing was deleted.' };
+      if (r.status === 401) return { ok: false, msg: 'Signed out: sign in again.' }; // the server ended the session (pass CX b-P4-2)
       if (r.status !== 200) return { ok: false, msg: 'The online service could not delete the account. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable.' }; }
     // the deleted account's runs go; another account's, and runs played signed out (any later sign-in may send them), stay (pass CG b9)
     const cur = Online.st.session;
     if (!cur || (cur.sid || '') === (sid || '')) { Online.st.session = null; Online.st.name = ''; }
     Online.st.queue = Online.st.queue.filter((x) => (x.uid ? x.uid !== uid : !x.sid || x.sid !== sid));
-    Online.results = {}; Online.boards = {}; Online.my = {}; Online._resK = Online.resKey(); Online.save(); Online.emit();
+    Online.results = {}; Online.boards = {}; Online.my = {}; Online.myAt = 0; Online._resK = Online.resKey(); Online.save(); Online.emit();
     return { ok: true, msg: 'Online account and scores deleted.' };
   },
 
