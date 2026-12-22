@@ -164,6 +164,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }
 .hud-left { transform-origin: top left; }
 .hud-left { justify-items: start; }
+/* where the HUD is scaled up and the mode line is stacked under the score, the wallet keeps its plain size: the score line needs the width */
+#hud.stack .hud-wallet { font-size: calc(15px / var(--hs)); padding: calc(3px / var(--hs)) calc(10px / var(--hs)); }
 .hud-wallet { color: #ffd34d; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 3px 10px; border-radius: 999px; background: #0006; border: 1px solid #ffd34d55; }
 .hud-right { transform-origin: top right; text-align: right; }
 .hud-pause { pointer-events: auto; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff4; background: #0005; font-size: 18px; }
@@ -477,7 +479,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #revive-keys { margin: 6px 0 0; }
 /* phones: the wallet and the Ranked / Unranked switch as a strip at the very top of the menu panel (its top right) */
 .rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #00000059; border: 1px solid #ffd34d55; }
-@media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; justify-content: space-between; align-items: center; margin: -4px 0 6px; } }
+@media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: -4px 0 6px; } .rank-bar.inline .rank-switch { flex: none; margin-left: auto; } }
 
 .rank-note { display: block; color: #ffd34d; margin-top: 2px; }
 </style>
