@@ -280,13 +280,14 @@ const UI = {
     const H = UI._hud;
     H.score = el('div', { class: 'sc' }, '0'); H.sub = el('div', { class: 'sub' }); H.pb = el('div', { class: 'pb' });
     H.left = el('div', { class: 'hl-text' }); H.mode = el('div', { class: 'mode' }); H.timer = el('div', { class: 'timer' }); H.timer2 = el('div', { class: 'timer t2' }); H.fps = el('div', { class: 'fps' });
+    H.wallet = el('div', { class: 'hud-wallet', title: 'Shard wallet' }); // the shard wallet, top left of the play screen (2.1.4)
     // also on the lift of a touch: a browser may make no click of a tap while another finger is down (pass BT)
     H.pause = el('button', { class: 'hud-pause', 'aria-label': 'Pause', onclick: () => Main.pause(), onpointerup: (e) => { if (e.pointerType === 'touch') Main.pause(); } }, 'II');
     H.v = el('span', { class: 'v' }, '0'); H.vbar = el('i');
     H.combo = el('div', { class: 'combo' });
     H.pops = el('div', { id: 'pops' });
     UI.hudEl.append(
-      el('div', { class: 'hud-top' }, H.lbox = el('div', { class: 'hud-left' }, H.timer, H.left, H.fps), H.sbox = el('div', { class: 'hud-score' }, H.timer2, H.score, H.sub, H.pb, H.mode), H.rbox = el('div', { class: 'hud-right' }, H.pause)),
+      el('div', { class: 'hud-top' }, H.lbox = el('div', { class: 'hud-left' }, H.wallet, H.timer, H.left, H.fps), H.sbox = el('div', { class: 'hud-score' }, H.timer2, H.score, H.sub, H.pb, H.mode), H.rbox = el('div', { class: 'hud-right' }, H.pause)),
       H.speedo = el('div', { class: 'speedo' }, el('div', null, H.v, el('span', { class: 'u' }, ' km/h')), el('div', { class: 'bar' }, H.vbar)),
       H.combo, H.pops);
   },
@@ -312,6 +313,8 @@ const UI = {
     const H = UI._hud, st = run.st;
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
+    // the wallet as it will be when this run is banked: what is saved plus the shards of this run, where the run counts
+    UI._set('wallet', H.wallet, '◆ ' + fmtNum(Math.min(1e9, Save.data.wallet.shards + (run.over || run.mode === 'practice' || run.mode === 'zen' || run.debugUsed ? 0 : Math.max(0, Math.floor(run.shards || 0))))));
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
@@ -349,7 +352,7 @@ const UI = {
   hudFit(H) {
     const A = Save.data.settings.access, app = $('#app');
     // The stage fills #app. Use its cached viewport to avoid flushing layout after HUD text writes.
-    const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length,
+    const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length, H.wallet.textContent.length,
       H.combo.textContent ? 1 : 0, Render.W, Render.H, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
     if (H._fit === key) return; H._fit = key;
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
@@ -1198,20 +1201,29 @@ const SCREENS = {
     const run = d.run, cost = Progress.reviveCost(run), have = Save.data.wallet.shards, afford = have >= cost;
     const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
+    const cause = run.st.cause === 'fall' ? 'fall' : 'crash';
+    const pips = el('span', { class: 'rv-pips', 'aria-hidden': 'true' }); for (let k = 0; k < run.reviveMax; k++) pips.append(el('i', { class: k < left ? 'on' : '' }));
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
-      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
-      el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
+      el('div', { class: 'rv-head' },
+        el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
+        el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
+      el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }),
+        el('span', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
+      el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
-      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
-        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', 'aria-describedby': 'revive-wallet', disabled: busy || !afford, onclick: () => Main.revive('shards') },
-          `Revive for ◆ ${fmtNum(cost)} shards`),
+        el('button', { class: 'btn rv-buy' + (ad ? '' : ' primary'), id: 'revive-shards', 'aria-describedby': 'revive-wallet', disabled: busy || !afford, onclick: () => Main.revive('shards') },
+          el('span', { class: 'rv-lbl' }, 'Revive for ', el('span', { class: 'rv-cost' }, '◆ ' + fmtNum(cost)), ' shards')),
+        // the wallet: what is there, and with too few shards a bar toward the price
+        el('div', { class: 'rv-wallet' + (afford ? '' : ' short') },
+          afford ? null : el('div', { class: 'rv-bar', 'aria-hidden': 'true' }, el('i', { style: { width: Math.round(100 * have / cost) + '%' } })),
+          el('p', { class: 'small', id: 'revive-wallet', text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` })),
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
-      el('p', { class: 'small', id: 'revive-how', style: { margin: '10px 0 0' }, text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again. ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
-      Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', style: { margin: '8px 0 0' }, text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
+      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot before the ${cause}: the ground covered since then is ridden again.` }),
+      Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
@@ -1301,7 +1313,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
-        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, sum.revives && Number.isFinite(run.crashScore) ? kv('Since the revive', (sum.score >= run.crashScore ? '+' : '−') + fmtNum(Math.abs(sum.score - run.crashScore))) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },

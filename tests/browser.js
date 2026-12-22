@@ -3849,6 +3849,32 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  await t('2.1.4 look: the wallet on the play screen (top left, clear of the score); the offer shows the score, pips, a bar toward the price and what the revive gained', async () => {
+    const h = await ev(() => { Save.data.settings.unranked = false; Save.data.wallet.shards = 123456; Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false;
+      const box = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; }, o = {};
+      Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.run.shards = 7; UI.updateHud(Main.run, 60);
+      o.txt = document.querySelector('.hud-wallet').textContent; o.w = box('.hud-wallet'); o.s = box('.hud-score'); o.p = box('.hud-pause'); o.vw = innerWidth; Main.quitToMenu();
+      Main.startRun('practice', { instant: true }); Main.run.shards = 7; UI.updateHud(Main.run, 60); o.prac = document.querySelector('.hud-wallet').textContent; Main.quitToMenu();
+      return o; });
+    ok(h.txt === '◆ 123,463' && h.prac === '◆ 123,456', 'the play screen shows the wallet with this run\'s shards where the run counts, the wallet alone in Practice: ' + JSON.stringify([h.txt, h.prac]));
+    ok(h.w[0] >= 0 && h.w[0] < h.vw / 4 && h.w[2] < 80 && h.w[1] <= h.s[0] && h.w[1] <= h.p[0], 'it sits at the top left, clear of the score and the pause button: ' + JSON.stringify([h.w, h.s, h.p]));
+    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {};
+      const crash = (sh, unr, n) => { Save.data.wallet.shards = sh; Save.data.settings.unranked = unr; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.revives = n; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
+      const q = (s) => document.querySelector(s);
+      let run = crash(30, false, 0);
+      o.a = [Main.state, q('.rv-score b').textContent === fmtNum(Scoring.score(run)), q('.rv-head .tag').textContent, q('.rv-pips').children.length, q('.rv-pips .on') ? 1 : 0, q('.rv-left').textContent, q('.rv-bar i').style.width, q('#revive-shards').disabled, q('#revive-shards').textContent, getComputedStyle(q('#revive-shards')).borderTopStyle];
+      Main.declineRevive(); Main.quitToMenu();
+      run = crash(260, true, 1);
+      o.b = [Main.state, q('.rv-head .tag').textContent, q('.rv-pips').children.length, document.querySelectorAll('.rv-pips .on').length, q('.rv-left').textContent, !!q('.rv-bar'), q('#revive-shards').disabled, q('#revive-wallet').textContent];
+      const at = Scoring.score(run); Main.revive('shards'); for (let i = 0; i < 400 && Main.state !== 'playing'; i++) Main.update(1 / 60);
+      o.c = [Main.state, run.crashScore === at]; Main.offerRevive = () => false; Main.canOffer = () => false;
+      Main.endRun('crash'); o.res = q('#screen') ? q('#screen').textContent : document.body.textContent; o.want = (Main.lastSummary.score >= at ? '+' : '−') + fmtNum(Math.abs(Main.lastSummary.score - at));
+      Save.data.settings.unranked = false; Main.quitToMenu(); return o; });
+    ok(r.a[0] === 'revive' && r.a[1] && r.a[2] === 'Ranked' && r.a[3] === 1 && r.a[4] === 1 && /One revive per ranked run/.test(r.a[5]) && r.a[6] === '30%' && r.a[7] === true && /Revive for ◆ 100 shards/.test(r.a[8]) && r.a[9] === 'dashed', 'ranked with 30 shards: score, one pip, a bar at 30% and a locked (dashed) button: ' + JSON.stringify(r.a));
+    ok(r.b[0] === 'revive' && r.b[1] === 'Unranked' && r.b[2] === 3 && r.b[3] === 2 && /2 revives left/.test(r.b[4]) && r.b[5] === false && r.b[6] === false && /260 shards/.test(r.b[7]), 'unranked after one revive: three pips, two lit, no bar, the button on: ' + JSON.stringify(r.b));
+    ok(r.c[0] === 'playing' && r.c[1] && r.res.includes(r.want) && /Since the revive/.test(r.res), 'the results say what the revive gained (' + r.want + '): ' + JSON.stringify(r.c));
+  });
+
   await t('2.1 revive: the offer shows with too few shards (button off); No thanks, Esc and R; restart counts the crashed run', async () => {
     await ev(() => { Save.data.wallet.shards = 0; });
     const r0 = await reviveRun('classic', false, 'shards');

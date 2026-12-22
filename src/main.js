@@ -347,6 +347,7 @@ const Main = {
       if (Main.run !== run || Main.state !== 'revive') return false; // restarted or left meanwhile
       if (!ok) { UI.show('revive', { run }); UI.toast('The ad did not finish, so there is no revive this time.'); return false; }
     } else return false;
+    if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
     RunRec.revive(run); RunSim.revive(run);
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
     Main.guardBack();

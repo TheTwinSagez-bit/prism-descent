@@ -152,6 +152,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .hud-score .mode { display: none; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, calc((100vw - 32px) / var(--hs))); margin: 0 auto; }
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }
 .hud-left { transform-origin: top left; }
+.hud-left { justify-items: start; }
+.hud-wallet { color: #ffd34d; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 3px 10px; border-radius: 999px; background: #0006; border: 1px solid #ffd34d55; }
 .hud-right { transform-origin: top right; text-align: right; }
 .hud-pause { pointer-events: auto; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff4; background: #0005; font-size: 18px; }
 .speedo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); width: 170px; transform: scale(var(--hs)); transform-origin: bottom right; }
@@ -439,6 +441,31 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
 @media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: 48px; } } /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2) */
 .revive-panel:focus { outline: none; }
+/* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
+.revive-panel { text-align: left; }
+.rv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.rv-head h2 { margin: 0; }
+.rv-head .tag { flex: none; margin-top: 4px; }
+.rv-score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
+.rv-score b { font-size: calc(46px * var(--fs)); font-weight: 850; line-height: 1; letter-spacing: -.01em; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rv-left { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; }
+.rv-pips { display: inline-flex; gap: 5px; }
+.rv-pips i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
+.rv-pips i.on { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
+.rv-buy .rv-cost { color: inherit; font-weight: 850; white-space: nowrap; }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
+.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed #ffffff55; }
+.revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); }
+.revive-panel .nav .btn.rv-buy[disabled] .rv-cost { color: #ffd34d; }
+.revive-panel .nav #revive-ad, .revive-panel .nav .rv-buy, .revive-panel .nav .rv-wallet { grid-column: 1 / -1; }
+.rv-wallet p { margin: 0 0 4px; opacity: .8; }
+.rv-wallet.short p { opacity: 1; }
+.rv-bar { height: 8px; border-radius: 999px; background: #ffffff1f; overflow: hidden; margin: 0 0 6px; }
+.rv-bar i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: linear-gradient(90deg, #ffb84d, #ffd34d); }
+#revive-how { margin: 12px 0 0; }
+#revive-keys { margin: 6px 0 0; }
+/* phones: the wallet and the Ranked / Unranked switch as a strip at the very top of the menu panel (its top right) */
+.rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #00000059; border: 1px solid #ffd34d55; }
+@media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; justify-content: space-between; align-items: center; margin: -4px 0 6px; } }
 
 .rank-note { display: block; color: #ffd34d; margin-top: 2px; }

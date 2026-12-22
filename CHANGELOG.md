@@ -4,6 +4,25 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.4] — 2026-12-22 — Revive screen look, wallet on the play screen
+
+From the owner's play-through ("Make it look good") and "Show shard wallet in top left of the play screen".
+
+### Added
+- **Shard wallet on the play screen**, top left, above the timer and mode line. It shows the saved wallet plus the shards of the run in progress where the run counts (the wallet alone in Practice and Zen), so it reads what the results will show.
+- **Results: "Since the revive"**, the points gained (or lost) after the first revive of the run. Display only: nothing recorded or sent.
+
+### Changed
+- **"Keep going?" screen**: the score is large with mode and distance beside it; a Ranked / Unranked tag; the revives left as dots; with too few shards the button is a dashed, clearly locked outline with the price in gold and a bar showing how far the wallet is toward it. The buy button and wallet line take the full width on wide screens. Same buttons, ids, order, keys and rules.
+- **Phone menu**: the wallet and the Ranked / Unranked switch are a strip at the very top of the menu panel (wallet left, switch right) instead of under the logo. Unchanged on a phone held sideways and on wide screens.
+- The wallet figure has a gold-edged pill wherever it shows.
+
+### Unchanged
+- Physics, track, scoring, recordings and the server: SIM_REV is `df9f91a9f18ef9eb` and no function was redeployed.
+
+### Tests
+- Browser suite 139 (one new test: wallet on the play screen and its position, the offer's score, dots, bar and locked button, "Since the revive").
+
 ## [2.1.3] — 2026-12-22 — Second revive review fixes
 
 Fixes from the independent regression review of 2.1.2 (game core: no P0–P2; UI, online and server: no P0–P1, one borderline P2). `SIM_REV` and the server are unchanged.
