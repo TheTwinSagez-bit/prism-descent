@@ -14,6 +14,13 @@ Owner, from a real phone: shards collected in a run were not credited until the 
 - **A run that is left unfinished gives its shards up** (quit from pause), as before: nothing from it is saved. A revive it already bought from the saved wallet is not refunded (KNOWN_ISSUES, unchanged).
 - Practice, Zen and developer-tool runs still add nothing to the wallet.
 
+### Fixed (independent review of 2.1.4: game core no P0–P2; UI and layout one P2, a regression)
+- **P2: the play-screen wallet ran into the score** on small phones at a HUD scale above 100 %. The wallet no longer grows with the HUD scale, is shortened from 100,000 (100K, 1.2M), and where the score still cannot fit beside it the wallet goes under the score block, at the left edge. Measured clear at 320, 360 and 390 px wide, HUD scale 100 / 130 / 160 %, wallets to a billion, scores to 9,999,999.
+- A wallet restored after a corrupt save was lost again on a second load with nothing saved in between; it is now written back at once.
+- "Keep going?" on a phone held sideways: tightened so every button is on the first screen at 100 % text (568×320, 667×375, 844×390). The score shrinks to fit long numbers; the tag drops under a title too wide for the row; the locked button, its price and the bar track use the theme's text colour (they vanished on light themes); a high-contrast override; the score is read out with "points".
+- Results: "Since the revive" stays inside its tile on phones held sideways.
+- Found outside the 2.1.4 changes (also in 2.1.3): text on the accent colour (Play, the chosen switch side, tags) was dark on dark on Whiteout, and the high-contrast setting on a light theme left panel text dark on black. Both readable now.
+
 ### Unchanged
 - Costs (ranked 100; unranked 50 / 100 / 200), revive limits, physics, scoring, recordings and the server: SIM_REV is `df9f91a9f18ef9eb` and no function was redeployed.
 

@@ -840,3 +840,13 @@ How this was implemented:
 | 30 | Statistics are one flat list of tiles (should be grouped); some tracked stats are never shown (Time Trials finished, themes imported/shared) | ⬜ |
 | G10 | Menu demo steps are frame-rate dependent (`Math.round(dt/SIM_DT)`), cosmetic only | ⬜ |
 | 31 | Missing stats: total deaths, obstacles avoided, daily challenges completed / streak | ⬜ |
+
+## From the review of 2.1.4 (2026-12-22), not fixed
+
+- At 150 % text the "Keep going?" screen needs a scroll for "No thanks" and "Restart" on the smallest phones (320×568) and on phones held sideways up to 667 px wide; the first button is always on screen. (At 100 % every button is on the first screen at all sizes measured.)
+- A run is not recorded if the page closes during the one-second crash animation, before the offer or results show (the offer and results themselves are covered).
+- Shift+Tab from the first button of "Keep going?" leaves the dialog (no focus trap); Space and Enter do nothing there, so nothing is bought by accident.
+- With an ad provider on a wide short screen, "No thanks — see results" wraps to two centred lines beside a left-aligned "Restart".
+- High contrast on a light theme: text is readable, but the accent-coloured Play button and the second logo word have little contrast against the black panel.
+- The play-screen wallet counts shards of the run in progress; they are given up if the run is left unfinished (owner's rule, 2.1.5).
+

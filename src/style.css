@@ -43,6 +43,7 @@ a { color: var(--accent); }
 .wide > .body { overflow: auto; flex: 1; padding-right: 4px; }
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
+.hc .panel { --text: #fff; --btn: #26263a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
 h1, h2, h3 { margin: 0 0 12px; line-height: 1.1; }
 h2 { font-size: calc(28px * var(--fs)); }
 h3 { font-size: calc(17px * var(--fs)); margin-top: 18px; }
@@ -60,13 +61,13 @@ p { margin: 0 0 10px; }
 .btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; }
 .btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--b) 70%, var(--accent) 30%); }
 .btn:active { transform: scale(.97); }
-.btn.primary { background: var(--accent); color: #0b0816; border-color: transparent; }
+.btn.primary { background: var(--accent); color: var(--on-accent, #0b0816); border-color: transparent; }
 .btn.primary:hover { filter: brightness(1.1); }
 .btn.danger { --b: #5a1426; border-color: #ff5a7a99; }
 .btn.ghost { background: transparent; }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
-.btn.on { background: var(--accent); color: #0b0816; }
+.btn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: #0004; font-size: 20px; }
 
 /* main menu */
@@ -117,7 +118,7 @@ p { margin: 0 0 10px; }
 .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .card h3 { margin: 0; }
 .tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: #ffffff1a; }
-.tag.acc { background: var(--accent); color: #0b0816; }
+.tag.acc { background: var(--accent); color: var(--on-accent, #0b0816); }
 
 /* tabs */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -153,9 +154,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }
 .hud-left { transform-origin: top left; }
 .hud-left { justify-items: start; }
-/* where the HUD is scaled up and the mode line is stacked under the score, the wallet keeps its plain size: the score line needs the width */
-#hud.stack .hud-wallet { font-size: calc(15px / var(--hs)); padding: calc(3px / var(--hs)) calc(10px / var(--hs)); }
+#hud.wlow .hud-wallet { position: absolute; left: 0; top: var(--wtop, 0px); }
+/* the wallet keeps its plain size where the HUD is scaled up: on a small phone the score line needs the width (pass 2.1.4-A1) */
 .hud-wallet { color: #ffd34d; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 3px 10px; border-radius: 999px; background: #0006; border: 1px solid #ffd34d55; }
+.hud-wallet { font-size: calc(15px / max(1, var(--hs))); padding: calc(3px / max(1, var(--hs))) calc(10px / max(1, var(--hs))); }
 .hud-right { transform-origin: top right; text-align: right; }
 .hud-pause { pointer-events: auto; width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff4; background: #0005; font-size: 18px; }
 .speedo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); width: 170px; transform: scale(var(--hs)); transform-origin: bottom right; }
@@ -225,7 +227,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* results */
 .results { width: min(560px, 100%); margin: auto; }
 .big-score { font-size: min(calc(64px * var(--fs)), 14vw); /* an 8-digit score with large text fits a phone's width */ overflow-wrap: anywhere; font-weight: 900; line-height: 1; color: var(--accent); }
-.newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: #0b0816; font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
+.newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #0b0816); font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
 .kv div { background: #0003; border-radius: 10px; padding: 8px 10px; }
@@ -270,7 +272,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .chip { width: 30px; height: 30px; border-radius: 7px; border: 2px solid #fff6; display: inline-block; flex: none; }
 .chip.sm { width: 22px; height: 22px; border-radius: 5px; border-width: 1px; }
 .lockbtn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #fff3; background: #0004; }
-.lockbtn.on { background: var(--accent); color: #0b0816; }
+.lockbtn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .picker { display: grid; gap: 10px; padding: 10px; border-radius: 10px; background: #0004; margin: 8px 0; }
 .sv { position: relative; height: 150px; border-radius: 8px; cursor: crosshair; touch-action: none; }
 .sv canvas { width: 100%; height: 100%; border-radius: 8px; display: block; }
@@ -437,7 +439,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .rank-bar .wallet { font-weight: 700; color: #ffd34d; text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: nowrap; }
 .rank-switch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; }
 .rank-switch .rs-opt { padding: 4px 10px; border-radius: 999px; opacity: .65; white-space: nowrap; }
-.rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: #0d0a1f; }
+.rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
@@ -445,29 +447,37 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
-.rv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.rv-head h2 { margin: 0; }
+.rv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; } /* the tag drops under a title too wide for the row (pass 2.1.4-B4) */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rv-head h2 { margin: 0; flex: 1 1 auto; }
+.rv-head .tag.acc { background: transparent; color: var(--text); border: 1px solid var(--accent); } /* readable on every theme (pass 2.1.4-B7) */
 .rv-head .tag { flex: none; margin-top: 4px; }
 .rv-score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
-.rv-score b { font-size: calc(46px * var(--fs)); font-weight: 850; line-height: 1; letter-spacing: -.01em; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rv-score b { font-size: min(calc(46px * var(--fs)), 12.5vw); max-width: 100%; font-weight: 850; line-height: 1; letter-spacing: -.01em; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rv-left { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; }
 .rv-pips { display: inline-flex; gap: 5px; }
 .rv-pips i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
 .rv-pips i.on { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
 .rv-buy .rv-cost { color: inherit; font-weight: 850; white-space: nowrap; }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
-.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed #ffffff55; }
+.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed color-mix(in srgb, var(--text) 50%, transparent); }
 .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); }
-.revive-panel .nav .btn.rv-buy[disabled] .rv-cost { color: #ffd34d; }
+.revive-panel .nav .btn.rv-buy[disabled] .rv-cost { color: var(--text); } /* the text colour, not gold: gold vanished on the light themes (pass 2.1.4-B5) */
+.hc .revive-panel .nav .btn.rv-buy[disabled] { border-color: #fff; } .hc .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: #fff; }
 .revive-panel .nav #revive-ad, .revive-panel .nav .rv-buy, .revive-panel .nav .rv-wallet { grid-column: 1 / -1; }
 .rv-wallet p { margin: 0 0 4px; opacity: .8; }
 .rv-wallet.short p { opacity: 1; }
-.rv-bar { height: 8px; border-radius: 999px; background: #ffffff1f; overflow: hidden; margin: 0 0 6px; }
+.rv-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; margin: 0 0 6px; }
 .rv-bar i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: linear-gradient(90deg, #ffb84d, #ffd34d); }
 #revive-how { margin: 12px 0 0; }
 #revive-keys { margin: 6px 0 0; }
+/* a phone held sideways: the offer tightened so the buttons stay on the first screen (pass 2.1.4-B2) */
+@media (max-height: 500px) { .revive-panel h2 { font-size: calc(20px * var(--fs)); } .rv-score { margin: 2px 0 0; } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw); } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel .nav .btn { min-height: 38px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: calc(15px * var(--fs)); } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
+/* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */
+.results .kv .kv-gain b { overflow-wrap: anywhere; }
+@media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }
 /* phones: the wallet and the Ranked / Unranked switch as a strip at the very top of the menu panel (its top right) */
-.rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #00000059; border: 1px solid #ffd34d55; }
+.rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #000000b3; border: 1px solid #ffd34d55; }
 @media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: -4px 0 6px; } .rank-bar.inline .rank-switch { flex: none; margin-left: auto; } }
 
 .rank-note { display: block; color: #ffd34d; margin-top: 2px; }

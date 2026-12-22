@@ -234,6 +234,9 @@ const UI = {
     s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', c.hudAccent); s.setProperty('--btn', c.button);
     s.setProperty('--score', c.score); s.setProperty('--speedo', c.speedo); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
+    // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
+    let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
+    s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
   touchButtons() {
@@ -314,7 +317,8 @@ const UI = {
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
     // the wallet as it will be when this run is banked: what is saved plus the shards of this run, where the run counts (Progress.have)
-    UI._set('wallet', H.wallet, '◆ ' + fmtNum(Progress.have(run)));
+    { const n = Progress.have(run), cut = (v) => String(Math.floor(v * 10) / 10); // from 100,000 a short form, rounded down, so the pill stays clear of the score (pass 2.1.4-A1)
+      UI._set('wallet', H.wallet, '◆ ' + (n < 1e5 ? fmtNum(n) : n < 1e6 ? Math.floor(n / 1e3) + 'K' : n < 1e9 ? cut(n / 1e6) + 'M' : '1B')); }
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
@@ -369,7 +373,7 @@ const UI = {
   },
   _hudFit(H, hs, box, gap, hit) {
     const app = $('#app'), hud = UI.hudEl;
-    hud.classList.remove('stack', 'stack-t'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
+    hud.classList.remove('stack', 'stack-t', 'wlow'); hud.style.removeProperty('--wtop'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
     if (H.left.textContent && L.right > S.left - gap) { hud.classList.add('stack'); L = box(H.lbox); }
@@ -377,12 +381,20 @@ const UI = {
     // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
     // centred if it fits; otherwise centred in the free space between the left column (or the screen edge) and the pause button
-    const side = Math.max(L.width ? L.right - R0.left : 0, R.width ? R0.right - R.left : 0) + gap;
-    const lo = L.width ? L.right + gap : R0.left + Math.max(gap, parseFloat(getComputedStyle(H.lbox.parentNode).paddingLeft) || 0), hi = R.width ? R.left - gap : R0.right - gap;
-    let avail = Math.max(60, R0.width - 2 * side);
-    hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox);
-    if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
-    if (S.width > avail) { hud.style.setProperty('--scfit', String(Math.max(0.45, 1 - (S.width - avail) / box(H.score).width).toFixed(3))); S = box(H.sbox); }
+    const fitScore = () => {
+      hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--scx'); hud.style.removeProperty('--modew'); L = box(H.lbox); S = box(H.sbox);
+      const side = Math.max(L.width ? L.right - R0.left : 0, R.width ? R0.right - R.left : 0) + gap;
+      const lo = L.width ? L.right + gap : R0.left + Math.max(gap, parseFloat(getComputedStyle(H.lbox.parentNode).paddingLeft) || 0), hi = R.width ? R.left - gap : R0.right - gap;
+      let avail = Math.max(60, R0.width - 2 * side);
+      hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox);
+      if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
+      let fit = 1;
+      if (S.width > avail) { fit = Math.max(0.45, 1 - (S.width - avail) / box(H.score).width); hud.style.setProperty('--scfit', String(fit.toFixed(3))); S = box(H.sbox); }
+      return fit >= 0.8 && S.width <= avail + 0.5 && (!L.width || S.left >= L.right + gap - 0.5) && (!R.width || S.right <= R.left - gap + 0.5);
+    };
+    // where the score does not fit beside the wallet (a small phone at a large HUD scale, a long score), the wallet goes
+    // under the score block, still at the left edge, and the score has the row to itself as before 2.1.4 (pass 2.1.4-A1/B1)
+    if (!fitScore() && H.wallet.textContent) { hud.classList.add('wlow'); fitScore(); }
     // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
     // than being cut (pass BP4); the mode name after it stays one line, cut short
     hud.classList.remove('gwrap');
@@ -390,7 +402,8 @@ const UI = {
     // with touch controls the speedometer and combo sit at the top, each below whatever of the top bar is above it (only
     // what it shares columns with, so in landscape the speedometer stays beside the score); the combo goes under the
     // speedometer if the two would meet (narrow screens at large HUD scales)
-    const top = [L, S, R].filter((r) => r.height);
+    if (hud.classList.contains('wlow')) hud.style.setProperty('--wtop', Math.ceil((S.bottom - box(H.lbox.parentNode).top) / hs + 4) + 'px');
+    const top = [L, S, R].concat(hud.classList.contains('wlow') ? [box(H.wallet)] : []).filter((r) => r.height);
     const below = (E) => Math.ceil(Math.max(0, ...top.filter((r) => r.right > E.left - gap && r.left < E.right + gap).map((r) => r.bottom)) - R0.top + gap);
     hud.style.setProperty('--hudtop', below({ left: R0.left, right: R0.right }) + 'px');
     if (app.classList.contains('touchui')) {
@@ -1207,7 +1220,7 @@ const SCREENS = {
       el('div', { class: 'rv-head' },
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
         el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
-      el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }),
+      el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }), el('span', { class: 'sr', text: ' points · ' }),
         el('span', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
       el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
@@ -1218,7 +1231,7 @@ const SCREENS = {
         // the wallet: what is there, and with too few shards a bar toward the price
         el('div', { class: 'rv-wallet' + (afford ? '' : ' short') },
           afford ? null : el('div', { class: 'rv-bar', 'aria-hidden': 'true' }, el('i', { style: { width: Math.round(100 * have / cost) + '%' } })),
-          el('p', { class: 'small', id: 'revive-wallet', text: (afford ? `You have ◆ ${fmtNum(have)} shards` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive`) + (mine > 0 ? ` (◆ ${fmtNum(mine)} from this run)` : '') + (afford ? '.' : '. Collect shards in runs to buy revives.') })),
+          el('p', { class: 'small', id: 'revive-wallet' }, (afford ? `You have ◆ ${fmtNum(have)} shards` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive`) + (mine > 0 ? ` (◆ ${fmtNum(mine)} from this run)` : '') + '.', afford ? null : el('span', { class: 'rv-tip', text: ' Collect shards in runs to buy revives.' }))),
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
@@ -1313,7 +1326,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
-        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, sum.revives && Number.isFinite(run.crashScore) ? kv('Since the revive', (sum.score >= run.crashScore ? '+' : '−') + fmtNum(Math.abs(sum.score - run.crashScore))) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, sum.revives && Number.isFinite(run.crashScore) ? el('div', { class: 'kv-gain' }, el('b', { text: (sum.score >= run.crashScore ? '+' : '−') + fmtNum(Math.abs(sum.score - run.crashScore)) }), el('span', { text: 'Since the revive' })) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },

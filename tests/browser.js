@@ -3850,13 +3850,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('2.1.4 look: the wallet on the play screen (top left, clear of the score); the offer shows the score, pips, a bar toward the price and what the revive gained', async () => {
-    const h = await ev(() => { Save.data.settings.unranked = false; Save.data.wallet.shards = 123456; Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false;
+    const h = await ev(() => { Save.data.settings.unranked = false; Save.data.wallet.shards = 12345; Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false;
       const box = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; }, o = {};
       Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.run.shards = 7; UI.updateHud(Main.run, 60);
       o.txt = document.querySelector('.hud-wallet').textContent; o.w = box('.hud-wallet'); o.s = box('.hud-score'); o.p = box('.hud-pause'); o.vw = innerWidth; Main.quitToMenu();
       Main.startRun('practice', { instant: true }); Main.run.shards = 7; UI.updateHud(Main.run, 60); o.prac = document.querySelector('.hud-wallet').textContent; Main.quitToMenu();
+      o.big = [99999, 100000, 999999, 1234567, 999999999, 1e9].map((n) => { Save.data.wallet.shards = n; Main.startRun('practice', { instant: true }); UI.updateHud(Main.run, 60); const t = document.querySelector('.hud-wallet').textContent; Main.quitToMenu(); return t; });
       return o; });
-    ok(h.txt === '◆ 123,463' && h.prac === '◆ 123,456', 'the play screen shows the wallet with this run\'s shards where the run counts, the wallet alone in Practice: ' + JSON.stringify([h.txt, h.prac]));
+    ok(h.big.join() === '◆ 99,999,◆ 100K,◆ 999K,◆ 1.2M,◆ 999.9M,◆ 1B', 'from 100,000 the play-screen wallet is shortened, rounded down: ' + JSON.stringify(h.big));
+    ok(h.txt === '◆ 12,352' && h.prac === '◆ 12,345', 'the play screen shows the wallet with this run\'s shards where the run counts, the wallet alone in Practice: ' + JSON.stringify([h.txt, h.prac]));
     ok(h.w[0] >= 0 && h.w[0] < h.vw / 4 && h.w[2] < 80 && h.w[1] <= h.s[0] && h.w[1] <= h.p[0], 'it sits at the top left, clear of the score and the pause button: ' + JSON.stringify([h.w, h.s, h.p]));
     const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {};
       const crash = (sh, unr, n) => { Save.data.wallet.shards = sh; Save.data.settings.unranked = unr; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.shards = 0; /* the wallet alone: a run's own shards count too since 2.1.5 */ run.revives = n; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
@@ -3978,9 +3980,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Save.data.wallet = { shards: 777, earned: 900, spent: 123 }; Save.write();
       const K = 'prism-descent-save', good = localStorage.getItem(K); localStorage.setItem(K, good.slice(0, 200));
       const w = Save.load().wallet, out = [w.shards, w.earned, w.spent, JSON.parse(localStorage.getItem(K + '-wallet')).shards];
+      out.push(JSON.parse(localStorage.getItem(K)).wallet.shards, Save.load().wallet.shards); // the recovered save itself holds the wallet, so a second load with nothing saved in between keeps it (pass 2.1.4-A2)
       localStorage.setItem(K, good); Save.load(); Save.status = 'ok'; return out;
     });
-    ok(cw[0] === 777 && cw[1] === 900 && cw[2] === 123 && cw[3] === 777, 'a corrupt save keeps the wallet from its own copy: ' + JSON.stringify(cw));
+    ok(cw[0] === 777 && cw[1] === 900 && cw[2] === 123 && cw[3] === 777 && cw[4] === 777 && cw[5] === 777, 'a corrupt save keeps the wallet from its own copy, also over a second load: ' + JSON.stringify(cw));
     await ev(() => Main.quitToMenu());
     const b = await crash();
     const b2 = await ev(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); return [Main.state, UI.current, Main.run.over, Main.run.revives]; });

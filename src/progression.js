@@ -264,7 +264,8 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
     let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
     const w = raw != null && !(o && typeof o === 'object' && o.wallet && typeof o.wallet === 'object') ? copy : null;
     if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
-    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) Store.set(WALLET_KEY, d.wallet);
+    // and written back at once: the save rewritten by the inner load held an empty wallet, which the next load would have taken as the real one (pass 2.1.4-A2)
+    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) { if (Save.data === d) Save.write(); else Store.set(WALLET_KEY, d.wallet); }
     return d;
   };
   Save.write = function () {
