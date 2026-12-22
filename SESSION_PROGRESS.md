@@ -31,6 +31,8 @@
 - Owner (real phone screenshot of the offer at 0 shards): count shards as they are collected; a run that is not finished gives them up.
 - **Regression review of 2.1.4** (two independent reviewers). Game core: no P0–P2, three P3s, two P4s. UI and layout: no P0–P1; one P2, a regression (play-screen wallet over the score on small phones at HUD scale above 100 %); P3/P4s on the offer at 150 % text, sideways phones and light themes; two older contrast faults outside the diff. Not clean.
 - **2.1.5** (`a54aea5`): shards count as collected (`Progress.pending/have`, `run.shardDebt`); the P2 and most P3/P4s fixed; the rest in KNOWN_ISSUES. Fresh-clone full suite passed (browser 140, layout 734); CI 4/4. **Published**: public check 13/13, live check 56/56, test accounts deleted. Next: a regression pass on 2.1.5.
+- The other contributor (the owner calls them Astra; commits authored "Brian .") pushed `aada4b5` and `68f81d7` after 2.1.5: family edition, player guides, opt-in AdSense verification. Owner: their changes come first, and the home, guide and guide/play pages are liked: do not alter them while refining. Merged unchanged (`39471ee`); their tests and CI pass.
+- **2.1.6** (`017782d`): owner's phone showed the personal best cut on the results; fixed. Fresh-clone full suite passed (browser 141, layout 734); CI 4/4. Next: a regression pass on 2.1.5 and 2.1.6.
 
 ## Session 2026-12-20
 - **Released 1.17.6** (`86f3dc7`): CI 4/4 green; migration `names_fold_guard` applied and `create-account` version 9 deployed (shared code imported from GitHub at `86f3dc7`, bytes checked against the build); live check 46/46; Pages serves 1.17.6; public check 13/13. Test accounts deleted; 2 player accounts remain.
