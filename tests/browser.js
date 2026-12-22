@@ -3859,7 +3859,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(h.txt === '◆ 123,463' && h.prac === '◆ 123,456', 'the play screen shows the wallet with this run\'s shards where the run counts, the wallet alone in Practice: ' + JSON.stringify([h.txt, h.prac]));
     ok(h.w[0] >= 0 && h.w[0] < h.vw / 4 && h.w[2] < 80 && h.w[1] <= h.s[0] && h.w[1] <= h.p[0], 'it sits at the top left, clear of the score and the pause button: ' + JSON.stringify([h.w, h.s, h.p]));
     const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {};
-      const crash = (sh, unr, n) => { Save.data.wallet.shards = sh; Save.data.settings.unranked = unr; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.revives = n; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
+      const crash = (sh, unr, n) => { Save.data.wallet.shards = sh; Save.data.settings.unranked = unr; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.shards = 0; /* the wallet alone: a run's own shards count too since 2.1.5 */ run.revives = n; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
       const q = (s) => document.querySelector(s);
       let run = crash(30, false, 0);
       o.a = [Main.state, q('.rv-score b').textContent === fmtNum(Scoring.score(run)), q('.rv-head .tag').textContent, q('.rv-pips').children.length, q('.rv-pips .on') ? 1 : 0, q('.rv-left').textContent, q('.rv-bar i').style.width, q('#revive-shards').disabled, q('#revive-shards').textContent, getComputedStyle(q('#revive-shards')).borderTopStyle];
@@ -3873,6 +3873,34 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.a[0] === 'revive' && r.a[1] && r.a[2] === 'Ranked' && r.a[3] === 1 && r.a[4] === 1 && /One revive per ranked run/.test(r.a[5]) && r.a[6] === '30%' && r.a[7] === true && /Revive for ◆ 100 shards/.test(r.a[8]) && r.a[9] === 'dashed', 'ranked with 30 shards: score, one pip, a bar at 30% and a locked (dashed) button: ' + JSON.stringify(r.a));
     ok(r.b[0] === 'revive' && r.b[1] === 'Unranked' && r.b[2] === 3 && r.b[3] === 2 && /2 revives left/.test(r.b[4]) && r.b[5] === false && r.b[6] === false && /260 shards/.test(r.b[7]), 'unranked after one revive: three pips, two lit, no bar, the button on: ' + JSON.stringify(r.b));
     ok(r.c[0] === 'playing' && r.c[1] && r.res.includes(r.want) && /Since the revive/.test(r.res), 'the results say what the revive gained (' + r.want + '): ' + JSON.stringify(r.c));
+  });
+
+  await t('2.1.5 shards count as collected: a run\'s own shards pay for its revive; banked at the run\'s end less what was spent; given up when the run is left', async () => {
+    const r = await ev(async () => { Save.data.settings.unranked = false; Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {}, q = (s) => document.querySelector(s);
+      const crash = (wallet, shards) => { Save.data.wallet.shards = wallet; Save.data.wallet.spent = 0; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.shards = shards; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
+      // 60 saved + 50 in the run: the revive (100) is affordable; the wallet pays 60, the run 40
+      let run = crash(60, 50);
+      o.a = [Main.state, q('#revive-shards').disabled, q('#revive-wallet').textContent, Progress.have(run), Progress.canAfford(run)];
+      await Main.revive('shards'); for (let i = 0; i < 400 && Main.state !== 'playing'; i++) Main.update(1 / 60);
+      const sh = Math.floor(run.shards); UI.updateHud(run, 60);
+      o.b = [Main.state, run.revives, Save.data.wallet.shards, run.shardDebt, Save.data.wallet.spent, q('.hud-wallet').textContent === '◆ ' + fmtNum(Math.max(0, sh - 40)), sh];
+      Main.offerRevive = () => false; Main.canOffer = () => false; run.shards = sh + 5; const end = Math.floor(run.shards); Main.endRun('crash');
+      o.c = [Save.data.wallet.shards, end - 40, Progress.pending(run), Main.lastSummary.wallet]; Main.quitToMenu();
+      // 0 saved + 30 in the run: not enough, the offer says 70 are missing and names the run's shards
+      Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; run = crash(0, 30);
+      o.d = [Main.state, q('#revive-shards').disabled, q('#revive-wallet').textContent, q('.rv-bar i').style.width]; Main.declineRevive(); o.d.push(Save.data.wallet.shards); Main.quitToMenu();
+      // 0 saved + 120 in the run: revived out of the run's shards, then the run is left: nothing saved, nothing owed
+      run = crash(0, 120); await Main.revive('shards'); for (let i = 0; i < 400 && Main.state !== 'playing'; i++) Main.update(1 / 60);
+      o.e = [Main.state, run.revives, run.shardDebt, Save.data.wallet.shards]; Main.pause(); Main.quitToMenu(); o.e.push(Save.data.wallet.shards);
+      // Practice: the run's shards never count
+      Main.startRun('practice', { instant: true }); Main.run.shards = 500; o.f = [Progress.pending(Main.run), Progress.have(Main.run)]; Main.quitToMenu();
+      Main.offerRevive = () => false; Main.canOffer = () => false; return o; });
+    ok(r.a[0] === 'revive' && r.a[1] === false && /You have ◆ 110 shards \(◆ 50 from this run\)\./.test(r.a[2]) && r.a[3] === 110 && r.a[4] === true, '60 saved and 50 from the run buy the revive: ' + JSON.stringify(r.a));
+    ok(r.b[0] === 'playing' && r.b[1] === 1 && r.b[2] === 0 && r.b[3] === 40 && r.b[4] === 100 && r.b[5], 'the wallet pays first (60), the run the rest (40); the play screen shows what is left: ' + JSON.stringify(r.b));
+    ok(r.c[0] === r.c[1] && r.c[2] === 0 && r.c[3] === r.c[0], 'at the end the run\'s shards are saved less the 40 spent: ' + JSON.stringify(r.c));
+    ok(r.d[0] === 'revive' && r.d[1] === true && /You have ◆ 30 shards: ◆ 70 more for this revive \(◆ 30 from this run\)\. Collect/.test(r.d[2]) && r.d[3] === '30%' && r.d[4] === 30, '30 from the run alone: 70 missing, and No thanks saves the 30: ' + JSON.stringify(r.d));
+    ok(r.e[0] === 'playing' && r.e[1] === 1 && r.e[2] === 100 && r.e[3] === 0 && r.e[4] === 0, 'a revive paid from the run, then the run left: the wallet stays at 0: ' + JSON.stringify(r.e));
+    ok(r.f[0] === 0 && r.f[1] === 0, 'Practice shards never count: ' + JSON.stringify(r.f));
   });
 
   await t('2.1 revive: the offer shows with too few shards (button off); No thanks, Esc and R; restart counts the crashed run', async () => {

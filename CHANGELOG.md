@@ -4,6 +4,22 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.5] — 2026-12-22 — Shards count as you collect them
+
+Owner, from a real phone: shards collected in a run were not credited until the results, so they could not pay for a revive in that run.
+
+### Changed
+- **A run's own shards can pay for its revive.** The "Keep going?" screen, the play-screen wallet and the check for the revive button all count the saved wallet plus the shards collected in the run so far. The screen says how many come from the run ("◆ 50 from this run").
+- A revive is paid from the saved wallet first and from the run's shards for the rest. The run's shards are saved when the run ends (crash, fall, time up, No thanks, or Restart from the crash), less what a revive took from them.
+- **A run that is left unfinished gives its shards up** (quit from pause), as before: nothing from it is saved. A revive it already bought from the saved wallet is not refunded (KNOWN_ISSUES, unchanged).
+- Practice, Zen and developer-tool runs still add nothing to the wallet.
+
+### Unchanged
+- Costs (ranked 100; unranked 50 / 100 / 200), revive limits, physics, scoring, recordings and the server: SIM_REV is `df9f91a9f18ef9eb` and no function was redeployed.
+
+### Tests
+- Browser suite 140 (one new test: run shards buying a revive, the split between wallet and run, banking at the end, the unfinished run, Practice).
+
 ## [2.1.4] — 2026-12-22 — Revive screen look, wallet on the play screen
 
 From the owner's play-through ("Make it look good") and "Show shard wallet in top left of the play screen".

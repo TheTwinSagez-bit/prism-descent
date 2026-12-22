@@ -164,7 +164,8 @@ const Progress = {
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
       // the shard wallet (2.1): every shard collected in a counted run can be spent on revives
-      const w = D.wallet, got = Math.max(0, Math.floor(run.shards || 0)); w.shards = Math.min(1e9, w.shards + got); w.earned = Math.min(1e9, w.earned + got);
+      // less what a revive already spent out of this run's shards (2.1.5)
+      const w = D.wallet, got = Math.max(0, Math.floor(run.shards || 0)); w.shards = clamp(w.shards + got - (run.shardDebt || 0), 0, 1e9); w.earned = Math.min(1e9, w.earned + got); run.shardDebt = 0;
     }
     Progress.markMode(run.mode);
     const key = run.key;
@@ -228,11 +229,19 @@ const Progress = {
   // the first unranked one (a careful player picks up 20 to 40 shards a minute)
   REVIVE_COST: { ranked: [100], unranked: [50, 100, 200] },
   reviveCost(run) { const c = Progress.REVIVE_COST[run && run.unranked ? 'unranked' : 'ranked']; return c[Math.min(c.length - 1, run ? run.revives || 0 : 0)]; },
-  canAfford(run) { return Save.data.wallet.shards >= Progress.reviveCost(run); },
-  spendShards(n) {
+  // Shards count as they are collected (owner, 2.1.5): a run's shards can pay for a revive in that same run. They are
+  // saved when the run ends (finishRun); a run that is left unfinished gives them up. `pending` is what this run would
+  // add: its shards less what a revive already took from them; nothing in runs that do not count, or once it is banked
+  pending(run) { return !run || run.over || run.mode === 'practice' || run.mode === 'zen' || run.debugUsed ? 0 : Math.max(0, Math.floor(run.shards || 0)) - (run.shardDebt || 0); },
+  have(run) { return clamp(Save.data.wallet.shards + Progress.pending(run), 0, 1e9); },
+  canAfford(run) { return Progress.have(run) >= Progress.reviveCost(run); },
+  // the saved wallet pays first, the run's own shards the rest (noted on the run and taken off when it is banked)
+  spendShards(n, run) {
     const w = Save.data.wallet; n = Math.floor(n);
-    if (!(n > 0) || w.shards < n) return false;
-    w.shards -= n; w.spent = Math.min(1e9, w.spent + n); Save.write();
+    if (!(n > 0) || Progress.have(run) < n) return false;
+    const fromWallet = Math.min(w.shards, n);
+    w.shards -= fromWallet; if (run && n > fromWallet) run.shardDebt = (run.shardDebt || 0) + n - fromWallet;
+    w.spent = Math.min(1e9, w.spent + n); Save.write();
     return true;
   },
   icon(a, size = 40, unlocked = true) {

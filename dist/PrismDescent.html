@@ -523,7 +523,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.4';
+const VERSION = '2.1.5';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -5190,7 +5190,8 @@ const Progress = {
       if (run.biomeMask) { S.biomesSeen |= run.biomeMask; S.bestBiomes = Math.max(S.bestBiomes, popcount(run.biomeMask)); }
       Session.runs++; Session.best = Math.max(Session.best, score); Session.bestDist = Math.max(Session.bestDist, dist);
       // the shard wallet (2.1): every shard collected in a counted run can be spent on revives
-      const w = D.wallet, got = Math.max(0, Math.floor(run.shards || 0)); w.shards = Math.min(1e9, w.shards + got); w.earned = Math.min(1e9, w.earned + got);
+      // less what a revive already spent out of this run's shards (2.1.5)
+      const w = D.wallet, got = Math.max(0, Math.floor(run.shards || 0)); w.shards = clamp(w.shards + got - (run.shardDebt || 0), 0, 1e9); w.earned = Math.min(1e9, w.earned + got); run.shardDebt = 0;
     }
     Progress.markMode(run.mode);
     const key = run.key;
@@ -5254,11 +5255,19 @@ const Progress = {
   // the first unranked one (a careful player picks up 20 to 40 shards a minute)
   REVIVE_COST: { ranked: [100], unranked: [50, 100, 200] },
   reviveCost(run) { const c = Progress.REVIVE_COST[run && run.unranked ? 'unranked' : 'ranked']; return c[Math.min(c.length - 1, run ? run.revives || 0 : 0)]; },
-  canAfford(run) { return Save.data.wallet.shards >= Progress.reviveCost(run); },
-  spendShards(n) {
+  // Shards count as they are collected (owner, 2.1.5): a run's shards can pay for a revive in that same run. They are
+  // saved when the run ends (finishRun); a run that is left unfinished gives them up. `pending` is what this run would
+  // add: its shards less what a revive already took from them; nothing in runs that do not count, or once it is banked
+  pending(run) { return !run || run.over || run.mode === 'practice' || run.mode === 'zen' || run.debugUsed ? 0 : Math.max(0, Math.floor(run.shards || 0)) - (run.shardDebt || 0); },
+  have(run) { return clamp(Save.data.wallet.shards + Progress.pending(run), 0, 1e9); },
+  canAfford(run) { return Progress.have(run) >= Progress.reviveCost(run); },
+  // the saved wallet pays first, the run's own shards the rest (noted on the run and taken off when it is banked)
+  spendShards(n, run) {
     const w = Save.data.wallet; n = Math.floor(n);
-    if (!(n > 0) || w.shards < n) return false;
-    w.shards -= n; w.spent = Math.min(1e9, w.spent + n); Save.write();
+    if (!(n > 0) || Progress.have(run) < n) return false;
+    const fromWallet = Math.min(w.shards, n);
+    w.shards -= fromWallet; if (run && n > fromWallet) run.shardDebt = (run.shardDebt || 0) + n - fromWallet;
+    w.spent = Math.min(1e9, w.spent + n); Save.write();
     return true;
   },
   icon(a, size = 40, unlocked = true) {
@@ -6795,8 +6804,8 @@ const UI = {
     const H = UI._hud, st = run.st;
     const score = Scoring.score(run);
     UI._set('score', H.score, fmtNum(score));
-    // the wallet as it will be when this run is banked: what is saved plus the shards of this run, where the run counts
-    UI._set('wallet', H.wallet, '◆ ' + fmtNum(Math.min(1e9, Save.data.wallet.shards + (run.over || run.mode === 'practice' || run.mode === 'zen' || run.debugUsed ? 0 : Math.max(0, Math.floor(run.shards || 0))))));
+    // the wallet as it will be when this run is banked: what is saved plus the shards of this run, where the run counts (Progress.have)
+    UI._set('wallet', H.wallet, '◆ ' + fmtNum(Progress.have(run)));
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
@@ -7680,7 +7689,7 @@ const SCREENS = {
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
-    const run = d.run, cost = Progress.reviveCost(run), have = Save.data.wallet.shards, afford = have >= cost;
+    const run = d.run, cost = Progress.reviveCost(run), have = Progress.have(run), afford = have >= cost, mine = Math.max(0, Math.min(have, Progress.pending(run)));
     const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
     const cause = run.st.cause === 'fall' ? 'fall' : 'crash';
@@ -7700,11 +7709,11 @@ const SCREENS = {
         // the wallet: what is there, and with too few shards a bar toward the price
         el('div', { class: 'rv-wallet' + (afford ? '' : ' short') },
           afford ? null : el('div', { class: 'rv-bar', 'aria-hidden': 'true' }, el('i', { style: { width: Math.round(100 * have / cost) + '%' } })),
-          el('p', { class: 'small', id: 'revive-wallet', text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` })),
+          el('p', { class: 'small', id: 'revive-wallet', text: (afford ? `You have ◆ ${fmtNum(have)} shards` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive`) + (mine > 0 ? ` (◆ ${fmtNum(mine)} from this run)` : '') + (afford ? '.' : '. Collect shards in runs to buy revives.') })),
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
-      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot before the ${cause}: the ground covered since then is ridden again.` }),
+      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot before the ${cause}: the ground covered since then is ridden again. Shards from this run are saved when the run ends.` }),
       Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -8639,7 +8648,7 @@ const Main = {
   async revive(how) {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
     if (Main.graphicsLost()) return false;
-    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run))) { UI.toast('Not enough shards for a revive.'); return false; } }
+    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
     else if (how === 'ad') {
       Main.reviveBusy = true; UI.show('revive', { run });
       let ok = false; try { ok = await Ads.rewarded('revive'); } catch (e) { ok = false; }

@@ -339,7 +339,7 @@ const Main = {
   async revive(how) {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
     if (Main.graphicsLost()) return false;
-    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run))) { UI.toast('Not enough shards for a revive.'); return false; } }
+    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
     else if (how === 'ad') {
       Main.reviveBusy = true; UI.show('revive', { run });
       let ok = false; try { ok = await Ads.rewarded('revive'); } catch (e) { ok = false; }
