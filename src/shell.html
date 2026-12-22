@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+{{POLICY}}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Prism Descent</title>
+<title>Prism Descent{{EDITION}}</title>
 <meta name="description" content="Prism Descent — an endless downhill arcade game. Steer a rolling sphere down a procedurally generated track and colour every part of the world your way.">
 <meta name="theme-color" content="#120c2c">
 <meta name="color-scheme" content="dark">
@@ -12,6 +14,8 @@
 <style>{{CSS}}</style>
 <script>
 window.PD_STANDALONE = {{STANDALONE}};
+window.PD_FAMILY = {{FAMILY}};
+window.PD_GUIDE = window.PD_FAMILY ? '../' : 'guide/';
 window.PD_LOAD = function (p, f) { var b = document.getElementById('load-bar'); if (b) b.style.width = p + '%'; var t = document.getElementById('load-txt'); if (t) t.textContent = 'Loading ' + p + '%'; };
 window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_BOOT_ERR || '') + (e.message || 'error') + '\n'; });
 </script>
@@ -34,7 +38,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
     <div class="load-logo"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M32 6 58 54H6z" fill="none" stroke="#f6f1ff" stroke-width="3.5" stroke-linejoin="round"/><path d="M30 30 60 41v6L31 37z" fill="#ff4fa0"/><path d="M31 37 60 47v5L32 43z" fill="#ffd34d"/><path d="M32 43 60 52v4L33 48z" fill="#36e2d0"/></svg><div>Prism Descent</div></div>
     <div class="load-track"><div id="load-bar"></div></div>
     <div id="load-txt">Loading 0%</div>
-    <noscript><p>Prism Descent needs JavaScript to run.</p></noscript>
+    <noscript><p>Prism Descent needs JavaScript and WebGL. Open this page in a browser with JavaScript enabled to play.</p></noscript>
   </div>
 </div>
 {{THREE}}

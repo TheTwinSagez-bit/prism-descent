@@ -36,6 +36,7 @@ const UI = {
     // close with their screen, as they have been seen (pass BU3: the results' ones followed the player into the menu)
     const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
+    if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
     UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
@@ -100,6 +101,18 @@ const UI = {
       el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
   },
   wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
+  // Reader pages are a separate destination. Do not send seeds, sign-in links or player data.
+  familyLink() {
+    if (window.PD_FAMILY || window.PD_STANDALONE || !/^https?:$/.test(location.protocol)) return null;
+    return el('a', { class: 'family-link', href: window.PD_GUIDE + 'play/', target: '_blank', rel: 'noopener noreferrer' }, 'Family edition');
+  },
+  siteLinks(compact = false) {
+    if (window.PD_STANDALONE || !/^https?:$/.test(location.protocol)) return null;
+    const link = (file, text) => el('a', { href: window.PD_GUIDE + file, target: '_blank', rel: 'noopener noreferrer' }, text);
+    return el('nav', { class: 'site-links', 'aria-label': 'Game information (opens in a new tab)' },
+      compact ? null : link('', 'Player guide'), compact ? null : UI.familyLink(), link('privacy.html', 'Privacy'), link('terms.html', 'Terms'),
+      compact ? null : link('support.html', 'Support'));
+  },
   // a notification: floating for 4 s, or in the open phone results / pause panel until it closes (UI.show)
   _putToast(t) {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
@@ -635,7 +648,7 @@ const SCREENS = {
         el('div', { class: 'menu-left panel' },
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
-            el('div', { class: 'ver', style: { flex: 1 } }, `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+            el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? `Family edition · v${VERSION}` : `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
@@ -644,7 +657,8 @@ const SCREENS = {
             el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
             el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
             (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
-          el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } }))),
+          el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } })),
+          UI.siteLinks()),
         el('div', { class: 'menu-right' }, menuCards())),
       SCREENS.rankSwitch('float'));
   },
@@ -657,7 +671,7 @@ const SCREENS = {
     const fill = () => {
       const u = !!S.unranked;
       btn.setAttribute('aria-checked', String(!u));
-      btn.title = u ? 'Unranked: up to 3 revives per run, on separate leaderboards. Click for ranked play.' : 'Ranked: 1 revive per run. Click for unranked play (up to 3 revives, separate leaderboards).';
+      btn.title = u ? 'Unranked: up to 3 revives per run, with separate records. Click for ranked play.' : 'Ranked: 1 revive per run. Click for unranked play (up to 3 revives, separate records).';
       btn.replaceChildren(el('span', { class: 'rs-opt' + (u ? '' : ' on'), text: 'Ranked' }), el('span', { class: 'rs-opt' + (u ? ' on' : ''), text: 'Unranked' }));
       wallet.textContent = '◆ ' + fmtNum(Save.data.wallet.shards);
     };
@@ -666,7 +680,7 @@ const SCREENS = {
       S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
       for (const t of document.querySelectorAll('#toasts .toast, .inline-toasts .toast')) { const h = t.querySelector('b'); if (h && /^(Unranked|Ranked) play$/.test(h.textContent)) t.remove(); } // the switch's own earlier notice goes (pass 2.1.2-B2)
       for (const n of document.querySelectorAll('.rank-note')) n.hidden = !S.unranked;
-      UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores go to the separate unranked boards.' : 'Ranked: 1 revive per run. Scores go to the ranked boards.', S.unranked ? 'Unranked play' : 'Ranked play');
+      UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores count toward separate unranked records.' : 'Ranked: 1 revive per run. Scores count toward ranked records.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
     return el('div', { class: 'rank-bar ' + kind }, wallet, btn);
@@ -867,8 +881,11 @@ const SCREENS = {
           el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
           opts.here ? '' : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account')); // ('' and not null: replaceChildren prints "null", pass CV b-P3-3)
       } else {
+        const family = opts.id === 'nav-account' && UI.familyLink();
         box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
-          el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
+          el('span', { class: 'acct-who' }, el('b', { text: 'Playing as a guest' }), family
+            ? el('span', { class: 'small muted' }, 'Under 13? Play the ', family, '.')
+            : el('span', { class: 'small muted', text: opts.why || 'Sign in to put your runs on the online leaderboards (optional).' })),
           el('button', { class: 'btn sm primary', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Sign in / Create account'));
       }
     });
@@ -901,6 +918,7 @@ const SCREENS = {
           pw2 ? el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Repeat password' }), pw2) : null,
           submit),
         msg,
+        UI.siteLinks(true),
         el('p', { class: 'small muted', text: mode === 'create'
           ? 'No email needed. Usernames are 3–20 letters, digits, dashes or underscores and are shown on the boards; passwords are 8–64 characters. There is no password reset, so keep it somewhere safe. Sign in with the same username on any device to see your verified scores there.'
           : 'Sign in with the username and password of your online account, on any device.' })];
@@ -916,7 +934,10 @@ const SCREENS = {
     const fill = () => {
       if (!Online.enabled()) { body.replaceChildren(el('p', { text: 'Online play is not available in this copy of the game (the one-file download, or a page opened from disk). Use the published game page to sign in. Playing never needs an account.' })); return; }
       if (Online.signedIn()) { body.replaceChildren(SCREENS.accountChip({ here: true }), SCREENS.onlinePanel(), SCREENS.myScores()); return; }
-      body.replaceChildren(el('p', { text: 'Optional. An account puts your runs on the online leaderboards; playing never needs one. The server re-plays your recorded inputs to verify every score, so only verified scores are ranked.' }), ...form());
+      const family = UI.familyLink();
+      body.replaceChildren(el('p', null,
+        family ? ['Under 13? Skip sign-in and play the ', family, '. '] : null,
+        'Accounts are optional. The server replays your inputs to verify public scores. Choose a nickname that keeps your identity private.'), ...form());
       if (!Input.isTouch()) setTimeout(() => { const u = $('#acct-user'); if (u && UI.current === 'account') UI.focus(u); }, 40);
     };
     SCREENS.live(body, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
@@ -1182,13 +1203,14 @@ const SCREENS = {
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
       el('h3', { text: 'Revives and unranked play' }),
-      el('p', { text: `Every shard you collect also goes into your shard wallet (◆, top right of the main menu). After a crash or fall in a mode with an online board you can spend shards to revive: you go on from just before it with your score kept. A ranked run has one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Switch the main menu to Unranked for up to three revives a run (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}); unranked runs keep their own records and go on their own online boards.` }),
+      el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
     return UI.wide('Credits',
       el('p', null, el('b', null, 'Prism Descent'), ` v${VERSION}`),
       el('p', { text: 'Designed and developed by TheTwinSagez.' }),
+      UI.siteLinks(),
       el('p', { text: 'Rendering with three.js (MIT licence, © three.js authors). Everything else — tracks, art, effects, music and sound — is generated procedurally by the game’s own code. No external assets or trackers.' + (Online.enabled() ? ' An account is used only for the optional online leaderboards.' : ' No accounts.') }), // (pass CF b-F6)
       el('p', { class: 'small muted', text: 'An original arcade game in the endless-downhill genre.' }));
   },
@@ -1243,6 +1265,7 @@ const SCREENS = {
   // next one. Built at once with a loading line and filled in when the board arrives; nothing waits for it (Retry works
   // at once). Every number comes from the server's board or this run's own score (said as not verified).
   resultsOnline(run, sum) {
+    if (window.PD_FAMILY) return null;
     const key = Online.boardOf(run);
     const box = el('section', { class: 'res-online', 'aria-label': 'Online ranking' });
     const head = (sub) => el('div', { class: 'row res-on-head' }, el('h3', { text: 'Online ranking', style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: sub }));
@@ -1337,7 +1360,7 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
+    return el('div', { class: 'center dim' }, el('div', { class: window.PD_FAMILY ? 'panel results' : 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };

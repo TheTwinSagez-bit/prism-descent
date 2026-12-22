@@ -481,3 +481,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: -4px 0 6px; } .rank-bar.inline .rank-switch { flex: none; margin-left: auto; } }
 
 .rank-note { display: block; color: #ffd34d; margin-top: 2px; }
+/* Publisher navigation lives outside the run and respects high-contrast themes. */
+#menu .acct-chip { flex-wrap: wrap; }
+#menu .acct-chip .acct-who { flex-basis: min(100%, 110px); overflow-wrap: anywhere; }
+#menu .acct-chip .acct-who b:not(.bname) { white-space: normal; }
+.site-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; }
+.family-link { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
+.site-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: calc(14px * var(--fs)); text-underline-offset: 4px; }
+.site-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

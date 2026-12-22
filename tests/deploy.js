@@ -44,7 +44,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
   const site = await serve(SITE);
   const SITE_URL = `http://127.0.0.1:${site.address().port}/`;
   const sitesSandbox = 'allow-scripts allow-same-origin allow-popups allow-forms allow-popups-to-escape-sandbox allow-downloads allow-modals';
-  const frame = (sandbox) => `<!doctype html><title>host</title><body style="margin:0;background:#fff">
+  const frame = (sandbox) => `<!doctype html><title>host</title><link rel="icon" href="data:,"><body style="margin:0;background:#fff">
     <p>Host page (simulated Google Sites)</p>
     <iframe id="g" src="${SITE_URL}" ${sandbox ? `sandbox="${sandbox}"` : ''} allow="fullscreen; autoplay; gamepad" allowfullscreen style="width:960px;height:540px;border:0"></iframe><div style="height:2400px">tall host content (so stray keys could scroll it)</div>`;
   // a second server = a different origin, like sites.google.com embedding github.io

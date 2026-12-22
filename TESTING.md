@@ -6,12 +6,14 @@ Run everything:
 bash tests/run-all.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same steps on every push and pull request, as parallel jobs: logic, layout + deployment, and the browser suite in two shards (`SHARD=heavy`: the long rendered simulations and on-screen pixel measurements; `SHARD=rest`: everything else; unset, as in `tests/run-all.sh`, runs all of it).
+CI (`.github/workflows/ci.yml`) runs logic, layout, deployment and the browser suite in two shards on pushes and pull requests. Run the full script above for additional checks including the family site and reward adapter. The browser shards use `SHARD=heavy` for long rendered simulations and pixel measurements and `SHARD=rest` for the remainder.
 
 ## Automated suites
 
 | Suite | Command | What it covers |
 |---|---|---|
+| Family site | `node tests/publisher.js` | Builds with and without verification, links, metadata, licences, four screen widths, score calculator, account navigation, separate saves and offline caches, local play and network isolation |
+| Opt-in rewards | `node tests/rewards.js` | Mocked H5 callbacks, eligibility, revoked permission, duplicate attempts, stale banners, completion, skip, timeout and audio restoration. No live ads. |
 | Build sync | `node tools/build.js` then `git diff --exit-code` (CI) | committed `index.html`, `dist/PrismDescent.html`, `sw.js` match `src/` |
 | Performance A/B (manual) | `node tests/abbench.js <url A> <url B>` | slot-balanced interleaved comparison of `Main.update` between two builds (not part of run-all; SwiftShader, relative numbers only) |
 | Logic | `node tests/unit.js` | jump buffer (100 ms early / expired / late / mashed presses, consumed once) and coyote time (50 ms after an edge, once, never after a takeoff), colour maths, contrast protection, all presets valid, theme code / JSON round trips and rejection of bad input, save validation / migration / garbage repair, deterministic seeds, every one of the 39 segment types generated and statically verified under three speed profiles, obstacle placement never blocks the route, physics: steering, reduced air control, falls, Zen recovery, no tunnelling at 150 u/s, ramps launch and land, fast fall (shorter air time, same forward speed), roof-hop scoring, hopping near or inside any tunnel never kills, every preset passes the readability check (50 presets, including speedometer-over-sky contrast), daily streaks (today / yesterday / broken / month boundary), trail-shape sanitising, course codes (round trip with Unicode names and the full segment list, clamping, rejection of bad codes, per-rules key, save validation), ghost data (encode/decode, interpolation, bad data, record → race on the same seed, storage bounds), challenge-mode course bias (raises the family share, keeps the route valid), achievement-reward unlock rules (never by level, append-only shader ids), biome schedule (deterministic per seed, first change before 1,000 m, all six in the first six stretches, no back-to-back repeats, smooth blends, off = Neon City), cosmetics sanitising |
