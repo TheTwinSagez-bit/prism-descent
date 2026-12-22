@@ -491,7 +491,7 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -7643,11 +7643,11 @@ const SCREENS = {
     const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
-      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Revive?' : 'Crashed! Revive?' }),
+      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
       el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
       el('p', { class: 'small', text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again (and scored once). ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
-      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
+      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
         el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, onclick: () => Main.revive('shards') },
@@ -8562,7 +8562,7 @@ const Main = {
   // whether a crashed run will be offered a revive
   canOffer(run) {
     if (!run || run.over || !RunSim.canRevive(run) || run.noRevive) return false;
-    if (!Progress.canAfford(run) && !Ads.canReward()) return false; // nothing to pay with: straight on to the results
+    // offered whenever the run has a revive left, also with too few shards: the screen then says how many are missing (owner, 2.1.2)
     if (run.timeLimit && run.timeLimit - run.st.t < 3) return false; // a Time Trial with under 3 s left: nothing a revive could still win (pass 2.1-A3)
     return true;
   },

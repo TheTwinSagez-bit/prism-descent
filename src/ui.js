@@ -1195,11 +1195,11 @@ const SCREENS = {
     const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
-      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Revive?' : 'Crashed! Revive?' }),
+      el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
       el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
       el('p', { class: 'small', text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again (and scored once). ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
-      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} of ${fmtNum(cost)} shards. Collect shards in runs to buy revives.` }),
+      el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
         el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, onclick: () => Main.revive('shards') },

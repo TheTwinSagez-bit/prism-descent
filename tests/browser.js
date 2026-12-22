@@ -3801,7 +3801,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       off = f % 600 > 300; // a few seconds on the bot, then off the edge
       if (Main.state === 'revive') {
         offers++; states.push(UI.current + ':' + !!document.querySelector('#revive-shards:not([disabled])') + ':' + !!document.querySelector('#revive-ad'));
-        if (pay === 'shards' && offers <= maxRevives) { document.querySelector('#revive-shards').click(); paid++; } else Main.declineRevive();
+        if (pay === 'shards' && offers <= maxRevives && !document.querySelector('#revive-shards').disabled) { document.querySelector('#revive-shards').click(); paid++; } else Main.declineRevive();
         continue;
       }
       Main.update(1 / 60);
@@ -3849,10 +3849,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
-  await t('2.1 revive: no offer without shards or ads; No thanks, Esc and R; restart counts the crashed run', async () => {
+  await t('2.1 revive: the offer shows with too few shards (button off); No thanks, Esc and R; restart counts the crashed run', async () => {
     await ev(() => { Save.data.wallet.shards = 0; });
     const r0 = await reviveRun('classic', false, 'shards');
-    ok(r0.offers === 0 && r0.revives === 0 && r0.state === 'over', 'nothing to pay with: straight to the results: ' + JSON.stringify([r0.offers, r0.state]));
+    ok(r0.offers === 1 && r0.states[0] === 'revive:false:false' && r0.revives === 0 && r0.state === 'over' && r0.screen === 'results', 'too few shards: the offer still shows (2.1.2), its shards button off and no ad button; No thanks goes on to the results: ' + JSON.stringify([r0.offers, r0.states, r0.state]));
+    { const w = await ev(() => { Save.data.wallet.shards = 30; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60); const o = [Main.state, document.querySelector('#revive-title').textContent, document.querySelector('#revive-wallet').textContent, document.querySelector('#revive-shards').disabled]; Main.revive('shards'); o.push(Main.state, run.revives, Save.data.wallet.shards); Main.declineRevive(); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+      ok(w[0] === 'revive' && /Keep going\?/.test(w[1]) && /70 more/.test(w[2]) && w[3] === true && w[4] === 'revive' && w[5] === 0 && w[6] === 30, 'with 30 of 100 shards the offer says 70 are missing and cannot be bought: ' + JSON.stringify(w)); }
     const esc = await ev(() => {
       Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
       Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);

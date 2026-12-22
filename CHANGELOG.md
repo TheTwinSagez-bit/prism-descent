@@ -4,6 +4,13 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-22 — The revive offer always shows
+
+- **Owner's request.** The "Keep going?" offer now appears after every crash while the run has a revive left (one on ranked runs, three on unranked ones; the limits are unchanged). Before, it was skipped when the wallet could not pay, so a player with few shards never saw it.
+- With too few shards the shards button is off and the screen says how many are missing. "No thanks" keeps the focus and goes on to the results.
+- The offer's title is now "Crashed! Keep going?" / "Fell! Keep going?".
+- Unchanged: no offer in Zen, Practice or Custom, or with under 3 s of a Time Trial left. `SIM_REV` and the server are unchanged.
+
 ## [2.1.1] — 2026-12-21 — Revive review fixes
 
 Fixes from the independent regression review of 2.1.0 (game core; UI, online and server). No P0 or P1 was found. The game logic the leaderboard re-plays (`SIM_REV`) is unchanged, so the server is unchanged.

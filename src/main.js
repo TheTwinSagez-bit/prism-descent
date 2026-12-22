@@ -314,7 +314,7 @@ const Main = {
   // whether a crashed run will be offered a revive
   canOffer(run) {
     if (!run || run.over || !RunSim.canRevive(run) || run.noRevive) return false;
-    if (!Progress.canAfford(run) && !Ads.canReward()) return false; // nothing to pay with: straight on to the results
+    // offered whenever the run has a revive left, also with too few shards: the screen then says how many are missing (owner, 2.1.2)
     if (run.timeLimit && run.timeLimit - run.st.t < 3) return false; // a Time Trial with under 3 s left: nothing a revive could still win (pass 2.1-A3)
     return true;
   },
