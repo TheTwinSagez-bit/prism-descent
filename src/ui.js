@@ -918,7 +918,8 @@ const SCREENS = {
           pw2 ? el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Repeat password' }), pw2) : null,
           submit),
         msg,
-        UI.siteLinks(true),
+        // replaceChildren converts a missing link group to the text "null" in offline copies.
+        UI.siteLinks(true) || document.createDocumentFragment(),
         el('p', { class: 'small muted', text: mode === 'create'
           ? 'No email needed. Usernames are 3–20 letters, digits, dashes or underscores and are shown on the boards; passwords are 8–64 characters. There is no password reset, so keep it somewhere safe. Sign in with the same username on any device to see your verified scores there.'
           : 'Sign in with the username and password of your online account, on any device.' })];

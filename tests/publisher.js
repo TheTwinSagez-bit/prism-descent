@@ -109,6 +109,15 @@ const server = http.createServer((req, res) => {
     assert(await page.evaluate(() => document.querySelector('.family-link').getBoundingClientRect().bottom < document.querySelector('#acct-user').getBoundingClientRect().top));
     assert.equal(await page.locator('.site-links a').count(), 2);
     if (process.env.PUBLISHER_SHOTS) { await page.waitForTimeout(350); await page.screenshot({path:'/tmp/prism-signup.png'}); }
+    // An offline test backend can expose the account form while external links are hidden.
+    for (const tab of ['signin', 'create']) {
+      await page.evaluate(tab => {
+        window.PD_STANDALONE = true;
+        UI.show('account', {tab});
+      }, tab);
+      assert.equal(await page.locator('.acct .site-links, .acct .family-link').count(), 0);
+      assert.doesNotMatch(await page.locator('.acct').textContent(), /\b(null|undefined)\b/);
+    }
     await page.evaluate(() => {
       localStorage.setItem('prism-descent-save', 'original copy');
       localStorage.setItem('prism-descent-save-wallet', JSON.stringify({shards: 900}));

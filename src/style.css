@@ -486,6 +486,6 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #menu .acct-chip .acct-who { flex-basis: min(100%, 110px); overflow-wrap: anywhere; }
 #menu .acct-chip .acct-who b:not(.bname) { white-space: normal; }
 .site-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; }
-.family-link { color: var(--text); font-weight: 700; text-underline-offset: 3px; }
+.family-link { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; color: var(--text); font-weight: 700; text-underline-offset: 3px; }
 .site-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: calc(14px * var(--fs)); text-underline-offset: 4px; }
 .site-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
