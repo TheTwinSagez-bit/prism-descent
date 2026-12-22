@@ -425,9 +425,14 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-height: 560px), (max-width: 560px) {
   .res-final .lab, .res-pbbox .small { display: none; }
   .res-scores { flex-wrap: nowrap; margin: 6px 0 2px; gap: 8px; }
-  .res-pbbox { padding: 4px 10px; min-width: 0; flex: 0 1 auto; }
+  /* the personal best keeps its own width and stays on one line; the big score shrinks to the room left beside it (owner's phone, 2.1.6: "11,05 / 4") */
+  .res-pbbox { padding: 4px 10px; min-width: 0; flex: none; }
+  .res-pbbox .lab-long { display: none; } /* "Best": the box only as wide as its number, the score beside it larger */
+  .res-pbbox .lab, .res-pbbox b { white-space: nowrap; }
+  .res-final { flex: 1 1 0; container-type: inline-size; }
+  .results .res-final .big-score { font-size: min(calc(64px * var(--fs)), 14vw, calc(100cqw / (var(--n, 6) * 0.64))); overflow-wrap: normal; white-space: nowrap; }
   .res-pbbox .lab { font-size: 10px; }
-  .res-pbbox b { font-size: calc(16px * var(--fs)); overflow-wrap: anywhere; }
+  .res-pbbox b { font-size: calc(16px * var(--fs)); }
 }
 
 /* the Ranked / Unranked switch and shard wallet (2.1): top right of the main menu. Floating at the top right of the screen
