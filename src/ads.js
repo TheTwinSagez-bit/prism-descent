@@ -7,6 +7,8 @@
 // provider = {
 //   name: 'portal name',
 //   rewarded(placement) -> Promise<boolean>   plays a rewarded video; true only when it was watched to the end
+//   prepareReward(placement)                 (optional) synchronously request an offer without playing it
+//   cancelReward()                           (optional) release an unused or timed-out offer
 //   rewardReady() -> boolean                  (optional) whether a rewarded video can be shown now
 //   banner(slot, el) -> number | Promise<number>   fills el ('top' or 'bottom' slot) with a banner; its height in px, 0 for none
 //   hideBanner(slot, el)                      (optional) takes it away
@@ -19,7 +21,21 @@ const Ads = {
   provider: null,
   shown: { top: 0, bottom: 0 }, // height of the banner in each slot (px), 0 when empty
   _want: { top: false, bottom: false },
-  use(p) { Ads.provider = p && typeof p === 'object' ? p : null; Ads.update(); },
+  use(p) {
+    if (Ads.provider && Ads.provider !== p) {
+      Ads.cancelReward();
+      for (const slot of ['top', 'bottom']) Ads.hide(slot);
+    }
+    Ads.provider = p && typeof p === 'object' ? p : null;
+    Ads.update();
+  },
+  prepareReward(name) {
+    if (!Ads.enabled()) return;
+    try { Ads.provider.prepareReward?.(name); } catch (e) { Log.err(e, 'ad offer'); }
+  },
+  cancelReward() {
+    try { Ads.provider?.cancelReward?.(); } catch (e) { Log.err(e, 'ad cancel'); }
+  },
   enabled() { return !!Ads.provider && !window.PD_STANDALONE; },
   canReward() {
     const p = Ads.provider;
@@ -32,7 +48,18 @@ const Ads = {
     if (!Ads.canReward()) return false;
     const au = Save.data.settings.audio, was = au.muted;
     if (!was) { au.muted = true; Sound.apply(au); } // not saved: only for the length of the ad
-    try { return (await Promise.race([Ads.provider.rewarded(placement), new Promise((r) => setTimeout(() => r(false), Ads.REWARD_TIMEOUT))])) === true; } catch (e) { Log.err(e, 'rewarded ad'); return false; } finally { if (!was) { au.muted = false; Sound.apply(au); } }
+    const p = Ads.provider;
+    let timer;
+    try {
+      const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(false), Ads.REWARD_TIMEOUT); });
+      const watched = await Promise.race([p.rewarded(placement), timeout]);
+      return p === Ads.provider && watched === true;
+    } catch (e) { Log.err(e, 'rewarded ad'); return false; }
+    finally {
+      clearTimeout(timer);
+      if (Ads.provider === p) Ads.cancelReward();
+      if (!was) { au.muted = false; Sound.apply(au); }
+    }
   },
   // phones and small tablets (the owner's choice: banners at the top and bottom of the mobile screen)
   mobile() { try { return UI.touchOnly() || matchMedia('(max-width: 900px)').matches; } catch (e) { return false; } },
@@ -50,19 +77,27 @@ const Ads = {
     const want = Ads.enabled() && typeof Ads.provider.banner === 'function' && Ads.mobile() && Ads.bannerTime();
     for (const name of ['top', 'bottom']) {
       const el = Ads.slot(name); if (!el) continue;
-      if (want === Ads._want[name]) continue;
-      Ads._want[name] = want;
-      if (want) {
-        el.hidden = false;
-        Promise.resolve().then(() => Ads.provider.banner(name, el)).then((h) => {
-          if (!Ads._want[name]) return; // gone again meanwhile
-          Ads.set(name, Number.isFinite(h) && h > 0 ? Math.min(Math.round(h), 120) : 0);
-        }, (e) => { Log.err(e, 'banner'); Ads.set(name, 0); });
-      } else {
-        try { if (Ads.provider && typeof Ads.provider.hideBanner === 'function') Ads.provider.hideBanner(name, el); } catch (e) { Log.err(e, 'banner'); }
-        el.replaceChildren(); Ads.set(name, 0);
-      }
+      if (want === !!Ads._want[name]) continue;
+      if (!want) { Ads.hide(name); continue; }
+      // A late result from an old screen must never reveal or resize a newer banner.
+      const request = Ads._want[name] = {};
+      el.hidden = false;
+      Promise.resolve().then(() => {
+        if (Ads._want[name] === request) return Ads.provider.banner(name, el);
+      }).then(h => {
+        if (Ads._want[name] === request) Ads.set(name, Number.isFinite(h) && h > 0 ? Math.min(Math.round(h), 120) : 0);
+      }, e => {
+        if (Ads._want[name] === request) { Log.err(e, 'banner'); Ads.set(name, 0); }
+      });
     }
+  },
+  hide(name) {
+    if (!Ads._want[name]) return;
+    Ads._want[name] = false;
+    const el = Ads.slot(name);
+    try { Ads.provider?.hideBanner?.(name, el); } catch (e) { Log.err(e, 'banner'); }
+    el.replaceChildren();
+    Ads.set(name, 0);
   },
   set(name, h) {
     Ads.shown[name] = h;

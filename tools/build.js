@@ -13,29 +13,47 @@ const ORDER = [
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
 
-function build() {
+function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
   const three = read('vendor/three.min.js');
   if (three.toLowerCase().includes(SCRIPT_END)) throw new Error('three.min.js contains a script end tag');
   const parts = [`<script>const SIM_REV = '${require('./simrev').simRev()}'; // the game logic's revision, sent with Daily runs (tools/simrev.js)</script>`];
   ORDER.forEach((f, i) => {
-    const code = read('src/' + f);
+    let code = read('src/' + f);
+    // Family builds contain neither a live backend nor an ad SDK hook, even for ?online=local.
+    if (family && f === 'online.js') code = 'const Online = { init() {}, enabled: () => false, submit() {} };';
+    if (family && f === 'ads.js') code = 'const Ads = { update() {}, prepareReward() {}, enabled: () => false, canReward: () => false };';
+    if (family && f === 'save.js') {
+      // Keep family progress separate when the two editions are served on the same host.
+      const namespaced = code.replace("const SAVE_KEY = 'prism-descent-save'", "const SAVE_KEY = 'prism-family-save'");
+      if (code === namespaced) throw Error('Check the family save namespace');
+      code = namespaced;
+    }
     if (code.toLowerCase().includes(SCRIPT_END)) throw new Error(`src/${f} contains a literal script end tag; split the string`);
     const pct = Math.round(30 + 70 * (i + 1) / ORDER.length);
     parts.push(`<script>/* ${f} */\n${code}\n;PD_LOAD(${pct},${JSON.stringify(f)});</script>`);
   });
+  const license = read('vendor/THREE-LICENSE');
+  if (license.includes('*/')) throw Error('Invalid three.js licence comment');
   const shell = read('src/shell.html');
   const css = read('src/style.css');
   const make = (standalone) => shell
     .split('{{VERSION}}').join(version)
     .replace('{{CSS}}', () => css)
+    .replace('{{FAMILY}}', String(family))
+    .replace('{{EDITION}}', family ? ' Family' : '')
+    .replace('{{POLICY}}', family ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">` : '')
     .replace('{{STANDALONE}}', standalone ? 'true' : 'false')
     .replace('{{HEADLINKS}}', standalone ? '' : '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png">' +
       // iPhone / iPad home-screen app: full screen, dark translucent status bar (the layout already pads the safe areas)
       '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' +
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Prism Descent">')
-    .replace('{{THREE}}', () => `<script>/* three.js r149 (MIT) */\n${three}\n;PD_LOAD(30,'three.js');</script>`)
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Prism Descent' + (family ? ' Family' : '') + '">')
+    .replace('{{THREE}}', () => `<script>/* three.js r149 (MIT)\n${license}*/\n${three}\n;PD_LOAD(30,'three.js');</script>`)
     .replace('{{SCRIPTS}}', () => parts.join('\n'));
+  return { make, version };
+}
+function build() {
+  const { make, version } = edition();
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'index.html'), make(false));
   fs.writeFileSync(path.join(ROOT, 'dist/PrismDescent.html'), make(true));
@@ -50,4 +68,4 @@ function build() {
   console.log(`built Prism Descent v${version}: index.html + dist/PrismDescent.html (${kb} KB)`);
 }
 if (require.main === module) build();
-module.exports = { build, ORDER };
+module.exports = { build, edition, ORDER };

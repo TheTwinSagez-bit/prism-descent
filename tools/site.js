@@ -15,9 +15,10 @@ for (const f of FILES) {
   fs.copyFileSync(src, path.join(OUT, f));
 }
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+require('./publisher').publisher(path.join(OUT, 'guide'), { github: true, base: 'https://thetwinsagez-bit.github.io/prism-descent/' });
 // every asset the service worker pre-caches must exist in the site
 const sw = fs.readFileSync(path.join(OUT, 'sw.js'), 'utf8');
 const assets = JSON.parse(sw.match(/const ASSETS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 for (const a of assets) { const p = path.join(OUT, a === './' ? 'index.html' : a); if (!fs.existsSync(p)) { console.error('service worker asset missing from site: ' + a); process.exit(1); } }
-console.log(`site assembled in ${path.relative(ROOT, OUT) || OUT}: ${FILES.length} files`);
+console.log(`site assembled in ${path.relative(ROOT, OUT) || OUT}: ${FILES.length} game files plus guides and family edition`);
 module.exports = { FILES };

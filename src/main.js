@@ -327,6 +327,7 @@ const Main = {
   offerRevive(run) {
     if (!Main.canOffer(run)) return false;
     Main.state = 'revive'; Main.reviveBusy = false;
+    Ads.prepareReward('revive');
     Input.clearTouch(); UI.hud(false);
     UI.show('revive', { run });
     return true;
