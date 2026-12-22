@@ -564,6 +564,8 @@ function dailyCard() {
     const today = D.daily.date === localDateKey();
     info.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
       el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }));
+    // with the switch on Unranked a Daily run goes to the unranked board and does not count here (pass 2.1.2-B3)
+    const note = el('span', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for today or the streak.' }); note.hidden = !Save.data.settings.unranked; info.append(note);
   };
   fill(); UI.onDayChange(card, fill, () => localDateKey());
   return card;
@@ -646,6 +648,8 @@ const SCREENS = {
     btn._fill = fill;
     btn.onclick = () => {
       S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
+      for (const t of document.querySelectorAll('#toasts .toast, .inline-toasts .toast')) { const h = t.querySelector('b'); if (h && /^(Unranked|Ranked) play$/.test(h.textContent)) t.remove(); } // the switch's own earlier notice goes (pass 2.1.2-B2)
+      for (const n of document.querySelectorAll('.rank-note')) n.hidden = !S.unranked;
       UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores go to the separate unranked boards.' : 'Ranked: 1 revive per run. Scores go to the ranked boards.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
@@ -1017,7 +1021,7 @@ const SCREENS = {
         el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
         el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
           el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
-          el('td', null, base !== 'daily' && base !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { if (base.startsWith('timetrial')) { Save.data.settings.timeTrial = Number(base.split('-')[1]); } Main.startRun(base.startsWith('timetrial') ? 'timetrial' : base, { seed: r.seed }); } }, 'Replay seed') : null))))))
+          el('td', null, base !== 'daily' && base !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { const S = Save.data.settings; if (base.startsWith('timetrial')) { S.timeTrial = Number(base.split('-')[1]); } if (!!S.unranked !== !!unr) { UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = !!unr; Save.touch(); } Main.startRun(base.startsWith('timetrial') ? 'timetrial' : base, { seed: r.seed }); } }, 'Replay seed') : null))))))
         : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
   },
   settings(data) {
@@ -1194,18 +1198,20 @@ const SCREENS = {
     const run = d.run, cost = Progress.reviveCost(run), have = Save.data.wallet.shards, afford = have >= cost;
     const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-labelledby': 'revive-title' },
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
       el('h2', { id: 'revive-title', text: run.st.cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
       el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${run.unranked ? 'Unranked' : 'Ranked'} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }),
-      el('p', { class: 'small', text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again (and scored once). ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
       el('p', { class: 'small muted', id: 'revive-wallet', style: { margin: '0 0 4px' }, text: afford ? `You have ◆ ${fmtNum(have)} shards.` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive. Collect shards in runs to buy revives.` }),
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
-        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', disabled: busy || !afford, onclick: () => Main.revive('shards') },
+        el('button', { class: 'btn' + (ad ? '' : ' primary'), id: 'revive-shards', 'aria-describedby': 'revive-wallet', disabled: busy || !afford, onclick: () => Main.revive('shards') },
           `Revive for ◆ ${fmtNum(cost)} shards`),
-        el('button', { class: 'btn', id: 'revive-no', disabled: busy, 'data-autofocus': '', onclick: () => Main.declineRevive() }, 'No thanks — see results'),
-        el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart'))));
+        el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
+        el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
+      // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
+      el('p', { class: 'small', id: 'revive-how', style: { margin: '10px 0 0' }, text: `Go on from the last safe spot before the ${run.st.cause === 'fall' ? 'fall' : 'crash'}: the ground covered since then is ridden again. ${left === 1 ? (run.reviveMax === 1 ? 'Ranked runs have one revive.' : 'Last revive of this run.') : `${left} revives left in this run.`}` }),
+      Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', style: { margin: '8px 0 0' }, text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the

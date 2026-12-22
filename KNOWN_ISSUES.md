@@ -21,6 +21,12 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.
 - No ad network is connected: the ad-revive button and phone banners appear only once a portal build passes in a provider (`Ads.use`). Nothing about ads is shown or loaded now.
 - The revive offer shows after every crash while a revive is left (2.1.2), also when the wallet cannot pay; a new player starts with 0 shards and must collect them first.
+- Ground ridden again after a revive earns its landing bonuses and per-metre roof bonus again (shards, obstacles and hurdles are not counted twice). Measured by review: up to several hundred points on a long rewind. The server re-plays the same way, so scores agree; changing it means new game logic and a server redeploy.
+- A 2.0.0 tab still open can send a 2.1 tab's waiting unranked run: one with a single revive lands on the ranked board (which allows one revive), one with more is refused and dropped. Only when the 2.1 tab's own send failed first.
+- A wallet reset or spend made in one tab can be undone by another open tab's later save (the save is last-writer-wins); importing an old export file again refills the starting shards. The wallet never changes what the server accepts.
+- A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
+- At 150 % text on the smallest phones the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible).
+- Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
 - A revive goes back to the last safe spot (typically 10–90 m behind the crash). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).

@@ -31,7 +31,13 @@ const Main = {
       Sound.hidden = document.hidden;
       if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
     });
-    window.addEventListener('pagehide', () => { if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
+    // a run waiting on the revive offer is not finished yet: when the page goes away (closed, reloaded, or hidden for 30 s,
+    // after which a phone may discard it) it goes on to its results, so the run is recorded (pass 2.1.2-B1)
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(Main._hideT); Main._hideT = null;
+      if (document.hidden && Main.state === 'revive') Main._hideT = setTimeout(() => { if (document.hidden) Main.declineRevive(); }, 30000);
+    });
+    window.addEventListener('pagehide', () => { Main.declineRevive(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
@@ -44,7 +50,7 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); if (Main.state === 'revive') Main.guardBack(); } // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
       else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
        else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
@@ -383,7 +389,9 @@ const Main = {
     }
     if (a === 'start') {
       // Space / Enter mashed around a crash do not throw away a revive the run is about to offer; R still restarts (pass 2.1-B1)
-      if (st === 'dying' && Main.run && Main.canOffer(Main.run)) return true;
+      // (only when a revive can be paid for: with an empty wallet Space restarts at once, as before, pass 2.1.2-A3)
+      if (st === 'dying' && Main.run && Main.canOffer(Main.run) && (Progress.canAfford(Main.run) || Ads.canReward())) return true;
+      if (st === 'revive') return true; // on the offer Space / Enter do nothing unless a button was chosen with Tab (pass 2.1.2-A4)
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();

@@ -250,10 +250,12 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
 {
   const load = Save.load, write = Save.write;
   Save.load = function () {
-    const raw = Store.raw(SAVE_KEY), d = load.apply(Save, arguments);
+    // (read before the inner load: a corrupt save is rewritten there, which would zero the copy, pass 2.1.2-A5)
+    const raw = Store.raw(SAVE_KEY), copy = Store.get(WALLET_KEY), d = load.apply(Save, arguments);
     let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
-    const w = o && typeof o === 'object' && !(o.wallet && typeof o.wallet === 'object') ? Store.get(WALLET_KEY) : null;
+    const w = raw != null && !(o && typeof o === 'object' && o.wallet && typeof o.wallet === 'object') ? copy : null;
     if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
+    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) Store.set(WALLET_KEY, d.wallet);
     return d;
   };
   Save.write = function () {

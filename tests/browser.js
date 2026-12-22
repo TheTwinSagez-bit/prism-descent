@@ -3889,10 +3889,44 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const out = [s0, Main.run === run, Main.state]; Main.declineRevive(); Main.quitToMenu(); return out;
     });
     ok(z[0] === 'dying' && z[1] && z[2] === 'revive', 'Space / Enter while crashing does not skip the revive offer: ' + JSON.stringify(z));
-    const a = await crash(); await wait(120); a[1] = await ev(async () => { for (let i = 0; i < 40 && !(document.activeElement && document.activeElement.id); i++) await new Promise((r) => setTimeout(r, 50)); const x = document.activeElement; return x && (x.id || x.tagName + ':' + UI.canFocus() + ':' + Input.isTouch() + ':' + UI.current + ':' + document.hasFocus()); });
-    await page.keyboard.press('Space'); await wait(150);
-    const a2 = await ev(() => [Main.state, UI.current, Save.data.wallet.shards >= 500, Main.run.revives]);
-    ok(a[0] === 'revive' && a[1] === 'revive-no' && a2[0] === 'over' && a2[1] === 'results' && a2[2] && a2[3] === 0, 'No thanks has the focus and Space on it buys nothing: ' + JSON.stringify([a, a2]));
+    const a = await crash(); await wait(120);
+    a[1] = await ev(async () => { for (let i = 0; i < 40 && document.activeElement === document.body; i++) await new Promise((r) => setTimeout(r, 50)); const x = document.activeElement; return x && x.className; });
+    await page.keyboard.press('Space'); await wait(100); await page.keyboard.press('Enter'); await wait(100);
+    await page.keyboard.down('Space'); await wait(700); await page.keyboard.up('Space'); await wait(100);
+    const a2 = await ev(() => [Main.state, UI.current, Save.data.wallet.shards, Main.run.revives, Main.run.over]);
+    await page.keyboard.press('Escape'); await wait(150);
+    const a3 = await ev(() => [Main.state, UI.current, Save.data.wallet.shards >= 500, Main.run.revives]);
+    ok(a[0] === 'revive' && /revive-panel/.test(a[1]) && a2[0] === 'revive' && a2[1] === 'revive' && a2[2] === 500 && a2[3] === 0 && !a2[4] && a3[0] === 'over' && a3[1] === 'results' && a3[2] && a3[3] === 0,
+      'the offer itself has the focus: Space and Enter (pressed or held) neither buy nor decline; Esc is No thanks: ' + JSON.stringify([a, a2, a3]));
+    const z0 = await ev(() => {
+      Save.data.wallet.shards = 0; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+      Main.startRun('hardcore', { instant: true }); const run = Main.run; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      Main.update(1 / 60); Main.onAction('start'); const out = [Main.run !== run, run.over, Main.state]; Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return out;
+    });
+    ok(z0[0] && z0[1] && z0[2] === 'playing', 'with an empty wallet Space while crashing restarts at once: ' + JSON.stringify(z0));
+    const ph = await ev(() => {
+      Save.data.wallet.shards = 500; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+      Main.startRun('hardcore', { instant: true }); const run = Main.run, runs0 = Save.data.stats.runs; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]);
+      for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      const s0 = Main.state; window.dispatchEvent(new Event('pagehide'));
+      const out = [s0, Main.state, run.over, Save.data.stats.runs - runs0, JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs - runs0];
+      Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return out;
+    });
+    ok(ph[0] === 'revive' && ph[1] === 'over' && ph[2] && ph[3] === 1 && ph[4] === 1, 'leaving the page on the offer records the run: ' + JSON.stringify(ph));
+    const sw = await ev(() => {
+      Main.quitToMenu(); UI.show('menu'); const b = document.querySelector('#rank-switch'), note = document.querySelector('.rank-note');
+      const n0 = note && note.hidden; b.click(); const n1 = note.hidden; b.click(); b.click();
+      const titles = [...document.querySelectorAll('#toasts .toast b, .inline-toasts .toast b')].map((x) => x.textContent).filter((x) => / play$/.test(x));
+      const unr = Save.data.settings.unranked; b.click(); return [n0, n1, titles, unr, document.querySelector('.rank-note').hidden];
+    });
+    ok(sw[0] === true && sw[1] === false && sw[2].length === 1 && sw[2][0] === 'Unranked play' && sw[3] === true && sw[4] === true, 'the switch keeps one notice of its own and shows the Daily card note on Unranked: ' + JSON.stringify(sw));
+    const cw = await ev(() => {
+      Save.data.wallet = { shards: 777, earned: 900, spent: 123 }; Save.write();
+      const K = 'prism-descent-save', good = localStorage.getItem(K); localStorage.setItem(K, good.slice(0, 200));
+      const w = Save.load().wallet, out = [w.shards, w.earned, w.spent, JSON.parse(localStorage.getItem(K + '-wallet')).shards];
+      localStorage.setItem(K, good); Save.load(); Save.status = 'ok'; return out;
+    });
+    ok(cw[0] === 777 && cw[1] === 900 && cw[2] === 123 && cw[3] === 777, 'a corrupt save keeps the wallet from its own copy: ' + JSON.stringify(cw));
     await ev(() => Main.quitToMenu());
     const b = await crash();
     const b2 = await ev(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); return [Main.state, UI.current, Main.run.over, Main.run.revives]; });

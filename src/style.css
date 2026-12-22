@@ -438,4 +438,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
 @media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: 48px; } } /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2) */
+.revive-panel:focus { outline: none; }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
+
+.rank-note { display: block; color: #ffd34d; margin-top: 2px; }

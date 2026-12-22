@@ -4,6 +4,22 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.3] — 2026-12-22 — Second revive review fixes
+
+Fixes from the independent regression review of 2.1.2 (game core: no P0–P2; UI, online and server: no P0–P1, one borderline P2). `SIM_REV` and the server are unchanged.
+- **Run kept when the page goes away (P2).** A run waiting on the "Keep going?" offer is now recorded when the page is closed or reloaded, or hidden for 30 s. Before, closing the tab on the offer lost the run.
+- **Offer and keys (P3).** The offer itself has the focus, not a button: Space and Enter, pressed or held over from the crash, neither buy nor decline. Tab chooses a button, Esc is No thanks, R restarts (shown on the screen).
+- **Space while crashing (P3).** It waits for the offer only when a revive can be paid for; with too few shards it restarts at once, as before 2.1.
+- **Back on the offer (P3).** The results it leads to stay guarded, so the next back goes to the menu, not out of the game.
+- **Switch notices (P3).** The Ranked / Unranked switch replaces its own earlier notice instead of stacking them in the menu panel.
+- **Daily card (P3).** With the switch on Unranked the card says that runs do not count for today or the streak.
+- **Replay seed (P3).** On the records screen it plays ranked or unranked as the tab shown, and says when that changes the switch.
+- **Offer layout (P3).** The buttons come before the explanation, so the first button is on the first screen of small phones at 150 % text.
+- **Offer text.** It no longer says re-ridden ground is "scored once" (landing and roof bonuses are earned again; see KNOWN_ISSUES).
+- **Wallet copy (P4).** A corrupt save keeps the wallet from its own copy.
+- **Accessibility (P4).** The offer is a modal dialog described by its wallet line; the shards button points to that line too.
+- **Tools.** `tools/live-check.js` has a request time limit and says when a throwaway account may be left behind.
+
 ## [2.1.2] — 2026-12-22 — The revive offer always shows
 
 - **Owner's request.** The "Keep going?" offer now appears after every crash while the run has a revive left (one on ranked runs, three on unranked ones; the limits are unchanged). Before, it was skipped when the wallet could not pay, so a player with few shards never saw it.

@@ -39,7 +39,7 @@ const R = { gen: G.COURSE_GEN, version: G.VERSION, recs: [record(11, 3000), reco
 if (DRY) { const okd = R.recs.every((r) => Number.isFinite(r.local) && r.local === r.score); console.log('live-check (dry): SIM_REV', SIM, 'recordings', JSON.stringify(R.recs.map((r) => [r.score, r.local]))); process.exit(okd ? 0 : 1); }
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('ok   ' + m); } else { fail++; console.log('FAIL ' + m); } };
 function req(method, path, body, headers = {}) {
-  const args = ['-s', '-X', method, URL0 + path, '-w', '\n%{http_code} %{time_total}', '-H', 'content-type: application/json'];
+  const args = ['-s', '--max-time', '120', '-X', method, URL0 + path, '-w', '\n%{http_code} %{time_total}', '-H', 'content-type: application/json'];
   for (const [k, v] of Object.entries(headers)) args.push('-H', k + ': ' + v);
   if (body !== undefined) args.push('--data-binary', '@-');
   const out = execFileSync('curl', args, { input: body === undefined ? '' : (typeof body === 'string' ? body : JSON.stringify(body)), maxBuffer: 1 << 24 }).toString();
@@ -47,8 +47,12 @@ function req(method, path, body, headers = {}) {
   return { status: +st, data, t: +t };
 }
 const pw = fs.readFileSync(process.env.LIVE_PW_FILE, 'utf8').trim();
+// a failed request between making the account and signing in says plainly that the account may be left (pass 2.1.2-B7)
+let made = false; const early = (e) => { console.log('FAIL crashed before sign-in: ' + (e && e.message || e)); if (made) console.log('     the throwaway account ' + USER + ' may still exist and must be removed by the owner'); process.exit(1); };
+process.on('uncaughtException', early);
 if (USER) {
   const c = req('POST', '/functions/v1/create-account', { username: USER, password: pw }, { apikey: PK });
+  made = c.status === 200;
   ok(c.status === 200 && c.data.ok, 'create-account without signing in: ' + c.status + ' ' + JSON.stringify(c.data));
   ok(req('POST', '/functions/v1/create-account', { username: USER.toUpperCase(), password: pw }, { apikey: PK }).status === 409, 'the same name in another case: 409');
   ok(req('POST', '/functions/v1/create-account', { username: 'a b', password: pw }, { apikey: PK }).status === 400, 'bad username: 400');
@@ -69,6 +73,7 @@ if (!(tk.data && tk.data.access_token)) { console.log('FAIL the throwaway accoun
 const A = { apikey: PK, authorization: 'Bearer ' + tk.data.access_token };
 // a crash midway must not leave the throwaway account and its scores on the real boards (pass CS b-P4-9)
 let cleaned = false;
+process.removeListener('uncaughtException', early);
 process.on('uncaughtException', (e) => { console.log('FAIL crashed: ' + (e && e.stack || e)); if (!cleaned && USER) { try { console.log('     cleanup delete-account: ' + req('POST', '/functions/v1/delete-account', {}, A).status); } catch (e2) { console.log('     cleanup failed: delete the account ' + USER + ' by hand'); } } process.exit(1); });
 const claims = JSON.parse(Buffer.from(tk.data.access_token.split('.')[1], 'base64url')); const hdr = JSON.parse(Buffer.from(tk.data.access_token.split('.')[0], 'base64url'));
 console.log('     token alg', hdr.alg, 'role', claims.role);
@@ -178,8 +183,9 @@ ok(req('PATCH', '/rest/v1/profiles?id=eq.' + claims.sub, { display_name: 'Player
 const em = req('PUT', '/auth/v1/user', { email: 'grab' + EMAIL.split('@')[0].slice(-6) + '@players.prism-descent.invalid' }, A); // EMAIL: LIVE_EMAIL mode has no USER (pass CR b-P3)
 ok(em.status >= 400, 'e-mail change onto the reserved domain refused: ' + em.status);
 // delete the account through the game's own path
-x = req('POST', '/functions/v1/delete-account', {}, A); cleaned = true;
+x = req('POST', '/functions/v1/delete-account', {}, A); cleaned = x.status === 200;
 ok(x.status === 200 && x.data.ok, 'delete-account: ' + JSON.stringify(x.data));
+if (!cleaned && USER) console.log('     the throwaway account ' + USER + ' was not deleted and must be removed by the owner');
 const b2 = req('GET', '/rest/v1/daily_board?day_key=eq.' + DAY + '&select=display_name', undefined, { apikey: PK });
 ok(b2.status === 200 && !b2.data.some((r) => r.display_name === 'E2E Check'), 'scores gone from the board after deletion');
 const b3 = req('GET', '/rest/v1/mode_board?board=eq.classic&select=display_name', undefined, { apikey: PK });
