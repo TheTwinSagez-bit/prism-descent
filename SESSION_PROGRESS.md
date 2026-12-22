@@ -1,5 +1,13 @@
 # Session progress
 
+## In progress (2026-12-22, not released): 2.1.7 on branch `wip/v2.1.0`
+- Live and on `main`: 2.1.6 (`017782d`). Nothing in this section is published.
+- Wide-font pass: `FONT='"DejaVu Sans"' node tests/layout.js` (new option, plus a "number broken across lines" check) passed 731 of 734 checks; the 3 failures are one defect: an 8-digit final score wraps onto two lines on tablet and desktop results. Fix on the branch: the score and the best are one line each, sized by the style sheet and measured by `UI.fitLines` where the device's font is wider.
+- Regression in 2.1.6 found by comparing builds: on the smallest sideways phone (568×320) at 150 % text a short score was drawn at 14 % of the width and Restart left the first screen. Fixed on the branch; new layout check `results-short-text150`.
+- New browser test "2.1.7 results in a wider font" passes on the branch build (run with the tutorial test first). The full suite has NOT been run on the branch; the version there is still 2.1.6.
+- A review of 2.1.5 and 2.1.6 (two reviewers) and a 15-part whole-game audit were started and had not reported when this note was written: no findings are recorded yet.
+- Next: wait for CI on the branch, full suite from a fresh clone, bump to 2.1.7, CHANGELOG, publish, public and live checks, cleanup check.
+
 ## Session 2026-12-21
 
 - **Pass CU on 1.17.6: not clean.** Reviewer A: one P2 (Automatic quality fell to the lowest tier on screens that refresh at 30–45 fps) and ten P4s. Reviewer B: two P2s (another tab's account switch left the old account's best and "(you)" on screen; a stale rank could beat a fresher one), three P3s, nine P4s. All fixed as 1.17.7, which was not published on its own.
