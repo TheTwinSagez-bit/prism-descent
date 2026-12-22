@@ -13,6 +13,7 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
+    window.addEventListener('resize', () => UI.fitLines());
     // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -27,6 +28,18 @@ const UI = {
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
     // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
     window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
+  },
+  // a line marked data-fit stays whole in the room its parent gives it, whatever font the device draws it in. The style
+  // sheet sizes it from its character count for an average font; the first fonts of the stack are not on every device,
+  // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
+  fitLines(root) {
+    const ns = [...(root || UI.root || document).querySelectorAll('[data-fit]')];
+    for (const n of ns) n.style.fontSize = ''; // every box at its own width first: one line's fit never moves another's room
+    for (const n of ns) {
+      const box = n.parentElement, cs = getComputedStyle(box), room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const rg = document.createRange(); rg.selectNodeContents(n); const w = rg.getBoundingClientRect().width;
+      if (room > 0 && w > room + 0.5) n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
+    }
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {
@@ -49,6 +62,7 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
+    UI.fitLines(node);
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
@@ -1339,8 +1353,8 @@ const SCREENS = {
     const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
       el('div', { class: 'res-scores' },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', 'data-fit': '', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       el('div', { class: 'row res-main' },

@@ -3890,6 +3890,37 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await page.setViewportSize(vp); await page.waitForTimeout(200); }
   });
 
+  await t('2.1.7 results in a wider font: the final score and the best are measured and brought down to one line each, also after the window changes', async () => {
+    const vp = page.viewportSize();
+    try {
+      const out = [];
+      for (const [w, h] of [[390, 844], [320, 568], [1280, 720]]) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+        out.push(await ev(async (w) => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const res = [];
+          // a font a fifth wider than the one the style sheet's sizes assume (the game's first fonts are not on every device)
+          if (!document.getElementById('wide-test')) { const st = document.createElement('style'); st.id = 'wide-test'; st.textContent = '.big-score, .res-pbbox b { letter-spacing: .12em }'; document.head.append(st); }
+          const q = (s) => document.querySelector(s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; };
+          const lines = (e) => new Set([...tx(e).getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
+          const look = (tag) => { const big = q('.big-score'), pb = q('.res-pbbox b'), F = q('.res-final').getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect(), T = tx(big).getBoundingClientRect(), P = tx(pb).getBoundingClientRect(), R = q('#ui .res-main .btn.primary').getBoundingClientRect();
+            const meet = T.right > B.left + 0.5 && T.left < B.right - 0.5 && T.bottom > B.top + 0.5 && T.top < B.bottom - 0.5;
+            return { tag, w, bigLines: lines(big), pbLines: lines(pb), bigIn: T.right <= F.right + 0.6 && T.left >= F.left - 0.6, pbIn: P.right <= B.right + 0.6 && P.left >= B.left - 0.6, meet, px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize, restart: R.bottom <= innerHeight + 0.5 && R.top >= 0 }; };
+          for (const bon of [1900, 12345000]) { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.bonus = bon; Main.endRun('crash'); res.push(look('score ' + q('.big-score').textContent)); if (bon < 2000) Main.quitToMenu(); } // (the last results screen stays up for the window changes below)
+          return res; }, w));
+      }
+      // the last results screen is still up at 1280: a narrower window and back, without a rebuild
+      await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(250);
+      const narrow = await ev(() => { const q = (s) => document.querySelector(s), g = document.createRange(); g.selectNodeContents(q('.big-score')); const T = g.getBoundingClientRect(), F = q('.res-final').getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect();
+        return { in: T.right <= F.right + 0.6, lines: new Set([...g.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size, clear: !(T.right > B.left + 0.5 && T.left < B.right - 0.5 && T.bottom > B.top + 0.5 && T.top < B.bottom - 0.5), px: parseFloat(getComputedStyle(q('.big-score')).fontSize) }; });
+      await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(250);
+      const wideAgain = await ev(() => { const big = document.querySelector('.big-score'), px = parseFloat(getComputedStyle(big).fontSize); document.getElementById('wide-test').remove(); UI.fitLines(); const plain = { px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize }; Main.quitToMenu(); return { px, plain }; });
+      for (const x of out.flat()) ok(x.bigLines === 1 && x.pbLines === 1 && x.bigIn && x.pbIn && !x.meet && x.px >= 8 && x.restart, 'one line each, inside their boxes, clear of each other, Restart on the first screen: ' + JSON.stringify(x));
+      ok(out.flat().some((x) => x.fitted), 'the wider font was measured and brought down somewhere (not left to the style sheet): ' + JSON.stringify(out.flat().map((x) => [x.w, x.tag, x.px, x.fitted])));
+      ok(narrow.in && narrow.lines === 1 && narrow.clear, 'still one line inside its box after the window narrowed to 360 px: ' + JSON.stringify(narrow));
+      ok(wideAgain.px > narrow.px, 'and larger again once the window is wide again: ' + wideAgain.px + ' > ' + narrow.px);
+      ok(!wideAgain.plain.fitted && wideAgain.plain.px >= wideAgain.px, 'in the font the sizes were made for nothing is brought down at 1280 px: ' + JSON.stringify(wideAgain.plain));
+    } finally { await ev(() => { const st = document.getElementById('wide-test'); if (st) st.remove(); if (Main.state !== 'menu') Main.quitToMenu(); }); await page.setViewportSize(vp); await page.waitForTimeout(200); }
+  });
+
   await t('2.1.5 shards count as collected: a run\'s own shards pay for its revive; banked at the run\'s end less what was spent; given up when the run is left', async () => {
     const r = await ev(async () => { Save.data.settings.unranked = false; Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {}, q = (s) => document.querySelector(s);
       const crash = (wallet, shards) => { Save.data.wallet.shards = wallet; Save.data.wallet.spent = 0; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.shards = shards; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };

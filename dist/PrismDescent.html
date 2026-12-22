@@ -239,7 +239,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 
 /* results */
 .results { width: min(560px, 100%); margin: auto; }
-.big-score { font-size: min(calc(64px * var(--fs)), 14vw); /* an 8-digit score with large text fits a phone's width */ overflow-wrap: anywhere; font-weight: 900; line-height: 1; color: var(--accent); }
+/* the final score is one line, sized to the row it is in: from its character count here (--n, about 0.64 em a character
+   in an average heavy font; older browsers without container units keep the first size), and measured by UI.fitLines
+   where the device's font is wider (wide-font pass, 2.1.7: an 8-digit score broke in two on tablets and desktops) */
+.big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px)); font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px), max(10px, calc(100cqw / (var(--n, 6) * 0.64)))); white-space: nowrap; font-weight: 900; line-height: 1; color: var(--accent); }
 .newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #0b0816); font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
@@ -378,7 +381,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 560px), (max-height: 500px) { #toasts.below-hud .toast:not(:last-child) { display: none; } }
 /* short landscape phones: a wider results panel keeps its six stat columns readable; the studio title fits beside its buttons */
 /* a short landscape view: a smaller score, so Retry stays on screen with large text and a new-best tag (seen on CI) */
-@media (max-height: 460px) { .results .big-score { font-size: min(calc(64px * var(--fs)), 14vw, 14vh); } .results h2 { font-size: min(calc(28px * var(--fs)), 9vh); } .res-main .btn.big { font-size: min(calc(20px * var(--fs)), 6vh); padding: 8px 18px; } .results > .row { margin-top: 4px !important; margin-bottom: 4px !important; } }
+@media (max-height: 460px) { .results .big-score { --bs-h: 14vh; } .results h2 { font-size: min(calc(28px * var(--fs)), 9vh); } .res-main .btn.big { font-size: min(calc(20px * var(--fs)), 6vh); padding: 8px 18px; } .results > .row { margin-top: 4px !important; margin-bottom: 4px !important; } }
 @media (max-height: 460px) { .results { width: min(760px, 100%); } .studio .head h2 { font-size: 20px; } }
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
@@ -407,11 +410,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .board-table tr.gap td { opacity: .6; padding: 0 8px; text-align: center; }
 .board-table .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .results.with-online { width: min(1040px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; align-items: start; }
-.res-scores { display: flex; align-items: stretch; gap: 12px; margin: 10px 0 6px; flex-wrap: wrap; }
+.res-scores { display: flex; align-items: stretch; gap: 12px; margin: 10px 0 6px; flex-wrap: wrap; container-type: inline-size; }
 .res-final { display: grid; gap: 4px; flex: 1 1 auto; }
 .res-final .lab, .res-pbbox .lab { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
 .res-pbbox { display: grid; align-content: center; gap: 2px; padding: 8px 14px; border-radius: 12px; background: #0003; min-width: 120px; }
-.res-pbbox b { font-size: calc(24px * var(--fs)); }
+.res-pbbox b { font-size: calc(24px * var(--fs)); white-space: nowrap; }
 .res-pbbox.new { box-shadow: inset 0 0 0 2px var(--accent); }
 .res-online { background: #0003; border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
@@ -439,11 +442,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   .res-final .lab, .res-pbbox .small { display: none; }
   .res-scores { flex-wrap: nowrap; margin: 6px 0 2px; gap: 8px; }
   /* the personal best keeps its own width and stays on one line; the big score shrinks to the room left beside it (owner's phone, 2.1.6: "11,05 / 4") */
-  .res-pbbox { padding: 4px 10px; min-width: 0; flex: none; }
+  .res-pbbox { padding: 4px 10px; min-width: 0; flex: none; max-width: 55%; } /* (a long best never takes the score's room: UI.fitLines brings its number down to this) */
   .res-pbbox .lab-long { display: none; } /* "Best": the box only as wide as its number, the score beside it larger */
   .res-pbbox .lab, .res-pbbox b { white-space: nowrap; }
   .res-final { flex: 1 1 0; container-type: inline-size; }
-  .results .res-final .big-score { font-size: min(calc(64px * var(--fs)), 14vw, calc(100cqw / (var(--n, 6) * 0.64))); overflow-wrap: normal; white-space: nowrap; }
   .res-pbbox .lab { font-size: 10px; }
   .res-pbbox b { font-size: calc(16px * var(--fs)); }
 }
@@ -6589,6 +6591,7 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
+    window.addEventListener('resize', () => UI.fitLines());
     // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -6603,6 +6606,18 @@ const UI = {
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
     // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
     window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
+  },
+  // a line marked data-fit stays whole in the room its parent gives it, whatever font the device draws it in. The style
+  // sheet sizes it from its character count for an average font; the first fonts of the stack are not on every device,
+  // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
+  fitLines(root) {
+    const ns = [...(root || UI.root || document).querySelectorAll('[data-fit]')];
+    for (const n of ns) n.style.fontSize = ''; // every box at its own width first: one line's fit never moves another's room
+    for (const n of ns) {
+      const box = n.parentElement, cs = getComputedStyle(box), room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const rg = document.createRange(); rg.selectNodeContents(n); const w = rg.getBoundingClientRect().width;
+      if (room > 0 && w > room + 0.5) n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
+    }
   },
   // ---------------------------------------------------------------- screen management
   show(name, data) {
@@ -6625,6 +6640,7 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
+    UI.fitLines(node);
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
@@ -7915,8 +7931,8 @@ const SCREENS = {
     const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
       el('div', { class: 'res-scores' },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', 'data-fit': '', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       el('div', { class: 'row res-main' },

@@ -16,6 +16,13 @@ const OUT = path.join(__dirname, 'out', 'layout');
 const SHOTS = !!process.env.SHOTS;
 if (SHOTS) fs.mkdirSync(OUT, { recursive: true });
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+// FONT: a font-family list to render the game in instead of its own stack, e.g. FONT='"DejaVu Sans"'. The game's stack
+// starts with Avenir Next (iPhone, Mac) and Segoe UI (Windows). Neither is on the test machines, which draw the game
+// in a fallback (measured in the development container: Inter, heavy digits 0.646 em wide). The owner's phone showed a
+// number wrapped that the emulated phone kept whole (2.1.6: the personal best read "11,05 / 4"), so the suite can be
+// run again in a wider font: DejaVu Sans Bold digits measure 0.696 em and its words about 12 % more than Inter's.
+// The run stops if the font is not installed (it would silently test the fallback again). See TESTING.md.
+const FONT = process.env.FONT || '';
 
 // iPhone-like sizes (CSS px) with their safe areas; landscape puts the notch at the side
 const PHONES = [[375, 667, 20, 0], [390, 844, 47, 34], [393, 852, 59, 34], [402, 874, 62, 34], [430, 932, 59, 34], [320, 568, 20, 0]];
@@ -170,6 +177,14 @@ function audit(o) {
   if (o.maxInline != null) { const n = document.querySelectorAll('#ui .inline-toasts .toast').length; if (n > o.maxInline) probs.push(`${n} notifications carried into this screen`); }
   if (o.toasts) { const n = document.querySelectorAll('#toasts .toast, #ui .inline-toasts .toast').length; if (n < o.toasts) probs.push(`only ${n} of ${o.toasts} notifications left after the screen was shown again`); }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
+  // 6b. a number is never broken across lines (owner's phone, 2.1.6: "11,05 / 4"): any text that is only a number
+  //     (digits with separators, a sign or the shard mark) sits on one line
+  { const ns = o.hud ? document.getElementById('app') : scope, w = ns ? document.createTreeWalker(ns, NodeFilter.SHOW_TEXT) : null, hit = new Set();
+    while (w && w.nextNode()) { const t = w.currentNode, s = t.textContent.trim(), p = t.parentElement;
+      if (!/^[+\u2212\u25C6 -]*\d[\d,.:]*\d$/.test(s) || !p || !shown(p) || p.closest('#debug, textarea, input, select')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(t);
+      const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+      if (tops.size > 1 && !hit.has(s)) { hit.add(s); probs.push(`number broken across ${tops.size} lines: "${s}" in ${name(p)}`); } } }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
     const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });
@@ -180,6 +195,19 @@ function audit(o) {
 
 (async () => {
   const browser = await chromium.launch();
+  if (FONT) { // every page of this run renders in FONT (set on :root before the game's own scripts run)
+    const nc = browser.newContext.bind(browser);
+    browser.newContext = async (opt) => { const c = await nc(opt); await c.addInitScript((font) => {
+      const add = () => { const st = document.createElement('style'); st.id = 'test-font'; st.textContent = ':root{--font:' + font + ',sans-serif !important}'; (document.head || document.documentElement).appendChild(st); };
+      if (document.documentElement) add(); else new MutationObserver((m, ob) => { if (document.documentElement) { ob.disconnect(); add(); } }).observe(document, { childList: true });
+    }, FONT); return c; };
+    { // the font must really be there: a missing one falls back silently and the run would prove nothing
+      const c = await nc(); const pg = await c.newPage(); await pg.setContent('<span id="a" style="font:100px monospace">0123456789</span><br><span id="b" style="font:100px serif">0123456789</span>');
+      const same = await pg.evaluate((font) => ['a', 'b'].every((id) => { const e = document.getElementById(id), w0 = e.getBoundingClientRect().width; e.style.fontFamily = font + ',' + getComputedStyle(e).fontFamily; return Math.abs(e.getBoundingClientRect().width - w0) < 0.01; }), FONT);
+      await c.close(); if (same) { console.log('layout: the font ' + FONT + ' is not installed here: nothing was tested'); await browser.close(); process.exit(2); }
+    }
+    console.log('layout: rendering in ' + FONT);
+  }
   const t0 = Date.now();
   for (const V of VIEWS) {
     if (ONLY && !ONLY.test(V.name)) continue;
@@ -274,6 +302,9 @@ function audit(o) {
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
       Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    // a short first score with large text: the figure keeps to its share of a low screen and Restart stays on the first
+    // screen (2.1.6 let it grow to 14 % of the width on a sideways phone: no check had a short score at this text size)
+    await check('results-short-text150', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('finish'); UI.show('results', { run, sum: { score: 1914, newBest: true, prevBest: 0, dist: 1114, time: 75, maxSpeed: 40, xp: 120, level: 3, levelUp: false, nearMisses: 2, perfects: 1, shards: 12, bestCombo: 3, last: null } });"), { keys: true, screen: 'results' });
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
