@@ -21,9 +21,9 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     const rng = RNG(tag); Main.startRun(mode, { instant: true }); const run = Main.run; let on = true;
     Input.steer = () => on ? clamp(Bot.steer(run.st, run.P, true) + (rng.next() - 0.5) * 0.3, -1, 1) : 1;
     for (let f = 0; f < 900 && !run.over; f++) { Main.paused = false; if (Bot.wantJump(run.st, run.P)) Main.onAction('jump'); Main.update(1 / 60); }
-    on = false; for (let f = 0; f < 1200 && !run.over; f++) { Main.paused = false; Main.update(1 / 60); }
+    on = false; let offered = 0; for (let f = 0; f < 1200 && !run.over; f++) { Main.paused = false; if (Main.state === 'revive') { offered++; Main.declineRevive(); continue; } Main.update(1 / 60); } // the revive offer (2.1.2: shown whenever a revive is left) is answered No thanks
     Render.frame = rf; Main.autoPause = ap; Input.steer = isr;
-    const at = { screen: UI.current, restart: !!document.querySelector('#res-retry'), menu: !!document.querySelector('#res-menu'), online: !!document.querySelector('#ui .res-online') };
+    const at = { offered, screen: UI.current, restart: !!document.querySelector('#res-retry'), menu: !!document.querySelector('#res-menu'), online: !!document.querySelector('#ui .res-online') };
     for (let i = 0; i < 200 && /Loading/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
     return Object.assign(at, { score: Main.lastSummary.score, text: (document.querySelector('#ui .res-online') || {}).textContent, pb: (document.querySelector('#ui .res-pbbox') || {}).textContent });
   }, [mode, tag]);
@@ -44,7 +44,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else fail++; conso
     await p.evaluate(() => UI.show('menu'));
     // Classic run as a guest
     const r1 = await play(p, 'classic', 'pub-a');
-    ok(r1.screen === 'results' && r1.restart && r1.menu && r1.online && /Personal best/.test(r1.pb) && /Sign in \/ Create account/.test(r1.text), 'guest Classic results: score ' + r1.score + ', personal best, Restart, Main menu, sign-in offer: ' + r1.text.slice(0, 260));
+    ok(r1.offered === 1 && r1.screen === 'results' && r1.restart && r1.menu && r1.online && /Personal best/.test(r1.pb) && /Sign in \/ Create account/.test(r1.text), 'guest Classic: revive offer shown and declined, then results: score ' + r1.score + ', personal best, Restart, Main menu, sign-in offer: ' + r1.text.slice(0, 260));
     // create an account from the results
     const c = await p.evaluate(async ([u, pw]) => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

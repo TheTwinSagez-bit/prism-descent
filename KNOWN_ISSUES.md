@@ -20,6 +20,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
 - Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.
 - No ad network is connected: the ad-revive button and phone banners appear only once a portal build passes in a provider (`Ads.use`). Nothing about ads is shown or loaded now.
+- The revive offer shows after every crash while a revive is left (2.1.2), also when the wallet cannot pay; a new player starts with 0 shards and must collect them first.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
 - A revive goes back to the last safe spot (typically 10–90 m behind the crash). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).
