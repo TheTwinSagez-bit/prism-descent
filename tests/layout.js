@@ -299,12 +299,15 @@ function audit(o) {
     await check('toast-menu', new Function("Main.quitToMenu();" + toastJs.replace(/UI\._pop0\([^)]*\); /g, '')), { keys: true });
     await check('toast-menu-reshow', new Function("Main.quitToMenu();" + toastJs.replace(/UI\._pop0\([^)]*\); /g, '') + " UI.show('menu');"), { keys: true, toasts: 3 });
     await page.evaluate(() => document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()));
+    // large text again for the three checks below: 'toast-pops-busy' above resets both scales through hudRun, so from
+    // v1.12.57 to 2.1.6 the checks named text150 ran at 100 % (found in 2.1.7 when a new check could not fail)
+    await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1.6; Save.data.settings.access.textSize = 1.5; Main.applySettings(); });
     await check('menu-text150', () => { Main.quitToMenu(); UI.show('menu'); }, { keys: true });
     await check('practice-results-text150', () => { Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60);
       Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; Main.endRun('finish'); }, { keys: true, screen: 'results' });
     // a short first score with large text: the figure keeps to its share of a low screen and Restart stays on the first
     // screen (2.1.6 let it grow to 14 % of the width on a sideways phone: no check had a short score at this text size)
-    await check('results-short-text150', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('finish'); UI.show('results', { run, sum: { score: 1914, newBest: true, prevBest: 0, dist: 1114, time: 75, maxSpeed: 40, xp: 120, level: 3, levelUp: false, nearMisses: 2, perfects: 1, shards: 12, bestCombo: 3, last: null } });"), { keys: true, screen: 'results' });
+    await check('results-short-text150', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('finish'); UI.show('results', { run, sum: { score: 1914, newBest: true, prevBest: 0, dist: 1114, time: 75, maxSpeed: 40, xp: 120, level: 3, levelUp: false, nearMisses: 2, perfects: 1, shards: 12, bestCombo: 3, last: { score: 1234 } } });"), { keys: true, screen: 'results' });
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
