@@ -4,6 +4,18 @@ Ordered by value to players ÷ cost. Items move to a release in ROADMAP.md when 
 
 Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio · **[U]** UI/UX · **[P]** performance · **[Q]** QA/tooling · effort S/M/L.
 
+## Now (after 2.1.7, 2026-12-24)
+
+Ordered by value to players ÷ cost. The measured defects behind item 3 are in KNOWN_ISSUES, "From the reviews of 2.1.7".
+
+| # | Item | Why | Effort |
+|---|---|---|---|
+| 1 | **Owner:** choose an ad network (CrazyGames or Poki) and create the account | The ad button on the revive offer, the phone banners and the reward adapter are built and tested with stand-in providers; without an account nothing is shown | then S |
+| 2 | **Owner:** look at the menu, the results and "Keep going?" on the real iPhone | Phones are only emulated here | — |
+| 3 | [U] The P4 list from the reviews (rainbow accent in high contrast, notices over a heading, units in result tiles) | Small, no game logic | S |
+| 4 | [U] Photo mode: pause, free orbit, hide the HUD, screenshot | Themes and cosmetics are the game's identity; a screenshot today shows the chase camera's view only | M |
+| 5 | [G] Branching routes revealed by jumps | More to decide on a course; needs generator, reachability and verifier work | L |
+
 ## Refinement directive (from v1.13.3) — gameplay review of an iPhone Classic run
 
 Source: the owner's written gameplay review (based on footage of their iPhone play; the footage itself was not available here) and the owner's refinement directive. Ranked scores, course generation, physics, replays and the online leaderboard (still off) must not change; every item below is presentation-only unless it says otherwise.
@@ -81,17 +93,17 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 | [V] Replace the coarse tunnel-roof dither fade with a smoother see-through (blue-noise dither or alpha) | Screenshot review: reads as noise | S — reassessed 2026-12-18: the fade already uses interleaved-gradient noise; at six autopilot tunnel entries (phone 390×844 @2×, desktop 1280×720, High) the faded pieces were not visible as noise, and an outline-only variant looked identical in the same frames, so it was not kept. Needs a real-device look at a manual tunnel entry before more work |
 
 ## Later (v1.6 – v2.0)
-- [C] More modes: Checkpoint Challenge, Weekly seed (Rooftop, No-Jump and Precision shipped in 1.7.0).
+- [C] More modes: Checkpoint Challenge (Rooftop, No-Jump and Precision shipped in 1.7.0, the Weekly Challenge in 1.12.0).
 - [G] Grind rails (a rideable thin rail with balance steering); wall-ride banks.
 - [G] Secret / branching routes revealed by jumps; vertical transitions between levels.
 - [U] "Obstacles avoided" statistic (needs an engine hook; near misses already cover close passes).
 - [V] Photo mode (pause, free orbit, hide HUD, screenshot) and a cinematic replay of the last run.
-- [A] Tunnel ambience, wind rising with speed, layered music intensity driven by speed and combo.
-- [Q] Replay-based regression tests (record → replay → identical result).
+- ✅ [A] Tunnel ambience, wind rising with speed, music that follows speed and skill chains (tempo and harmony).
+- ✅ [Q] Replay-based regression tests (record → replay → identical result): `tests/replay.js`, 1.10.0.
 - [G] Course editor beyond rules: hand-placed segment sequences (shareable course codes for rules shipped in 1.9.0).
 - [G] v2.0 candidates: gravity flips or loops (track-space engine change), dynamic weather (rain streaks and fog), destructible obstacles.
 
 ## Ideas pool (unranked)
 - Accessibility: one-switch mode (auto-steer, jump only); colour-blind hazard patterns per type.
-- Haptics on mobile (vibration on land and crash, behind a setting).
-- Speed-based dynamic FOV and preview distance on low-end presets (audit P2: Ultra Low shows < 0.8 s of track at top speed).
+- ✅ Haptics on mobile (vibration on land and crash, behind a setting): 1.11.0.
+- ✅ Speed-based preview distance on low-end presets (at least 1.2 s of track on every preset): 1.11.0.

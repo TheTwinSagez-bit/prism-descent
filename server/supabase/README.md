@@ -24,6 +24,11 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 2.1.7 (2026-12-24)
+- `submit-run` deployed as version 4 and `submit-daily` as version 6, `verify_jwt` on (new `SIM_REV` `d0c39f4f92d3ebb0`: safe spots, and the place and speed of a revive). Their entry files import `game.mjs` and `serve.ts` from this repository on GitHub, pinned to the 2.1.7 commit `fb04c22c0f3ce99cf986446b4ecca4bdae1196da`; `game.mjs` (sha256 `f3a19959b643610b3992c725c8cad3e7ce0bc8d4a90e4aef2457f25605b35676`), `serve.ts` and `handler.mjs` there were checked byte-identical to the build. `serve.ts` and `handler.mjs` have not changed since 2.1.0.
+- `create-account`, `delete-account` and the database are unchanged.
+- `tools/live-check.js` passed 56/56 after deployment.
+
 ### 2.1.0 (2026-12-21)
 - Migration `unranked_boards` applied (`mode_scores_board_check` now also allows the `u-` boards).
 - `submit-run` deployed as version 3 and `submit-daily` as version 5, `verify_jwt` on. Both import `game.mjs` pinned to the 2.1.0 commit `a790cc6f20e3a71186a8e7c2ab9a93b6b24ff9d5` (sha256 `76168866da85ad7f677a954987d5f2dc249242963a4d6e85e79bc70f25e85d5a`, checked byte-identical to the build), plus the current `_shared/serve.ts` and `_shared/handler.mjs` (both checked byte-identical at that commit).

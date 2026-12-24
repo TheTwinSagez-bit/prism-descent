@@ -4,6 +4,13 @@ Target: a steady 60 fps on low-end Chromebooks with the Automatic preset, and no
 
 **Honesty note:** no measurement here comes from a physical Chromebook or phone. All numbers are from headless Chromium using SwiftShader, a software GPU running in a container. JS times are meaningful for comparison. GPU-side "frame" times under SwiftShader are CPU-emulated and wildly pessimistic for real GPUs, so treat them as relative only. Real-hardware checks are listed in DEVELOPMENT.md → *Needs real hardware*.
 
+## v2.1.7 check
+Interleaved A/B (`tests/abbench.js`, SwiftShader, 1280×720, Medium, `Main.update` per frame including the drawing calls; medians of 12 rounds of 600 frames per build), old / new:
+- against 2.1.6: 17.90 / 17.64 ms, ratio 0.985;
+- against 2.0.0: 18.64 / 19.49 ms, ratio 1.046 (the two page slots alone differ by 7 to 9 %).
+
+Text that is brought down to its box (`UI.fitLines`, `UI.fitWords`) is measured when a screen opens, when the window changes size and when the text size setting is moved, never per frame. One call takes 0.3 ms on Statistics with nothing to bring down, 6.6 ms with 38 values brought down (36 ms with the processor slowed six times), and at most 4.5 ms on Achievements with all 71 unlocked.
+
 ## v1.15.0 check (mid-ground towers)
 Interleaved A/B (`tests/abbench.js`, SwiftShader, 1280×720, Medium, `Main.update` per frame) against v1.14.1: B/A **1.027**; after the pass CB fixes (track generated 320 m further ahead while towers are on, sight check), **1.037**. The first version, with lit windows on the towers, measured 1.055 / 1.062 / 1.062 and was changed before release. Tower placement JS: about 0.008 ms per frame (measured in-page). About 10 towers are drawn at a time; one extra draw call. Software rendering only: no real-device frame rate is claimed. Pass CE spread the tower sight check over frames (a budget of 160 checks per frame): a desktop Node cost probe of the tower code measured p99 0.51–0.78 ms → 0.25–0.32 ms per frame and the first frame of a run 1.7–8.4 ms → 0.3–2.4 ms (not measured on a phone).
 

@@ -53,3 +53,7 @@ The table above stops at 1.16.0. From 1.16.1 to 1.17.10 the per-release results 
 ## 2.1.0 (2026-12-21)
 
 Release commit `a790cc6`, run from a fresh clone with `bash tests/run-all.sh` (Deno included): unit 85/85, touch simulation 6/6, finger gestures 11/11, replay 56/56, score 57/57, server verifier 61/61, online mock 65/65, online client 132/132, two-tab races 25/25, Supabase package 43/43, Supabase SQL 65/65, browser E2E 136/136, layout 734/734, deployment 12/12, and reachability, tunnels and stress with 0 failures. CI 4/4 green. Public check 13/13; live check 56/56.
+
+## 2.1.7 (2026-12-24)
+
+Release commit `fb04c22`. Full suite from fresh clones: the 14 logic suites all pass (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, supabase 43, SQL 65), browser 11 + 147, layout 990 in the game's font and 990 in DejaVu Sans, 11 single tests; 96 runs played in the real page with 189 revives re-played by the server's bundle to the same score. CI six jobs green on the branch and on main. Public check 13/13; live check 56/56. Forced revives on every safe spot the game can pick, nine modes, three speeds: 0 crashed again within 6 s (2.1.6: 233 of 34,748 at the speed of a first revive, 738 at that of a third). Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.
