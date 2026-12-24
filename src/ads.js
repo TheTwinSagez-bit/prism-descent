@@ -47,7 +47,7 @@ const Ads = {
   async rewarded(placement) {
     if (!Ads.canReward()) return false;
     const au = Save.data.settings.audio, was = au.muted;
-    if (!was) { au.muted = true; Sound.apply(au); } // not saved: only for the length of the ad
+    if (!was) { au.muted = true; Save.heldMute = true; Sound.apply(au); } // not saved: only for the length of the ad (Save.heldMute keeps it out of every write, 2.1.7)
     const p = Ads.provider;
     let timer;
     try {
@@ -58,7 +58,7 @@ const Ads = {
     finally {
       clearTimeout(timer);
       if (Ads.provider === p) Ads.cancelReward();
-      if (!was) { au.muted = false; Sound.apply(au); }
+      if (!was) { au.muted = false; Save.heldMute = false; Sound.apply(au); }
     }
   },
   // phones and small tablets (the owner's choice: banners at the top and bottom of the mobile screen)

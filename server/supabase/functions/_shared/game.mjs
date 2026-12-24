@@ -777,11 +777,20 @@ const Save = {
     try { Save.data = Save.validate(o); } catch (e) { Log.err(e, 'save.validate'); Save.backup(raw); Save.status = 'recovered'; Save.data = Save.validate({}); }
     return Save.data;
   },
+  // The sound is switched off for the length of a rewarded ad (Ads.rewarded sets `heldMute` with it). That is not the
+  // player's setting: it is stored and exported as "not muted". (A page closed during the ad saved the game muted, and it
+  // came back silent: found by the review of the 2.1.7 work, where closing the page during an ad started to save the run.)
+  heldMute: false,
+  _asStored(fn) {
+    const au = Save.heldMute && Save.data && Save.data.settings && Save.data.settings.audio, flip = !!au && au.muted === true;
+    if (flip) au.muted = false;
+    try { return fn(); } finally { if (flip) au.muted = true; }
+  },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
   write() {
     clearTimeout(Save._timer); Save._timer = null;
     if (!Save.data) return true;
-    const ok = Store.set(SAVE_KEY, Save.data);
+    const ok = Save._asStored(() => Store.set(SAVE_KEY, Save.data));
     if (!ok && Store.ok && !Save._warned && typeof UI !== 'undefined' && UI.toast) {
       Save._warned = true; Save.status = 'full';
       UI.toast('Export your save from Settings → Data to keep it.', "Progress can't be saved (storage full)");
@@ -792,7 +801,7 @@ const Save = {
   flush() { if (Save._timer) Save.write(); },
   // debounced save
   touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
-  exportText() { return JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data }); },
+  exportText() { return Save._asStored(() => JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data })); },
   importText(text) {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
@@ -2788,7 +2797,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '7f9090b51e48244e';
+;const SIM_REV = 'bc4016264e3290e0';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;

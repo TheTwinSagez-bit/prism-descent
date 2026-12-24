@@ -33,13 +33,11 @@ const Main = {
     });
     // a run waiting on the revive offer is not finished yet: when the page goes away (closed, reloaded, or hidden for 30 s,
     // after which a phone may discard it) it goes on to its results, so the run is recorded (pass 2.1.2-B1)
-    document.addEventListener('visibilitychange', () => {
-      clearTimeout(Main._hideT); Main._hideT = null;
-      if (document.hidden && Main.state === 'revive') Main._hideT = setTimeout(() => { if (document.hidden) Main.declineRevive(); }, 30000);
-    });
-    // (also while a rewarded ad is playing: its answer will not come any more, and the run stayed unrecorded with its shards
-    // lost; an answer that does come later is ignored, as the offer is over. Review 2.1.6-A5)
-    window.addEventListener('pagehide', () => { Main.reviveBusy = false; Main.declineRevive(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
+    // (2.1.7: the second of the crash animation counts as well. A page closed right at the crash lost the run, its record
+    // and its shards. And while a rewarded ad is playing: its answer will not come any more; one that does come later is
+    // ignored, as the offer is over. Review 2.1.6-A5)
+    document.addEventListener('visibilitychange', () => Main.armHidden());
+    window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
@@ -338,17 +336,35 @@ const Main = {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy) return;
     run.noRevive = true; Main.endRun(run.st.cause);
   },
+  // A crashed run that is not finished yet (in its crash animation, or waiting on the offer) goes on to its results, so it
+  // is recorded. `closing`: the page is going away, so a rewarded ad that is playing will not answer any more either.
+  finishDead(closing) {
+    const run = Main.run; if (!run || run.over) return;
+    if (Main.state === 'dying') { run.noRevive = true; Main.endRun(run.st.cause); }
+    else if (Main.state === 'revive') { if (closing) Main.reviveBusy = false; Main.declineRevive(); }
+  },
+  // hidden for 30 s with such a run (a phone may discard a hidden page): the same. Asked again when an ad fails while hidden
+  armHidden() {
+    clearTimeout(Main._hideT); Main._hideT = null;
+    if (document.hidden && (Main.state === 'revive' || Main.state === 'dying')) Main._hideT = setTimeout(() => { Main._hideT = null; if (document.hidden) Main.finishDead(false); }, 30000);
+  },
   // how: 'shards' | 'ad'. Returns true once the run goes on
   async revive(how) {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
     if (Main.graphicsLost()) return false;
     if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
     else if (how === 'ad') {
-      Main.reviveBusy = true; UI.show('revive', { run });
+      // one ad at a time: an ad that has not answered yet (its run was ended when the page was hidden, and the page came
+      // back) would, with its late answer, unlock the offer under a second ad and switch the sound back on during it
+      if (Main._adRun) return false;
+      Main.reviveBusy = true; Main._adRun = run; UI.show('revive', { run });
       let ok = false; try { ok = await Ads.rewarded('revive'); } catch (e) { ok = false; }
-      Main.reviveBusy = false;
-      if (Main.run !== run || Main.state !== 'revive') return false; // restarted or left meanwhile
-      if (!ok) { UI.show('revive', { run }); UI.toast('The ad did not finish, so there is no revive this time.'); return false; }
+      Main._adRun = null; Main.reviveBusy = false;
+      if (Main.run !== run || Main.state !== 'revive') { // restarted or left meanwhile; an offer that is up now gets its ad button back
+        if (Main.state === 'revive' && Main.run && UI.current === 'revive' && !UI.modal) UI.show('revive', { run: Main.run });
+        return false;
+      }
+      if (!ok) { UI.show('revive', { run }); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
     } else return false;
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
     RunRec.revive(run); RunSim.revive(run);

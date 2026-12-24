@@ -1256,7 +1256,8 @@ const SCREENS = {
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
     const run = d.run, cost = Progress.reviveCost(run), have = Progress.have(run), afford = have >= cost, mine = Math.max(0, Math.min(have, Progress.pending(run)));
-    const ad = typeof Ads !== 'undefined' && Ads.canReward(), busy = !!Main.reviveBusy;
+    // (no ad button while an earlier run's ad has not answered yet: Main.revive takes one ad at a time, 2.1.7)
+    const ad = typeof Ads !== 'undefined' && Ads.canReward() && (!Main._adRun || Main._adRun === run), busy = !!Main.reviveBusy;
     const left = run.reviveMax - run.revives;
     const cause = run.st.cause === 'fall' ? 'fall' : 'crash';
     const pips = el('span', { class: 'rv-pips', 'aria-hidden': 'true' }); for (let k = 0; k < run.reviveMax; k++) pips.append(el('i', { class: k < left ? 'on' : '' }));

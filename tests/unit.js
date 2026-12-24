@@ -1025,5 +1025,24 @@ t('2.1.7 saves: settings that are no object and a version that is no number are 
   ok(d.daily.date === '2026-12-24' && d.daily.best === 4321.5 && d.daily.attempts === 3 && d.daily.history['2026-12-24'] === 4321.5, 'a sound Daily entry is kept as it is: ' + JSON.stringify(d.daily));
 });
 
+// 2.1.7 (review of the 2.1.7 work): the sound is off for the length of a rewarded ad; a write or an export made meanwhile
+// stored "muted", and a page closed during the ad came back silent
+t('2.1.7 saves: a mute that is only held for an ad is stored and exported as "not muted", and stays on in memory', () => {
+  const prev = G.Save.data, D = G.Save.validate({}); G.Save.data = D;
+  try {
+    const exp = () => JSON.parse(G.Save.exportText()).save.settings.audio.muted;
+    D.settings.audio.muted = true; G.Save.heldMute = true;
+    ok(exp() === false && D.settings.audio.muted === true, 'held: exported as not muted, still muted in memory');
+    G.Save.write(); ok(JSON.parse(G.Store.mem['prism-descent-save']).settings.audio.muted === false && D.settings.audio.muted === true, 'held: stored as not muted, still muted in memory');
+    let threw = false; try { G.Save._asStored(() => { throw new Error('x'); }); } catch (e) { threw = true; }
+    ok(threw && D.settings.audio.muted === true, 'a failing write puts the held mute back');
+    G.Save.heldMute = false;
+    ok(exp() === true, 'not held: the player\'s own mute is exported');
+    G.Save.write(); ok(JSON.parse(G.Store.mem['prism-descent-save']).settings.audio.muted === true, 'not held: the player\'s own mute is stored');
+    D.settings.audio.muted = false; G.Save.heldMute = true;
+    ok(exp() === false && D.settings.audio.muted === false, 'held with the sound on: nothing changes');
+  } finally { G.Save.heldMute = false; G.Save.data = prev; }
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

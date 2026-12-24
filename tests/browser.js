@@ -4039,15 +4039,86 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
       run.shards = 7; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
       const o = { offer: Main.state, canAd: Ads.canReward() };
-      const going = Main.revive('ad'); await tick(); o.busy = Main.reviveBusy;
+      const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
+      const stored = () => JSON.parse(localStorage.getItem('prism-descent-save')).settings.audio.muted;
+      const going = Main.revive('ad'); await tick(); o.busy = Main.reviveBusy; o.muteDuring = [au.muted, Save.heldMute, JSON.parse(Save.exportText()).save.settings.audio.muted];
       window.dispatchEvent(new Event('pagehide')); await tick();
       o.after = [Main.state, UI.current, Save.data.stats.runs - runs0, Save.data.wallet.shards, Main.reviveBusy];
+      o.saved = [JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs - runs0, stored(), au.muted];
       answer(true); o.revived = await going; await tick();
-      o.late = [Main.state, UI.current, run.revives || 0, Save.data.wallet.shards];
-      Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+      o.late = [Main.state, UI.current, run.revives || 0, Save.data.wallet.shards, au.muted, Save.heldMute];
+      au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
     ok(r.offer === 'revive' && r.canAd && r.busy === true, 'the offer is up and the ad is playing: ' + JSON.stringify(r));
+    ok(r.muteDuring[0] === true && r.muteDuring[1] === true && r.muteDuring[2] === false, 'the sound is off for the ad, and an export made meanwhile says "not muted": ' + JSON.stringify(r.muteDuring));
     ok(r.after[0] === 'over' && r.after[1] === 'results' && r.after[2] === 1 && r.after[3] === 7 && r.after[4] === false, 'the run is recorded and its shards are in the wallet: ' + JSON.stringify(r.after));
-    ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7, 'the ad\'s late answer revives nothing: ' + JSON.stringify(r.late));
+    ok(r.saved[0] === 1 && r.saved[1] === false && r.saved[2] === true, 'the save written as the page closes has the run and is NOT muted (the sound stays off here while the ad may still play): ' + JSON.stringify(r.saved));
+    ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7 && r.late[4] === false && r.late[5] === false, 'the ad\'s late answer revives nothing and gives the sound back: ' + JSON.stringify(r.late));
+    await toMenu();
+  });
+  // review of the 2.1.7 work (reviewer 3, A2): after such a close the page can come back (the browser kept it). A second
+  // offer then took a second ad while the first had not answered; the first one's late answer unlocked the offer under
+  // the second ad (Esc ended the run during it) and switched the sound on during it
+  await t('2.1.7 one rewarded ad at a time: while an earlier ad has not answered, the next offer has no ad button and takes no ad; it is back once the first has answered', async () => {
+    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
+      const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
+      const answers = []; let calls = 0; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { calls++; answers.push(res); }) });
+      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+      const crash = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60); return run; };
+      const adBtn = () => { const b = document.querySelector('#revive-ad'); return b ? (b.disabled ? 'disabled' : 'on') : 'none'; };
+      const o = {};
+      const run1 = crash(); o.first = [Main.state, adBtn()]; const going1 = Main.revive('ad'); await tick(); o.playing = [Main.reviveBusy, adBtn(), calls];
+      window.dispatchEvent(new Event('pagehide')); await tick(); o.closed = [Main.state, run1.over];
+      const run2 = crash(); o.offer2 = [Main.state, adBtn(), Main.reviveBusy, au.muted];
+      o.second = [await Main.revive('ad'), calls, Main.reviveBusy, Main.state];
+      answers[0](true); o.r1 = await going1; await tick();
+      o.late = [run1.revives || 0, run2.revives || 0, Main.state, Main.reviveBusy, adBtn(), au.muted, Save.heldMute];
+      const going2 = Main.revive('ad'); await tick(); o.ad2 = [calls, Main.reviveBusy, au.muted, Save.heldMute];
+      answers[1](true); o.r2 = await going2; await tick();
+      o.end = [run2.revives || 0, Main.state, au.muted, Save.heldMute];
+      au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+    ok(r.first[0] === 'revive' && r.first[1] === 'on' && r.playing[0] === true && r.playing[1] === 'disabled' && r.playing[2] === 1, 'the first offer has the ad button, shown disabled while its ad plays: ' + JSON.stringify([r.first, r.playing]));
+    ok(r.closed[0] === 'over' && r.closed[1] === true, 'the page closes during the ad: the run is over: ' + JSON.stringify(r.closed));
+    ok(r.offer2[0] === 'revive' && r.offer2[1] === 'none' && r.offer2[2] === false && r.offer2[3] === true, 'the next offer has no ad button while the first ad has not answered (the sound is still off): ' + JSON.stringify(r.offer2));
+    ok(r.second[0] === false && r.second[1] === 1 && r.second[2] === false && r.second[3] === 'revive', 'asking for an ad there plays none and locks nothing: ' + JSON.stringify(r.second));
+    ok(r.r1 === false && r.late[0] === 0 && r.late[1] === 0 && r.late[2] === 'revive' && r.late[3] === false && r.late[4] === 'on' && r.late[5] === false && r.late[6] === false, 'the first ad answers late: no revive for either run, the offer stays, its ad button is back, the sound is on again: ' + JSON.stringify(r.late));
+    ok(r.ad2[0] === 2 && r.ad2[1] === true && r.ad2[2] === true && r.ad2[3] === true && r.r2 === true && r.end[0] === 1 && r.end[1] === 'countdown' && r.end[2] === false && r.end[3] === false, 'the second run then revives with an ad of its own: ' + JSON.stringify([r.ad2, r.r2, r.end]));
+    await toMenu();
+  });
+  // the second of the crash animation was not covered (known since the review of 2.1.4): a page closed right at the crash
+  // lost the run, its record and its shards. And a page hidden for 30 s then, or when an ad failed while it was hidden
+  await t('2.1.7 a page closed in the crash animation records the run; hidden for 30 s in the animation, or after an ad failed while hidden, too; a return in time changes nothing', async () => {
+    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 500;
+      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+      const storedRuns = () => JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs;
+      const dying = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+        run.shards = 5; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); Main.update(1 / 60); return run; };
+      const o = {}; let runs0 = Save.data.stats.runs, w0 = Save.data.wallet.shards;
+      let run = dying(); const s0 = Main.state; window.dispatchEvent(new Event('pagehide'));
+      o.closed = [s0, Main.state, UI.current, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0, Save.data.wallet.shards - w0];
+      // the 30 s timer is taken by hand, the page is "hidden" by an own property
+      const st0 = window.setTimeout; let held = null; window.setTimeout = (fn, ms, ...a) => (ms === 30000 ? (held = fn, -1) : st0(fn, ms, ...a));
+      const hide = (v) => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+      try {
+        runs0 = Save.data.stats.runs; run = dying(); hide(true); o.armed = [Main.state, typeof held];
+        const h1 = held; held = null; hide(false); h1(); o.back = [Main.state, run.over, held === null]; // back in time: nothing ends, nothing armed
+        hide(true); held(); o.fired = [Main.state, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0];
+        hide(false);
+        // an ad that fails while the page is hidden
+        let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
+        runs0 = Save.data.stats.runs; run = dying(); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+        const going = Main.revive('ad'); await tick(); hide(true); const h2 = held; held = null; h2(); o.busy = [Main.state, run.over, Main.reviveBusy];
+        answer(false); await going; await tick(); o.failed = [Main.state, run.over, typeof held];
+        if (held) held(); o.ended = [Main.state, run.over, Save.data.stats.runs - runs0];
+      } finally { window.setTimeout = st0; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }
+      o.hiddenAfter = document.hidden;
+      Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+    ok(r.closed[0] === 'dying' && r.closed[1] === 'over' && r.closed[2] === 'results' && r.closed[3] === true && r.closed[4] === 1 && r.closed[5] === 1 && r.closed[6] === 5, 'closed in the crash animation: the run is recorded and saved, its shards are in the wallet: ' + JSON.stringify(r.closed));
+    ok(r.armed[0] === 'dying' && r.armed[1] === 'function' && r.back[0] === 'dying' && r.back[1] === false && r.back[2] === true, 'hidden in the animation arms the 30 s; back in time, the run goes on: ' + JSON.stringify([r.armed, r.back]));
+    ok(r.fired[0] === 'over' && r.fired[1] === true && r.fired[2] === 1 && r.fired[3] === 1, 'hidden for 30 s in the animation: recorded: ' + JSON.stringify(r.fired));
+    ok(r.busy[0] === 'revive' && r.busy[1] === false && r.busy[2] === true, 'hidden for 30 s while an ad plays: the ad is waited for: ' + JSON.stringify(r.busy));
+    ok(r.failed[0] === 'revive' && r.failed[1] === false && r.failed[2] === 'function' && r.ended[0] === 'over' && r.ended[1] === true && r.ended[2] === 1, 'the ad fails while hidden: the 30 s start again, then the run is recorded: ' + JSON.stringify([r.failed, r.ended]));
+    ok(r.hiddenAfter === false, 'the page is shown again after the test');
     await toMenu();
   });
 
