@@ -1339,8 +1339,8 @@ const SCREENS = {
     const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
       el('div', { class: 'res-scores' },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
-        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab', text: 'Personal best' }), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       el('div', { class: 'row res-main' },

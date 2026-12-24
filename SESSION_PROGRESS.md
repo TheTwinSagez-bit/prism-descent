@@ -1,5 +1,13 @@
 # Session progress
 
+## In progress (2026-12-22, not released): 2.1.7 on branch `wip/v2.1.0`
+- Live and on `main`: 2.1.6 (`017782d`). Nothing in this section is published.
+- Wide-font pass: `FONT='"DejaVu Sans"' node tests/layout.js` (new option, plus a "number broken across lines" check) passed 731 of 734 checks; the 3 failures are one defect: an 8-digit final score wraps onto two lines on tablet and desktop results. Fix on the branch: the score and the best are one line each, sized by the style sheet and measured by `UI.fitLines` where the device's font is wider.
+- Regression in 2.1.6 found by comparing builds: on the smallest sideways phone (568×320) at 150 % text a short score was drawn at 14 % of the width and Restart left the first screen. Fixed on the branch; new layout check `results-short-text150`.
+- New browser test "2.1.7 results in a wider font" passes on the branch build (run with the tutorial test first). The full suite has NOT been run on the branch; the version there is still 2.1.6.
+- A review of 2.1.5 and 2.1.6 (two reviewers) and a 15-part whole-game audit were started and had not reported when this note was written: no findings are recorded yet.
+- Next: wait for CI on the branch, full suite from a fresh clone, bump to 2.1.7, CHANGELOG, publish, public and live checks, cleanup check.
+
 ## Session 2026-12-21
 
 - **Pass CU on 1.17.6: not clean.** Reviewer A: one P2 (Automatic quality fell to the lowest tier on screens that refresh at 30–45 fps) and ten P4s. Reviewer B: two P2s (another tab's account switch left the old account's best and "(you)" on screen; a stale rank could beat a fresher one), three P3s, nine P4s. All fixed as 1.17.7, which was not published on its own.
@@ -30,7 +38,9 @@
 - **2.1.4** (`81eb801`): revive screen restyle, phone menu strip, wallet on the play screen, "Since the revive". First candidate `6131a38` failed 5 of 734 layout checks (wallet against the ghost line at large HUD scale; switch text at 320 px); fixed. Fresh-clone full suite passed (browser 139, layout 734); CI 4/4 after one re-run of browser (rest) (emulated iPhone swipe-up check, a timing failure on the runner: the sphere was still in the air at the swipe). **Published** (docs `c68ff1c`): public check 13/13, live check 56/56, test accounts deleted. Next: a regression pass on 2.1.4 (2.1.3 was not reviewed).
 - Owner (real phone screenshot of the offer at 0 shards): count shards as they are collected; a run that is not finished gives them up.
 - **Regression review of 2.1.4** (two independent reviewers). Game core: no P0–P2, three P3s, two P4s. UI and layout: no P0–P1; one P2, a regression (play-screen wallet over the score on small phones at HUD scale above 100 %); P3/P4s on the offer at 150 % text, sideways phones and light themes; two older contrast faults outside the diff. Not clean.
-- **2.1.5** (`a54aea5`): shards count as collected (`Progress.pending/have`, `run.shardDebt`); the P2 and most P3/P4s fixed; the rest in KNOWN_ISSUES. Fresh-clone full suite passed (browser 140, layout 734); CI 4/4. Next: a regression pass on 2.1.5.
+- **2.1.5** (`a54aea5`): shards count as collected (`Progress.pending/have`, `run.shardDebt`); the P2 and most P3/P4s fixed; the rest in KNOWN_ISSUES. Fresh-clone full suite passed (browser 140, layout 734); CI 4/4. **Published**: public check 13/13, live check 56/56, test accounts deleted. Next: a regression pass on 2.1.5.
+- The other contributor (the owner calls them Astra; commits authored "Brian .") pushed `aada4b5` and `68f81d7` after 2.1.5: family edition, player guides, opt-in AdSense verification. Owner: their changes come first, and the home, guide and guide/play pages are liked: do not alter them while refining. Merged unchanged (`39471ee`); their tests and CI pass.
+- **2.1.6** (`017782d`): owner's phone showed the personal best cut on the results; fixed. Fresh-clone full suite passed (browser 141, layout 734); CI 4/4. **Published**: public check 13/13, live check 56/56, test accounts deleted. Next: a regression pass on 2.1.5 and 2.1.6.
 
 ## Session 2026-12-20
 - **Released 1.17.6** (`86f3dc7`): CI 4/4 green; migration `names_fold_guard` applied and `create-account` version 9 deployed (shared code imported from GitHub at `86f3dc7`, bytes checked against the build); live check 46/46; Pages serves 1.17.6; public check 13/13. Test accounts deleted; 2 player accounts remain.

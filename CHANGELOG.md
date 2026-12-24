@@ -4,6 +4,19 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+## [2.1.6] — 2026-12-22 — Personal best on one line
+
+Owner, from a real phone: on the results the personal best was cut ("11,05 / 4") and its label ran out of the box.
+
+### Fixed
+- **Results on phones**: the personal best box keeps its own width and its number stays on one line; the big score shrinks to the room left beside it (by its number of characters) and never wraps. On phones the box's label reads "Best" (screen readers still get "Personal best"), so the box is only as wide as its number.
+
+### Merged
+- The other contributor's two commits on `main` (the local-only family edition, the player guides and the opt-in AdSense site verification; hidden account links kept out of form text) are merged unchanged. Their tests (`tests/publisher.js`, `tests/rewards.js`) pass on the merged tree. The owner likes those pages: they are not altered here.
+
+### Unchanged
+- Physics, scoring, recordings and the server: SIM_REV is `df9f91a9f18ef9eb`.
+
 ## [2.1.5] — 2026-12-22 — Shards count as you collect them
 
 Owner, from a real phone: shards collected in a run were not credited until the results, so they could not pay for a revive in that run.

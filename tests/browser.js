@@ -3877,6 +3877,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.c[0] === 'playing' && r.c[1] && r.res.includes(r.want) && /Since the revive/.test(r.res), 'the results say what the revive gained (' + r.want + '): ' + JSON.stringify(r.c));
   });
 
+  await t('2.1.6 results on a phone: the personal best stays on one line inside its box and the big score shrinks beside it', async () => {
+    const vp = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 });
+    try {
+      const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const out = [];
+        for (const bon of [11000, 9999000]) { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.bonus = bon; Main.endRun('crash');
+          const q = (s) => document.querySelector(s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; }, B = q('.res-pbbox').getBoundingClientRect(), pb = q('.res-pbbox b'), big = q('.big-score');
+          out.push({ pbLines: tx(pb).getClientRects().length, pbIn: tx(pb).getBoundingClientRect().right <= B.right + 0.5 && tx(q('.res-pbbox .lab')).getBoundingClientRect().right <= B.right + 0.5, bigLines: tx(big).getClientRects().length, clear: tx(big).getBoundingClientRect().right <= B.left, pb: pb.textContent, big: big.textContent, lab: q('.res-pbbox .lab').textContent });
+          Main.quitToMenu(); }
+        return out; });
+      for (const x of r) ok(x.pbLines === 1 && x.pbIn && x.bigLines === 1 && x.clear && x.lab === 'Personal best' && x.pb === x.big, 'one line each, the best inside its box, the score clear of it: ' + JSON.stringify(x));
+    } finally { await page.setViewportSize(vp); await page.waitForTimeout(200); }
+  });
+
   await t('2.1.5 shards count as collected: a run\'s own shards pay for its revive; banked at the run\'s end less what was spent; given up when the run is left', async () => {
     const r = await ev(async () => { Save.data.settings.unranked = false; Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = {}, q = (s) => document.querySelector(s);
       const crash = (wallet, shards) => { Save.data.wallet.shards = wallet; Save.data.wallet.spent = 0; Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 240; i++) Main.update(1 / 60); run.shards = shards; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return run; };
