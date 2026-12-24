@@ -32,5 +32,9 @@ node tests/pacing.js
 node tests/camera.js
 node tests/browser.js
 node tests/layout.js
+# the same layout checks rendered in a wider font: the game's first fonts are not on every device, and sizes made for them
+# broke numbers over two lines in a wider one (2.1.6). Where the font is not installed nothing is tested, and that is said
+set +e; FONT='"DejaVu Sans"' node tests/layout.js; wide=$?; set -e
+if [ "$wide" = 2 ]; then echo "note: the layout suite in a wider font was SKIPPED (DejaVu Sans is not installed here)"; elif [ "$wide" != 0 ]; then exit "$wide"; fi
 node tests/deploy.js
 echo "all tests passed"

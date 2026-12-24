@@ -53,3 +53,22 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/layout.js
           node tests/deploy.js
+      # the reader pages with the offline version, and the opt-in reward adapter (no live ads, no network)
+      - name: Publisher pages and reward adapter
+        run: node tests/publisher.js && node tests/rewards.js
+  # the layout suite once more in a wider font: the game's first fonts are not on every device, and sizes made for them
+  # broke numbers over two lines in a wider one (2.1.6). The font is installed here: a run that tested nothing fails
+  layout-wide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Layout tests in a wider font (DejaVu Sans)
+        run: |
+          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          FONT='"DejaVu Sans"' node tests/layout.js
