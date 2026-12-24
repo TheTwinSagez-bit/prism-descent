@@ -93,6 +93,7 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu');
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     assert.equal(await page.locator('#nav-account').count(), 1);
+    assert.equal(await page.locator('.acct-chip .family-link').innerText(), 'Offline version');
     assert.equal(await page.locator('.acct-chip .family-link').getAttribute('href'), 'guide/play/');
     assert.equal(await page.locator('#menu .site-links a').count(), 5);
     assert.equal(await page.locator('#menu .site-links a').first().getAttribute('href'), 'guide/');
@@ -105,6 +106,7 @@ const server = http.createServer((req, res) => {
     }
     if (process.env.PUBLISHER_SHOTS) { await page.locator('#loading.done').waitFor({state:'attached'}); await page.waitForTimeout(450); await page.screenshot({path:'/tmp/prism-menu.png'}); }
     await page.evaluate(() => UI.show('account', {tab:'create'}));
+    assert.equal(await page.locator('.family-link').innerText(), 'Offline version');
     assert.equal(await page.locator('.family-link').getAttribute('href'), 'guide/play/');
     assert(await page.evaluate(() => document.querySelector('.family-link').getBoundingClientRect().bottom < document.querySelector('#acct-user').getBoundingClientRect().top));
     assert.equal(await page.locator('.site-links a').count(), 2);
@@ -137,8 +139,12 @@ const server = http.createServer((req, res) => {
       const keys = await caches.keys();
       return keys.some(k => k.startsWith('prism-descent-')) && keys.some(k => k.startsWith('prism-family-'));
     }));
-    assert.equal(await page.title(), 'Prism Descent Family');
-    assert.match(await page.locator('.ver').innerText(), /Family edition/);
+    const manifest = JSON.parse(read('game/guide/play/manifest.webmanifest'));
+    assert.equal(manifest.name, 'Prism Descent – Offline version');
+    assert.equal(manifest.short_name, 'Prism Offline');
+    assert.equal(await page.title(), manifest.name);
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), manifest.short_name);
+    assert.match(await page.locator('.ver').innerText(), /Offline version/);
     if (process.env.PUBLISHER_SHOTS) { await page.locator('#loading.done').waitFor({state:'attached'}); await page.waitForTimeout(450); await page.screenshot({path:'/tmp/prism-family.png'}); }
     const family = await page.evaluate(async () => {
       if (Online.enabled() || Ads.enabled() || Ads.canReward() || document.querySelector('#nav-account,#nav-online')) throw Error('Family services enabled');

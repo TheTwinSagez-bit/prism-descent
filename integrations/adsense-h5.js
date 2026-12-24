@@ -1,5 +1,5 @@
 // Optional Google Ad Placement API bridge for a separately approved H5 game.
-// This module is not included in the family, public or downloadable game. It
+// This module is not included in the offline, public or downloadable game. It
 // neither loads a Google script nor makes a request until the host opts in.
 // See https://developers.google.com/ad-placement/apis
 'use strict';

@@ -13,9 +13,9 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | How | What |
 |---|---|
 | Web | **https://thetwinsagez-bit.github.io/prism-descent/** |
-| Family edition | [Play with local saves](https://thetwinsagez-bit.github.io/prism-descent/guide/play/) · Recommended for children under 13. No accounts, public rankings or ad provider. |
+| Offline version | [Play with local saves](https://thetwinsagez-bit.github.io/prism-descent/guide/play/) · Recommended for children under 13. No accounts, public rankings or ad provider. |
 | Player guide | [Controls, combos, rooftop routes and theme design](https://thetwinsagez-bit.github.io/prism-descent/guide/) · [Help](https://thetwinsagez-bit.github.io/prism-descent/guide/support.html) · [Privacy](https://thetwinsagez-bit.github.io/prism-descent/guide/privacy.html) |
-| Offline download | **https://thetwinsagez-bit.github.io/prism-descent/dist/PrismDescent.html** (or [`dist/PrismDescent.html`](dist/PrismDescent.html) in this repo) — save it and open it; everything (game, Three.js, styles) is inside that one file |
+| Standalone download | **https://thetwinsagez-bit.github.io/prism-descent/dist/PrismDescent.html** (or [`dist/PrismDescent.html`](dist/PrismDescent.html) in this repo) — save it and open it; everything (game, Three.js, styles) is inside that one file |
 | Install | open the web version in Chrome → ⋮ menu → *Install Prism Descent* (works offline after the first visit) |
 | Local dev | open `index.html` directly from disk (`file://` works) |
 
@@ -111,9 +111,9 @@ bash tests/run-all.sh
 
 `src/*.js` are plain classic scripts sharing one global scope (no bundler, no modules, no npm runtime dependencies). `tools/build.js` inlines Three.js, the styles and every script into `index.html` and `dist/PrismDescent.html`; both are committed and CI checks they are in sync. See [DEVELOPMENT.md](DEVELOPMENT.md) and [TESTING.md](TESTING.md).
 
-### Family site and commercial release
+### Offline version and commercial release
 
-`node tools/site.js` builds the GitHub Pages site, including the guide and family edition in `_site/guide/`. `node tools/publisher.js` builds the separate family site in a new or empty `_commercial/` directory. Both builds ship without ad requests. See the [commercial launch checklist](COMMERCIAL.md) for hosting, family privacy, AdSense site verification and tests.
+`node tools/site.js` builds the GitHub Pages site, including the guide and offline version in `_site/guide/`. `node tools/publisher.js` builds a standalone site for the offline version in a new or empty `_commercial/` directory. Both builds ship without ad requests. See the [commercial launch checklist](COMMERCIAL.md) for hosting, family privacy, AdSense site verification and tests.
 
 ## Credits & licence
 
