@@ -327,7 +327,8 @@ function audit(o) {
         Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; run.bonus = 123456; run.shards = 0;
         Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60); }, { fs, shards, ad });
       await check(`revive-${what}${fs === 1 ? '' : '-text150'}`, null, { screen: 'revive', first: V.h <= 500 || fs === 1 ? '#revive .nav .btn' : null });
-      await page.evaluate(() => { Main.declineRevive(); Ads.use(null); Main.quitToMenu(); });
+      // (the run's achievement notices, which are not `UI.toast`, would float over the next screens on a computer for 4 s)
+      await page.evaluate(() => { Main.declineRevive(); Ads.use(null); Main.quitToMenu(); document.querySelectorAll('.toast').forEach((t) => t.remove()); });
     }
     // A long-time player's save: large numbers on every screen that shows them. (2.1.7: the menu's "Personal best" was
     // broken over two lines from 12,345 on a 320 px phone and from 123,456 on phones up to 390 px, also in 2.1.6. No
