@@ -2,6 +2,29 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.1.8] — 2026-12-24 — Room on the phone screens
+
+Owner, with a picture of Online leaderboards from the real iPhone: "This is too cramped." Rows of tabs, rows of buttons, tables and boxes had no margin of their own. On a phone, where all of it stands in one column, they stood directly on each other. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).
+
+### Changed: Online leaderboards
+- The account box, Ranked / Unranked, the row of boards, the heading, the table and the buttons are 14 to 20 px apart. In 2.1.7 the two rows of tabs touched (0 px), the heading stood 3 px under them, the line "Your verified best here" 1 px under its tag, and table, Refresh and Play touched.
+- **Refresh** stands beside the "Online · verified" tag under the heading, not on a row of its own between the table and Play.
+- Signed in, the short **Account** button stands beside the name where there is room, not on a line of its own. "Sign in / Create account" keeps its full line on narrow phones.
+- **Play** and **My records on this device** fill the width on phones.
+
+### Changed: the other screens, by the same rule
+- **Records:** the text stood in a column five lines high beside "Online leaderboards →"; on phones it has the full width now and the button its own line. The rows of tabs and the table are apart.
+- **Settings:** the tabs wrap with 8 px between their rows (4 px before) and keep their distance from what follows.
+- **Account:** "Save name" fits beside the name at the normal text size; Sign out and Delete stand clear of it.
+- **Game modes:** the text of the Daily and Weekly cards stood 1 px under their tags. **Results:** 8 px between the rows of small buttons (6 before). **Customisation:** "Clear" stood on the favourite colours, and the last buttons on the slider under them. **How to play** on a computer: the line under the table of keys.
+- **Main menu on phones held sideways:** the Ranked / Unranked switch touched the Daily card at 150 % text (4 px under a notch at 100 %); it keeps 8 px at every text size.
+- On phones held sideways the distances are a little smaller (10 to 14 px), as there is little height.
+- The ring around a button chosen with the keyboard was cut off at the left edge of these screens.
+
+### Tests
+- `tests/layout.js` 994 checks in each of two fonts. New on every screen: what stands under each other keeps its distance (8 px between two controls or boxes, 4 px between a text and a control; 3.5 px inside one group such as the menu's list). New: the online screens with the boards answering, as a guest and signed in, at the size of the owner's in-app browser (402×671), a small phone, a phone held sideways and a desktop, at 100 % and 150 % text. All eight online views fail on 2.1.7.
+- Phones are emulated; how it looks on a real iPhone is for the owner to see.
+
 ## [2.1.7] — 2026-12-24 — A revive at a jump can be survived
 
 Found by a fairness audit of 2.1.6 and confirmed in the released build through the game's own "Keep going?" screen: when a run crashed at a Large or Precision jump, the last safe spot could lie on the jump's launch ramp. The revive set the sphere down in the air above that spot, it passed the lip of the ramp without the launch, and it crashed again within a second whatever was pressed. The shards (or the ad) bought nothing. In Zen the same placement could catch the same fall again and again.

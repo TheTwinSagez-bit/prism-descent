@@ -27,6 +27,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - A wallet reset or spend made in one tab can be undone by another open tab's later save (the save is last-writer-wins); importing an old export file again refills the starting shards. The wallet never changes what the server accepts.
 - A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
 - At 150 % text on small phones held upright (up to 375×667) the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible). Held sideways every button is on the first screen (2.1.7), except with an ad button on windows under about 270 px high: there Restart ends up to 35 px below it (2.1.6: up to 204 px).
+- At 150 % text the account box of the online version leaves Play under the lower edge of the first screen on a 320×568 phone (top at 522 px signed in, 607 px as a guest) and half under it on 844×390 as a guest. The menu scrolls. (Also in 2.1.7.)
 - Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.

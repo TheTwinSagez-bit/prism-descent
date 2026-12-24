@@ -53,7 +53,7 @@ a { color: var(--accent); }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
 .panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
-.wide > .body { overflow: auto; flex: 1; padding-right: 4px; }
+.wide > .body { overflow: auto; flex: 1; padding: 5px 4px 5px 5px; margin: -5px 0 -5px -5px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
 .hc .panel { --text: #fff; --btn: #26263a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
@@ -163,7 +163,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
-.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 8px 4px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
 /* (short screens only when touch-first: a mouse cannot scroll the row, and an 800×500 embed wraps as before: pass CV b-P3-2) */
@@ -350,7 +350,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-main .btn { flex: 1 1 110px; }
 .res-main .btn.big { flex: 2 1 180px; font-size: calc(20px * var(--fs)); padding: 14px 18px; }
 .results .res-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.res-more { gap: 6px; flex-wrap: wrap; align-items: center; }
+.res-more { gap: 8px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
 @media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(auto-fill, minmax(min(calc(84px * var(--fs)), 100%), 1fr)); } .results .kv div { padding: 5px 7px; } } /* (six fixed columns were 63 px each beside the online board on a wide phone: the values ran into each other, review 2.1.6-B9) */
 /* narrow portrait: speedometer sits below the centred score, compact */
@@ -412,7 +412,31 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .acct-chip .btn { flex: none; }
 .acct-chip .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8886; box-shadow: inset 0 0 0 1px #fff4; }
 .acct-chip .dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
-@media (max-width: 420px) { .acct-chip { flex-wrap: wrap; } .acct-chip .btn { flex: 1 1 100%; } }
+/* on a phone "Sign in / Create account" gets a line of its own; the short "Account" stays beside the name (2.1.8) */
+@media (max-width: 420px) { .acct-chip { flex-wrap: wrap; } .acct-chip .acct-who { flex: 1000 1 min(calc(100% - 20px), calc(150px * var(--fs))); } .acct-chip .btn { flex: 1 0 auto; } .acct-chip .btn.primary { flex: 1 1 100%; } }
+/* ---- room between the things that stand under each other on a menu screen (owner, 2.1.8) ----
+   Rows of tabs and of buttons, tables and boxes had no margin of their own. On a phone, where all of it is one column, the
+   two rows of tabs, the table, Refresh and Play stood directly on each other. tests/layout.js measures it on every screen */
+.wide > .body > :is(.row, .seg, .scroll), .wide .acct-chip { margin-top: 14px; margin-bottom: 14px; }
+.wide > .body > .online-board { margin-top: 20px; margin-bottom: 18px; }
+/* (a phone held sideways has little height: a little closer, still clearly apart) */
+@media (max-height: 460px) { .wide > .body > :is(.row, .seg, .scroll), .wide .acct-chip { margin-top: 10px; margin-bottom: 10px; } .wide > .body > .online-board { margin-top: 14px; margin-bottom: 14px; } }
+.wide > .body > :is(.row, .seg, .scroll):first-child, .wide .acct > .acct-chip:first-child { margin-top: 0; }
+.wide > .body > :is(.row, .seg, .scroll, .online-board):last-child { margin-bottom: 0; }
+.wide .f ~ .row { margin-top: 14px; }
+.wide > .body > .seg { display: flex; gap: 8px; }
+.online-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.online-board > p, .online-board > .scroll > p { margin: 0; }
+.board-head h3 { flex: 1; margin: 0; }
+.foot-row > p { flex: 1 1 260px; margin: 0; }
+.name-row > input { flex: 1 1 140px; min-width: 0; max-width: 320px; }
+.card .row + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */
+table + p { margin-top: 12px; }
+details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
+@media (max-width: 560px) {
+  .board-head h3 { flex-basis: 100%; } .board-head .btn { margin-left: auto; } /* the heading, then its tag with Refresh at the right */
+  .foot-row > .btn { flex: 1 1 auto; } /* one button per line fills it: no ragged column */
+}
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
@@ -492,7 +516,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: 48px; } } /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2) */
+/* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
+   (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 35px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -607,7 +633,7 @@ THE SOFTWARE.
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.7';
+const VERSION = '2.1.8';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -7686,8 +7712,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
-    box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
-      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
+    box.append(el('div', { class: 'row board-head' }, el('h3', { text: Online.label(day) }), el('span', { class: 'tag online-tag', text: 'Online · verified' }), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
     load(false);
     return box;
   },
@@ -7703,7 +7728,7 @@ const SCREENS = {
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
-      el('div', { class: 'row' },
+      el('div', { class: 'row foot-row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
         el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
   },
@@ -7720,7 +7745,7 @@ const SCREENS = {
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
-        kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+        kids.push(W.field('Display name on the board', el('div', { class: 'row name-row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
           Online.loginName() ? el('p', { class: 'small muted', id: 'acct-login', text: `Sign-in username: ${Online.loginName()}. It stays the same when you change the display name; there is no password reset.` }) : null,
           queued,
           el('div', { class: 'row' },
@@ -7743,8 +7768,8 @@ const SCREENS = {
     const cur = keys.includes(data.key) ? data.key : keys[0], base = cur.slice(u.length);
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Records on this device',
-      el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
-        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards →') : null),
+      el('div', { class: 'row foot-row' }, el('p', { class: 'small muted', text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
+        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards\u00a0→') : null),
       SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k.slice(u.length))]), cur, (k) => UI.show('boards', { key: k, focusSel: '.tabstrip .btn.on' }), 'Mode')),
       base === 'daily' ? el('h3', { text: `Your top 10${unr ? ' unranked' : ''} Daily runs on this device (all days)` }) : null,

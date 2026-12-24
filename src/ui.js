@@ -1038,8 +1038,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
-    box.append(el('div', { class: 'row' }, el('h3', { text: Online.label(day), style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), mine, list,
-      el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')));
+    box.append(el('div', { class: 'row board-head' }, el('h3', { text: Online.label(day) }), el('span', { class: 'tag online-tag', text: 'Online · verified' }), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
     load(false);
     return box;
   },
@@ -1055,7 +1054,7 @@ const SCREENS = {
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
-      el('div', { class: 'row' },
+      el('div', { class: 'row foot-row' },
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
         el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
   },
@@ -1072,7 +1071,7 @@ const SCREENS = {
       } else {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
-        kids.push(W.field('Display name on the board', el('div', { class: 'row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+        kids.push(W.field('Display name on the board', el('div', { class: 'row name-row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
           Online.loginName() ? el('p', { class: 'small muted', id: 'acct-login', text: `Sign-in username: ${Online.loginName()}. It stays the same when you change the display name; there is no password reset.` }) : null,
           queued,
           el('div', { class: 'row' },
@@ -1095,8 +1094,8 @@ const SCREENS = {
     const cur = keys.includes(data.key) ? data.key : keys[0], base = cur.slice(u.length);
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Records on this device',
-      el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
-        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards →') : null),
+      el('div', { class: 'row foot-row' }, el('p', { class: 'small muted', text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
+        Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards\u00a0→') : null),
       SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k.slice(u.length))]), cur, (k) => UI.show('boards', { key: k, focusSel: '.tabstrip .btn.on' }), 'Mode')),
       base === 'daily' ? el('h3', { text: `Your top 10${unr ? ' unranked' : ''} Daily runs on this device (all days)` }) : null,

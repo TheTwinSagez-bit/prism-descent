@@ -204,6 +204,25 @@ function audit(o) {
     if (r.right > D.right + 1 || r.left < D.left - 1) probs.push(`value "${b.textContent}" runs out of its tile by ${Math.max(r.right - D.right, D.left - r.left).toFixed(0)} px`); }
   // 6d. buttons that must be on the first screen, without scrolling
   if (o.first) for (const b of document.querySelectorAll(o.first)) { const r = b.getBoundingClientRect(); if (shown(b) && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) probs.push(`${name(b)} is not on the first screen (${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight})`); }
+  // 6e. things that stand under each other keep their distance (owner's phone, 2.1.7: "This is too cramped": the two rows of
+  //     tabs, the table, Refresh and Play stood directly on each other). 8 px between two controls or boxes, 4 px between a
+  //     text and a control, and 3.5 px inside one group whose rows belong together (tabs, the menu's list, swatches)
+  if (scope && !o.hud) {
+    const ctl = 'button, a.btn, select, textarea, input:not([type=checkbox]):not([type=color]):not([type=file]):not([type=range]):not([type=hidden])', bx = 'table, .acct-chip, .card, .tag, .kv > div, .res-stat', grp = '.seg, .nav, .swatches, .palette';
+    const scr = new Map(), scroller = (e) => { const p = e.parentElement; if (!p || p === document.body) return null; if (!scr.has(p)) { const y = getComputedStyle(p).overflowY; scr.set(p, y === 'auto' || y === 'scroll' ? p : scroller(p)); } return scr.get(p); };
+    const it = [...scope.querySelectorAll(ctl + ', ' + bx + ', label.f, summary, h1, h2, h3, h4, p, li')].filter((e) => shown(e) && !e.closest('.toast, #toasts')).map((e) => ({ e, solid: e.matches(ctl) || e.matches(bx), g: e.closest(grp), s: scroller(e) }));
+    for (const n of new Set(it.map((x) => x.s))) if (n) n.scrollTop = 0; // (the checks above scrolled to each control)
+    for (const x of it) { if (x.solid) x.r = x.e.getBoundingClientRect();
+      else if (x.e.matches('label.f')) { const q = x.e.getBoundingClientRect(), c = getComputedStyle(x.e); x.r = { left: q.left, right: q.right, top: q.top + px(c.paddingTop), bottom: q.bottom - px(c.paddingBottom), width: q.width, height: q.height }; }
+      else { const g = document.createRange(); g.selectNodeContents(x.e); x.r = g.getBoundingClientRect(); } } // (a text counts from its letters: the space inside its box is room too)
+    const seen = (x) => { if (x.v === undefined) x.v = vis(x.e); return x.v; }, hit = new Set();
+    for (const a of it) for (const b of it) { if (a === b || (!a.solid && !b.solid) || a.r.width < 2 || a.r.height < 2 || b.r.width < 2 || b.r.height < 2) continue;
+      const need = a.g && a.g === b.g ? 3.5 : a.solid && b.solid ? 8 : 4, gap = b.r.top - a.r.bottom;
+      if (gap < -3 || gap >= need - 0.1 || Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) < 4 || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      // two lists that scroll on their own: only what is seen of them can stand together
+      if (a.s !== b.s) { const u = seen(a), w = seen(b); if (!u || !w || u.y1 < a.r.bottom - 1 || w.y0 > b.r.top + 1) continue; }
+      const k = name(a.e) + ' / ' + name(b.e); if (!hit.has(k) && hit.size < 6) { hit.add(k); probs.push(`cramped: ${gap.toFixed(1)} px between ${k}`); } }
+  }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
     const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });
@@ -441,6 +460,31 @@ function audit(o) {
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
     await ctx.close();
     return probs;
+  });
+  // the same screens with the boards answering, as a guest and signed in: the size of the owner's in-app browser (402x671, the
+  // picture that came with "This is too cramped", 2.1.8), a small phone, a phone held sideways and a desktop, at 100 % and
+  // 150 % text. The answers are set by hand; nothing is sent
+  for (const [w, h, phone] of [[402, 671, 1], [320, 568, 1], [844, 390, 1], [1280, 720, 0]]) await extra(`boards-${w}x${h}`, async () => {
+    const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } }), page = await ctx.newPage(), probs = [];
+    await page.goto('file://' + FILE + '?online=local');
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.autoPause = () => {};
+      Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+      Online.board = async () => [{ name: 'Tester', score: 13930, dist: 9120, time: 171 }, { name: 'Somebody Else', score: 9120, dist: 7120, time: 151 }];
+      Save.data.boards.classic = [{ score: 13930, dist: 9120, time: 171, speed: 210, date: Date.now(), seed: 'ABCD2345' }, { score: 1393, dist: 912, time: 17, speed: 110, date: Date.now(), seed: 'ABCD2346' }]; });
+    for (const fs of [1, 1.5]) for (const guest of [true, false]) for (const [label, js, want] of [['online boards', "UI.show('online')", '.online-board tbody tr'], ['unranked boards', "UI.show('online', { unr: true })", '.online-board tbody tr'],
+      ['records', "UI.show('boards', { key: 'classic' })", 'tbody tr'], ['records of the Daily', "UI.show('boards', { key: 'daily' })", '#to-online'], ['account', "UI.show('account')", '.acct'], ['settings online', "UI.show('settings', { tab: 'online' })", '.acct-chip'], ['menu', "UI.show('menu')", '#nav-online']]) {
+      if (label === 'menu' && fs > 1) continue; // (at 150 % text the account box leaves Play half under the edge of the two smallest screens: KNOWN_ISSUES)
+      await page.evaluate(({ fs, guest }) => { Save.data.settings.access.textSize = fs; Main.applySettings();
+        Online.st.session = guest ? null : { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = guest ? '' : 'Tester';
+        Online.my = guest ? {} : Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 13930, rank: 1 }])); Online.myAt = Date.now(); Online.emit(); }, { fs, guest });
+      await page.evaluate(new Function(js)); await page.waitForTimeout(80); await fades(page);
+      const at = `${label}, ${guest ? 'guest' : 'signed in'}, text ${fs * 100} %: `;
+      if (!(await page.evaluate((q) => !!document.querySelector('#ui ' + q), want))) probs.push(at + 'missing ' + want);
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + x));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `boards-${w}x${h}-${label.replace(/ /g, '-')}-${guest ? 'guest' : 'in'}-${fs * 100}.png`) });
+    }
+    await ctx.close(); return probs;
   });
   // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
