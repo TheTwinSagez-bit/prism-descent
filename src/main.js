@@ -29,8 +29,10 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else if (Sound.ctx) Sound.ctx.resume().catch(() => {});
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); Main.comeBack(); }
     });
+    window.addEventListener('focus', () => Main.comeBack());
+    window.addEventListener('pageshow', (e) => { if (e.persisted) Main.comeBack(); });
     // a run waiting on the revive offer is not finished yet: when the page goes away (closed, reloaded, or hidden for 30 s,
     // after which a phone may discard it) it goes on to its results, so the run is recorded (pass 2.1.2-B1)
     // (2.1.7: the second of the crash animation counts as well. A page closed right at the crash lost the run, its record
@@ -38,7 +40,7 @@ const Main = {
     // ignored, as the offer is over. Review 2.1.6-A5)
     document.addEventListener('visibilitychange', () => Main.armHidden());
     window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
-    window.addEventListener('blur', () => Main.autoPause());
+    window.addEventListener('blur', () => { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); }); // (a change still waiting to be stored is stored now: another window of the game reads the save when it is chosen, 2.1.8)
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
     // the page before the reload can still arrive, so two backs left the page (pass BT). The cost: after such a reload, the
@@ -86,6 +88,20 @@ const Main = {
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW();
+  },
+  // what another page of the game saved meanwhile is taken over (Save.sync): before a run, before a run or a revive is
+  // booked, and whenever the player comes back to this page
+  syncSave() {
+    if (Main.state === 'boot' || Main.state === 'error' || !Save.sync()) return false;
+    Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
+    return true;
+  },
+  comeBack() {
+    if (!Main.syncSave()) return;
+    // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
+    const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown'].includes(scr)) return;
+    if (scr === 'studio') Studio.open();
+    UI.show(scr, UI.data);
   },
   registerSW() {
     // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
@@ -183,6 +199,7 @@ const Main = {
   skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
+    Main.syncSave();
     Sound.init(); Render.resetView(); Input.clearTouch(); UI.clearPops(); // a new run starts with no touch steering held and no pop-ups
     Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
     const S = Save.data.settings;
@@ -225,7 +242,7 @@ const Main = {
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
       const run = Main.run; run.over = true; run.result = run.st.cause;
-      const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
+      Main.syncSave(); const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -307,7 +324,7 @@ const Main = {
     const run = Main.run; if (!run || run.over) return;
     run.over = true; run.result = result;
     Main.state = 'over';
-    const sum = Progress.finishRun(run);
+    Main.syncSave(); const sum = Progress.finishRun(run);
     Main.lastSummary = sum;
     try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
@@ -353,7 +370,7 @@ const Main = {
   async revive(how) {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
     if (Main.graphicsLost()) return false;
-    if (how === 'shards') { if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
+    if (how === 'shards') { Main.syncSave(); if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
     else if (how === 'ad') {
       // one ad at a time: an ad that has not answered yet (its run was ended when the page was hidden, and the page came
       // back) would, with its late answer, unlock the offer under a second ad and switch the sound back on during it
@@ -377,6 +394,7 @@ const Main = {
     Sound.play('recover');
     UI.hud(true);
     Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count');
+    if (Render.lost) Main.pause(); // the browser took the graphics away while the ad played: never go on blind (2.1.8)
     return true;
   },
 
@@ -384,7 +402,7 @@ const Main = {
   onAction(a) {
     const st = Main.state, scr = UI.current;
     if (a === 'fullscreen') { UI.fullscreen(); return; }
-    if (a === 'mute') { const au = Save.data.settings.audio; au.muted = !au.muted; Sound.apply(au); Save.touch(); UI.toast(au.muted ? 'Sound muted' : 'Sound on'); return; }
+    if (a === 'mute') { const au = Save.data.settings.audio; Save.heldMute = false; /* the player's own choice from here on, whatever an ad does */ au.muted = !au.muted; Sound.apply(au); Save.touch(); UI.toast(au.muted ? 'Sound muted' : 'Sound on'); return; }
     if (a === 'pause') {
       if (UI.modal) { UI.closeModal(); return; } // Esc in a dialog closes the dialog, nothing else
       if (st === 'playing' || st === 'countdown') return Main.pause();
@@ -525,16 +543,19 @@ const Main = {
       Main.lastLimit = lim;
       // slack of up to 2 ms: browsers that report whole-millisecond timestamps land just short of a fractional deadline,
       // and half a millisecond skipped that whole refresh (60 Hz capped at 60 drew 523 of 600 frames: pass CT a-F1)
-      if (now + Math.min(2, interval * 0.2) < Main.nextRender) return;
+      // (not after a resize: it cleared the canvas, and until the next frame the browser would show it black, 2.1.8)
+      if (now + Math.min(2, interval * 0.2) < Main.nextRender && !Render.dirty) return;
       Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
     } else Main.lastLimit = 0;
     Main.last = Main.lastRender = now;
     Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
+    // before the frame is drawn, not after: Automatic quality changes the resolution there, which clears the canvas, and
+    // the browser showed that frame black (2.1.8)
+    Main.measure(dt);
     const w0 = performance.now();
     try { Main.update(dt); Main.crashCount = 0; } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)
     Main.workAcc = (Main.workAcc || 0) + (performance.now() - w0) / 1000; Main.workN = (Main.workN || 0) + 1; // script time per frame, for Automatic quality
-    Main.measure(dt);
   },
   measure(dt) {
     Main.fpsAcc += dt; Main.fpsN++;

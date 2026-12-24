@@ -213,15 +213,9 @@ const Physics = {
       }
     }
     // ---- remember safe spots (Zen recovery, revives) ----
-    // never the up-slope of a ramp: a catch sets the sphere down in the air above its spot, and over the last metres of a
-    // launch ramp it passed the lip without touching, so without the launch the jump was built for. A revive there could
-    // not be survived by any input, and Zen caught the same fall for ever (2.1.7)
     st.safeT -= dt;
-    // ("rises" means by more than a thousandth of a millimetre: on a crest the two heights are equal on paper and their last
-    // bit comes from the engine's sine, which must never decide where the player's browser and the server's re-play set the
-    // sphere down. Review of the 2.1.7 work)
-    if (st.grounded && st.tile && st.tile.kind !== 2 && !st.tile.mv && !(st.tile.kind === 3 && st.tile.h1 - st.tile.h0 > 1e-6) && st.safeT <= 0 && r && st.x >= r.safe0 - 0.3 && st.x <= r.safe1 + 0.3) {
-      st.safeT = 0.4; st.lastSafe.s = st.s; st.lastSafe.x = st.x; st.lastSafe.vs = st.vs; st.lastSafe.h = st.h;
+    if (st.grounded && st.safeT <= 0 && r && Physics._firm(st.tile) && Physics._goodSpot(st, r)) {
+      const L = st.lastSafe; st.safeT = 0.4; L.s = st.s; L.x = Physics._dx; L.vs = st.vs; L.h = st.h;
     }
     if (sPrev === st.s) st.s += 1e-6;
   },
@@ -281,21 +275,55 @@ const Physics = {
     const a = Track.rowAt(s) || r, n = Track.row(a.i + 1), c0 = (a.safe0 + a.safe1) / 2;
     return n ? c0 + ((n.safe0 + n.safe1) / 2 - c0) * clamp((s - a.s0) / ROW, 0, 1) : c0;
   },
+  // ---- safe spots: where a revive, and a catch in Zen, goes on ----
+  // a surface to go on from: not one that collapses or moves, and never the up-slope of a ramp. A catch sets the sphere down
+  // in the air above its spot, and over the last metres of a launch ramp it passed the lip without touching, so without the
+  // launch the jump was built for: a revive there could not be survived by any input, and Zen caught the same fall for ever
+  // (2.1.7). ("Up" means by more than a thousandth of a millimetre: on a crest the two heights are equal on paper and their
+  // last bit comes from the engine's sine, which must never decide where the player's browser and the server's re-play set
+  // the sphere down. Review of the 2.1.7 work)
+  _firm(tl) { return !!tl && tl.kind !== 2 && !tl.mv && !(tl.kind === 3 && tl.h1 - tl.h0 > 1e-6); },
+  // Where a catch at the safe spot s, passed at the speed vs, sets the sphere down: writes _dv, its speed, and _dx (x0 where
+  // the course is not loaded).
+  // 15 % slower than at the spot, but never below what the course ahead is built for: its jumps are sized from
+  // Track.speedWindow's low end, and a catch soon after a catch (three revives in an unranked run, bumps in Zen) took 15 %
+  // off each time, until a Large jump could not be cleared at all (2.1.7). A first catch is never that slow.
+  // In the middle of the track where it will touch down, not where it fell: a zigzag shifts sideways by up to its own width
+  // while the sphere drops onto it, and a player who did not steer within a fifth of a second fell again (2.1.7).
+  _dv: 0, _dx: 0,
+  _setDown(s, vs, r, x0) {
+    Physics._dv = Math.max(vs * 0.85, Track.speedWindow(s)[0] * 0.85, 8);
+    Physics._dx = r ? Physics._mid(s + Physics._dv * Math.sqrt(1.2 / PHYS.GRAV), r) : x0;
+  },
+  // Is the sphere at a good place to go on from? (2.1.8) It need not ride the middle: whoever rode beside the course's
+  // middle strip, 1.8 m of a track of 6.5, passed no safe spot for hundreds of metres, and a revive took all that back.
+  // What counts is where a catch sets it down:
+  // - on the surface it rides on now. In a sharp zigzag that was up to 0.94 m beside the track: the sphere hung over the void
+  //   through the 3-2-1, and a player who steered back to the track he saw fell.
+  // - with 0.6 s of course ahead that asks for no steering: straight on stays in the middle strip, or the track there is free
+  //   and level to both sides. Set down inside a zigzag he had a quarter of a second, and four in ten (simulated players with
+  //   human delays) were dead again within two. Where the last such place is more than a second and a half back, any will do.
+  _goodSpot(st, r) {
+    Physics._setDown(st.s, st.vs, r, st.x);
+    const x = Physics._dx, h = st.h, t = st.t, end = st.s + Physics._dv * 0.6;
+    for (let k = -1; k < 2; k++) if (!Physics._level(st.s, x + k * 0.3, t, r, h, 0.05, h + 0.1)) return false;
+    if (st.s - st.lastSafe.s > st.vs * 1.5) return true;
+    for (let i = r.i; i * ROW < end; i++) {
+      const q = Track.row(i); if (!q || (x >= q.safe0 - 0.3 && x <= q.safe1 + 0.3)) continue;
+      if (q.obs.length || !Physics._level(q.s0 + 1, x - 0.8, t, q, h, 0.3) || !Physics._level(q.s0 + 1, x + 0.8, t, q, h, 0.3)) return false;
+    }
+    return true;
+  },
+  // a firm surface at (s, x), the highest one there (or the highest up to `top`), no more than tol above or below the height h
+  _level(s, x, t, r, h, tol, top) { return Physics._firm(Track.surface(s, x, t, r, top)) && Math.abs(Track._h - h) <= tol; },
   recover(st) {
     const L = st.lastSafe;
     // never recover onto rows that have been trimmed away: fall back to the oldest row still loaded
     if (!Track.rowAt(L.s) && Track.rows.length) { L.s = Math.max(L.s, (Track.base + 1) * ROW); L.h = 0; }
-    // place the sphere back on the corridor a little behind its last safe spot
     let r = Track.rowAt(L.s);
-    st.s = L.s; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
-    // 15 % slower than at the safe spot, but never below what the course ahead is built for: its jumps are sized from
-    // Track.speedWindow's low end, and a catch soon after a catch (three revives in an unranked run, bumps in Zen) took
-    // 15 % off each time, until a Large jump could not be cleared at all (2.1.7). A first catch is never that slow.
-    st.vs = Math.max(L.vs * 0.85, Track.speedWindow(L.s)[0] * 0.85, 8); st.invuln = 1.2; st.alive = true;
-    // in the middle of the track where it will touch down, not where it fell: a zigzag shifts sideways by up to its own width
-    // while the sphere drops onto it, and a player who did not steer within a fifth of a second fell again (2.1.7)
-    st.x = r ? Physics._mid(L.s + st.vs * Math.sqrt(1.2 / PHYS.GRAV), r) : L.x;
-    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
+    st.s = L.s; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false; st.invuln = 1.2; st.alive = true;
+    Physics._setDown(L.s, L.vs, r, L.x); st.vs = Physics._dv; st.x = Physics._dx;
+    st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.boostT = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
     st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
     // collapsed platforms ahead are rebuilt, as for a checkpoint: otherwise a catch before a collapse segment drops straight back into its hole

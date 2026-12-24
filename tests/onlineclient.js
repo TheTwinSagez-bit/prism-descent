@@ -52,6 +52,7 @@ function tab(href, opts = {}) {
     COURSE_GEN: '1.9', navigator: {}, document: { addEventListener() {} } };
   if (opts.cfg) ctx.__cfg = opts.cfg;
   if (opts.sim !== undefined) ctx.SIM_REV = opts.sim; // the build's game-logic revision (pass CG b1)
+  if (opts.globals) Object.assign(ctx, opts.globals); // stand-ins for the page's own objects (UI, Main)
   vm.createContext(ctx); vm.runInContext(code, ctx, { filename: 'client.js' });
   t.O = ctx.__x.Online; t.loc = loc; tabs.push(t); allTabs.push(t);
   t.on = t.O.init(loc.search);
@@ -790,6 +791,67 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     G.O.submit(mk('classic', 100), 5); await new Promise((r) => setTimeout(r, 5)); G.O.submit(mk('hardcore', 100), 6); await new Promise((r) => setTimeout(r, 5)); G.O.submit(mk('rooftop', 100), 7);
     const left = G.O.st.queue.map((x) => x.board);
     ok(JSON.stringify(left) === JSON.stringify(['hardcore', 'rooftop']) && !G.O.results.classic && G.O.results.rooftop.status === 'queued', 'waiting runs are capped in size, oldest first: ' + JSON.stringify(left)); }
+
+  // ---- 2.1.8: a waiting run is kept as long as the player was told, sent also after the device's clock was wrong, and
+  // when it has to be given up the player hears why
+  await (async () => {
+  const dayAt = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const weekAt = (n) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(12, 0, 0, 0); const t = new Date(d); t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7)); const j4 = new Date(t.getFullYear(), 0, 4); return `${t.getFullYear()}-W${String(1 + Math.round(((t - j4) / 864e5 - 3 + ((j4.getDay() + 6) % 7)) / 7)).padStart(2, '0')}`; };
+  const DAY_MS = 864e5, session = { access: 'acc', refresh: 'ref', exp: Date.now() + 3e6, uid: 'u1', sid: 's1' };
+  const waiting = (o) => Object.assign({ day: today(), gen: '1.9', sim: 'rev', version: 'v', inputs: '*D3AA', clientScore: 5, at: 1, uid: 'u1', fails: 0 }, o);
+  const start = (queue, opts, ses = session) => { quiet(); tabs.length = 0; mem.clear(); deliver = true; mem.set('prism-descent-online', JSON.stringify({ session: ses, name: 'x', pending: 0, queue })); return tab('file:///g/index.html?online=local', Object.assign({ sim: 'rev' }, opts)); };
+  const page = () => { const P = { said: [], playing: false }; P.globals = { UI: { current: 'menu', toast: (m, t) => P.said.push([t, m]) }, Main: { state: 'menu', run: null, playing: () => P.playing, lastSummary: null } }; return P; };
+  const told = () => new Promise((r) => setTimeout(r, 60)); // (timers run 400 times faster in these tabs)
+  {
+    // the send lock and a run's wait, both set while the clock was three days ahead: over, so the run goes out now
+    let sent = 0; hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (sent++, resp(200, { ok: true, score: 5, best: 5, rank: 1 })) : null);
+    let C = start([waiting({ retryAt: Date.now() + 3 * DAY_MS })]); mem.set(C.O.LOCK, JSON.stringify({ id: 'another-page', until: Date.now() + 3 * DAY_MS }));
+    await settle(); await C.O.flush(); await settle();
+    ok(sent === 1 && !C.O.st.queue.length, '2.1.8: a lock and a wait that end three days from now do not hold a run back: ' + JSON.stringify([sent, C.O.st.queue]));
+    // a real lock and a real wait still count
+    sent = 0; C = start([waiting({ retryAt: Date.now() + 20 * 60e3 })]); await settle(); await C.O.flush(); await settle(); const w1 = sent;
+    C = start([waiting()]); quiet(); C.O.busy = false; mem.set(C.O.LOCK, JSON.stringify({ id: 'another-page', until: Date.now() + 30e3 })); sent = 0; await C.O.flush(); await settle();
+    ok(w1 === 0 && sent === 0 && C.O.st.queue.length === 1, 'a wait of 20 minutes and another tab\'s lock of 30 s are kept to: ' + JSON.stringify([w1, sent]));
+    // two pages that hold the same run: the wait from the wrong clock is not taken over when their queues are merged
+    C = start([waiting({ retryAt: Date.now() + 3 * DAY_MS, tries: 2 })], {}, null); C.O.st.queue[0].retryAt = 0; C.O.save();
+    ok(C.O.st.queue[0].retryAt === 0 && C.O.st.queue[0].tries === 2, 'merged without the wrong wait: ' + JSON.stringify(C.O.st.queue[0]));
+    hook = null;
+  }
+  {
+    // a guest's runs: those on a free course wait as long as it takes, a Daily or Weekly run until its day or week is over
+    const P = page(), old = (n, o) => waiting(Object.assign({ uid: '', day: dayAt(-n), at: Date.now() - n * DAY_MS }, o));
+    const C = start([old(40, { board: 'classic', mode: 'classic', seed: 'ABCDEFGH', clientScore: 1 }), old(8, { board: 'u-timetrial-60', mode: 'timetrial', tt: 60, seed: 'ABCDEFGH', unranked: true, clientScore: 2 }),
+      old(1, { clientScore: 3 }), old(2, { clientScore: 4 }), old(1, { board: 'weekly-' + weekAt(-1), mode: 'weekly', week: weekAt(-1), clientScore: 6 }), old(8, { board: 'weekly-' + weekAt(-8), mode: 'weekly', week: weekAt(-8), clientScore: 7 })],
+    { globals: P.globals, timers: 'fast' }, null);
+    await settle(); C.O.expire(); await told();
+    ok(JSON.stringify(C.O.st.queue.map((x) => x.clientScore)) === '[1,2,3,6]', '2.1.8: a guest\'s Classic run waits longer than a week; Daily and Weekly runs until theirs is over: ' + JSON.stringify(C.O.st.queue.map((x) => [x.clientScore, x.day, x.board])));
+    ok(!P.said.length, 'a guest was told how long a Daily or Weekly run waits: no notice: ' + JSON.stringify(P.said));
+    // and it is sent, 40 days later, once somebody signs in
+    let got = []; hook = async (u, o) => (/submit-/.test(u.pathname) ? (got.push(JSON.parse(o.body).clientScore), resp(200, { ok: true, score: 1, best: 1, rank: 1 })) : null);
+    C.O.st.session = Object.assign({}, session); C.O.ownResults(); await C.O.flush(); await settle();
+    ok(got.includes(1) && got.includes(2) && !C.O.st.queue.length, 'sent after signing in: ' + JSON.stringify(got)); hook = null;
+  }
+  {
+    // given up: said once for all of them, with the reason, short, and not over a run in progress
+    let P = page(), C = start([waiting({ day: dayAt(-3) })], { globals: P.globals, timers: 'fast' }); await settle(); await told();
+    ok(!C.O.st.queue.length && P.said.length === 1 && P.said[0][1] === 'A waiting run could not be ranked: its day is over.', '2.1.8: a signed-in player\'s Daily run that waited too long: ' + JSON.stringify(P.said));
+    P = page(); P.playing = true; C = start([waiting({ day: dayAt(-3) }), waiting({ day: dayAt(-4), at: 2 }), waiting({ day: dayAt(-4), at: 3, uid: 'someone-else' })], { globals: P.globals, timers: 'fast' }); await settle(); await told(); const during = P.said.length;
+    P.playing = false; await told();
+    ok(during === 0 && P.said.length === 1 && P.said[0][1] === '2 waiting runs could not be ranked: their day is over.', 'two at once, after the run in progress, and none for another account\'s run: ' + JSON.stringify([during, P.said]));
+    // the server's refusals
+    const refuse = async (answer, q) => { P = page(); hook = async (u) => (/submit-/.test(u.pathname) ? answer : null); C = start(q || [waiting({ version: '1.0.0', sim: 'old' })], { globals: P.globals, timers: 'fast' }); await settle(); await C.O.flush(); await settle(); await told(); return P.said.map((x) => x[1]).join(' | '); };
+    const upd = resp(409, { error: 'update', message: 'm', version: '9.0.0' });
+    let s = await refuse(upd); ok(s === 'A waiting run could not be ranked: it is from an older version of the game.' && !C.O.st.queue.length, 'an older version\'s run the server does not take: ' + s);
+    s = await refuse(resp(422, { error: 'week closed' }), [waiting({ board: 'weekly-' + weekAt(0), mode: 'weekly', week: weekAt(0) })]); ok(s === 'A waiting run could not be ranked: its week is over.', 'a Weekly run answered "week closed": ' + s);
+    s = await refuse(resp(422, { error: 'bad inputs' })); ok(s === 'A waiting run could not be ranked: the server did not accept it.', 'any other refusal: ' + s);
+    s = await refuse(resp(200, { ok: true, score: 5, best: 5, rank: 1 })); ok(s === '', 'a run that was ranked needs no notice: ' + s);
+    // the run on the results screen: the screen says it itself
+    P = page(); Object.assign(P.globals.UI, { current: 'results' }); Object.assign(P.globals.Main, { run: { mode: 'daily', dailyKey: today() }, lastSummary: { score: 5 } }); hook = async (u) => (/submit-/.test(u.pathname) ? resp(422, { error: 'bad inputs' }) : null);
+    C = start([waiting()], { globals: P.globals, timers: 'fast' }); await settle(); await C.O.flush(); await settle(); await told();
+    ok(!C.O.st.queue.length && !P.said.length && /did not accept/.test(C.O.statusText(today())), 'the run on the results screen: no second notice: ' + JSON.stringify([P.said, C.O.statusText(today())]));
+    hook = null; for (const t of tabs) t.listeners = {};
+  }
+  })();
   finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

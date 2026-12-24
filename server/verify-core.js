@@ -99,4 +99,17 @@ function makeRunVerifier(G) {
     return out;
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, BOARD_MODES };
+// Runs played on an earlier release (2.1.8). A release that changes the game logic answers 'update' to every run still
+// waiting on a device from the one before it (a guest who signs in later, a player who was offline), and those runs were
+// lost. So a run the current logic does not know is put to the earlier releases, newest first: `now` and `older` are their
+// packaged modules ({ G, verify, verifyRun }), `what` is 'verify' or 'verifyRun'. Only releases with the same courses
+// (COURSE_GEN) count, so no run of an old course lands on a current board. If none knows it, the current one's answer stands.
+function withOlder(now, older, what) {
+  const list = [now, ...older.filter((m) => m.G.COURSE_GEN === now.G.COURSE_GEN)].map((m) => m[what]);
+  return (sub, t) => {
+    let first = null;
+    for (const v of list) { const r = v(sub, t); if (r.ok || r.reason !== 'update') return r; first = first || r; }
+    return first;
+  };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, withOlder, BOARD_MODES };

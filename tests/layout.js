@@ -199,8 +199,21 @@ function audit(o) {
         while ((k = ls.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
           const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
           if (tops.size > 1 && !hit.has(k[0]) && hit.size < 6) { hit.add(k[0]); probs.push(`word broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
+  // 6b3. no text runs under a button beside it, and a note is never squeezed to a column of single words (2.1.8, found by an
+  //      independent reviewer: the note of the Records and the guest line of the results, both only in the online version)
+  if (scope && !o.hud) {
+    const btns = [...scope.querySelectorAll('button, a.btn, select')].filter(shown).map((e) => [e, vis(e)]).filter((x) => x[1]), hit = new Set();
+    const w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode, p = t.parentElement; if (!p || !/\S/.test(t.data) || !shown(p) || p.closest('button, a.btn, select, textarea, .toast')) continue;
+      const c = vis(p); if (!c) continue; const rg = document.createRange(); rg.selectNodeContents(t); const rs = [...rg.getClientRects()].filter((r) => r.width > 0.5);
+      // (only what is seen of the text: a line scrolled out of its panel is not drawn)
+      for (const r of rs) for (const [e, b] of btns) { if (e.contains(p) || p.contains(e)) continue; const ox = Math.min(r.right, b.x1, c.x1) - Math.max(r.left, b.x0, c.x0), oy = Math.min(r.bottom, b.y1, c.y1) - Math.max(r.top, b.y0, c.y0);
+        const k = name(p) + ' × ' + name(e); if (ox > 2 && oy > 3 && !hit.has(k) && hit.size < 4) { hit.add(k); probs.push(`text runs under a button: ${k} (${Math.round(ox)}×${Math.round(oy)}px)`); } }
+      const words = t.data.trim().split(/\s+/), lines = new Set(rs.map((r) => Math.round(r.top))).size;
+      if (words.length >= 6 && lines > 4 && lines > words.length * 0.6 && !hit.has(p)) { hit.add(p); probs.push(`${lines} lines for ${words.length} words: ${name(p)} (${Math.round(p.getBoundingClientRect().width)}px wide)`); } }
+  }
   // 6c. a value stays inside its tile (Statistics, results, the menu's three figures)
-  if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
+  if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat, .res-stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
     if (r.right > D.right + 1 || r.left < D.left - 1) probs.push(`value "${b.textContent}" runs out of its tile by ${Math.max(r.right - D.right, D.left - r.left).toFixed(0)} px`); }
   // 6d. buttons that must be on the first screen, without scrolling
   if (o.first) for (const b of document.querySelectorAll(o.first)) { const r = b.getBoundingClientRect(); if (shown(b) && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) probs.push(`${name(b)} is not on the first screen (${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight})`); }
@@ -404,7 +417,7 @@ function audit(o) {
   // the online screens (shown only with the online service on: the local mock here, not running, so boards say they are
   // unavailable): the menu's account line and buttons, the account screen, Online leaderboards, Settings → Online and the
   // results of a ranked run with its online side, on a phone (portrait, landscape, small) and a desktop
-  for (const [w, h, phone] of [[390, 844, 1], [844, 390, 1], [360, 640, 1], [1280, 720, 0]]) await extra(`online-${w}x${h}`, async () => {
+  for (const [w, h, phone] of [[390, 844, 1], [844, 390, 1], [360, 640, 1], [1280, 720, 0], [320, 568, 1], [430, 932, 1], [932, 430, 1]]) await extra(`online-${w}x${h}`, async () => {
     const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     try { if (phone) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } } catch (e) { /* older Chromium */ }
@@ -439,6 +452,24 @@ function audit(o) {
     probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => 'verified bests: ' + x));
     if (!(await page.evaluate(() => document.querySelectorAll('#ui .my-scores .kv > div').length > 5))) probs.push('the verified bests are not shown');
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
+    // a guest and a signed-in player at three text sizes: the Records with their button to the online boards, and the results
+    // with the guest's line, or the player's own long figures (2.1.8). The board's answer is set by hand
+    for (const fs of [1, 1.25, 1.5]) for (const guest of [true, false]) {
+      await page.evaluate(({ fs, guest }) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings();
+        Online.st.session = guest ? null : { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = guest ? '' : 'Tester'; Online.st.queue = []; Online.results = {};
+        const row = (rank, me) => ({ rank, name: me ? 'Tester' : 'Player ' + rank, score: 2234567 - rank, me });
+        Online.standing = async () => ({ mine: guest ? null : { verified: true, rank: 1234, score: 1234567 }, would: guest ? 1234 : 0, next: { gap: 123456, name: 'Somebody Else' }, top: Array.from({ length: 10 }, (_, i) => row(i + 1)), near: guest ? [] : [row(1233), row(1234, true), row(1235)] });
+        Main.autoPause = () => {}; UI.show('boards'); }, { fs, guest });
+      await page.waitForTimeout(120); await fades(page);
+      const at = `text ${fs * 100} %, ${guest ? 'guest' : 'signed in'}: `;
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + 'Records: ' + x));
+      await page.evaluate(() => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash'); });
+      await page.waitForFunction(() => document.querySelectorAll('#ui .res-stat').length > 1, null, { timeout: 10000 }); await page.waitForTimeout(80); await fades(page);
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + 'results: ' + x));
+      const who = await page.evaluate(() => { const b = document.querySelector('#ui .res-online .acct-chip .acct-who b'); return b ? [b.textContent, b.scrollWidth <= b.clientWidth + 1] : null; });
+      if (!who || !who[1]) probs.push(at + 'the account line is cut: ' + JSON.stringify(who));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-res-${fs * 100}-${guest ? 'guest' : 'in'}.png`), fullPage: false });
+    }
     await ctx.close();
     return probs;
   });
@@ -459,6 +490,18 @@ function audit(o) {
       if (r.last > 280 || r.h < 44) probs.push(at + `the last button ends at ${r.last} of 280 px, the lowest is ${r.h} px high`);
       if (!ad && (r.px[0] < 14.9 || r.px[1] < 12.9 || r.px[2] < 11.9)) probs.push(at + 'text under its normal size (15 / 13 / 12 px): ' + r.px.join(' / '));
     }
+    await ctx.close(); return probs;
+  });
+  // the offer where its buttons stand in two columns (laptop windows, tablets held sideways): "No thanks — see results" and
+  // Restart each on one line and set alike (2.1.8: the first stood on two centred lines beside a left-aligned second)
+  for (const [w, h, touch] of [[1280, 720, 0], [1366, 768, 0], [1024, 768, 1], [800, 600, 0]]) await extra(`revive-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch }), page = await ctx.newPage();
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(() => { UI.toast = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Save.data.wallet.shards = 500; Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run;
+      Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+      return ['#revive-no', '#revive-restart'].map((q) => { const e = document.querySelector(q), g = document.createRange(); g.selectNodeContents(e); const rs = [...g.getClientRects()], b = e.getBoundingClientRect(), t = g.getBoundingClientRect(); return { lines: new Set(rs.map((x) => Math.round(x.top))).size, off: Math.round((t.left + t.right - b.left - b.right) / 2), px: parseFloat(getComputedStyle(e).fontSize), y: Math.round(b.top) }; }); });
+    await fades(page); const probs = await page.evaluate(audit, { touch: !!touch, touchOnly: false });
+    if (r[0].lines !== 1 || r[1].lines !== 1) probs.push('two lines in a button: ' + JSON.stringify(r)); if (r[0].y === r[1].y && Math.abs(Math.abs(r[0].off) - Math.abs(r[1].off)) > 3) probs.push('the two buttons are set differently: ' + JSON.stringify(r));
     await ctx.close(); return probs;
   });
   // embedded in a page on a phone (an iframe that fills a mobile page, as an in-app browser or a site embed shows it)

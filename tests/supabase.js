@@ -159,6 +159,44 @@ function record(seed, maxSteps, crash) {
     ok(JSON.stringify(seen[0]) === JSON.stringify(['signup|2026-12-20|2001:db8:1:2::/64', 'signup|2026-12-19|2001:db8:1:2::/64']), 'sign-up keys: ' + JSON.stringify(seen));
   }
 
+  // ---- 2.1.8: a run that waited on a device through an update is still accepted: what the current game logic does not know
+  // goes to the earlier releases of _shared/older.ts (withOlder)
+  {
+    const mod = (sim, gen, VERSION) => { const v = (s) => (s.sim !== sim ? { ok: false, reason: 'update', version: VERSION } : s.bad ? { ok: false, reason: 'bad inputs' } : { ok: true, by: sim }); return { G: { COURSE_GEN: gen, SIM_REV: sim, VERSION }, verify: v, verifyRun: v }; };
+    for (const what of ['verify', 'verifyRun']) {
+      const v = M.withOlder(mod('new', '1.9', '9.9.9'), [mod('b', '1.9', '9.8.0'), mod('a', '1.9', '9.7.0'), mod('z', '1.8', '9.0.0')], what), by = (s) => { const r = v(s, NOW); return r.ok ? r.by : r.reason + (r.version ? ' ' + r.version : ''); };
+      const got = [{ sim: 'new' }, { sim: 'b' }, { sim: 'a' }, { sim: 'a', bad: true }, { sim: 'new', bad: true }, { sim: 'z' }, { sim: 'x' }].map(by);
+      ok(JSON.stringify(got) === JSON.stringify(['new', 'b', 'a', 'bad inputs', 'bad inputs', 'update 9.9.9', 'update 9.9.9']), `withOlder (${what}): each run by its own release; a refusal stands; other courses and unknown versions get the current release's answer: ` + JSON.stringify(got));
+    }
+    const text = (f) => fs.readFileSync(path.join(fnDir, f), 'utf8'), cur = /const SIM_REV = '([0-9a-f]+)'/.exec(fs.readFileSync(OUT, 'utf8'))[1];
+    ok(/handlers\(game\.withOlder\(game, older, 'verify'\), game\.withOlder\(game, older, 'verifyRun'\)\)/.test(text('submit-run/index.ts')) && /handlers\(game\.withOlder\(game, older, 'verify'\)\)/.test(text('submit-daily/index.ts')), 'both submit functions accept the earlier releases');
+    const olds = [...text('_shared/older.ts').matchAll(/import \* as (v\d+) from 'https:\/\/raw\.githubusercontent\.com\/TheTwinSagez-bit\/prism-descent\/([0-9a-f]{40})\/server\/supabase\/functions\/_shared\/game\.mjs';.*SIM_REV ([0-9a-f]{16})/g)].map((m) => ({ name: m[1], sha: m[2], sim: m[3] }));
+    ok(olds.length >= 1 && text('_shared/older.ts').includes(`export const older = [${olds.map((o) => o.name).join(', ')}];`), 'older.ts names whole commits and exports each: ' + JSON.stringify(olds));
+    ok(olds.every((o) => o.sim !== cur), 'the current game logic is not in older.ts: ' + cur);
+    // the releases themselves, where the repository's history is at hand (CI clones only the last commit)
+    const real = [];
+    for (const o of olds) {
+      let src; try { src = execFileSync('git', ['show', o.sha + ':server/supabase/functions/_shared/game.mjs'], { cwd: path.join(__dirname, '..'), maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { continue; }
+      const f = path.join(tmp, o.name + '.mjs'); fs.writeFileSync(f, src); real.push(Object.assign({}, o, { M: await import(require('url').pathToFileURL(f).href) }));
+    }
+    if (real.length === olds.length) {
+      const M2 = { G: M.G, verify: M.withOlder(M, real.map((o) => o.M), 'verify'), verifyRun: M.withOlder(M, real.map((o) => o.M), 'verifyRun') };
+      const enc = (q, f) => String.fromCharCode(0x30 + (q + 20) + 41 * f), wave = (n, k) => { let x = ''; for (let i = 0; i < n; i++) x += enc(Math.round(Math.sin(i / k) * 7), 0); return x; };
+      for (const o of real) {
+        ok(o.M.G.SIM_REV === o.sim && o.M.G.COURSE_GEN === M.G.COURSE_GEN, `${o.name} is the release its comment names: ` + o.M.G.SIM_REV);
+        // a Classic run with a revive and a Daily run, as that release plays them: ridden into the crash, revived, ridden into the next
+        const long = (sub, from, more) => { let lo = 0, hi = more.length; const good = (n) => o.M.verifyRun(Object.assign({}, sub, { inputs: from + more.slice(0, n) }), NOW).ok; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (good(m)) lo = m; else hi = m - 1; } return from + more.slice(0, lo); };
+        const sub = { mode: 'classic', seed: 'ABCDEFGH', gen: G.COURSE_GEN, sim: o.sim, version: o.M.G.VERSION, clientScore: 0 };
+        sub.inputs = long(sub, '*D3', wave(4000, 40)); sub.inputs = long(sub, sub.inputs + '!', wave(4000, 55)); const own = o.M.verifyRun(sub, NOW); sub.clientScore = own.score;
+        const a = o.M.verifyRun(sub, NOW), b = M2.verifyRun(sub, NOW), alone = M.verifyRun(sub, NOW);
+        ok(a.ok && a.revives === 1 && a.ended !== 'quit' && !a.flagged && JSON.stringify(a) === JSON.stringify(b) && alone.reason === 'update', `a revived Classic run of ${o.M.G.VERSION} counts as that release scored it; the current logic alone refuses it: ` + JSON.stringify([a.score, a.revives, a.ended, b.score, alone.reason]));
+        const d = { day: DAY, gen: G.COURSE_GEN, sim: o.sim, clientScore: 0 }; d.inputs = long(Object.assign({ mode: 'daily' }, d), '*D3', wave(3000, 40)); d.clientScore = o.M.verify(d, NOW).score;
+        const da = o.M.verify(d, NOW), db = M2.verify(d, NOW); ok(da.ok && !da.flagged && JSON.stringify(da) === JSON.stringify(db), `a Daily run of ${o.M.G.VERSION}: ` + JSON.stringify([da.score, db.score]));
+      }
+      const x = M2.verifyRun({ mode: 'classic', seed: 'ABCDEFGH', gen: G.COURSE_GEN, sim: '0123456789abcdef', inputs: '*D3A', clientScore: 0 }, NOW); ok(!x.ok && x.reason === 'update' && x.version === M.G.VERSION, 'an unknown version is told the current one: ' + JSON.stringify(x));
+    } else console.log(`supabase: ${olds.length - real.length} of ${olds.length} earlier releases are not in this clone's history; their own runs were not re-played`);
+  }
+
   // ---- under Deno (when available): the same scores, and the Edge Functions type-check
   const deno = process.env.DENO || (() => { try { return execFileSync('which', ['deno']).toString().trim(); } catch (e) { return ''; } })();
   if (deno) {

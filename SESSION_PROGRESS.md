@@ -1,5 +1,22 @@
 # Session progress
 
+## Paused work (branch `wip/next`, 2026-12-24 23:01 UTC)
+Paused at the owner's request to fix the cramped Online leaderboards screen first (published from `main` as its own release).
+The branch starts at `95e65a5` and holds the fixes for the confirmed findings of the 2.1.7 regression review (no P0-P2 among them).
+
+Done, with tests that fail on 2.1.7:
+- one save for several pages of the game (`Save.sync`, `Main.comeBack`), wallet copy, mute held for an ad, best of a day that comes back
+- waiting online runs with a wrong clock, given-up runs named; service worker stores the server's page, not the browser's old copy
+- server functions accept runs of 2.1.7 and 2.1.6 (`_shared/older.ts`), so they can be deployed before the page
+- light themes: switches, lines and progress bars visible; revive offer's columns; account line wraps; double taps
+- safe spots: a rider beside the invisible strip gets them, 0.6 s of calm course ahead, at most 1.5 s apart (`Physics._goodSpot`); the offer says how far back a revive goes; the display shows the set-down place during the countdown
+
+Left to do:
+1. taps that carry over onto the revive offer or the next screen (half a second, and a series of taps that began before the screen came)
+2. keep a crashed run when a phone throws the hidden page away while the offer is open (store the save as if the run had ended, take it back on return)
+3. the day streak after a Daily run with a wrong date; the cards' best of a day read from the history
+4. goldens (only Zen cases with catches may change), every suite, docs, server functions first, release
+
 ## Session 2026-12-24
 - **2.1.7 published** (`fb04c22`): full suite from fresh clones: the 14 logic suites all pass (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, supabase 43, SQL 65), browser 11 + 147, layout 990 in the game's font and 990 in DejaVu Sans, 11 single tests; 96 runs played in the real page with 189 revives re-played by the server's bundle to the same score; CI six jobs green on the branch and on main; `submit-run` v4 and `submit-daily` v6 deployed, pinned to the release commit; public check 13/13; live check 56/56; test accounts deleted (2 player accounts, 0 test accounts).
 - Astra's commits up to `13e214a` were merged first and are unchanged.

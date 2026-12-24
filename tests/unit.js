@@ -1004,20 +1004,73 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // reviews of the 2.1.7 work (reviewer 1): the sphere was set down in the middle of the track where it fell, and a zigzag
   // had moved on by up to its own width when it landed. Every safe spot of a course of zigzags is caught; the player does
   // not steer for a quarter of a second (about the time to react), then rides on
+  // (the rule is asked twenty times a second here, its 0.4 s timer held back: since 2.1.8 few places inside a zigzag count)
   t('2.1.7 a catch inside a zigzag lands on the track: no steering for 0.25 s does not lose it again', () => {
     for (const [name, par] of [['narrow, fast', { segments: ['zigzag'], d0: 1, v0: 56, vmax: 90 }], ['very fast', { segments: ['zigzag'], d0: 1, v0: 80, vmax: 95 }], ['slow start', { segments: ['zigzag'], d0: 0.4 }]]) {
       G.Track.reset('ZIGCATCH', par); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = [];
-      let last = st.lastSafe.s, spots = 0, aside = 0; const lost = [];
+      let last = st.lastSafe.s, spots = 0, aside = 0, beside = 0; const lost = [];
       for (let i = 0; i < 120 * 40 && st.alive; i++) {
+        if (i % 6 === 0) st.safeT = -1;
         G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 400);
         if (st.lastSafe.s === last) continue; last = st.lastSafe.s; const r = G.Track.rowAt(last); if (!r || r.seg !== 'zigzag') continue; spots++;
         const c = Object.assign({}, st, { lastSafe: Object.assign({}, st.lastSafe) }); G.Physics.recover(c); aside = Math.max(aside, Math.abs(c.x - (r.safe0 + r.safe1) / 2));
+        const tile = G.Track.surface(c.s, st.lastSafe.x, c.t, r, st.lastSafe.h + 0.1), off = tile.mv ? G.Track.tileX(tile, c.t) : 0; if (c.x < tile.x0 + off + 0.25 || c.x > tile.x1 + off - 0.25) beside++;
         for (let k = 0; k < 360 && c.alive; k++) { G.Physics.step(c, k < 30 ? 0 : G.Bot.steer(c, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(c.s + 400); }
         if (!c.alive) lost.push(+last.toFixed(1));
       }
       ok(!lost.length, `${name}: ${lost.length} of ${spots} catches fell again, at s = ${lost.slice(0, 6).join(', ')}`);
-      ok(st.alive && spots > 40 && aside > 0.5, `${name}: the course is ridden and its zigzags are caught: ${JSON.stringify({ alive: st.alive, spots, aside })}`);
+      // 2.1.8: ... and the sphere waits over the track. In a sharp zigzag the landing point was beside the tile it hangs
+      // over, so it stood over the void while the countdown ran, and who steered back to the track on screen fell
+      ok(!beside, `${name}: ${beside} of ${spots} catches hang beside the track (2.1.7)`);
+      ok(st.alive && spots > 20 && aside > 0.5, `${name}: the course is ridden and its zigzags are caught: ${JSON.stringify({ alive: st.alive, spots, aside })}`);
     }
+  });
+  // regression review of 2.1.7 (second reviewer): a safe spot counted only near the middle of the course, a strip of 1.8 m
+  // on a track of 6.5 m on average, which nobody can see. Whoever rode beside it passed none, and a revive (100 shards) took
+  // back up to 616 m that had been ridden safely
+  t('2.1.8 safe spots do not ask for the middle of the track: a player beside it is not set back hundreds of metres', () => {
+    // a wide course, ridden along either edge: 1.2 m from it, held there as a finger does
+    for (const side of [-1, 1]) {
+      G.Track.reset('BESIDE', { segments: ['straight', 'gentle', 'steep'], d0: 0.3, obstacles: 0 }); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = []; let gap = 0, off = 0, n = 0;
+      for (let i = 0; i < 120 * 40 && st.alive; i++) {
+        const tl = st.tile || G.Track.surface(st.s, 0, st.t), aim = tl ? (side < 0 ? tl.x0 + 1.2 : tl.x1 - 1.2) : 0;
+        G.Physics.step(st, G.Physics.aimSteer(st, P, aim, 1, 1), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 400);
+        const r = G.Track.rowAt(st.s); if (st.t > 2 && r) { n++; gap = Math.max(gap, st.s - st.lastSafe.s); if (st.x < r.safe0 - 0.3 || st.x > r.safe1 + 0.3) off++; }
+      }
+      ok(st.alive && off > n * 0.8, `the edge is ridden (${side}): ${JSON.stringify({ alive: st.alive, off, n })}`); ok(gap < 60, `never more than 60 m from the last safe spot: ${gap.toFixed(0)} m (${side})`);
+    }
+    // the case it was found with: Classic EJUV5SRB, one tap to the left at 6,034 m, then nothing pressed until the crash at 6.5 km
+    const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)), run = G.createRun('classic', S2, 'EJUV5SRB'), st = run.st, ev = []; let tap = 0;
+    for (let i = 0; i < 120 * 240 && st.alive; i++) { let k; if (st.s < 6034) k = G.Bot.steer(st, run.P); else k = tap++ < 6 ? -Math.min(1, tap / 6) : 0;
+      G.RunSim.step(run, k, { lethal: true, invincible: false, sens: 1 }, ev, []); G.Track.ensure(st.s + 260); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW)); }
+    const at = st.s; ok(!st.alive && at > 6250, `rode on for more than 200 m without a key, then crashed: ${at.toFixed(0)} m`); ok(G.RunSim.revive(run), 'revived');
+    ok(at - st.s < 100, `set back ${(at - st.s).toFixed(0)} m`);
+    ok(run.dist === st.s - 4 && G.Scoring.score(run) === Math.floor(run.dist * run.M.mul + run.bonus), `distance and score are those of the place it goes on from, before the first step: ${run.dist.toFixed(1)} of ${st.s.toFixed(1)}`);
+  });
+  // ... and they leave time to react. Set down inside a zigzag, a player has a quarter of a second before he must steer, and
+  // simulated players with human delays were lost again within two seconds in four of ten cases. A spot counts where half a
+  // second of course asks for no steering; inside a long zigzag only every second and a half, whatever is there
+  t('2.1.8 a safe spot leaves time: the course ahead asks for no steering for half a second, or the last such spot is 1.5 s back', () => {
+    const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)); let all = 0, calm = 0, late = 0, zig = 0; const lost = [];
+    for (const [mode, seed] of [['hardcore', 'WN8CJKRY'], ['classic', 'DKS4LDR6'], ['hardcore', 'LTUT8JKG'], ['rooftop', '28VD6JYM']]) {
+      const run = G.createRun(mode, S2, seed), st = run.st, P = run.P, ev = []; let last = st.lastSafe.s, lastVs = st.lastSafe.vs;
+      for (let i = 0; i < 120 * 60 && st.alive; i++) {
+        G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 420); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+        const L = st.lastSafe; if (L.s === last) continue; const back = L.s - last; last = L.s; lastVs = L.vs; all++; const r = G.Track.rowAt(L.s); if (r.seg === 'zigzag') zig++;
+        if (back > lastVs * 1.5) { late++; continue; } calm++;
+        const c = Object.assign({}, st, { lastSafe: Object.assign({}, L) }); G.Physics.recover(c);
+        for (let k = 0; k < 300 && c.alive; k++) { G.Physics.step(c, k < 42 ? 0 : G.Bot.steer(c, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(c.s + 400); } // nothing pressed for 0.35 s
+        if (!c.alive) lost.push(`${mode} ${seed} ${L.s.toFixed(0)} m (${r.seg})`);
+      }
+      ok(st.alive, `${mode} ${seed}: ridden for a minute`);
+    }
+    ok(!lost.length, `${lost.length} of ${calm} lost with nothing pressed for 0.35 s: ${lost.slice(0, 5).join(', ')}`);
+    ok(calm > 200 && zig > 0 && late < all * 0.2, `most spots are calm ones: ${JSON.stringify({ all, calm, late, zig })}`);
+  });
+  t('2.1.8 a catch ends the boost: neither its speed nor its display (boostT, the stripes of the speed bar) goes on', () => {
+    G.Track.reset('BOOSTEND'); G.Track.ensure(400); const P = G.Track.P, st = G.Physics.create(P), ev = [];
+    for (let i = 0; i < 240; i++) { G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 200); }
+    st.boostAdd = 9; st.boostT = 1.2; G.Physics.recover(st); eq([st.boostAdd, st.boostT], [0, 0]);
   });
   t('2.1.7 the reported cases: classic REPRO17 revives into a ridable spot, Zen ZEN6 goes on after its fall', () => {
     const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)), opts = (run) => ({ lethal: run.lethal, invincible: false, sens: 1 });

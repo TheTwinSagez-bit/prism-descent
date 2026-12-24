@@ -172,7 +172,7 @@ const Save = {
   backedUp: false,
   load() {
     if (!Store.ok) Save.status = 'unavailable';
-    const raw = Store.raw(SAVE_KEY);
+    const raw = Save.seen = Store.raw(SAVE_KEY);
     if (raw == null) { Save.data = Save.validate({}); if (Save.status === 'ok') Save.status = 'new'; return Save.data; }
     let o = null;
     try { o = JSON.parse(raw); } catch (e) { o = null; }
@@ -195,12 +195,24 @@ const Save = {
     if (flip) au.muted = false;
     try { return fn(); } finally { if (flip) au.muted = true; }
   },
+  // Another page of the game in this browser may have saved since this one last read or wrote: a second tab, or the page
+  // the player went on to, when Back brings this one out of the browser's memory with everything as it was. That save is
+  // taken over, or this page's next write would put the older one in its place: shards, records and levels were lost that
+  // way (2.1.8). Not while a change of this page waits to be written, or a mute is held for an ad. True when taken over.
+  seen: null, // the stored text as this page last read or wrote it
+  sync() {
+    if (!Store.ok || !Save.data || Save._timer || Save.heldMute) return false;
+    const raw = Store.raw(SAVE_KEY); if (raw == null || raw === Save.seen) return false;
+    let d; try { const o = JSON.parse(raw); if (!o || typeof o !== 'object' || Array.isArray(o)) return false; d = Save.validate(o); } catch (e) { return false; }
+    Save.data = d; Save.seen = raw; return true;
+  },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
   full: false,
   write() {
     clearTimeout(Save._timer); Save._timer = null;
     if (!Save.data) return true;
     const ok = Save._asStored(() => Store.set(SAVE_KEY, Save.data));
+    if (ok) Save.seen = Store.mem[SAVE_KEY];
     if (!ok && Store.ok) { Save.full = true; if (Save.status !== 'recovered') Save.status = 'full'; Save.tellFull(); }
     return ok;
   },
@@ -220,7 +232,7 @@ const Save = {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
     if (!o || o.format !== 'prism-descent-save' || typeof o.save !== 'object' || !o.save || Array.isArray(o.save)) throw new Error('That file is not a Prism Descent save export');
-    Save.data = Save.validate(o.save);
+    Save.data = Save.validate(o.save); Save.heldMute = false; // (its mute is the player's own, also while an ad that was cut off has not answered yet, 2.1.8)
     Save.write();
     return Save.data;
   },

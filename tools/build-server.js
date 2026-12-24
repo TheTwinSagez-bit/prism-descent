@@ -25,7 +25,7 @@ ${read('server/handler.js')}
 export const G = loadGame();
 export const verify = makeVerifier(G);
 export const verifyRun = makeRunVerifier(G);
-export { openDays, createHandlers, LB_LIMITS, loginEmail };
+export { openDays, withOlder, createHandlers, LB_LIMITS, loginEmail };
 `;
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, out);

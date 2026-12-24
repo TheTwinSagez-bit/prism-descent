@@ -43,7 +43,7 @@ a { color: var(--accent); }
 .wide > .body { overflow: auto; flex: 1; padding-right: 4px; }
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
-.hc .panel { --text: #fff; --btn: #26263a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
+.hc .panel { --text: #fff; --btn: #26263a; --field: #0006; --field-line: #ffffff99; --off: #ffffff2a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
 /* an accent that is dark itself (Whiteout, Snowfield, Arctic Ice, a dark colour of the player's own): the final score, the
    headings and Play were dark on the black panel. UI.applyColors sets the class from the accent's contrast (review 2.1.6-B7) */
 .hc.dim-accent .panel { --accent: #fff; --on-accent: #0b0816; }
@@ -66,6 +66,7 @@ p { margin: 0 0 10px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h2 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long title wraps beside Back instead of running under it (pass CS b-P4-8) */
+@media (max-width: 360px) { .head { flex-wrap: wrap; } .head h2 { flex: 1 1 calc(140px * var(--fs)); } } /* with large text Back goes under the title: beside it a title was brought down below the size of the normal text (2.1.8) */
 
 /* buttons */
 .btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; }
@@ -76,7 +77,7 @@ p { margin: 0 0 10px; }
 /* high contrast: a light edge, as the button fill is close to the black panel (review 2.1.6-B8). No heavier than .btn itself,
    so that a red, hovered or featured button keeps its own edge (review of the 2.1.7 work) */
 :where(.hc .panel) .btn:where(:not(.primary)) { border-color: #ffffff99; }
-.btn.danger { --b: #5a1426; border-color: #ff5a7a99; }
+.btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.8) */
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
@@ -106,7 +107,7 @@ p { margin: 0 0 10px; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
 .stat span { display: block; font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
-.bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
+.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.8) */
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
@@ -114,7 +115,7 @@ p { margin: 0 0 10px; }
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
 .menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
 .menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
-.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
 /* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
@@ -129,9 +130,12 @@ p { margin: 0 0 10px; }
 
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+/* the menu's cards (Daily challenge, Last run, Tip) lie directly on the scene: they keep a panel's fill, without it their
+   text was about 2:1 in the first theme (2.1.8). As light as .card itself, so high contrast keeps its black */
+.card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); }
 .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .card h3 { margin: 0; }
-.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: #ffffff1a; }
+.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 11%, transparent); }
 .tag.acc { background: var(--accent); color: var(--on-accent, #0b0816); }
 
 /* tabs */
@@ -139,19 +143,21 @@ p { margin: 0 0 10px; }
 .tabs .btn { min-height: 38px; padding: 6px 14px; }
 
 /* form controls */
-label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid #ffffff12; }
+label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
 label.f input[type=range] { grid-column: 1 / -1; }
 input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); height: 28px; }
-input[type=text], input[type=number], input[type=email], input[type=password], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: #0006; border: 1px solid #ffffff33; border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+input[type=text], input[type=number], input[type=email], input[type=password], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: var(--field, #0006); border: 1px solid var(--field-line, #ffffff33); border-radius: 8px; padding: 8px 10px; min-height: 40px; }
+input::placeholder, textarea::placeholder { color: var(--text); opacity: .7; } /* (the browser's grey was 1.2 to 1.4:1 on the light themes, 2.1.8) */
 textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: calc(13px * var(--fs)); }
-.switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: #ffffff2a; position: relative; cursor: pointer; transition: background .15s; flex: none; }
+.switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: var(--off, #ffffff2a); position: relative; cursor: pointer; transition: background .15s; flex: none; }
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
 .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
+.wide > .body > .seg { margin-bottom: 8px; } .wide > .body > .row + .seg { margin-top: 8px; } /* rows of tabs stood on what follows them (2.1.8) */
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
 /* (short screens only when touch-first: a mouse cannot scroll the row, and an 800×500 embed wraps as before: pass CV b-P3-2) */
 @media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
@@ -177,6 +183,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .speedo { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right)); width: 170px; transform: scale(var(--hs)); transform-origin: bottom right; }
 .speedo .v { font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--speedo); }
 .speedo .u { font-size: 13px; opacity: .8; }
+.speedo .bar { background: #ffffff1f; }
 .speedo .bar > i { background: var(--speedo); transform: scaleX(0); transform-origin: left; transition: transform .1s; }
 .speedo .bar > i.boosted { background-image: repeating-linear-gradient(115deg, #fff8 0 5px, #0005 5px 10px); }
 .reduced .speedo .bar > i { transition: none; }
@@ -263,9 +270,9 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @media (max-width: 560px) { .ach { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; } .ach-rw { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; text-align: left; } }
 .ach.got { background: color-mix(in srgb, var(--accent) 14%, #0003); }
 .ach-ic { color: var(--accent); }
-.ach-ic.locked { color: #fff6; filter: grayscale(1); }
+.ach-ic.locked { color: color-mix(in srgb, var(--text) 42%, transparent); filter: grayscale(1); }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #ffffff14; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
 th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .scroll { overflow-x: auto; }
 
@@ -379,7 +386,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .online-board .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media (max-width: 560px) { .online-board .opt { display: none; } .online-board .bname { max-width: 12ch; } } /* wider views show longer names (pass CB b-L9) */
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
-.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: #ffe58a; }
+.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
 /* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
 .inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .nav .inline-toasts { grid-column: 1 / -1; margin: 0; } .inline-toasts:empty { display: none; }
@@ -393,13 +400,14 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 /* ---- online (1.17): the account line, the online boards, the two-column results */
-.acct-chip { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
-.acct-chip .acct-who { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
+.acct-chip .acct-who { display: grid; flex: 1 1 min(100%, calc(150px * var(--fs))); min-width: 0; line-height: 1.25; } /* (on wide phones with large text it was squeezed to one word per line under the button, 2.1.8) */
 .acct-chip .acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps (2.1.8) */
 .acct-chip .btn { flex: none; }
 .acct-chip .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8886; box-shadow: inset 0 0 0 1px #fff4; }
 .acct-chip .dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
-@media (max-width: 420px) { .acct-chip { flex-wrap: wrap; } .acct-chip .btn { flex: 1 1 100%; } }
+@media (max-width: 420px) { .acct-chip .btn { flex: 1 1 100%; } }
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
@@ -425,8 +433,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-pbbox.new { box-shadow: inset 0 0 0 2px var(--accent); }
 .res-online { background: #0003; border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
-.res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; }
-.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; } /* one line, brought down to its tile by UI.fitLines ("123,45 / 6" on phones with large text, 2.1.8) */
 .res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
@@ -512,7 +520,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* (its text grows with the text size only as far as the height allows, and is not under its normal size (a little with an ad button, which is one row more): at 125 % and more "No thanks" and
    Restart were below the first screen, and with too few shards they are the only buttons that work. Its buttons were 38 px
    high, less than a finger needs. Review of the 2.1.7 work) */
-@media (max-height: 500px) { .revive-panel { --rv-lo: min(1, var(--fs)); font-size: clamp(calc(16px * var(--rv-lo)), 5vh, calc(16px * var(--fs))); } .revive-panel.with-ad { --rv-lo: calc(.85 * min(1, var(--fs))); } .revive-panel .small { font-size: clamp(calc(13px * var(--rv-lo)), 4.1vh, calc(13px * var(--fs))); } .revive-panel .tag { font-size: clamp(calc(12px * var(--rv-lo)), 3.8vh, calc(12px * var(--fs))); } .revive-panel h2 { font-size: clamp(calc(20px * var(--rv-lo)), 6.2vh, calc(20px * var(--fs))); } .rv-score b { font-size: min(12.5vw, clamp(calc(28px * var(--rv-lo)), 8.5vh, calc(28px * var(--fs)))); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: clamp(calc(15px * var(--rv-lo)), 4.7vh, calc(15px * var(--fs))); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
+/* (two columns come with the 820 px rule of .nav: "No thanks — see / results" stood on two centred lines beside a left-aligned Restart, 2.1.8. The longer text gets the wider button: with equal ones a slightly wider font broke it again) */
+@media (min-height: 501px) and (max-height: 820px) and (min-width: 600px) { .revive-panel .nav { grid-template-columns: 3fr 2fr; } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; font-size: calc(15px * var(--fs)); padding-left: 10px; padding-right: 10px; } }
+@media (max-height: 500px) { .revive-panel { --rv-lo: min(1, var(--fs)); font-size: clamp(calc(16px * var(--rv-lo)), 5vh, calc(16px * var(--fs))); } .revive-panel.with-ad { --rv-lo: calc(.85 * min(1, var(--fs))); } .revive-panel .small { font-size: clamp(calc(13px * var(--rv-lo)), 4.1vh, calc(13px * var(--fs))); } .revive-panel .tag { font-size: clamp(calc(12px * var(--rv-lo)), 3.8vh, calc(12px * var(--fs))); } .revive-panel h2 { font-size: clamp(calc(20px * var(--rv-lo)), 6.2vh, calc(20px * var(--fs))); } .rv-score b { font-size: min(12.5vw, clamp(calc(28px * var(--rv-lo)), 8.5vh, calc(28px * var(--fs)))); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 3fr 2fr; } .revive-panel .nav .btn { font-size: clamp(calc(15px * var(--rv-lo)), 4.7vh, calc(15px * var(--fs))); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
 /* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */
 .results .kv .kv-gain b { white-space: nowrap; } /* one line, brought down to the tile by UI.fitLines: it was broken inside the number (review 2.1.6-B10) */
 @media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }

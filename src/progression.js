@@ -195,14 +195,14 @@ const Progress = {
     }
     if (run.mode === 'daily' && !run.unranked) {
       const dk = run.dailyKey || localDateKey(); // the day whose course was raced (a run can end after midnight)
-      if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = 0; D.daily.attempts = 0; }
+      if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = D.daily.history[dk] || 0; D.daily.attempts = 0; } // (a day that comes back, after a run with the device's clock on another date, keeps its best, 2.1.8)
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
     }
     if (run.mode === 'weekly' && !run.debugUsed && !run.unranked) {
       const wk = run.weekKey || isoWeekKey(), W = D.weekly;
-      if (W.week !== wk) { W.week = wk; W.best = 0; W.attempts = 0; }
+      if (W.week !== wk) { W.week = wk; W.best = W.history[wk] || 0; W.attempts = 0; }
       W.attempts++;
       if (score > W.best) { W.best = score; if (typeof Ghost !== 'undefined') Ghost.save(run, score); } // this week's best is this week's ghost
       W.history[wk] = Math.max(W.history[wk] || 0, score);
@@ -257,16 +257,26 @@ const Progress = {
 // Kept here, outside save.js, so the leaderboard's game logic (SIM_REV) is unchanged.
 const WALLET_KEY = SAVE_KEY + '-wallet';
 {
-  const load = Save.load, write = Save.write;
+  const load = Save.load, write = Save.write, sync = Save.sync, obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v); // (an array is no wallet either, review 2.1.6-A4)
+  // gives d, read from the text raw, the wallet of the copy if the text has none; true when it did
+  const back = (raw, copy, d) => {
+    let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
+    if (raw == null || (obj(o) && obj(o.wallet)) || !obj(copy) || !d || !d.wallet) return false;
+    for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(copy[k]) || 0), 0, 1e9);
+    return true;
+  };
   Save.load = function () {
     // (read before the inner load: a corrupt save is rewritten there, which would zero the copy, pass 2.1.2-A5)
     const raw = Store.raw(SAVE_KEY), copy = Store.get(WALLET_KEY), d = load.apply(Save, arguments);
-    let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
-    const w = raw != null && !(o && typeof o === 'object' && o.wallet && typeof o.wallet === 'object' && !Array.isArray(o.wallet)) ? copy : null; // (an array is no wallet either, review 2.1.6-A4)
-    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
     // and written back at once: the save rewritten by the inner load held an empty wallet, which the next load would have taken as the real one (pass 2.1.4-A2)
-    if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) { if (Save.data === d) Save.write(); else Store.set(WALLET_KEY, d.wallet); }
+    if (back(raw, copy, d)) { if (Save.data === d) Save.write(); else Store.set(WALLET_KEY, d.wallet); }
     return d;
+  };
+  // the same for a save another page wrote meanwhile (2.1.8)
+  Save.sync = function () {
+    const copy = Store.get(WALLET_KEY), ok = sync.apply(Save, arguments);
+    if (ok && back(Save.seen, copy, Save.data)) Save.write();
+    return ok;
   };
   Save.write = function () {
     const ok = write.apply(Save, arguments);

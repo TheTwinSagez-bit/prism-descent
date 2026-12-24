@@ -134,7 +134,7 @@ const Online = {
         const o = stored.get(Online.qid(x)); if (!o) return x;
         const m = Object.assign({}, x, { fails: Math.max(Number(x.fails) || 0, Number(o.fails) || 0), uid: x.uid || o.uid || '' });
         if (o.tries != null || x.tries != null) m.tries = Math.max(Number(x.tries) || 0, Number(o.tries) || 0);
-        if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(Number(x.retryAt) || 0, Number(o.retryAt) || 0);
+        if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(0, ...[x, o].filter(Online.waits).map((e) => Number(e.retryAt)));
         return m; })
       .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
     const R = (Online.st.retired || []).slice(); for (const e of d.retired || []) if (!R.some((r) => r[0] === e[0])) R.push(e);
@@ -160,9 +160,13 @@ const Online = {
   },
   // one tab at a time sends the queue (two open tabs sent the same run twice: BW F2): a short lease in localStorage
   LOCK: 'prism-descent-online-lock',
+  // whether a wait set for time t is still on. One that ends later than the longest possible wait from now was set while the
+  // device's clock was ahead: it is over, or nothing was sent until that later time, days or weeks away (2.1.8)
+  ahead(t, longest) { const d = Number(t) - Date.now(); return d > 0 && d <= longest; },
+  waits(x) { return Online.ahead(x.retryAt, 1800e3); },
   lease() {
     const l = Store.get(Online.LOCK, null), now = Date.now();
-    if (l && l.id !== Online.tab && Number(l.until) > now) return false;
+    if (l && l.id !== Online.tab && Online.ahead(l.until, Online.TIMEOUT * 5)) return false;
     Store.set(Online.LOCK, { id: Online.tab, until: now + Online.TIMEOUT * 5 }); return true; // renewed before each request; a send (with two refreshes) takes up to 4 timeouts (BX b-3)
   },
   unlease() { const l = Store.get(Online.LOCK, null); if (l && l.id === Online.tab) Store.del(Online.LOCK); },
@@ -514,9 +518,35 @@ const Online = {
   },
   eligible(run) { return Online.enabled() && run && !!Online.boardOf(run) && run.competitive !== false && !run.seeded && run.rec && !run.rec.full && !run.debugUsed && run.rec.inputs.length > 1; },
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
-  // a queued run still worth sending: a Daily run of today or yesterday; another mode's run for a week (the Weekly board
-  // closes with its week on the server)
-  fresh(x) { if (!x.board || Online.isDay(Online.base(x.board))) return Online.recent(x.day); const w = new Date(); w.setDate(w.getDate() - 7); return x.day >= localDateKey(w); },
+  // a queued run still worth sending: a Daily run of today or yesterday, a Weekly run of this week or yesterday's (their
+  // boards close on the server). Any other run waits as long as it takes: a guest is told that it is kept until they sign
+  // in, and it was gone after a week (2.1.8)
+  fresh(x) {
+    if (!x.board || Online.isDay(Online.base(x.board))) return Online.recent(x.day);
+    if (!/^weekly-/.test(Online.base(x.board))) return true;
+    const y = new Date(); y.setDate(y.getDate() - 1); const wk = Online.base(x.board).slice(7); return wk === isoWeekKey() || wk === isoWeekKey(y);
+  },
+  // takes the runs out of the queue whose day or week is over. A signed-in player is told (theirs were to be sent when the
+  // service is back); a guest was told how long the run is kept
+  expire() {
+    const old = Online.st.queue.filter((x) => !Online.fresh(x)); if (!old.length) return;
+    Online.st.queue = Online.st.queue.filter(Online.fresh);
+    for (const x of old) if (x.uid || x.sid) Online.gaveUp(x, /^weekly-/.test(Online.base(Online.kOf(x))) ? 'week' : 'day');
+  },
+  // A waiting run that will never be ranked: the player is told why (day, week, old, check, no), once for all runs given up at the same time, and not
+  // over a run in progress. Not for the run on the results screen, which says so itself. (2.1.8: it went without a word)
+  gaveUp(x, why) {
+    if (typeof UI === 'undefined' || !UI.toast || !Online.mine(x)) return;
+    const run = Main.run; if (UI.current === 'results' && run && Online.boardOf(run) === Online.kOf(x) && Main.lastSummary && Main.lastSummary.score === x.clientScore) return;
+    const G = Online._gone || (Online._gone = { n: 0, why }); G.n++; if (G.why !== why) G.why = '';
+    const tell = () => {
+      if (Main.playing() || Main.state === 'dying') { Online._goneT = setTimeout(tell, 2000); return; }
+      Online._gone = null;
+      const w = { day: ['its day is over', 'their day is over'], week: ['its week is over', 'their week is over'], old: ['it is from an older version of the game', 'they are from an older version of the game'], check: ['the server could not check it', 'the server could not check them'], no: ['the server did not accept it', 'the server did not accept them'] }[G.why];
+      UI.toast((G.n === 1 ? 'A waiting run could not be ranked' : `${G.n} waiting runs could not be ranked`) + (w ? ': ' + w[G.n === 1 ? 0 : 1] : '') + '.', 'Online leaderboards');
+    };
+    clearTimeout(Online._goneT); Online._goneT = setTimeout(tell, 300);
+  },
   // results (sent / below / kept…) belong to the sign-in they were made under: another account's verified best must
   // not keep this account's run from being sent (another tab signed in, or a refresh adopted it: pass CD b-L1)
   ownResults() {
@@ -548,7 +578,8 @@ const Online = {
     // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
     // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
     const same = (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
-    const q = Online.st.queue.filter(Online.fresh), old = q.find(same);
+    Online.expire();
+    const q = Online.st.queue, old = q.find(same);
     const res = Online.results[K];
     // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
     // may be refused by an updated server, and the new one would be lost with it (pass CH b-F1)
@@ -560,7 +591,6 @@ const Online = {
     // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
     { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
       while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => (Number(!!Online.mine(a)) - Number(!!Online.mine(b))) || a.at - b.at)[0]; if (!old) break; if (Online.mine(old) && typeof UI !== 'undefined' && UI.toast) UI.toast('An older run waiting to be sent was dropped to make room on this device.', 'Online'); /* other accounts' runs go first, and the player is told (pass CU b-P4-2) */ Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
-    Online.st.queue = Online.st.queue.filter(Online.fresh);
     Online.save(); Online.emit(); Online.flush();
     return true;
   },
@@ -577,8 +607,8 @@ const Online = {
       const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && Online.kOf(x) === Online.kOf(e))); }; // (and board: two runs queued in the same millisecond, 2.1)
       for (;;) {
         if (!Online.signedIn()) break;
-        Online.st.queue = Online.st.queue.filter(Online.fresh);
-        const e = Online.st.queue.find((x) => mine(x) && !(Number(x.retryAt) > Date.now())); if (!e) break;
+        Online.expire();
+        const e = Online.st.queue.find((x) => mine(x) && !Online.waits(x)); if (!e) break;
         if (!Online.uid()) { Online.whoami(); break; } // the account is not known yet: look it up (once), sending follows it (pass CB b-L1)
         if (!Online.lease()) break;
         let r;
@@ -625,16 +655,18 @@ const Online = {
           }
           drop(e); Online.save();
           if (!other) R[K] = e.version === VERSION ? { status: 'rejected', run: e.clientScore, reason: 'this page is out of date: reload it', reload: true } : { status: 'rejected', run: e.clientScore, reason: 'played on an older version of the game' };
+          if (e.version !== VERSION) Online.gaveUp(e, 'old');
           continue;
         }
         drop(e); Online.save(); // at once: another tab's write would otherwise bring the sent run back mid-flush (pass CF b-F4)
-        if (r.status >= 500) { R[K] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; continue; }
+        if (r.status >= 500) { R[K] = { status: 'rejected', run: e.clientScore, reason: 'the server could not check it' }; Online.gaveUp(e, 'check'); continue; }
         if (!e.uid) e.uid = Online.uid();
         const d = r.data || {};
         R[K] = r.status === 200 && d.ok ? { status: 'sent', run: e.clientScore, score: d.score, best: d.best, rank: d.rank, flagged: !!d.flagged, at: Date.now() }
           : { status: 'rejected', run: e.clientScore, reason: String(d.message || d.error || r.status).slice(0, 80) };
         delete Online.boards[K];
         if (r.status === 200 && d.ok) sent = true;
+        else Online.gaveUp(e, d.error === 'day closed' ? 'day' : d.error === 'week closed' ? 'week' : 'no');
       }
     } finally { Online.busy = false; Online.save(); Online.unlease(); Online.emit(); Online.wake(); if (sent) Online.syncMine(); } // the ranks of every board follow a verified run
   },
@@ -645,12 +677,12 @@ const Online = {
     // only this account's runs, and only once the account is known (the look-up flushes by itself): a run another
     // account left waiting must not wake this tab every 250 ms (pass BZ b-1)
     if (!Online.enabled() || !Online.signedIn() || !Online.uid()) return;
-    const now = Date.now(), mine = Online.st.queue.filter(Online.mine);
-    let t = Math.min(...mine.map((x) => Number(x.retryAt) || 0).filter((x) => x > now), Infinity);
+    const mine = Online.st.queue.filter(Online.mine);
+    let t = Math.min(...mine.filter(Online.waits).map((x) => Number(x.retryAt)), Infinity);
     // a run ready now while another tab holds the send lock: look again when the lock ends (a storage event used to
     // cancel that timer, leaving the run until some other event: pass CC b-3)
     const l = Store.get(Online.LOCK, null);
-    if (l && l.id !== Online.tab && Number(l.until) > now && mine.some((x) => !(Number(x.retryAt) > now))) t = Math.min(t, Number(l.until));
+    if (l && l.id !== Online.tab && Online.ahead(l.until, Online.TIMEOUT * 5) && mine.some((x) => !Online.waits(x))) t = Math.min(t, Number(l.until));
     if (t !== Infinity) Online.wakeAt(t);
   },
   // one timer: a flush at time t (the earliest asked for wins); used for waits and for another tab's send lock (pass CB b-L3)

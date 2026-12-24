@@ -1,7 +1,7 @@
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
 const UI = {
-  current: null, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
+  current: null, data: null, shownAt: 0, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
   init() {
     UI.root = $('#ui'); UI.hudEl = $('#hud');
     UI.buildHud();
@@ -26,6 +26,16 @@ const UI = {
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
+    // The second tap of a quick double tap never presses what the first one brought under the finger (a double tap on
+    // "No thanks" pressed Restart, one on "Main menu" started a run, 2.1.8). It goes by the time of the taps themselves, or
+    // by when the new screen came: a slow device handles the second one late. Back after Back stays: two levels up at once
+    let last = null; const isBack = (t) => !!(t.closest && t.closest('.head .btn[aria-label="Back"]'));
+    window.addEventListener('click', (e) => {
+      if (!e.detail) return; // pressed with the keyboard, or by the game itself
+      const now = performance.now(), t = Math.abs(now - e.timeStamp) < 5000 ? e.timeStamp : now, L = last;
+      if (L && Math.hypot(e.clientX - L.x, e.clientY - L.y) < 30 && (UI.current !== L.scr || UI.modal !== L.modal) && (t - L.t < 350 || t - UI.shownAt < 200) && !(L.back && isBack(e.target))) { L.t = t; e.stopImmediatePropagation(); e.preventDefault(); return; }
+      last = { t, x: e.clientX, y: e.clientY, scr: UI.current, modal: UI.modal, back: isBack(e.target) };
+    }, true);
     // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
     window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
   },
@@ -72,7 +82,7 @@ const UI = {
     const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
-    UI.current = name; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
+    UI.current = name; UI.data = data; UI.shownAt = performance.now(); UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
@@ -217,7 +227,7 @@ const UI = {
       const i = f.indexOf(document.activeElement);
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     });
-    UI.modal = m; UI.root.append(m);
+    UI.modal = m; UI.shownAt = performance.now(); UI.root.append(m);
   },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
@@ -287,6 +297,10 @@ const UI = {
     s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', c.hudAccent); s.setProperty('--btn', c.button);
     s.setProperty('--score', c.score); s.setProperty('--speedo', c.speedo); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
+    // text boxes: darker than the panel, as always; a theme with dark text gets a light box instead (2.1.8)
+    let light = false; try { light = Color.contrast(c.text, '#000000') < Color.contrast(c.text, '#ffffff'); } catch (e) { light = false; }
+    s.setProperty('--field', light ? '#ffffffa6' : '#0006'); s.setProperty('--field-line', light ? '#00000059' : '#ffffff33');
+    s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.8)
     // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
     let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
     s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
@@ -859,7 +873,7 @@ const SCREENS = {
         Main.setTheme(list[0]); UI.show('themes'); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
       } catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
     };
-    file.addEventListener('change', () => { const f = file.files[0]; if (!f) return; if (f.size > 500000) { UI.toast('That file is too large to be a theme'); return; } f.text().then(importText); });
+    file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (!f) return; if (f.size > 500000) { UI.toast('That file is too large to be a theme'); return; } f.text().then(importText); });
     return UI.wide('Themes',
       el('h3', { text: 'Built-in themes' }), presetGrid,
       el('h3', { text: 'Your themes' }), customGrid,
@@ -1020,7 +1034,12 @@ const SCREENS = {
   // (pass CS b-P4-8); wider screens wrap as before
   tabStrip(seg) {
     seg.classList.add('tabstrip');
-    requestAnimationFrame(() => { const on = seg.querySelector('.on'); if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2); });
+    let w = 0;
+    const mid = () => { const on = seg.querySelector('.on'); w = seg.clientWidth; if (on && seg.scrollWidth > w) seg.scrollLeft = Math.max(0, on.offsetLeft - (w - on.offsetWidth) / 2); };
+    requestAnimationFrame(mid);
+    // again when the phone is turned (only then: a browser bar that comes or goes must not undo the player's own scrolling)
+    const turned = () => { if (!seg.isConnected) window.removeEventListener('resize', turned); else if (seg.clientWidth !== w) mid(); };
+    window.addEventListener('resize', turned);
     return seg;
   },
   // one online board (top 50), with the player's own verified best
@@ -1095,7 +1114,7 @@ const SCREENS = {
     const cur = keys.includes(data.key) ? data.key : keys[0], base = cur.slice(u.length);
     const rows = Save.data.boards[cur] || [];
     return UI.wide('Records on this device',
-      el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: 1, margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
+      el('div', { class: 'row' }, el('p', { class: 'small muted', style: { flex: '1 1 14em', margin: 0 }, text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards →') : null),
       SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k.slice(u.length))]), cur, (k) => UI.show('boards', { key: k, focusSel: '.tabstrip .btn.on' }), 'Mode')),
@@ -1149,7 +1168,7 @@ const SCREENS = {
     } else if (tab === 'audio') {
       const A = S.audio;
       const sa = () => { Sound.init(); Sound.apply(A); Save.touch(); };
-      body.append(W.toggle('Mute all', A.muted, (v) => { A.muted = v; sa(); }),
+      body.append(W.toggle('Mute all', A.muted, (v) => { Save.heldMute = false; A.muted = v; sa(); }),
         W.slider('Master volume', A.master, 0, 1, 0.01, (v) => { A.master = v; sa(); }, (v) => Math.round(v * 100) + '%'),
         W.slider('Music volume', A.music, 0, 1, 0.01, (v) => { A.music = v; sa(); }, (v) => Math.round(v * 100) + '%'),
         W.slider('Effects volume', A.sfx, 0, 1, 0.01, (v) => { A.sfx = v; sa(); }, (v) => Math.round(v * 100) + '%'),
@@ -1208,7 +1227,7 @@ const SCREENS = {
         try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
-      file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); });
+      file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); file.value = ''; }); // (emptied, or choosing the same file again after Cancel did nothing, 2.1.8)
       body.append(
         el('p', { text: Store.ok ? 'Progress is saved automatically in this browser.' : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
         el('div', { class: 'row' },
@@ -1304,7 +1323,7 @@ const SCREENS = {
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
-      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot before the ${cause}: the ground covered since then is ridden again. Shards from this run are saved when the run ends.` }),
+      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.st.s - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
       Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
@@ -1337,7 +1356,7 @@ const SCREENS = {
           el('button', { class: 'btn sm', onclick: () => load(true) }, 'Try again'));
         table.replaceChildren(); return;
       }
-      const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('span', { text: k }));
+      const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { 'data-fit': '', text: v }), el('span', { text: k }));
       const st = [];
       if (S.mine && S.mine.verified) st.push(big(S.mine.rank ? '#' + fmtNum(S.mine.rank) : '—', 'Your global rank', 'hl'), big(fmtNum(S.mine.score), 'Your verified best'));
       else if (S.refused) st.push(big('—', 'This run was not verified, so it has no place here'));
@@ -1347,6 +1366,7 @@ const SCREENS = {
       else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
       else if (S.would === 1) st.push(big('1st', 'Would top this board'));
       stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
+      UI.fitLines(stand);
       // the top 10, then (when the player's place is further down) a gap and the rows around it
       const rows = S.top.slice();
       const inTop = S.near.some((r) => r.me) && S.near.filter((r) => r.me).every((r) => r.rank && r.rank <= 10);
@@ -1363,7 +1383,7 @@ const SCREENS = {
     // the account line and the run's own status; the board reloads when a send is verified (or the player signs in)
     const line = eligible ? SCREENS.onlineLine(key) : null;
     if (why) tail.append(el('p', { class: 'small muted', text: why }));
-    tail.append(SCREENS.accountChip({ from: () => UI.show('results', { run, sum }), why: eligible ? 'Sign in or create an account to verify and rank this run. It is kept until you do.' : undefined }));
+    tail.append(SCREENS.accountChip({ from: () => UI.show('results', { run, sum }), why: eligible ? 'Sign in or create an account to verify and rank this run. It waits on this device until ' + (run.mode === 'daily' ? 'tomorrow.' : run.mode === 'weekly' ? 'the week ends.' : 'then.') : undefined }));
     if (line) box.insertBefore(line, stand);
     SCREENS.live(table, () => {
       Online.ownResults();
