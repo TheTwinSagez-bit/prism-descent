@@ -276,17 +276,25 @@ const Physics = {
     st.alive = false; st.cause = cause; st.deathS = st.s; st.deathX = st.x; st.deathH = st.h;
     ev.push(['die', cause]);
   },
+  // the middle of the safe corridor at distance s (linear between rows); r = the row to use where s is not loaded yet
+  _mid(s, r) {
+    const a = Track.rowAt(s) || r, n = Track.row(a.i + 1), c0 = (a.safe0 + a.safe1) / 2;
+    return n ? c0 + ((n.safe0 + n.safe1) / 2 - c0) * clamp((s - a.s0) / ROW, 0, 1) : c0;
+  },
   recover(st) {
     const L = st.lastSafe;
     // never recover onto rows that have been trimmed away: fall back to the oldest row still loaded
     if (!Track.rowAt(L.s) && Track.rows.length) { L.s = Math.max(L.s, (Track.base + 1) * ROW); L.h = 0; }
     // place the sphere back on the corridor a little behind its last safe spot
     let r = Track.rowAt(L.s);
-    st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
+    st.s = L.s; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
     // 15 % slower than at the safe spot, but never below what the course ahead is built for: its jumps are sized from
     // Track.speedWindow's low end, and a catch soon after a catch (three revives in an unranked run, bumps in Zen) took
     // 15 % off each time, until a Large jump could not be cleared at all (2.1.7). A first catch is never that slow.
     st.vs = Math.max(L.vs * 0.85, Track.speedWindow(L.s)[0] * 0.85, 8); st.invuln = 1.2; st.alive = true;
+    // in the middle of the track where it will touch down, not where it fell: a zigzag shifts sideways by up to its own width
+    // while the sphere drops onto it, and a player who did not steer within a fifth of a second fell again (2.1.7)
+    st.x = r ? Physics._mid(L.s + st.vs * Math.sqrt(1.2 / PHYS.GRAV), r) : L.x;
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
     st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus

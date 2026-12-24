@@ -1001,6 +1001,24 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // The two cases this was found with, through the game's own run logic and its 0.4 s safe-spot timer: classic seed REPRO17
   // (a Precision jump at 57 s whose ramp held the last safe spot 0.8 m before the lip: the revive died after 0.375 s with
   // any input, 100 shards paid) and Zen seed ZEN6 (a Large jump at 88 s: 19 catches in the next 20 s, 19 m made).
+  // reviews of the 2.1.7 work (reviewer 1): the sphere was set down in the middle of the track where it fell, and a zigzag
+  // had moved on by up to its own width when it landed. Every safe spot of a course of zigzags is caught; the player does
+  // not steer for a quarter of a second (about the time to react), then rides on
+  t('2.1.7 a catch inside a zigzag lands on the track: no steering for 0.25 s does not lose it again', () => {
+    for (const [name, par] of [['narrow, fast', { segments: ['zigzag'], d0: 1, v0: 56, vmax: 90 }], ['very fast', { segments: ['zigzag'], d0: 1, v0: 80, vmax: 95 }], ['slow start', { segments: ['zigzag'], d0: 0.4 }]]) {
+      G.Track.reset('ZIGCATCH', par); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = [];
+      let last = st.lastSafe.s, spots = 0, aside = 0; const lost = [];
+      for (let i = 0; i < 120 * 40 && st.alive; i++) {
+        G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 400);
+        if (st.lastSafe.s === last) continue; last = st.lastSafe.s; const r = G.Track.rowAt(last); if (!r || r.seg !== 'zigzag') continue; spots++;
+        const c = Object.assign({}, st, { lastSafe: Object.assign({}, st.lastSafe) }); G.Physics.recover(c); aside = Math.max(aside, Math.abs(c.x - (r.safe0 + r.safe1) / 2));
+        for (let k = 0; k < 360 && c.alive; k++) { G.Physics.step(c, k < 30 ? 0 : G.Bot.steer(c, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(c.s + 400); }
+        if (!c.alive) lost.push(+last.toFixed(1));
+      }
+      ok(!lost.length, `${name}: ${lost.length} of ${spots} catches fell again, at s = ${lost.slice(0, 6).join(', ')}`);
+      ok(st.alive && spots > 40 && aside > 0.5, `${name}: the course is ridden and its zigzags are caught: ${JSON.stringify({ alive: st.alive, spots, aside })}`);
+    }
+  });
   t('2.1.7 the reported cases: classic REPRO17 revives into a ridable spot, Zen ZEN6 goes on after its fall', () => {
     const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)), opts = (run) => ({ lethal: run.lethal, invincible: false, sens: 1 });
     const step = (run, sv, ev) => { G.RunSim.step(run, sv, opts(run), ev, []); G.Track.ensure(run.st.s + 260); G.Track.trim(Math.min(run.st.s - 30, run.st.lastSafe.s - 2 * G.ROW)); };

@@ -762,29 +762,29 @@
   {
    "seed": "REPLAY-zen-4",
    "result": {
-    "score": 277,
-    "bonus": 156,
-    "dist": 243.284646,
+    "score": 352,
+    "bonus": 130,
+    "dist": 444.738726,
     "time": 30,
     "alive": true,
     "hops": 11,
-    "jumps": 2,
-    "landings": 5,
+    "jumps": 1,
+    "landings": 9,
     "perfects": 0,
     "nearMisses": 0,
     "hurdles": 0,
     "gapJumps": 0,
     "boosts": 0,
-    "shards": 12,
+    "shards": 10,
     "roofLandings": 0,
     "bestRoofChain": 0,
     "shortcuts": 0,
     "fastFalls": 0,
-    "ceilings": 0,
-    "recovers": 13,
+    "ceilings": 1,
+    "recovers": 11,
     "bestCombo": 0,
-    "items": "zkb6ox",
-    "log": "sv47ug"
+    "items": "1n4brfm",
+    "log": "n5k6l"
    }
   }
  ]

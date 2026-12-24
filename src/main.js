@@ -241,7 +241,7 @@ const Main = {
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
     Render.resetView(); // no crash shake / zoom carried into the restored run (pass AF)
-    Input.clearTouch(); // a finger held through the crash does not steer the restored run (pass BL)
+    Input.clearTouch(); run.steerS = 0; // a finger held through the crash does not steer the restored run (pass BL), nor does the ramped key steering
     const top = st.maxSpeed; // the run's top speed survives the restore (pass AP)
     Object.assign(st, Physics.create(run.P, cp.s)); st.maxSpeed = Math.max(top || 0, st.maxSpeed); st.x = cp.x; st.h = cp.h || 0; st.vs = cp.vs; st.t = run.time;
     for (let i = Math.floor(cp.s / ROW) - 2; i < Track.base + Track.rows.length; i++) {
@@ -371,7 +371,7 @@ const Main = {
     RunRec.revive(run); RunSim.revive(run);
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
     Main.guardBack();
-    Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops();
+    Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops(); run.steerS = 0; // (the ramped key steering of the crash does not go on after the countdown)
     Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main._snap = true;
     run.lastInput = run.time;
     Sound.play('recover');

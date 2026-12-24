@@ -2226,6 +2226,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const p = await m.newPage(); p.on('pageerror', (e) => perr.push(e.message));
       await p.goto(url + '?online=local');
       await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      // patience for a slow test machine: there a request to the mock outlasted the game's own 8 s limit, and the sign-up stayed on
+      // the account screen (CI, once, on a runner half as fast as usual). Time-outs are tested elsewhere
+      await p.evaluate(() => { Online.TIMEOUT = 60000; });
       const menu = await p.evaluate(() => ({ account: (document.querySelector('#nav-account') || {}).textContent, online: !!document.querySelector('#nav-online'), daily: !!document.querySelector('#nav-daily'),
         records: [...document.querySelectorAll('#ui .nav button')].some((b) => /^Records/.test(b.textContent)), guest: /Playing as a guest/.test(document.querySelector('#ui .acct-chip').textContent) }));
       ok(menu.account === 'Sign in / Create account' && menu.online && menu.daily && menu.records && menu.guest, 'the menu shows Sign in / Create account, Daily Challenge, Online leaderboards and Records: ' + JSON.stringify(menu));
@@ -2261,9 +2264,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         [...document.querySelectorAll('#ui button')].find((b) => b.textContent === 'Create account').click();
         document.querySelector('#acct-user').value = 'Racer_17'; document.querySelector('#acct-pass').value = 'secret pass 1'; document.querySelector('#acct-pass2').value = 'secret pass 1';
         document.querySelector('#acct-submit').click();
-        for (let i = 0; i < 100 && UI.current !== 'results'; i++) await sleep(50);
-        for (let i = 0; i < 100 && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
-        return { at, back: UI.current, name: Online.st.name, res: Object.assign({}, Online.results.classic), text: (document.querySelector('#ui .res-online') || {}).textContent, line: (document.querySelector('#ui .online-line') || {}).textContent };
+        for (let i = 0; i < 1200 && UI.current !== 'results'; i++) await sleep(50);
+        for (let i = 0; i < 600 && UI.current === 'results' && !/Your global rank/.test((document.querySelector('#ui .res-online') || {}).textContent || ''); i++) await sleep(50);
+        return { at, back: UI.current, msg: (document.querySelector('#ui .online-msg') || {}).textContent, name: Online.st.name, res: Object.assign({}, Online.results.classic), text: (document.querySelector('#ui .res-online') || {}).textContent, line: (document.querySelector('#ui .online-line') || {}).textContent };
       });
       const row = [...M.db.modeScores.values()][0];
       ok(c.at === 'account' && c.back === 'results' && c.name === 'Racer_17' && c.res.status === 'sent' && c.res.score === r1.score && row && row.score === r1.score && row.board === 'classic' && /#1Yourglobalrank/.test(c.text.replace(/\s+/g, '')) && !/null/.test(c.text) && /Racer_17/.test(c.text) && /verified/.test(c.line),
@@ -2301,12 +2304,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       try {
         const q = await m2.newPage(); q.on('pageerror', (e) => perr.push(e.message));
         await q.goto(url + '?online=local');
-        await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 }); await q.evaluate(() => { Online.TIMEOUT = 60000; });
         const d2 = await q.evaluate(async () => {
           const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           Save.data.settings.tutorialDone = true; document.querySelector('#nav-account').click();
           document.querySelector('#acct-user').value = 'racer_17'; document.querySelector('#acct-pass').value = 'secret pass 1'; document.querySelector('#acct-submit').click();
-          for (let i = 0; i < 100 && !(Online.my && Online.my.classic); i++) await sleep(50);
+          for (let i = 0; i < 1200 && !(Online.my && Online.my.classic); i++) await sleep(50);
           for (let i = 0; i < 40 && !/Classic/.test((document.querySelector('#ui .my-scores') || {}).textContent || ''); i++) await sleep(50);
           UI.show('menu'); const chip = document.querySelector('#ui .acct-chip').textContent;
           return { my: Online.my.classic, mine: (document.querySelector('#ui .my-scores') || {}).textContent, chip, local: Save.data.records.classic ? Save.data.records.classic.best : 0 };
@@ -4139,6 +4142,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7 && r.late[4] === false && r.late[5] === false, 'the ad\'s late answer revives nothing and gives the sound back: ' + JSON.stringify(r.late));
       await toMenu();
     } finally { await ev(() => { Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
+  });
+  // reviews of the 2.1.7 work: keys ramp their steering in and out over about 0.1 s, and what was left of it at the crash
+  // still steered for the first steps after the countdown of the revive
+  await t('2.1.7 a revive starts with the key steering at rest: a key held into the crash and let go does not steer after the countdown', async () => {
+    try {
+      const r = await ev(() => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 500; Save.data.settings.tutorialDone = true;
+        Main.startRun('classic', { instant: true }); const run = Main.run, isr = Input.steer; let held = -1; Input.steer = () => held;
+        for (let i = 0; i < 12; i++) Main.update(1 / 60); const o = { atCrash: run.steerS };
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); held = 0; for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+        o.offer = Main.state; Main.revive('shards'); o.count = [Main.state, run.steerS]; const n = run.rec.inputs.length;
+        for (let i = 0; i < 400 && Main.state === 'countdown'; i++) Main.update(1 / 60); for (let i = 0; i < 6; i++) Main.update(1 / 60);
+        o.playing = Main.state; const straight = RunRec.enc(0, 0); o.steps = run.rec.inputs.slice(n); o.other = o.steps.filter((c) => c !== straight).length; o.steps = o.steps.length;
+        Input.steer = isr; Main.quitToMenu(); return o; });
+      ok(r.atCrash < -0.9 && r.offer === 'revive' && r.count[0] === 'countdown', 'a key was held into the crash, and the run is revived: ' + JSON.stringify(r));
+      ok(r.playing === 'playing' && r.steps > 5 && r.count[1] === 0 && r.other === 0, 'the run goes on straight ahead: ' + JSON.stringify(r));
+    } finally { await ev(() => { Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
   // review of the last 2.1.7 changes (F5): a reset copies the settings, the held mute with them, and the ad gave the sound
   // back only to the settings it had started with
