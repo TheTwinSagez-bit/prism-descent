@@ -6,13 +6,13 @@ Run everything:
 bash tests/run-all.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs logic, layout, deployment and the browser suite in two shards on pushes and pull requests. Run the full script above for additional checks including the family site and reward adapter. The browser shards use `SHARD=heavy` for long rendered simulations and pixel measurements and `SHARD=rest` for the remainder.
+CI (`.github/workflows/ci.yml`) runs logic, layout, deployment and the browser suite in two shards on pushes and pull requests. Run the full script above for additional checks including the offline version and reward adapter. The browser shards use `SHARD=heavy` for long rendered simulations and pixel measurements and `SHARD=rest` for the remainder.
 
 ## Automated suites
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Family site | `node tests/publisher.js` | Builds with and without verification, links, metadata, licences, four screen widths, score calculator, account navigation, separate saves and offline caches, local play and network isolation |
+| Offline version | `node tests/publisher.js` | Builds with and without verification, links, metadata, licences, four screen widths, score calculator, account navigation, separate saves and offline caches, local play and network isolation |
 | Opt-in rewards | `node tests/rewards.js` | Mocked H5 callbacks, eligibility, revoked permission, duplicate attempts, stale banners, completion, skip, timeout and audio restoration. No live ads. |
 | Build sync | `node tools/build.js` then `git diff --exit-code` (CI) | committed `index.html`, `dist/PrismDescent.html`, `sw.js` match `src/` |
 | Performance A/B (manual) | `node tests/abbench.js <url A> <url B>` | slot-balanced interleaved comparison of `Main.update` between two builds (not part of run-all; SwiftShader, relative numbers only) |

@@ -32,6 +32,13 @@ const server = http.createServer((req, res) => {
     assert.equal(read('configured/ads.txt').trim(), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0');
     assert(read('configured/index.html').includes('name="google-adsense-account" content="' + cfg.publisherId + '"'));
     assert(read('configured/support.html').includes('mailto:support@example.org'));
+    assert(read('configured/privacy.html').includes('mailto:support@example.org'));
+    for (const dir of ['game/guide', 'family']) {
+      assert(!read(dir + '/support.html').includes('mailto:'));
+      assert(!read(dir + '/privacy.html').includes('mailto:'));
+      assert(read(dir + '/index.html').includes('support.html#contact'));
+      assert(read(dir + '/index.html').includes('Offline version'));
+    }
     assert(read('configured/sitemap.xml').includes('<loc>https://prism.example/scoring.html</loc>'));
     assert(read('configured/robots.txt').includes('Sitemap: https://prism.example/sitemap.xml'));
     for (const dir of ['family', 'game', 'game/guide']) assert(!fs.existsSync(file(dir, 'ads.txt')));
@@ -71,6 +78,13 @@ const server = http.createServer((req, res) => {
         }));
         assert(overflow <= 1, name + ' overflow at ' + width);
         assert.equal(await page.locator('h1').count(), 1);
+        if (name === 'support.html') {
+          const contact = page.locator('#contact');
+          const feedback = contact.getByRole('link', { name: 'Send feedback on GitHub' });
+          assert.equal(await feedback.getAttribute('href'), 'https://github.com/TheTwinSagez-bit/prism-descent/issues/new');
+          assert.match(await contact.textContent(), /GitHub posts are public/);
+          assert((await feedback.boundingBox()).height >= 44);
+        }
         for (const link of links) if (link.startsWith(url)) {
           const f = new URL(link).pathname;
           assert(fs.existsSync(file(f.endsWith('/') ? f + 'index.html' : f)), f);
@@ -93,6 +107,7 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu');
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     assert.equal(await page.locator('#nav-account').count(), 1);
+    assert.equal(await page.locator('.acct-chip .family-link').innerText(), 'Offline version');
     assert.equal(await page.locator('.acct-chip .family-link').getAttribute('href'), 'guide/play/');
     assert.equal(await page.locator('#menu .site-links a').count(), 5);
     assert.equal(await page.locator('#menu .site-links a').first().getAttribute('href'), 'guide/');
@@ -105,6 +120,7 @@ const server = http.createServer((req, res) => {
     }
     if (process.env.PUBLISHER_SHOTS) { await page.locator('#loading.done').waitFor({state:'attached'}); await page.waitForTimeout(450); await page.screenshot({path:'/tmp/prism-menu.png'}); }
     await page.evaluate(() => UI.show('account', {tab:'create'}));
+    assert.equal(await page.locator('.family-link').innerText(), 'Offline version');
     assert.equal(await page.locator('.family-link').getAttribute('href'), 'guide/play/');
     assert(await page.evaluate(() => document.querySelector('.family-link').getBoundingClientRect().bottom < document.querySelector('#acct-user').getBoundingClientRect().top));
     assert.equal(await page.locator('.site-links a').count(), 2);
@@ -137,8 +153,12 @@ const server = http.createServer((req, res) => {
       const keys = await caches.keys();
       return keys.some(k => k.startsWith('prism-descent-')) && keys.some(k => k.startsWith('prism-family-'));
     }));
-    assert.equal(await page.title(), 'Prism Descent Family');
-    assert.match(await page.locator('.ver').innerText(), /Family edition/);
+    const manifest = JSON.parse(read('game/guide/play/manifest.webmanifest'));
+    assert.equal(manifest.name, 'Prism Descent – Offline version');
+    assert.equal(manifest.short_name, 'Prism Offline');
+    assert.equal(await page.title(), manifest.name);
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'), manifest.short_name);
+    assert.match(await page.locator('.ver').innerText(), /Offline version/);
     if (process.env.PUBLISHER_SHOTS) { await page.locator('#loading.done').waitFor({state:'attached'}); await page.waitForTimeout(450); await page.screenshot({path:'/tmp/prism-family.png'}); }
     const family = await page.evaluate(async () => {
       if (Online.enabled() || Ads.enabled() || Ads.canReward() || document.querySelector('#nav-account,#nav-online')) throw Error('Family services enabled');
