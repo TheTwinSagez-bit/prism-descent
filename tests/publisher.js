@@ -32,6 +32,13 @@ const server = http.createServer((req, res) => {
     assert.equal(read('configured/ads.txt').trim(), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0');
     assert(read('configured/index.html').includes('name="google-adsense-account" content="' + cfg.publisherId + '"'));
     assert(read('configured/support.html').includes('mailto:support@example.org'));
+    assert(read('configured/privacy.html').includes('mailto:support@example.org'));
+    for (const dir of ['game/guide', 'family']) {
+      assert(!read(dir + '/support.html').includes('mailto:'));
+      assert(!read(dir + '/privacy.html').includes('mailto:'));
+      assert(read(dir + '/index.html').includes('support.html#contact'));
+      assert(read(dir + '/index.html').includes('Offline version'));
+    }
     assert(read('configured/sitemap.xml').includes('<loc>https://prism.example/scoring.html</loc>'));
     assert(read('configured/robots.txt').includes('Sitemap: https://prism.example/sitemap.xml'));
     for (const dir of ['family', 'game', 'game/guide']) assert(!fs.existsSync(file(dir, 'ads.txt')));
@@ -71,6 +78,13 @@ const server = http.createServer((req, res) => {
         }));
         assert(overflow <= 1, name + ' overflow at ' + width);
         assert.equal(await page.locator('h1').count(), 1);
+        if (name === 'support.html') {
+          const contact = page.locator('#contact');
+          const feedback = contact.getByRole('link', { name: 'Send feedback on GitHub' });
+          assert.equal(await feedback.getAttribute('href'), 'https://github.com/TheTwinSagez-bit/prism-descent/issues/new');
+          assert.match(await contact.textContent(), /GitHub posts are public/);
+          assert((await feedback.boundingBox()).height >= 44);
+        }
         for (const link of links) if (link.startsWith(url)) {
           const f = new URL(link).pathname;
           assert(fs.existsSync(file(f.endsWith('/') ? f + 'index.html' : f)), f);

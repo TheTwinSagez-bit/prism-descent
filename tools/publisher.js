@@ -20,7 +20,7 @@ const online = `<h2>The online version</h2>
 <p>The online version has optional accounts and public leaderboards. If you’re under 13, use the <a href="play/">offline version</a> and skip sign-in. The two versions save progress separately.</p>
 <p>The online version uses Supabase for accounts, public leaderboards and score checks. Reading a board sends a request even as a guest. Username accounts use a password, and older accounts may use email sign-in. Your initial username can appear publicly. Use a nickname without personal details. Other players can see your display name, score, distance and run time.</p>
 <p>The browser stores session information and may queue runs, including guest runs, to submit when signed in. The service receives run inputs, course, mode, version and score information to verify results and keep records. It uses hashed network addresses to limit sign-up attempts. The service and host may retain security logs. See <a href="https://supabase.com/privacy">Supabase privacy information</a>.</p>
-<p>To remove an online account and scores, sign in to the original game, open Settings → Online and choose Delete account. Sign-out and clearing local data do not delete the account. Account deletion leaves local progress in place. If you cannot sign in, ask an adult to use the contact section below without disclosing private information.</p>`;
+<p>To delete your online account and scores, sign in to the online version and choose Settings → Online → Delete online account. Your local progress stays on your device. Signing out or clearing browser data leaves your online account in place.</p>`;
 
 function fill(source, fields) {
   return source.replace(/\{\{([A-Z]+)\}\}/g, (_, key) => {
@@ -56,8 +56,7 @@ function publisher(out, { base = '', github = false, publisherId = '', contact =
   const template = read('publisher/layout.html');
   const guides = pages.filter(page => page[3]);
   const paths = ['','play/'];
-  const CONTACT = (contact ? '<p>For a private request, a parent or adult can email <a href="mailto:' + contact + '">' + contact + '</a>. Never include a password.</p>' : '') +
-    '<p>For general questions, adults can <a href="https://github.com/TheTwinSagez-bit/prism-descent/issues/new">open a public issue on GitHub</a>. This leaves the game. GitHub has its own account rules. To request a private contact route, ask for one without describing the case in public.</p>';
+  const CONTACT = contact ? `<p>For account or privacy help, adults can email <a href="mailto:${contact}">${contact}</a>.</p>` : '';
   function render(file, title, description, body, image = 'skyline', type = 'website') {
     const tags = [];
     if (guide) tags.push(`<link rel="canonical" href="${guide + file}">`, `<meta property="og:url" content="${guide + file}">`, `<meta property="og:image" content="${guide}images/${image}.jpg">`, '<meta name="twitter:card" content="summary_large_image">');
