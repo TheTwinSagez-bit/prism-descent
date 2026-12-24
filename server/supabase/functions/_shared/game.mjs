@@ -664,9 +664,11 @@ const Save = {
   },
   migrate(o) {
     if (!o || typeof o !== 'object') return o;
-    let v = Number(o.v) || 0;
+    // (a hand-edited save: a version that is no number or text, or settings that are no object, made the migration throw, and
+    // the save was treated as unreadable. Both are read as "not there", 2.1.7)
+    let v = typeof o.v === 'number' || typeof o.v === 'string' ? Number(o.v) || 0 : 0;
     if (v < 1) { // pre-release layout: flat volume + flat theme id
-      o.settings = o.settings || {};
+      if (!o.settings || typeof o.settings !== 'object' || Array.isArray(o.settings)) o.settings = {};
       if (typeof o.volume === 'number') o.settings.audio = { master: o.volume };
       if (typeof o.themeId === 'string') o.theme = { current: o.themeId };
       v = 1;
@@ -747,7 +749,9 @@ const Save = {
     for (const k of Object.keys(d.boards)) {
       d.boards[k] = Array.isArray(d.boards[k]) ? d.boards[k].filter((e) => e && typeof e === 'object' && Number.isFinite(e.score)).slice(0, 10).map((e) => row(e, 'score')) : [];
     }
-    for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k]) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) delete d.daily.history[k];
+    // (the Daily's own fields as the Weekly's below: a hand-edited negative best or attempt count was kept and shown, 2.1.7)
+    { const dd = d.daily; if (!/^(\d{4}-\d{2}-\d{2})?$/.test(dd.date)) dd.date = ''; dd.best = num(dd.best); dd.attempts = Math.floor(num(dd.attempts)); }
+    for (const k of Object.keys(d.daily.history)) if (!Number.isFinite(d.daily.history[k]) || !/^\d{4}-\d{2}-\d{2}$/.test(k)) delete d.daily.history[k]; else d.daily.history[k] = Math.max(0, d.daily.history[k]);
     { const ks = Object.keys(d.daily.history).sort(); if (ks.length > 800) for (const k of ks.slice(0, ks.length - 800)) delete d.daily.history[k]; } // newest days kept
     { const w = d.weekly; if (!/^(\d{4}-W\d{2})?$/.test(w.week)) w.week = ''; w.best = num(w.best); w.attempts = Math.floor(num(w.attempts));
       for (const k of Object.keys(w.history)) if (!Number.isFinite(w.history[k]) || !/^\d{4}-W\d{2}$/.test(k)) delete w.history[k]; else w.history[k] = Math.max(0, w.history[k]);
@@ -2784,7 +2788,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = 'd3b382bce5f9b914';
+;const SIM_REV = '7f9090b51e48244e';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;

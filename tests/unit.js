@@ -1006,5 +1006,24 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   });
 }
 
+// 2.1.7: hand-edited saves that made the migration throw (the save was then treated as unreadable), and the Daily's own
+// fields, which were not cleaned like the Weekly's (both waited for a release that changes the game logic's revision)
+t('2.1.7 saves: settings that are no object and a version that is no number are read as absent; a negative Daily best or attempt count is cleaned', () => {
+  let d;
+  for (const bad of ['x', 5, true, [1, 2]]) {
+    d = null; try { d = G.Save.validate({ v: 0, settings: bad, volume: 0.25, themeId: 'prism' }); } catch (e) { ok(false, 'settings ' + JSON.stringify(bad) + ' threw: ' + e.message); }
+    ok(d && d.settings.audio.master === 0.25 && d.theme.current === 'prism' && d.settings.controls.sensitivity === G.DEFAULT_SAVE.settings.controls.sensitivity, 'legacy save with settings ' + JSON.stringify(bad) + ': volume and theme kept, the rest default');
+  }
+  for (const v of [{ toString: 1 }, { valueOf: 1, toString: 2 }, [], null, undefined, NaN]) {
+    d = null; try { d = G.Save.validate({ v, records: { classic: 1234 }, wallet: { shards: 7, earned: 7, spent: 0 } }); } catch (e) { ok(false, 'version ' + JSON.stringify(v) + ' threw: ' + e.message); }
+    ok(d && d.records.classic && d.records.classic.best === 1234 && d.wallet.shards === 7, 'a version that is no number: read as the oldest layout, record and wallet kept');
+  }
+  ok(G.Save.validate({ v: '2', records: { classic: { best: 50 } } }).records.classic.best === 50, 'a version written as text still counts');
+  d = G.Save.validate({ daily: { date: 'yesterday', best: -500, attempts: -3.5, history: { '2026-12-01': -40, '2026-12-02': 900, 'x': 5 } } });
+  ok(d.daily.date === '' && d.daily.best === 0 && d.daily.attempts === 0 && d.daily.history['2026-12-01'] === 0 && d.daily.history['2026-12-02'] === 900 && !('x' in d.daily.history), 'Daily fields cleaned: ' + JSON.stringify(d.daily));
+  d = G.Save.validate({ daily: { date: '2026-12-24', best: 4321.5, attempts: 3, history: { '2026-12-24': 4321.5 } } });
+  ok(d.daily.date === '2026-12-24' && d.daily.best === 4321.5 && d.daily.attempts === 3 && d.daily.history['2026-12-24'] === 4321.5, 'a sound Daily entry is kept as it is: ' + JSON.stringify(d.daily));
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
