@@ -4,6 +4,56 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [Unreleased]
 
+### 2.1.7 — a revive at a jump can be survived (on branch `wip/v2.1.0`, NOT published: see "Before it is published")
+
+Found by a fairness audit of 2.1.6 and confirmed in the released build through the game's own "Keep going?" screen: when a run crashed at a Large or Precision jump, the last safe spot could lie on the jump's launch ramp. The revive set the sphere down in the air above that spot, it passed the lip of the ramp without the launch, and it crashed again within a second whatever was pressed. The shards (or the ad) bought nothing. In Zen the same placement could catch the same fall again and again.
+
+#### Fixed: game logic (new `SIM_REV` `bc4016264e3290e0`; `submit-run` and `submit-daily` must be redeployed with the release)
+- **The last safe spot is never on a ramp's up-slope.** A revive, and a Zen catch, go back to the last flat or downhill spot before the ramp, so the jump is taken again with its launch.
+- **A revive is never slower than the course ahead is built for.** Each revive took 15 % off the speed at the safe spot; after several in a row the speed was below what Large and Precision jumps are sized for. The speed after a catch is now at least 85 % of the lowest speed the course is built for at that distance.
+- Measured on every spot the game's own rule can pick (4 seeds of 90 s per mode), with the game's own revive and an autopilot for the next 6 s, at the speed of a first / second / third revive in a row. Crashed again within 6 s, 2.1.6 → this work:
+
+  | Mode | 2.1.6 | 2.1.7 work |
+  |---|---|---|
+  | Classic | 12 / 27 / 29 of 3,822 | 0 / 0 / 0 of 3,544 |
+  | Hardcore | 53 / 71 / 208 of 4,740 | 0 / 0 / 0 of 4,342 |
+  | Precision | 23 / 33 / 55 of 3,718 | 0 / 0 / 0 of 3,473 |
+  | Rooftop | 44 / 70 / 196 of 3,960 | 0 / 0 / 0 of 3,626 |
+  | No-jump | 23 / 39 / 43 of 3,931 | 0 / 0 / 0 of 3,623 |
+  | Time Trial | 27 / 41 / 85 of 4,007 | 0 / 0 / 0 of 3,719 |
+  | Daily | 28 / 41 / 58 of 4,135 | 0 / 0 / 0 of 3,796 |
+  | Weekly | 22 / 38 / 61 of 4,233 | 0 / 0 / 0 of 3,832 |
+  | Zen (caught again) | 1 / 2 / 3 of 2,202 | 0 / 0 / 0 of 2,046 |
+
+- The course itself is unchanged (`COURSE_GEN` stays): Daily and Weekly courses and saved ghosts are the same. Of the golden recordings only the two Zen stress cases changed (their catches differ) and were regenerated.
+- A revive at a jump goes back to before the ramp: on five checked seeds 9–35.5 m before the crash, where 2.1.6 went back 1.4–4.7 m (and crashed).
+- Saves edited by hand (`save.js` is part of the game logic, so these waited for a release that changes it): settings that are no object and a version that is no number made the save unreadable; a negative Daily best or attempt count was shown. Both are cleaned now.
+
+#### Fixed: from the independent review of 2.1.5 and 2.1.6 (two reviewers, no P0–P2)
+- **The game did not start** when the save could not be written while it was being loaded (a full storage together with a wallet restored from its copy, or with an unreadable save).
+- **Results on phones at a large text size:** the best goes under the score wherever the score would otherwise become the smaller number, and "New personal best!" has a row of its own. Checked on 378 cases (14 screen sizes, 3 text sizes, 9 scores) in the game's font and in a wider one: 0 failing (the 2.1.6 build: 193 failing by the same measure).
+- Results tiles on wide phones held sideways: as many columns as fit; a value wider than its tile is brought down to it; the gain since a revive is no longer broken inside the number.
+- "Personal " in the phone results label is clipped from sight instead of removed, so screen readers read "Personal best".
+- A score equal to the best reads "Level with your best".
+- **High contrast with a dark accent** (Whiteout, Snowfield, Mono Red, Arctic Ice, or a dark colour of the player's own): the final score, the headings and Play were dark on the black panel (1.3:1 on Whiteout). Such an accent is drawn white there; a bright accent stays. Buttons have a light edge in high contrast.
+- Play screen: the wallet goes under the score instead of cutting the distance and time line short.
+- "Keep going?": the wallet line says where the shards come from and how many are missing; on a phone held sideways both buttons are centred.
+- Browsers without container units keep the earlier score size. A wallet stored as a list is read as absent.
+
+#### Fixed: page closed or hidden at the wrong moment
+- The page closed while a rewarded ad plays: the run is ended and recorded, as on the offer. (No ad provider is connected.)
+- From the review of this work: that close saved the game **muted** (the ad's temporary mute was written with the run). The held mute is now stored and exported as "not muted" by every write (`Save.heldMute`, set in `Ads.rewarded` beside the mute itself: two added assignments in `src/ads.js`, nothing else there changed).
+- One rewarded ad at a time: an earlier ad's late answer could unlock the offer under a second ad. While an earlier ad has not answered, the next offer has no ad button.
+- A page closed in the second of the crash animation lost the run, its record and its shards (known since the review of 2.1.4). It is recorded now; so is a page hidden for 30 s in the animation, or hidden when an ad failed.
+
+#### Tests
+- `tests/unit.js` 91 (six new, all failing on the code before); `tests/verify.js` 66 (a revive at a jump re-played by the server verifier); `tests/browser.js`: ten new "2.1.7" tests; `tests/layout.js` 749 checks, run a second time in a wider font (`FONT='"DejaVu Sans"'`, new in `tests/run-all.sh` and as CI job `layout-wide`); CI also runs `tests/publisher.js` and `tests/rewards.js`.
+- Merged: `origin/main` up to `13e214a` (the "Offline version" rename, the guide's feedback link, the pinned Daily test). Those files are unchanged.
+
+#### Before it is published
+- NOT yet run on the final tree: the full browser suite, the fresh-clone `bash tests/run-all.sh`, CI on the last commit. A second review (three reviewers) was still running when this was written.
+- The release needs `submit-run` and `submit-daily` redeployed, pinned to the release commit (server/supabase/README.md), then the public and live checks. Until then `main` and the live site stay on 2.1.6.
+
 ## [2.1.6] — 2026-12-22 — Personal best on one line
 
 Owner, from a real phone: on the results the personal best was cut ("11,05 / 4") and its label ran out of the box.

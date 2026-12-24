@@ -1,12 +1,13 @@
 # Session progress
 
-## In progress (2026-12-22, not released): 2.1.7 on branch `wip/v2.1.0`
-- Live and on `main`: 2.1.6 (`017782d`). Nothing in this section is published.
-- Wide-font pass: `FONT='"DejaVu Sans"' node tests/layout.js` (new option, plus a "number broken across lines" check) passed 731 of 734 checks; the 3 failures are one defect: an 8-digit final score wraps onto two lines on tablet and desktop results. Fix on the branch: the score and the best are one line each, sized by the style sheet and measured by `UI.fitLines` where the device's font is wider.
-- Regression in 2.1.6 found by comparing builds: on the smallest sideways phone (568×320) at 150 % text a short score was drawn at 14 % of the width and Restart left the first screen. Fixed on the branch; new layout check `results-short-text150`.
-- New browser test "2.1.7 results in a wider font" passes on the branch build (run with the tutorial test first). The full suite has NOT been run on the branch; the version there is still 2.1.6.
-- A review of 2.1.5 and 2.1.6 (two reviewers) and a 15-part whole-game audit were started and had not reported when this note was written: no findings are recorded yet.
-- Next: wait for CI on the branch, full suite from a fresh clone, bump to 2.1.7, CHANGELOG, publish, public and live checks, cleanup check.
+## In progress (2026-12-24, not released): 2.1.7 on branch `wip/v2.1.0`
+- Live and on `main`: 2.1.6 plus the other contributor's commits up to `13e214a` (merged into the branch). **Nothing of 2.1.7 is published.**
+- What the branch holds is listed in CHANGELOG under "Unreleased": the revive-at-a-jump fix (new game logic, `SIM_REV` `bc4016264e3290e0`), the fixes from the review of 2.1.5 and 2.1.6, the page-close fixes, the wide-font layout run.
+- Passed on the branch (local): unit 91/0, replay 56/0, score 57/0, verify 66/0 (these three before the last commit, which changed no game physics), the "2.1.7" browser tests 11/11 with the tutorial test, `tests/rewards.js`, layout 749/749 in the game's font and 749/749 in DejaVu Sans (both before the last two commits), and on the merge commit: reach, tunnels, stress, touchsim, fingers, online, onlineclient, onlinerace, supabase, supabase-sql, `tests/publisher.js`.
+- NOT run on the final tree: the full browser suite, the layout suites again, `tests/deploy.js`, the fresh-clone `bash tests/run-all.sh`. CI on the last commit had just been started.
+- A second review of this work (three reviewers, each checked by a verifier) was still running. Its lifecycle findings so far are fixed in the last commit; its UI notes so far (high contrast on light themes: the revive score's and the logo word's gradient end, and inline notices on phones, stay low in contrast, as in 2.1.6; results with scores of ten digits and more on screens under 320 px) are NOT fixed.
+- To publish: finish the suites and CI; fetch `origin` first and merge if it moved; push to `main`; wait for Pages; about 10 minutes later redeploy `submit-run` and `submit-daily` pinned to the release commit (`game.mjs` byte-identical, `verify_jwt` on); public check, live check, delete the test accounts; rename the CHANGELOG section to `## [2.1.7]` and add the RELEASE_HISTORY row; then a regression pass.
+- Docs still to bring current for 2.1.7: KNOWN_ISSUES (the high-contrast entry is partly fixed, the crash-animation entry is fixed; unfixed review items to add), RELEASE_HISTORY, TESTING (the `FONT` option, the `layout-wide` CI job, CI running the publisher and rewards tests), server/supabase/README.md and ONLINE_LEADERBOARD.md (new `SIM_REV`), QUALITY_METRICS, README, ROADMAP.
 
 ## Session 2026-12-21
 
