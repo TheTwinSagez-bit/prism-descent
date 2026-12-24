@@ -44,6 +44,10 @@ a { color: var(--accent); }
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
 .hc .panel { --text: #fff; --btn: #26263a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
+/* an accent that is dark itself (Whiteout, Snowfield, Arctic Ice, a dark colour of the player's own): the final score, the
+   headings and Play were dark on the black panel. UI.applyColors sets the class from the accent's contrast (review 2.1.6-B7) */
+.hc.dim-accent .panel { --accent: #fff; --on-accent: #0b0816; }
+.hc .panel .btn:not(.primary) { border-color: #ffffff99; } /* (the button fill is close to the black panel, review 2.1.6-B8) */
 h1, h2, h3 { margin: 0 0 12px; line-height: 1.1; }
 h2 { font-size: calc(28px * var(--fs)); }
 h3 { font-size: calc(17px * var(--fs)); margin-top: 18px; }
@@ -229,7 +233,9 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* the final score is one line, sized to the row it is in: from its character count here (--n, about 0.64 em a character
    in an average heavy font; older browsers without container units keep the first size), and measured by UI.fitLines
    where the device's font is wider (wide-font pass, 2.1.7: an 8-digit score broke in two on tablets and desktops) */
-.big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px)); font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px), max(10px, calc(100cqw / (var(--n, 6) * 0.64)))); white-space: nowrap; font-weight: 900; line-height: 1; color: var(--accent); }
+.big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px)); white-space: nowrap; font-weight: 900; line-height: 1; color: var(--accent); }
+/* inside @supports: a declaration with var() is always kept, so without the unit it would give the inherited size, not the rule above (review 2.1.6-B4) */
+@supports (width: 1cqw) { .big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px), max(10px, calc(100cqw / (var(--n, 6) * 0.64)))); } }
 .newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #0b0816); font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
@@ -319,7 +325,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .results .res-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .res-more { gap: 6px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
-@media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(6, minmax(0, 1fr)); } .results .kv div { padding: 5px 7px; } }
+@media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(auto-fill, minmax(min(calc(84px * var(--fs)), 100%), 1fr)); } .results .kv div { padding: 5px 7px; } } /* (six fixed columns were 63 px each beside the online board on a wide phone: the values ran into each other, review 2.1.6-B9) */
 /* narrow portrait: speedometer sits below the centred score, compact */
 @media (max-width: 560px) { .speedo { width: 128px; } }
 /* the mode / ghost line moves under the score when it would run into it (UI.hudFit; pass BO) */
@@ -425,14 +431,22 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* small screens: the score and the personal best share one row, so Restart stays above the fold (layout suite) */
 .res-final { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .res-final .lab { flex-basis: 100%; }
+.res-big, .newbest-row { display: contents; } /* (boxes only on a phone, below) */
 @media (max-height: 560px), (max-width: 560px) {
   .res-final .lab, .res-pbbox .small { display: none; }
-  .res-scores { flex-wrap: nowrap; margin: 6px 0 2px; gap: 8px; }
-  /* the personal best keeps its own width and stays on one line; the big score shrinks to the room left beside it (owner's phone, 2.1.6: "11,05 / 4") */
-  .res-pbbox { padding: 4px 10px; min-width: 0; flex: none; max-width: 55%; } /* (a long best never takes the score's room: UI.fitLines brings its number down to this) */
-  .res-pbbox .lab-long { display: none; } /* "Best": the box only as wide as its number, the score beside it larger */
+  /* the score's box, the best and the new-best row stand directly in the row of the two scores (.res-final has no box here) */
+  .res-scores { margin: 6px 0 2px; gap: 6px 8px; align-items: center; }
+  .res-final { display: contents; }
+  /* the personal best keeps its own width and stays on one line; the big score takes the room left beside it (owner's phone,
+     2.1.6: "11,05 / 4"). Where that room would make the score smaller than 22 px per text size (a long score at a large text
+     size on a narrow phone: it was drawn smaller than the best), the best goes under the score instead (review 2.1.6-B2) */
+  .res-big { display: block; order: 1; flex: 1 1 calc(var(--n, 6) * 0.64 * 22px * var(--fs)); min-width: 0; container-type: inline-size; }
+  .res-pbbox { order: 2; padding: 4px 10px; min-width: 0; flex: none; max-width: 100%; }
+  /* "New personal best!" on a row of its own under both: beside the best it was broken over three lines, or ran out of its pill */
+  .newbest-row { display: block; order: 3; flex: 0 0 100%; min-width: 0; line-height: 1.15; }
+  .newbest-row .newbest { max-width: 100%; box-sizing: border-box; font-size: min(1em, 6.2vw); border-radius: 16px; }
+  .res-pbbox .lab-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* "Best": the box only as wide as its number, the score beside it larger. Hidden from the eye only: a screen reader still says "Personal best" (review 2.1.6-B5) */
   .res-pbbox .lab, .res-pbbox b { white-space: nowrap; }
-  .res-final { flex: 1 1 0; container-type: inline-size; }
   .res-pbbox .lab { font-size: 10px; }
   .res-pbbox b { font-size: calc(16px * var(--fs)); }
 }
@@ -479,9 +493,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #revive-how { margin: 12px 0 0; }
 #revive-keys { margin: 6px 0 0; }
 /* a phone held sideways: the offer tightened so the buttons stay on the first screen (pass 2.1.4-B2) */
-@media (max-height: 500px) { .revive-panel h2 { font-size: calc(20px * var(--fs)); } .rv-score { margin: 2px 0 0; } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw); } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel .nav .btn { min-height: 38px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: calc(15px * var(--fs)); } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
+@media (max-height: 500px) { .revive-panel h2 { font-size: calc(20px * var(--fs)); } .rv-score { margin: 2px 0 0; } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw); } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel .nav .btn { min-height: 38px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: calc(15px * var(--fs)); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
 /* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */
-.results .kv .kv-gain b { overflow-wrap: anywhere; }
+.results .kv .kv-gain b { white-space: nowrap; } /* one line, brought down to the tile by UI.fitLines: it was broken inside the number (review 2.1.6-B10) */
 @media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }
 /* phones: the wallet and the Ranked / Unranked switch as a strip at the very top of the menu panel (its top right) */
 .rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #000000b3; border: 1px solid #ffd34d55; }

@@ -3883,7 +3883,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const out = [];
         for (const bon of [11000, 9999000]) { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.bonus = bon; Main.endRun('crash');
           const q = (s) => document.querySelector(s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; }, B = q('.res-pbbox').getBoundingClientRect(), pb = q('.res-pbbox b'), big = q('.big-score');
-          out.push({ pbLines: tx(pb).getClientRects().length, pbIn: tx(pb).getBoundingClientRect().right <= B.right + 0.5 && tx(q('.res-pbbox .lab')).getBoundingClientRect().right <= B.right + 0.5, bigLines: tx(big).getClientRects().length, clear: tx(big).getBoundingClientRect().right <= B.left, pb: pb.textContent, big: big.textContent, lab: q('.res-pbbox .lab').textContent });
+          out.push({ pbLines: tx(pb).getClientRects().length, pbIn: tx(pb).getBoundingClientRect().right <= B.right + 0.5 && tx(q('.res-pbbox .lab').lastChild).getBoundingClientRect().right <= B.right + 0.5, bigLines: tx(big).getClientRects().length, clear: tx(big).getBoundingClientRect().right <= B.left, pb: pb.textContent, big: big.textContent, lab: q('.res-pbbox .lab').textContent });
           Main.quitToMenu(); }
         return out; });
       for (const x of r) ok(x.pbLines === 1 && x.pbIn && x.bigLines === 1 && x.clear && x.lab === 'Personal best' && x.pb === x.big, 'one line each, the best inside its box, the score clear of it: ' + JSON.stringify(x));
@@ -3901,7 +3901,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           if (!document.getElementById('wide-test')) { const st = document.createElement('style'); st.id = 'wide-test'; st.textContent = '.big-score, .res-pbbox b { letter-spacing: .12em }'; document.head.append(st); }
           const q = (s) => document.querySelector(s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; };
           const lines = (e) => new Set([...tx(e).getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
-          const look = (tag) => { const big = q('.big-score'), pb = q('.res-pbbox b'), F = q('.res-final').getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect(), T = tx(big).getBoundingClientRect(), P = tx(pb).getBoundingClientRect(), R = q('#ui .res-main .btn.primary').getBoundingClientRect();
+          const look = (tag) => { const big = q('.big-score'), pb = q('.res-pbbox b'), F = (getComputedStyle(q('.res-final')).display === 'contents' ? q('.res-big') : q('.res-final')).getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect(), T = tx(big).getBoundingClientRect(), P = tx(pb).getBoundingClientRect(), R = q('#ui .res-main .btn.primary').getBoundingClientRect();
             const meet = T.right > B.left + 0.5 && T.left < B.right - 0.5 && T.bottom > B.top + 0.5 && T.top < B.bottom - 0.5;
             return { tag, w, bigLines: lines(big), pbLines: lines(pb), bigIn: T.right <= F.right + 0.6 && T.left >= F.left - 0.6, pbIn: P.right <= B.right + 0.6 && P.left >= B.left - 0.6, meet, px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize, restart: R.bottom <= innerHeight + 0.5 && R.top >= 0 }; };
           for (const bon of [1900, 12345000]) { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.bonus = bon; Main.endRun('crash'); res.push(look('score ' + q('.big-score').textContent)); if (bon < 2000) Main.quitToMenu(); } // (the last results screen stays up for the window changes below)
@@ -3909,7 +3909,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       }
       // the last results screen is still up at 1280: a narrower window and back, without a rebuild
       await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(250);
-      const narrow = await ev(() => { const q = (s) => document.querySelector(s), g = document.createRange(); g.selectNodeContents(q('.big-score')); const T = g.getBoundingClientRect(), F = q('.res-final').getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect();
+      const narrow = await ev(() => { const q = (s) => document.querySelector(s), g = document.createRange(); g.selectNodeContents(q('.big-score')); const T = g.getBoundingClientRect(), F = (getComputedStyle(q('.res-final')).display === 'contents' ? q('.res-big') : q('.res-final')).getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect();
         return { in: T.right <= F.right + 0.6, lines: new Set([...g.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size, clear: !(T.right > B.left + 0.5 && T.left < B.right - 0.5 && T.bottom > B.top + 0.5 && T.top < B.bottom - 0.5), px: parseFloat(getComputedStyle(q('.big-score')).fontSize) }; });
       await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(250);
       const wideAgain = await ev(() => { const big = document.querySelector('.big-score'), px = parseFloat(getComputedStyle(big).fontSize); document.getElementById('wide-test').remove(); UI.fitLines(); const plain = { px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize }; Main.quitToMenu(); return { px, plain }; });
@@ -3919,6 +3919,156 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(wideAgain.px > narrow.px, 'and larger again once the window is wide again: ' + wideAgain.px + ' > ' + narrow.px);
       ok(!wideAgain.plain.fitted && wideAgain.plain.px >= wideAgain.px, 'in the font the sizes were made for nothing is brought down at 1280 px: ' + JSON.stringify(wideAgain.plain));
     } finally { await ev(() => { const st = document.getElementById('wide-test'); if (st) st.remove(); if (Main.state !== 'menu') Main.quitToMenu(); }); await page.setViewportSize(vp); await page.waitForTimeout(200); }
+  });
+
+  await t('2.1.7 results at a large text size on a narrow phone: the score stays the larger number (the best goes under it where it must), "New personal best!" has a row of its own', async () => {
+    const vp = page.viewportSize();
+    try {
+      const out = [];
+      for (const [w, h, fs] of [[320, 568, 1.5], [360, 640, 1.5], [390, 844, 1.5], [390, 844, 1], [320, 568, 1]]) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+        out.push(...await ev(({ w, fs }) => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false;
+          Save.data.settings.access.textSize = fs; Main.applySettings();
+          Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('crash');
+          const q = (s) => document.querySelector('#ui ' + s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; };
+          const lines = (e) => new Set([...tx(e).getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
+          const meet = (a, c) => a.right > c.left + 0.5 && a.left < c.right - 0.5 && a.bottom > c.top + 0.5 && a.top < c.bottom - 0.5;
+          const res = [];
+          for (const [score, pb] of [[999999, 888888], [9999999, 8888888], [123456, 9999999], [11054, 9000], [99999999, 88888888]]) {
+            UI.show('results', { run, sum: { score, prevBest: pb, newBest: score > pb, dist: 12345, time: 754, maxSpeed: 60, xp: 1234, level: 12, levelUp: false, nearMisses: 12, perfects: 3, shards: 40, bestCombo: 9, last: { score: 1234 } } });
+            const big = q('.big-score'), box = q('.res-pbbox'), pbn = q('.res-pbbox b'), nb = q('.newbest'), T = tx(big).getBoundingClientRect(), B = box.getBoundingClientRect(), P = tx(pbn).getBoundingClientRect(), R = q('.res-main .btn.primary').getBoundingClientRect(), PN = q('.panel').getBoundingClientRect();
+            const o = { w, fs, score, bigPx: parseFloat(getComputedStyle(big).fontSize), pbPx: parseFloat(getComputedStyle(pbn).fontSize), bigLines: lines(big), pbLines: lines(pbn), pbIn: P.left >= B.left - 0.6 && P.right <= B.right + 0.6 && B.right <= PN.right + 0.5 && B.left >= PN.left - 0.5, bigIn: T.left >= PN.left - 0.5 && T.right <= PN.right + 0.5,
+              meet: meet(T, B), under: B.top >= big.getBoundingClientRect().bottom - 1, restart: R.bottom <= innerHeight + 0.5 };
+            if (nb) { const N = nb.getBoundingClientRect(), NT = tx(nb).getBoundingClientRect(); o.pill = { lines: lines(nb), in: NT.left >= N.left - 0.6 && NT.right <= N.right + 0.6 && N.right <= PN.right + 0.5, clear: !meet(N, B) && !meet(N, big.getBoundingClientRect()), below: N.top >= Math.max(B.bottom, big.getBoundingClientRect().bottom) - 1 }; }
+            res.push(o);
+          }
+          Main.quitToMenu(); return res; }, { w, fs }));
+      }
+      for (const x of out) {
+        ok(x.bigLines === 1 && x.pbLines === 1 && x.bigIn && x.pbIn && !x.meet, 'one line each, inside the panel, clear of each other: ' + JSON.stringify(x));
+        ok(x.bigPx >= x.pbPx * 1.2, 'the final score is the larger number (' + x.bigPx + ' px, the best ' + x.pbPx + ' px): ' + JSON.stringify(x));
+        ok(x.restart, 'Restart on the first screen: ' + JSON.stringify(x));
+        if (x.pill) ok(x.pill.lines === 1 && x.pill.in && x.pill.clear && x.pill.below, 'the new-best pill on one line, its text inside it, under both scores: ' + JSON.stringify(x));
+      }
+      const at = (w, fs, score) => out.find((x) => x.w === w && x.fs === fs && x.score === score);
+      ok(at(320, 1.5, 9999999).under && at(320, 1.5, 999999).under, 'a long score at 150 % on a 320 px phone: the best is under the score');
+      ok(!at(390, 1, 999999).under && !at(390, 1, 11054).under && !at(320, 1, 11054).under && !at(390, 1.5, 999999).under, 'where there is room they share the row as before');
+    } finally { await ev(() => { Save.data.settings.access.textSize = 1; Main.applySettings(); if (Main.state !== 'menu') Main.quitToMenu(); }); await page.setViewportSize(vp); await page.waitForTimeout(200); }
+  });
+
+  await t('2.1.7 results details: a tie says so; "Personal best" stays for screen readers on a phone; a tile value stays whole in its tile; the offer says where the shards come from', async () => {
+    const vp = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: 932, height: 430 }); await page.waitForTimeout(150);
+      const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false;
+        Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('crash');
+        const q = (s) => document.querySelector('#ui ' + s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; };
+        const sum = { score: 5000, prevBest: 5000, newBest: false, dist: 12345, time: 754, maxSpeed: 60, xp: 1234, level: 12, levelUp: false, nearMisses: 12, perfects: 3, shards: 40, bestCombo: 9, revives: 1 };
+        run.reviveMax = 3; run.crashScore = 5000 - 99999; UI.show('results', { run, sum });
+        const o = { tie: q('.res-left > .small.muted').textContent };
+        const tiles = [...document.querySelectorAll('#ui .res-kv > div')];
+        o.tiles = tiles.map((d) => { const b = d.querySelector('b'), R = tx(b).getBoundingClientRect(), D = d.getBoundingClientRect(); return [b.textContent, R.left >= D.left - 0.6 && R.right <= D.right + 0.6]; });
+        const gain = q('.kv-gain b'); o.gain = [gain.textContent, new Set([...tx(gain).getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size];
+        o.cols = new Set(tiles.map((d) => Math.round(d.getBoundingClientRect().left))).size; o.tileW = Math.round(tiles[0].getBoundingClientRect().width);
+        const long = q('.res-pbbox .lab-long'), cs = getComputedStyle(long); o.lab = [q('.res-pbbox .lab').textContent, cs.display, cs.visibility, Math.round(long.getBoundingClientRect().width)];
+        Main.quitToMenu(); return o; });
+      ok(r.tie.startsWith('Level with your best'), 'a score equal to the best: ' + r.tie);
+      ok(r.tiles.length >= 8 && r.tiles.every((x) => x[1]), 'every value inside its tile on a wide phone held sideways: ' + JSON.stringify(r.tiles));
+      ok(r.gain[0] === '+99,999' && r.gain[1] === 1, 'the gain since the revive on one line, not broken inside the number: ' + JSON.stringify(r.gain));
+      ok(r.cols >= 3 && r.cols <= 5 && r.tileW >= 84, 'as many columns as fit at 84 px or more (six fixed ones were 63 px): ' + r.cols + ' columns of ' + r.tileW + ' px');
+      ok(r.lab[0] === 'Personal best' && r.lab[1] !== 'none' && r.lab[2] === 'visible' && r.lab[3] <= 1, '"Personal " is clipped from sight, not removed (display none took it from screen readers too): ' + JSON.stringify(r.lab));
+    } finally { await page.setViewportSize(vp); await page.waitForTimeout(200); }
+  });
+
+  await t('2.1.7 high contrast with a dark accent (Whiteout): the final score, the headings and Play are light on the black panel; a bright accent stays', async () => {
+    const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const was = Save.data.theme.current, out = {};
+      const hex = (c) => { const m = c.match(/[\d.]+/g).map(Number); return '#' + m.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); };
+      const look = () => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash');
+        const big = document.querySelector('#ui .big-score'), re = document.querySelector('#ui .res-main .btn.primary'), other = document.querySelector('#ui .res-main .btn:not(.primary)'), panel = document.querySelector('#ui .panel');
+        const o = { panel: hex(getComputedStyle(panel).backgroundColor), score: hex(getComputedStyle(big).color), primary: hex(getComputedStyle(re).backgroundColor), label: hex(getComputedStyle(re).color), edge: getComputedStyle(other).borderTopColor, dim: document.documentElement.classList.contains('dim-accent') };
+        o.cScore = Color.contrast(o.score, o.panel); o.cPrimary = Color.contrast(o.primary, o.panel); o.cLabel = Color.contrast(o.label, o.primary); Main.quitToMenu(); return o; };
+      Save.data.settings.access.highContrast = true; Main.applySettings();
+      Main.setTheme(Main.findTheme('whiteout'), false); out.whiteHC = look();
+      Main.setTheme(Main.findTheme('prism'), false); out.prismHC = look();
+      Save.data.settings.access.highContrast = false; Main.applySettings();
+      Main.setTheme(Main.findTheme('whiteout'), false); out.whitePlain = [document.documentElement.classList.contains('hc'), getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()];
+      Main.setTheme(Main.findTheme(was), false); return out; });
+    ok(r.whiteHC.dim && r.whiteHC.panel === '#000000' && r.whiteHC.cScore >= 7 && r.whiteHC.cPrimary >= 7 && r.whiteHC.cLabel >= 7, 'Whiteout in high contrast: score, Restart and its label stand out: ' + JSON.stringify(r.whiteHC));
+    ok(!r.prismHC.dim && r.prismHC.cScore >= 4.5 && r.prismHC.score !== '#ffffff', 'a theme with a bright accent keeps its colour: ' + JSON.stringify(r.prismHC));
+    ok(/255, 255, 255/.test(r.whiteHC.edge) && /255, 255, 255/.test(r.prismHC.edge), 'buttons have a light edge on the black panel: ' + r.whiteHC.edge + ' / ' + r.prismHC.edge);
+    ok(r.whitePlain[0] === false && r.whitePlain[1].toLowerCase() === '#222222', 'without high contrast Whiteout keeps its dark accent: ' + JSON.stringify(r.whitePlain));
+  });
+
+  await t('2.1.7 the game starts although the save cannot be written while it is loaded (wallet copy restored, or an unreadable save, with the storage full)', async () => {
+    const K = 'prism-descent-save', WK = K + '-wallet';
+    for (const kind of ['copy', 'corrupt']) {
+      const m = await browser.newContext({ viewport: { width: 900, height: 600 } });
+      const p = await m.newPage(); const errs = [];
+      p.on('pageerror', (e) => errs.push(e.message));
+      try {
+        await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        const save = await p.evaluate(() => { const d = JSON.parse(JSON.stringify(Save.data)); delete d.wallet; d.settings.tutorialDone = true; return JSON.stringify(d); });
+        // the next load finds this storage, and every write of the save is refused as a full storage refuses it
+        await m.addInitScript(({ K, WK, save, kind }) => {
+          const set = Storage.prototype.setItem;
+          set.call(localStorage, K, kind === 'corrupt' ? '{"v":3,"settings":{' : save); set.call(localStorage, WK, JSON.stringify({ shards: 777, earned: 900, spent: 123 }));
+          Storage.prototype.setItem = function (k, v) { if (k === K) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
+        }, { K, WK, save, kind });
+        await p.reload();
+        try { await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 20000 }); } catch (e) { /* reported below */ }
+        const r = await p.evaluate(() => ({ state: typeof Main !== 'undefined' ? Main.state : 'no Main', scr: typeof UI !== 'undefined' ? UI.current : null, status: Save.status, wallet: Save.data && Save.data.wallet, text: document.body.innerText.slice(0, 80), toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | ') }));
+        ok(r.state === 'menu' && r.scr === 'menu' && !/failed to start/i.test(r.text) && !errs.length, kind + ': the menu is up, no start-up error: ' + JSON.stringify(r) + ' ' + errs.join(' | '));
+        ok(r.wallet && r.wallet.shards === 777 && r.status === 'full' && /can't be saved/.test(r.toast), kind + ': the wallet is back from its copy and the player is told the save is not written: ' + JSON.stringify(r));
+        // and a run can be played and ended in that state
+        const play = await p.evaluate(() => { Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); const s = Main.run.st.s; Main.endRun('crash'); return [s > 5, Main.state, UI.current]; });
+        ok(play[0] && play[1] === 'over' && play[2] === 'results', kind + ': a run plays and ends: ' + JSON.stringify(play));
+      } finally { await m.close(); }
+    }
+  });
+
+  await t('2.1.7 the page closed while a rewarded ad plays: the run is ended and recorded; a late answer from the ad changes nothing', async () => {
+    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
+      let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
+      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+      const runs0 = Save.data.stats.runs;
+      Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+      run.shards = 7; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+      const o = { offer: Main.state, canAd: Ads.canReward() };
+      const going = Main.revive('ad'); await tick(); o.busy = Main.reviveBusy;
+      window.dispatchEvent(new Event('pagehide')); await tick();
+      o.after = [Main.state, UI.current, Save.data.stats.runs - runs0, Save.data.wallet.shards, Main.reviveBusy];
+      answer(true); o.revived = await going; await tick();
+      o.late = [Main.state, UI.current, run.revives || 0, Save.data.wallet.shards];
+      Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+    ok(r.offer === 'revive' && r.canAd && r.busy === true, 'the offer is up and the ad is playing: ' + JSON.stringify(r));
+    ok(r.after[0] === 'over' && r.after[1] === 'results' && r.after[2] === 1 && r.after[3] === 7 && r.after[4] === false, 'the run is recorded and its shards are in the wallet: ' + JSON.stringify(r.after));
+    ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7, 'the ad\'s late answer revives nothing: ' + JSON.stringify(r.late));
+    await toMenu();
+  });
+
+  await t('2.1.7 revive fairness: a crash at a jump (hardcore RV2MC2DX, the Large jump at 6 s), the game\'s own revive for shards, and the run goes on', async () => {
+    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+      const unr = Save.data.settings.unranked; Save.data.settings.unranked = false; Save.data.wallet.shards = 500;
+      Main.startRun('hardcore', { instant: true, seed: 'RV2MC2DX' }); const run = Main.run, st = run.st; Main.autopilot = true;
+      const atJump = () => !st.grounded && st.row && (st.row.seg === 'bigjump' || st.row.seg === 'precision');
+      for (let k = 0; k < 120 * 12 && st.alive && !(st.t > 3 && atJump()); k++) Main.update(1 / 120);
+      const o = { reached: [st.alive, +st.t.toFixed(2), st.row && st.row.seg] };
+      const steer0 = Bot.steer; Bot.steer = () => -1; // the mistake: full left lock from the launch on, the landing is missed
+      for (let k = 0; k < 1200 && st.alive; k++) Main.update(1 / 120);
+      Bot.steer = steer0; o.death = st.cause;
+      for (let k = 0; k < 900 && Main.state === 'dying'; k++) Main.update(1 / 60);
+      o.offer = Main.state; o.ok = await Main.revive('shards'); o.paid = 500 - Save.data.wallet.shards;
+      for (let k = 0; k < 900 && Main.state === 'countdown'; k++) Main.update(1 / 60);
+      const t0 = st.t, s0 = st.s, row = Track.rowAt(st.s), tile = row && row.tiles.find((t) => st.x >= t.x0 && st.x <= t.x1);
+      o.placed = [Main.state, tile ? tile.kind : null, tile ? tile.h1 > tile.h0 : null, +st.vs.toFixed(1), +(Track.speedWindow(st.lastSafe.s)[0]).toFixed(1)];
+      for (let k = 0; k < 60 * 6 && st.alive && Main.state === 'playing'; k++) Main.update(1 / 60);
+      o.after = [st.alive, +(st.t - t0).toFixed(2), Math.round(st.s - s0), st.cause, Main.state];
+      Main.autopilot = false; Save.data.settings.unranked = unr; Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); return o; });
+    ok(r.reached[0] && r.reached[1] > 5.5 && r.reached[1] < 7 && r.reached[2] === 'bigjump', 'reached the Large jump: ' + JSON.stringify(r.reached));
+    ok(r.offer === 'revive' && r.ok === true && r.paid === 100, 'crashed (' + r.death + '), offered, revived for 100 shards: ' + JSON.stringify([r.offer, r.ok, r.paid]));
+    ok(r.placed[0] === 'playing' && r.placed[2] !== true && r.placed[3] >= r.placed[4] * 0.85 - 0.05, 'set down off the launch ramp, not slower than the course ahead is built for: ' + JSON.stringify(r.placed));
+    ok(r.after[0] === true && r.after[1] >= 5.9 && r.after[2] > 150 && r.after[4] === 'playing', 'the run goes on for the next 6 s (it used to fall again within a second): ' + JSON.stringify(r.after));
+    await toMenu();
   });
 
   await t('2.1.5 shards count as collected: a run\'s own shards pay for its revive; banked at the run\'s end less what was spent; given up when the run is left', async () => {
@@ -3944,7 +4094,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.a[0] === 'revive' && r.a[1] === false && /You have ◆ 110 shards \(◆ 50 from this run\)\./.test(r.a[2]) && r.a[3] === 110 && r.a[4] === true, '60 saved and 50 from the run buy the revive: ' + JSON.stringify(r.a));
     ok(r.b[0] === 'playing' && r.b[1] === 1 && r.b[2] === 0 && r.b[3] === 40 && r.b[4] === 100 && r.b[5], 'the wallet pays first (60), the run the rest (40); the play screen shows what is left: ' + JSON.stringify(r.b));
     ok(r.c[0] === r.c[1] && r.c[2] === 0 && r.c[3] === r.c[0], 'at the end the run\'s shards are saved less the 40 spent: ' + JSON.stringify(r.c));
-    ok(r.d[0] === 'revive' && r.d[1] === true && /You have ◆ 30 shards: ◆ 70 more for this revive \(◆ 30 from this run\)\. Collect/.test(r.d[2]) && r.d[3] === '30%' && r.d[4] === 30, '30 from the run alone: 70 missing, and No thanks saves the 30: ' + JSON.stringify(r.d));
+    ok(r.d[0] === 'revive' && r.d[1] === true && /You have ◆ 30 shards \(◆ 30 from this run\): ◆ 70 more for this revive\. Collect/.test(r.d[2]) && r.d[3] === '30%' && r.d[4] === 30, '30 from the run alone: 70 missing, and No thanks saves the 30: ' + JSON.stringify(r.d));
     ok(r.e[0] === 'playing' && r.e[1] === 1 && r.e[2] === 100 && r.e[3] === 0 && r.e[4] === 0, 'a revive paid from the run, then the run left: the wallet stays at 0: ' + JSON.stringify(r.e));
     ok(r.f[0] === 0 && r.f[1] === 0, 'Practice shards never count: ' + JSON.stringify(r.f));
   });

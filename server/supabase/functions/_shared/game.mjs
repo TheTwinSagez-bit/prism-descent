@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.6';
+const VERSION = '2.1.7';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2260,9 +2260,12 @@ const Physics = {
         }
       }
     }
-    // ---- remember safe spots (Zen recovery) ----
+    // ---- remember safe spots (Zen recovery, revives) ----
+    // never the up-slope of a ramp: a catch sets the sphere down in the air above its spot, and over the last metres of a
+    // launch ramp it passed the lip without touching, so without the launch the jump was built for. A revive there could
+    // not be survived by any input, and Zen caught the same fall for ever (2.1.7)
     st.safeT -= dt;
-    if (st.grounded && st.tile && st.tile.kind !== 2 && !st.tile.mv && st.safeT <= 0 && r && st.x >= r.safe0 - 0.3 && st.x <= r.safe1 + 0.3) {
+    if (st.grounded && st.tile && st.tile.kind !== 2 && !st.tile.mv && !(st.tile.kind === 3 && st.tile.h1 > st.tile.h0) && st.safeT <= 0 && r && st.x >= r.safe0 - 0.3 && st.x <= r.safe1 + 0.3) {
       st.safeT = 0.4; st.lastSafe.s = st.s; st.lastSafe.x = st.x; st.lastSafe.vs = st.vs; st.lastSafe.h = st.h;
     }
     if (sPrev === st.s) st.s += 1e-6;
@@ -2325,7 +2328,10 @@ const Physics = {
     // place the sphere back on the corridor a little behind its last safe spot
     let r = Track.rowAt(L.s);
     st.s = L.s; st.x = r ? (r.safe0 + r.safe1) / 2 : L.x; st.h = L.h + 0.6; st.vh = 0; st.vx = 0; st.grounded = false;
-    st.vs = Math.max(L.vs * 0.85, 8); st.invuln = 1.2; st.alive = true;
+    // 15 % slower than at the safe spot, but never below what the course ahead is built for: its jumps are sized from
+    // Track.speedWindow's low end, and a catch soon after a catch (three revives in an unranked run, bumps in Zen) took
+    // 15 % off each time, until a Large jump could not be cleared at all (2.1.7). A first catch is never that slow.
+    st.vs = Math.max(L.vs * 0.85, Track.speedWindow(L.s)[0] * 0.85, 8); st.invuln = 1.2; st.alive = true;
     st.jumpBuf = 0; st.manualAir = false; st.overGap = false; st.coyote = 0; st.fromRoof = false; st.boostAdd = 0; st.drop = false; st.dropping = false;
     st.airT = 0; // the void fall's air time never counts as a landing
     st.recovered = true; // the catch's landing earns no roof / gap / perfect bonus
@@ -2778,7 +2784,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = 'df9f91a9f18ef9eb';
+;const SIM_REV = 'd3b382bce5f9b914';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;

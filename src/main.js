@@ -37,7 +37,9 @@ const Main = {
       clearTimeout(Main._hideT); Main._hideT = null;
       if (document.hidden && Main.state === 'revive') Main._hideT = setTimeout(() => { if (document.hidden) Main.declineRevive(); }, 30000);
     });
-    window.addEventListener('pagehide', () => { Main.declineRevive(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
+    // (also while a rewarded ad is playing: its answer will not come any more, and the run stayed unrecorded with its shards
+    // lost; an answer that does come later is ignored, as the offer is over. Review 2.1.6-A5)
+    window.addEventListener('pagehide', () => { Main.reviveBusy = false; Main.declineRevive(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
     window.addEventListener('blur', () => Main.autoPause());
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by

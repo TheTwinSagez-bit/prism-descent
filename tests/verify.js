@@ -137,6 +137,32 @@ ok(G.createRun('daily', S, null, { day: DAY }).seed === 'DAILY-' + DAY + '-' + G
     const want = (unranked ? 'u-' : '') + (mode === 'daily' ? DAY : mode === 'weekly' ? 'weekly-' + W : mode);
     ok(v.board === want, `board of a ${unranked ? 'un' : ''}ranked ${mode} run: ${v.board} (want ${want})`);
   }
+  // 2.1.7: the crash is at a jump (classic RVJN8SC5, a seed of the kind the server accepts: its Precision jump at 55.1 s).
+  // The last safe spot used to lie on the launch ramp, 3 m before its lip, and the revive died after 0.375 s whatever was
+  // pressed; now it is the last spot before the ramp. The game's run goes on, and the server's re-play agrees with it
+  {
+    const run = G.createRun('classic', JSON.parse(JSON.stringify(S)), 'RVJN8SC5', { day: DAY, week: W, unranked: false });
+    run.rec = { inputs: [], jump: false, sq: -1, cf: -1, full: false };
+    const st = run.st, ev = [], fx = [], opts = { lethal: run.lethal, invincible: false, sens: 1 };
+    const step = (steer) => {
+      if (steer === null) { if (G.Bot.wantJump(st, run.P)) { G.Physics.requestJump(st); run.rec.jump = true; } steer = G.Bot.steer(st, run.P, true); }
+      G.RunSim.step(run, G.RunRec.record(run, steer, opts), opts, ev, fx); fx.length = 0;
+      G.Track.ensure(st.s + 260); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+    };
+    const atJump = () => !st.grounded && st.row && (st.row.seg === 'bigjump' || st.row.seg === 'precision');
+    while (st.alive && !(st.t > 50 && atJump()) && st.t < 70) step(null);
+    ok(st.alive && st.t > 55 && st.t < 56 && st.row.seg === 'precision', 'RVJN8SC5: reached the Precision jump at t=' + st.t.toFixed(2));
+    while (st.alive && st.t < 65) step(-1); // full left lock from the launch on: the landing is missed
+    ok(!st.alive, 'RVJN8SC5: crashed at the jump (' + st.cause + ')');
+    st.vh -= 30; st.h -= 5; st.s += 7; st.spin += 3; G.Physics.collapse(st, st.t + 2.5); // the crash animation, as above
+    G.RunRec.revive(run); ok(G.RunSim.revive(run), 'RVJN8SC5: revived');
+    const t0 = st.t, s0 = st.s; while (st.alive && st.t < t0 + 8) step(null);
+    ok(st.alive && st.s - s0 > 300, `RVJN8SC5: rides on after the revive (alive ${st.alive}, ${(st.s - s0).toFixed(0)} m in ${(st.t - t0).toFixed(2)} s${st.alive ? '' : ', ' + st.cause})`);
+    G.RunSim.clock(run);
+    const R = { run, inputs: run.rec.inputs.join(''), score: G.Scoring.score(run), dist: Math.floor(run.dist), time: run.time, revives: run.revives };
+    const v = verifyRun(sub(R, 'classic', false), NOW);
+    ok(v.ok && v.score === R.score && v.dist === R.dist && v.time === R.time && v.revives === 1 && !v.flagged, `RVJN8SC5: the revive at the jump re-plays on the server: ${JSON.stringify(v).slice(0, 200)} vs ${R.score} ${R.dist} ${R.time}`);
+  }
   // the same recordings sent with the other side's limit
   const R3 = reviveRun('classic', 'ABCDEFGH', true, 3);
   ok(verifyRun(sub(R3, 'classic', false), NOW).reason === 'bad inputs', 'three revives refused on a ranked board');

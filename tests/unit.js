@@ -899,5 +899,112 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   ok(!bad.length, JSON.stringify(bad.slice(0, 4)));
 });
 
+// ---- 2.1.7: a revive (or a Zen catch) next to a launch ramp ----
+// The catch sets the sphere down in the air above its last safe spot. Up to 2.1.6 that spot could be on a launch ramp's
+// up-slope: over its last metres the sphere passed the lip without touching, so without the launch, and fell short of the
+// landing whatever the player did (a paid revive lost at once; Zen caught the same fall once a second for ever). And every
+// catch took 15 % off the speed of the one before, so the third revive of an unranked run could be too slow for any jump.
+{
+  const upSlope = (tl) => !!(tl && tl.kind === 3 && tl.h1 > tl.h0);
+  // The autopilot rides a course of the given segments. The game's own safe-spot rule is asked at every step (its 0.4 s
+  // timer held at zero), so the spot is always the nearest one the rule allows: the worst case. At each launch from an
+  // up-slope the jump counts as missed `again` times in a row: the sphere is caught exactly as a revive / a Zen fall does it.
+  function rideCatches(seed, params, lethal, again, secs) {
+    G.Track.reset(seed, params); G.Track.ensure(600);
+    const P = G.Track.P, st = G.Physics.create(P), ev = []; const out = { catches: 0, falls: 0, spots: 0, slopeSpots: 0, dead: '', slowest: 9 };
+    let onUp = false, last = st.lastSafe.s, lipS = -1, n = 0;
+    for (let i = 0; i < 120 * secs && st.alive; i++) {
+      st.safeT = -1;
+      G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal }, ev);
+      for (const e of ev) if (e[0] === 'recover') out.falls++; // Zen: the game caught a fall of its own
+      ev.length = 0;
+      if (!st.alive) { out.dead = `${st.cause} at s=${st.s.toFixed(1)} t=${st.t.toFixed(2)} (${(G.Track.rowAt(st.deathS) || {}).seg}), ${out.catches} catches in`; break; }
+      if (st.lastSafe.s !== last) { last = st.lastSafe.s; out.spots++; const r = G.Track.rowAt(last); if (upSlope(r && G.Track.surface(last, st.lastSafe.x, st.t, r, st.lastSafe.h + 0.01))) out.slopeSpots++; }
+      const up = st.grounded && upSlope(st.tile);
+      if (onUp && !st.grounded) { // just launched
+        const lip = Math.ceil((st.s - 0.5) / G.ROW) * G.ROW; if (Math.abs(lip - lipS) > 1) { lipS = lip; n = 0; }
+        if (n < again) { n++; out.catches++; G.Physics.recover(st); out.slowest = Math.min(out.slowest, st.vs / G.Track.speedWindow(st.s)[0]); }
+      }
+      onUp = up;
+      G.Track.ensure(st.s + 300); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+    }
+    return out;
+  }
+  const COURSES = [
+    ['large jumps', { segments: ['bigjump'], d0: 1 }], ['precision jumps', { segments: ['precision'], d0: 1 }],
+    ['every jump, fast', { segments: ['bigjump', 'precision', 'launchpad', 'rampchain', 'ramp'], d0: 1, v0: 60, vmax: 95 }],
+    ['every jump, slow start', { segments: ['bigjump', 'precision', 'launchpad', 'rampchain', 'ramp'], d0: 0.4 }],
+    ['rollers and jumps', { segments: ['rollers', 'bigjump', 'rollbridge', 'precision'], d0: 1 }],
+    ['low gravity', { segments: ['bigjump', 'precision'], d0: 1, gravity: 0.6 }], ['high gravity', { segments: ['bigjump', 'precision'], d0: 1, gravity: 1.5 }],
+  ];
+  t('2.1.7 revive fairness: the last safe spot is never on a ramp\'s up-slope, and a catch right after a launch rides on (one, two, three in a row)', () => {
+    for (const [name, params] of COURSES) for (const again of [1, 2, 3]) {
+      const r = rideCatches('RF-' + name, params, true, again, 45);
+      ok(!r.dead, `${name}, ${again} catch(es) per jump: the autopilot died: ${r.dead}`);
+      ok(r.slopeSpots === 0, `${name}: ${r.slopeSpots} of ${r.spots} safe spots on an up-slope`);
+      ok(r.catches >= 6 && r.spots > 200, `${name}: the course was really ridden (${r.catches} catches, ${r.spots} spots)`);
+      ok(r.slowest >= 0.85 - 1e-9, `${name}, ${again} in a row: set down at ${r.slowest.toFixed(3)} of the course's minimum speed`);
+    }
+  });
+  t('2.1.7 Zen: a catch right after a launch never falls again (no endless catch at a jump)', () => {
+    for (const [name, params] of COURSES) for (const again of [1, 3]) {
+      const r = rideCatches('RZ-' + name, Object.assign({}, params, { v0: 30, vmax: 30, fixedSpeed: true, lethal: false }), false, again, 45);
+      ok(r.falls === 0, `${name}, ${again} catch(es) per jump at the Zen speed: fell ${r.falls} more time(s) after ${r.catches} catches`);
+      ok(r.slopeSpots === 0 && r.catches >= 4, `${name} (Zen): ${r.slopeSpots} slope spots, ${r.catches} catches`);
+    }
+  });
+  t('2.1.7 a catch is 15 % slower than its safe spot, never below 85 % of the course\'s minimum speed; a clean ride is never that slow', () => {
+    G.Track.reset('SF', {}); G.Track.ensure(4200);
+    const P = G.Track.P;
+    for (const s of [40, 400, 2000, 3900]) {
+      const vmin = G.Track.speedWindow(s)[0], st = G.Physics.create(P, s);
+      for (const [vs, want] of [[vmin * 1.2, vmin * 1.2 * 0.85], [vmin, vmin * 0.85], [vmin * 0.9, vmin * 0.85], [vmin * 0.4, vmin * 0.85], [1, vmin * 0.85]]) {
+        st.lastSafe = { s, x: 0, vs, h: 0 }; G.Physics.recover(st);
+        ok(Math.abs(st.vs - want) < 1e-9, `s=${s}: a spot at ${vs.toFixed(2)} gives ${st.vs.toFixed(3)}, want ${want.toFixed(3)}`);
+      }
+    }
+    // every mode: the speed of every safe spot of a clean ride is above the course's minimum, so a first catch is 85 % of
+    // its own speed exactly as before 2.1.7 (the floor only meets a catch that follows a catch, or a bump in Zen)
+    const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings));
+    for (const mode of ['classic', 'hardcore', 'precision', 'rooftop', 'nojump', 'timetrial', 'zen']) {
+      const run = G.createRun(mode, S2, 'NAT-' + mode), st = run.st, ev = []; let lo = 9, last = st.lastSafe.s;
+      for (let i = 0; i < 120 * 60 && st.alive; i++) {
+        G.Physics.step(st, G.Bot.steer(st, run.P), G.SIM_DT, run.P, { lethal: run.lethal }, ev); ev.length = 0;
+        if (st.lastSafe.s !== last) { last = st.lastSafe.s; lo = Math.min(lo, st.lastSafe.vs / G.Track.speedWindow(last)[0]); }
+        G.Track.ensure(st.s + 300); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+      }
+      ok(st.alive && lo >= 1, `${mode}: slowest safe spot of a clean ride at ${lo.toFixed(3)} of the course's minimum speed`);
+    }
+  });
+  // The two cases this was found with, through the game's own run logic and its 0.4 s safe-spot timer: classic seed REPRO17
+  // (a Precision jump at 57 s whose ramp held the last safe spot 0.8 m before the lip: the revive died after 0.375 s with
+  // any input, 100 shards paid) and Zen seed ZEN6 (a Large jump at 88 s: 19 catches in the next 20 s, 19 m made).
+  t('2.1.7 the reported cases: classic REPRO17 revives into a ridable spot, Zen ZEN6 goes on after its fall', () => {
+    const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)), opts = (run) => ({ lethal: run.lethal, invincible: false, sens: 1 });
+    const step = (run, sv, ev) => { G.RunSim.step(run, sv, opts(run), ev, []); G.Track.ensure(run.st.s + 260); G.Track.trim(Math.min(run.st.s - 30, run.st.lastSafe.s - 2 * G.ROW)); };
+    const jumpLaunch = (run) => { const r = run.st.row; return !run.st.grounded && r && (r.seg === 'bigjump' || r.seg === 'precision'); };
+    { // classic: ride to the Precision jump at 57 s, miss the landing, revive, ride on
+      const run = G.createRun('classic', S2, 'REPRO17'), st = run.st, ev = [];
+      while (st.alive && !(st.t > 57 && jumpLaunch(run)) && st.t < 70) step(run, G.Bot.steer(st, run.P), ev);
+      ok(st.alive && st.t < 60, 'reached the Precision jump: t=' + st.t.toFixed(2));
+      while (st.alive && st.t < 75) step(run, -1, ev); // full left lock from the launch on
+      ok(!st.alive && st.cause === 'fall', 'the landing was missed: ' + st.cause);
+      ok(G.RunSim.revive(run), 'revived'); const t0 = st.t, r0 = G.Track.rowAt(st.s);
+      ok(!upSlope(G.Track.surface(st.s, st.x, st.t, r0, st.h)), 'not set down above an up-slope');
+      while (st.alive && st.t < t0 + 8) step(run, G.Bot.steer(st, run.P), ev);
+      ok(st.alive, `rides on after the revive (died after ${(st.t - t0).toFixed(3)} s: ${st.cause})`);
+    }
+    { // Zen: ride to the Large jump at 88 s, miss the landing once, then steer properly for 20 s
+      const run = G.createRun('zen', S2, 'ZEN6'), st = run.st, ev = [];
+      while (!(st.t > 88 && jumpLaunch(run)) && st.t < 95) step(run, G.Bot.steer(st, run.P), ev);
+      ok(st.t < 90, 'reached the Large jump: t=' + st.t.toFixed(2));
+      const rec0 = run.recovers; while (run.recovers === rec0 && st.t < 100) step(run, -1, ev);
+      ok(run.recovers === rec0 + 1, 'fell once');
+      const s0 = st.s, t0 = st.t; while (st.t < t0 + 20) step(run, G.Bot.steer(st, run.P), ev);
+      ok(run.recovers === rec0 + 1 && st.s - s0 > 500, `Zen goes on: ${run.recovers - rec0 - 1} more catches, ${(st.s - s0).toFixed(0)} m in 20 s`);
+    }
+  });
+}
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

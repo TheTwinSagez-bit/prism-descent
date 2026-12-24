@@ -262,7 +262,7 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
     // (read before the inner load: a corrupt save is rewritten there, which would zero the copy, pass 2.1.2-A5)
     const raw = Store.raw(SAVE_KEY), copy = Store.get(WALLET_KEY), d = load.apply(Save, arguments);
     let o = null; try { o = raw == null ? null : JSON.parse(raw); } catch (e) { o = null; }
-    const w = raw != null && !(o && typeof o === 'object' && o.wallet && typeof o.wallet === 'object') ? copy : null;
+    const w = raw != null && !(o && typeof o === 'object' && o.wallet && typeof o.wallet === 'object' && !Array.isArray(o.wallet)) ? copy : null; // (an array is no wallet either, review 2.1.6-A4)
     if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) for (const k of ['shards', 'earned', 'spent']) d.wallet[k] = clamp(Math.floor(Number(w[k]) || 0), 0, 1e9);
     // and written back at once: the save rewritten by the inner load held an empty wallet, which the next load would have taken as the real one (pass 2.1.4-A2)
     if (w && typeof w === 'object' && !Array.isArray(w) && d && d.wallet) { if (Save.data === d) Save.write(); else Store.set(WALLET_KEY, d.wallet); }

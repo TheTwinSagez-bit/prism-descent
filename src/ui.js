@@ -36,7 +36,9 @@ const UI = {
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit]')];
     for (const n of ns) n.style.fontSize = ''; // every box at its own width first: one line's fit never moves another's room
     for (const n of ns) {
-      const box = n.parentElement, cs = getComputedStyle(box), room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      let box = n.parentElement, cs = getComputedStyle(box);
+      while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
+      const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       const rg = document.createRange(); rg.selectNodeContents(n); const w = rg.getBoundingClientRect().width;
       if (room > 0 && w > room + 0.5) n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
     }
@@ -132,7 +134,8 @@ const UI = {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
     box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
-    if (box.id === 'toasts' && UI._hud && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
+    // (the HUD is not built yet when a save write is refused while the save is being loaded: without the check the game did not start, review 2.1.6-A1)
+    if (box.id === 'toasts' && UI._hud && UI._hud.pops && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
   },
   toast(msg, title) {
@@ -264,6 +267,9 @@ const UI = {
     // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
     let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
     s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
+    // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
+    let dim = false; try { dim = Color.contrast(c.menuAccent, '#000000') < 4.5; } catch (e) { dim = false; }
+    document.documentElement.classList.toggle('dim-accent', dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
   touchButtons() {
@@ -417,7 +423,8 @@ const UI = {
       if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
       let fit = 1;
       if (S.width > avail) { fit = Math.max(0.45, 1 - (S.width - avail) / box(H.score).width); hud.style.setProperty('--scfit', String(fit.toFixed(3))); S = box(H.sbox); }
-      return fit >= 0.8 && S.width <= avail + 0.5 && (!L.width || S.left >= L.right + gap - 0.5) && (!R.width || S.right <= R.left - gap + 0.5);
+      // (and the distance / time line whole: it is capped to the room, so the block "fitted" with the line cut short, review 2.1.6-A3)
+      return fit >= 0.8 && S.width <= avail + 0.5 && (!L.width || S.left >= L.right + gap - 0.5) && (!R.width || S.right <= R.left - gap + 0.5) && H.sub.scrollWidth <= H.sub.clientWidth;
     };
     // where the score does not fit beside the wallet (a small phone at a large HUD scale, a long score), the wallet goes
     // under the score block, still at the left edge, and the score has the row to itself as before 2.1.4 (pass 2.1.4-A1/B1)
@@ -1268,7 +1275,7 @@ const SCREENS = {
         // the wallet: what is there, and with too few shards a bar toward the price
         el('div', { class: 'rv-wallet' + (afford ? '' : ' short') },
           afford ? null : el('div', { class: 'rv-bar', 'aria-hidden': 'true' }, el('i', { style: { width: Math.round(100 * have / cost) + '%' } })),
-          el('p', { class: 'small', id: 'revive-wallet' }, (afford ? `You have ◆ ${fmtNum(have)} shards` : `You have ◆ ${fmtNum(have)} shards: ◆ ${fmtNum(cost - have)} more for this revive`) + (mine > 0 ? ` (◆ ${fmtNum(mine)} from this run)` : '') + '.', afford ? null : el('span', { class: 'rv-tip', text: ' Collect shards in runs to buy revives.' }))),
+          el('p', { class: 'small', id: 'revive-wallet' }, `You have ◆ ${fmtNum(have)} shards` + (mine > 0 ? ` (◆ ${fmtNum(mine)} from this run)` : '') + (afford ? '' : `: ◆ ${fmtNum(cost - have)} more for this revive`) + '.', afford ? null : el('span', { class: 'rv-tip', text: ' Collect shards in runs to buy revives.' }))),
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
@@ -1343,17 +1350,19 @@ const SCREENS = {
   results(d) {
     const { run, sum } = d;
     const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : run.result === 'quit' ? 'Run ended' : 'Crashed';
-    const kv = (k, v) => el('div', null, el('b', { text: v }), el('span', { text: k }));
+    const kv = (k, v) => el('div', null, el('b', { 'data-fit': '', text: v }), el('span', { text: k })); // (a value wider than its tile is brought down to it, UI.fitLines)
     const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
     const recorded = run.mode !== 'practice' && !run.debugUsed;
     const best = Math.max(sum.prevBest || 0, recorded ? sum.score : 0);
     const pbText = run.mode === 'practice' ? 'Practice runs are not recorded.' : run.debugUsed ? 'Developer tools — not recorded.'
       : sum.newBest ? (sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'Your first record for this mode.')
-        : sum.prevBest ? `${fmtNum(sum.prevBest - sum.score)} short of your best` : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.';
+        : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`) : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.';
     const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
-      el('div', { class: 'res-scores' },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'big-score', 'data-fit': '', style: '--n: ' + fmtNum(sum.score).length, text: fmtNum(sum.score) }), sum.newBest ? el('span', { class: 'newbest' }, 'New personal best!') : null),
+      // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
+      // stand directly in the row of the two scores, see .res-big and .newbest-row there)
+      el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
         recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
@@ -1364,7 +1373,7 @@ const SCREENS = {
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
-        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, sum.revives && Number.isFinite(run.crashScore) ? el('div', { class: 'kv-gain' }, el('b', { text: (sum.score >= run.crashScore ? '+' : '−') + fmtNum(Math.abs(sum.score - run.crashScore)) }), el('span', { text: 'Since the revive' })) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
+        sum.revives ? kv('Revives', `${sum.revives} of ${run.reviveMax}`) : null, sum.revives && Number.isFinite(run.crashScore) ? el('div', { class: 'kv-gain' }, el('b', { 'data-fit': '', text: (sum.score >= run.crashScore ? '+' : '−') + fmtNum(Math.abs(sum.score - run.crashScore)) }), el('span', { text: 'Since the revive' })) : null, run.reviveMax ? kv('Shard wallet', '◆ ' + fmtNum(Number.isFinite(sum.wallet) ? sum.wallet : Save.data.wallet.shards)) : null,
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },
