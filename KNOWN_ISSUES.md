@@ -26,7 +26,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - A 2.0.0 tab still open can send a 2.1 tab's waiting unranked run: one with a single revive lands on the ranked board (which allows one revive), one with more is refused and dropped. Only when the 2.1 tab's own send failed first.
 - A wallet reset or spend made in one tab can be undone by another open tab's later save (the save is last-writer-wins); importing an old export file again refills the starting shards. The wallet never changes what the server accepts.
 - A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
-- At 150 % text on the smallest phones the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible).
+- At 150 % text on small phones held upright (up to 375×667) the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible). Held sideways every button is on the first screen (2.1.7).
 - Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
@@ -844,10 +844,25 @@ How this was implemented:
 
 ## From the review of 2.1.4 (2026-12-22), not fixed
 
-- At 150 % text the "Keep going?" screen needs a scroll for "No thanks" and "Restart" on the smallest phones (320×568) and on phones held sideways up to 667 px wide; the first button is always on screen. (At 100 % every button is on the first screen at all sizes measured.)
-- A run is not recorded if the page closes during the one-second crash animation, before the offer or results show (the offer and results themselves are covered).
+- At 150 % text the "Keep going?" screen needs a scroll for "No thanks" and "Restart" on small phones held upright (up to 375×667); with an ad button or in a wider font at 125 % too on the smallest. The first button is always on screen. (On phones held sideways fixed in 2.1.7. At 100 % every button is on the first screen at all sizes measured.)
+- ✅ fixed in 2.1.7: a run was not recorded if the page closed during the one-second crash animation.
 - Shift+Tab from the first button of "Keep going?" leaves the dialog (no focus trap); Space and Enter do nothing there, so nothing is bought by accident.
-- With an ad provider on a wide short screen, "No thanks — see results" wraps to two centred lines beside a left-aligned "Restart".
-- High contrast on a light theme: text is readable, but the accent-coloured Play button and the second logo word have little contrast against the black panel.
+- ✅ fixed in 2.1.7: on a wide short screen "Restart" was left-aligned beside a centred "No thanks — see results"; high contrast on a light theme (Play, the logo word, notifications in the panel).
 - The play-screen wallet counts shards of the run in progress; they are given up if the run is left unfinished (owner's rule, 2.1.5).
 
+## From the reviews of 2.1.7 (2026-12-24), not fixed
+
+Three reviewers, each checked by a second one. Fixed findings are in the CHANGELOG.
+
+| Priority | Issue | Measured |
+|---|---|---|
+| P3 (also in 2.1.6) | A catch (revive, Zen fall) inside a **zigzag** needs steering at once: the narrow track shifts sideways during the 0.18 s the sphere falls onto it | Steering within 0.1 s survived every one of 16,930 spots. With 0.2 s of no steering it falls again on 19 of 256, 4 of 123 and 9 of 85 zigzag spots (Precision, Classic, Hardcore); without a catch on none. From 0.3 s on a zigzag is as deadly without a catch. Candidate fix, tried on a copy: set the sphere down at the centre of the corridor it reaches after that fall (0 of these left). It is game logic, so it belongs in the next release that changes it; not yet tried on rooftop routes, decks, Zen or other gravity |
+| P4 (also in 2.1.6) | After a revive the smoothed key steering of the crash still acts for 0.035 s | Makes the item above slightly worse for a key player who fell while holding the wrong way; clearing it in `Main.revive` is a controller change |
+| P4 (new) | The rule "no safe spot on a rising ramp" also leaves out the gentle return slopes after cliffs, stairs, islands and large jumps, so a catch there goes back further | Mean +0.5 to +1.1 m on the autopilot's line, +0.6 to +2.0 m over 7,235 crashes of a careless driver; worst in Zen at 10 u/s: 29.8 m instead of 5.9 m. Every such spot can be ridden |
+| P4 (new) | Play screen at 160 % HUD on small phones: the wallet goes under the score although the distance and time line stays cut | 20 of 111 states in which it moved |
+| P4 (new) | Rainbow accent in high contrast: Play, headings and the score turn white and back twice in each colour cycle | the accent's contrast crosses the limit; 17 % of the cycle is white |
+| P4 (new) | Results: Restart is below the first screen in extreme cases | 26 of 3,740: scores of 13 characters, or a window under 320 px wide |
+| P4 (also in 2.1.6) | Results tiles: a value with a space ("54,321 m") can still wrap before its unit at large text | the number itself stays whole |
+| P4 (also in 2.1.6) | On a computer a notification that is still showing when another screen is opened covers that screen's heading and Back button for the rest of its 4 s | clicks go through it; seen at 1280×720 with an achievement notice |
+| P4 | Phone results: a screen reader reads the header in another order than it is seen | read in the code, not tried with a screen reader |
+| P4 (also in 2.1.6) | Storage that refuses even a small test write: the save is ignored for that visit; storage whose reads fail: a new save is started and later replaces the old one | not seen in a browser, provoked in tests |
