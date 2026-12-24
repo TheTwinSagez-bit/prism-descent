@@ -177,14 +177,21 @@ function audit(o) {
   if (o.maxInline != null) { const n = document.querySelectorAll('#ui .inline-toasts .toast').length; if (n > o.maxInline) probs.push(`${n} notifications carried into this screen`); }
   if (o.toasts) { const n = document.querySelectorAll('#toasts .toast, #ui .inline-toasts .toast').length; if (n < o.toasts) probs.push(`only ${n} of ${o.toasts} notifications left after the screen was shown again`); }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
-  // 6b. a number is never broken across lines (owner's phone, 2.1.6: "11,05 / 4"): any text that is only a number
-  //     (digits with separators, a sign or the shard mark) sits on one line
+  // 6b. a number is never broken across lines (owner's phone, 2.1.6: "11,05 / 4"): every number in a text sits on one
+  //     line. (Numbers inside a word of more than 16 characters are left out: a code or a link may break anywhere.)
   { const ns = o.hud ? document.getElementById('app') : scope, w = ns ? document.createTreeWalker(ns, NodeFilter.SHOW_TEXT) : null, hit = new Set();
-    while (w && w.nextNode()) { const t = w.currentNode, s = t.textContent.trim(), p = t.parentElement;
-      if (!/^[+\u2212\u25C6 -]*\d[\d,.:]*\d$/.test(s) || !p || !shown(p) || p.closest('#debug, textarea, input, select')) continue;
-      const rg = document.createRange(); rg.selectNodeContents(t);
-      const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
-      if (tops.size > 1 && !hit.has(s)) { hit.add(s); probs.push(`number broken across ${tops.size} lines: "${s}" in ${name(p)}`); } } }
+    while (w && w.nextNode()) { const t = w.currentNode, p = t.parentElement, txt = t.textContent;
+      if (!p || !/\d/.test(txt) || !shown(p) || p.closest('#debug, textarea, input, select, code, pre')) continue;
+      const words = /\S+/g; let m;
+      while ((m = words.exec(txt))) { if (m[0].length > 16) continue; const nums = /\d[\d,.:]*\d/g; let k;
+        while ((k = nums.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
+          const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+          if (tops.size > 1 && !hit.has(k[0])) { hit.add(k[0]); probs.push(`number broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
+  // 6c. a value stays inside its tile (Statistics, results, the menu's three figures)
+  if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
+    if (r.right > D.right + 1 || r.left < D.left - 1) probs.push(`value "${b.textContent}" runs out of its tile by ${Math.max(r.right - D.right, D.left - r.left).toFixed(0)} px`); }
+  // 6d. buttons that must be on the first screen, without scrolling
+  if (o.first) for (const b of document.querySelectorAll(o.first)) { const r = b.getBoundingClientRect(); if (shown(b) && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) probs.push(`${name(b)} is not on the first screen (${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight})`); }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
     const sc = [root, ...root.querySelectorAll('*')].filter((n) => { const s = getComputedStyle(n); return (s.overflowY === 'auto' || s.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1; });
@@ -241,7 +248,7 @@ function audit(o) {
       // which depended on machine load (seen once: 667x375 toast-pops-busy 'notification off screen', v1.13.3)
       await page.evaluate(() => { for (const t of document.querySelectorAll('#toasts .toast')) for (const a of t.getAnimations()) if (a.currentTime < 400) a.currentTime = 400; });
       await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
-      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline });
+      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline, first: o.first });
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
       if (probs.length) { fail++; failures.push(id + ':\n    ' + probs.slice(0, 12).join('\n    ') + (probs.length > 12 ? `\n    … ${probs.length - 12} more` : '')); }
@@ -311,6 +318,40 @@ function audit(o) {
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
+    // the revive offer (2.1.7: no check showed it): with a rewarded ad on offer and too few shards, and with enough of them.
+    // On a phone held sideways every button is on the first screen, at 150 % text too (with too few shards "No thanks" and
+    // Restart are the only ones that work, and they were below it)
+    for (const fs of [1, 1.5]) for (const [what, shards, ad] of [['short-ad', 3, true], ['short', 3, false], ['pays', 500, false]]) {
+      await page.evaluate(({ fs, shards, ad }) => { Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Save.data.wallet.shards = shards; Main.autoPause = () => {};
+        Ads.use(ad ? { name: 'test', rewardReady: () => true, rewarded: async () => false } : null);
+        Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; run.bonus = 123456; run.shards = 0;
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60); }, { fs, shards, ad });
+      await check(`revive-${what}${fs === 1 ? '' : '-text150'}`, null, { screen: 'revive', first: V.h <= 500 || fs === 1 ? '#revive .nav .btn' : null });
+      await page.evaluate(() => { Main.declineRevive(); Ads.use(null); Main.quitToMenu(); });
+    }
+    // A long-time player's save: large numbers on every screen that shows them. (2.1.7: the menu's "Personal best" was
+    // broken over two lines from 12,345 on a 320 px phone and from 123,456 on phones up to 390 px, also in 2.1.6. No
+    // check had a large number there; it was found when a short run's best happened to reach three digits at 150 %.)
+    for (const fs of [1, 1.5]) {
+      await page.evaluate((fs) => { const D = Save.data, big = 1234567, now = Date.now();
+        for (const u of ['', 'u-']) for (const k of ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly', 'zen', 'practice']) {
+          D.records[u + k] = { best: big, dist: 54321, time: 3456.7, date: now, seed: 'ABCDEFGH', maxDist: 54321 };
+          D.boards[u + k] = Array.from({ length: 10 }, (_, i) => ({ score: big - i * 11111, dist: 54321 - i * 100, time: 3456.7 - i, speed: 61.2, date: now - i * 864e5, seed: 'ABCDEFGH' })); }
+        D.daily = { date: localDateKey(), best: big, attempts: 123, history: {} }; D.weekly = { week: isoWeekKey(), best: big, attempts: 123, history: {} };
+        for (let i = 0; i < 14; i++) D.daily.history[localDateKey(new Date(now - i * 864e5))] = big - i * 1000;
+        for (let i = 0; i < 8; i++) D.weekly.history[isoWeekKey(new Date(now - i * 7 * 864e5))] = big - i * 1000;
+        D.wallet = { shards: 1234567, earned: 2345678, spent: 1111111 }; D.progress.xp = 98765432;
+        for (const k of Object.keys(D.stats)) D.stats[k] = k === 'biomesSeen' ? 255 : k === 'maxSpeed' ? 71.3 : 12345678;
+        D.lastRun = { mode: 'classic', score: big, dist: 54321, time: 3456.7, speed: 61.2, date: now, k: 'classic', dev: false };
+        D.settings.access.hudScale = 1; D.settings.access.textSize = fs; Main.applySettings(); Main.quitToMenu(); }, fs);
+      const sfx = fs === 1 ? '' : '-text150';
+      await check('veteran-menu' + sfx, () => UI.show('menu'), { keys: true });
+      await check('veteran-modes' + sfx, () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
+      await check('veteran-stats' + sfx, () => UI.show('stats'));
+      await check('veteran-boards' + sfx, () => UI.show('boards', { key: 'daily' }));
+      await check('veteran-achievements' + sfx, () => UI.show('achievements'));
+    }
+    await page.evaluate(() => { Save.data.settings.access.textSize = 1; Main.applySettings(); Main.quitToMenu(); });
     if (V.touch) {
       // browser toolbar showing / hiding (height changes) and an orientation change, without a reload
       await page.setViewportSize({ width: V.w, height: Math.round(V.h * 0.88) });

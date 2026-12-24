@@ -905,13 +905,13 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
 // landing whatever the player did (a paid revive lost at once; Zen caught the same fall once a second for ever). And every
 // catch took 15 % off the speed of the one before, so the third revive of an unranked run could be too slow for any jump.
 {
-  const upSlope = (tl) => !!(tl && tl.kind === 3 && tl.h1 > tl.h0);
+  const upSlope = (tl) => !!(tl && tl.kind === 3 && tl.h1 - tl.h0 > 1e-6);
   // The autopilot rides a course of the given segments. The game's own safe-spot rule is asked at every step (its 0.4 s
   // timer held at zero), so the spot is always the nearest one the rule allows: the worst case. At each launch from an
   // up-slope the jump counts as missed `again` times in a row: the sphere is caught exactly as a revive / a Zen fall does it.
   function rideCatches(seed, params, lethal, again, secs) {
     G.Track.reset(seed, params); G.Track.ensure(600);
-    const P = G.Track.P, st = G.Physics.create(P), ev = []; const out = { catches: 0, falls: 0, spots: 0, slopeSpots: 0, dead: '', slowest: 9 };
+    const P = G.Track.P, st = G.Physics.create(P), ev = []; const out = { catches: 0, falls: 0, spots: 0, slopeSpots: 0, rampSpots: 0, dead: '', slowest: 9 };
     let onUp = false, last = st.lastSafe.s, lipS = -1, n = 0;
     for (let i = 0; i < 120 * secs && st.alive; i++) {
       st.safeT = -1;
@@ -919,7 +919,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
       for (const e of ev) if (e[0] === 'recover') out.falls++; // Zen: the game caught a fall of its own
       ev.length = 0;
       if (!st.alive) { out.dead = `${st.cause} at s=${st.s.toFixed(1)} t=${st.t.toFixed(2)} (${(G.Track.rowAt(st.deathS) || {}).seg}), ${out.catches} catches in`; break; }
-      if (st.lastSafe.s !== last) { last = st.lastSafe.s; out.spots++; const r = G.Track.rowAt(last); if (upSlope(r && G.Track.surface(last, st.lastSafe.x, st.t, r, st.lastSafe.h + 0.01))) out.slopeSpots++; }
+      if (st.lastSafe.s !== last) { last = st.lastSafe.s; out.spots++; const r = G.Track.rowAt(last), sf = r && G.Track.surface(last, st.lastSafe.x, st.t, r, st.lastSafe.h + 0.01); if (upSlope(sf)) out.slopeSpots++; else if (sf && sf.kind === 3) out.rampSpots++; }
       const up = st.grounded && upSlope(st.tile);
       if (onUp && !st.grounded) { // just launched
         const lip = Math.ceil((st.s - 0.5) / G.ROW) * G.ROW; if (Math.abs(lip - lipS) > 1) { lipS = lip; n = 0; }
@@ -945,6 +945,28 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
       ok(r.catches >= 6 && r.spots > 200, `${name}: the course was really ridden (${r.catches} catches, ${r.spots} spots)`);
       ok(r.slowest >= 0.85 - 1e-9, `${name}, ${again} in a row: set down at ${r.slowest.toFixed(3)} of the course's minimum speed`);
     }
+  });
+  // review of the 2.1.7 work (reviewer 1, F3): nothing pinned that a ramp tile which does not rise still counts. With
+  // every ramp tile left out all tests passed, and a revive would go back further than it has to
+  t('2.1.7 a ramp tile that falls or is level is still a safe spot: only a rising one is left out', () => {
+    const [name, params] = COURSES.find(([n]) => n === 'rollers and jumps'), r = rideCatches('RD-' + name, params, true, 0, 45);
+    ok(!r.dead, r.dead); ok(r.rampSpots >= 200, `${r.rampSpots} of ${r.spots} safe spots on ramp tiles that do not rise`); // (583 of 3,300 when written)
+  });
+  // On the crest of a roller the two ends of a tile are equally high on paper; the last bit of each comes from the
+  // engine's sine. Were it to decide, an iPhone (another engine than the server's) could be set down elsewhere than in the
+  // server's re-play, and an honest run with a revive would be refused
+  t('2.1.7 a crest is level whatever the last bit of its heights says (a safe spot must not depend on the browser\'s rounding)', () => {
+    const [name, params] = COURSES.find(([n]) => n === 'rollers and jumps');
+    const ride = (nudge) => { G.Track.reset('RC-' + name, params); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = [], out = [], done = new Set(); let level = 0, last = st.lastSafe.s;
+      for (let i = 0; i < 120 * 45 && st.alive; i++) {
+        for (const s of [st.s, st.s + G.ROW]) { const r = G.Track.rowAt(s); if (r && !done.has(r)) { done.add(r); for (const tl of r.tiles) if (tl.kind === 3 && tl.h1 === tl.h0) { tl.h1 += nudge; level++; } } }
+        st.safeT = -1; G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0;
+        if (st.lastSafe.s !== last) { last = st.lastSafe.s; out.push(last.toFixed(4)); }
+        G.Track.ensure(st.s + 300); G.Track.trim(st.s - 30); }
+      return { out, level, alive: st.alive }; };
+    const plain = ride(0), up = ride(1e-12);
+    ok(plain.alive && plain.level > 0 && plain.out.length > 200, `the course has level crests: ${plain.level}, ${plain.out.length} safe spots`);
+    ok(plain.out.join() === up.out.join(), `the same safe spots when every level crest rises by a trillionth of a metre: ${plain.out.length} and ${up.out.length}`);
   });
   t('2.1.7 Zen: a catch right after a launch never falls again (no endless catch at a jump)', () => {
     for (const [name, params] of COURSES) for (const again of [1, 3]) {

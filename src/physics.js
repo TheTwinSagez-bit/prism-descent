@@ -217,7 +217,10 @@ const Physics = {
     // launch ramp it passed the lip without touching, so without the launch the jump was built for. A revive there could
     // not be survived by any input, and Zen caught the same fall for ever (2.1.7)
     st.safeT -= dt;
-    if (st.grounded && st.tile && st.tile.kind !== 2 && !st.tile.mv && !(st.tile.kind === 3 && st.tile.h1 > st.tile.h0) && st.safeT <= 0 && r && st.x >= r.safe0 - 0.3 && st.x <= r.safe1 + 0.3) {
+    // ("rises" means by more than a thousandth of a millimetre: on a crest the two heights are equal on paper and their last
+    // bit comes from the engine's sine, which must never decide where the player's browser and the server's re-play set the
+    // sphere down. Review of the 2.1.7 work)
+    if (st.grounded && st.tile && st.tile.kind !== 2 && !st.tile.mv && !(st.tile.kind === 3 && st.tile.h1 - st.tile.h0 > 1e-6) && st.safeT <= 0 && r && st.x >= r.safe0 - 0.3 && st.x <= r.safe1 + 0.3) {
       st.safeT = 0.4; st.lastSafe.s = st.s; st.lastSafe.x = st.x; st.lastSafe.vs = st.vs; st.lastSafe.h = st.h;
     }
     if (sPrev === st.s) st.s += 1e-6;

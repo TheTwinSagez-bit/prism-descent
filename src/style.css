@@ -47,7 +47,13 @@ a { color: var(--accent); }
 /* an accent that is dark itself (Whiteout, Snowfield, Arctic Ice, a dark colour of the player's own): the final score, the
    headings and Play were dark on the black panel. UI.applyColors sets the class from the accent's contrast (review 2.1.6-B7) */
 .hc.dim-accent .panel { --accent: #fff; --on-accent: #0b0816; }
-.hc .panel .btn:not(.primary) { border-color: #ffffff99; } /* (the button fill is close to the black panel, review 2.1.6-B8) */
+/* High contrast on a light theme (review of the 2.1.7 work; all three also in 2.1.6): a notification inside the panel
+   was white on the theme's light panel colour (1.2:1: unreadable; on phones every notification is inside the panel);
+   the revive score and the logo word faded into the theme's dark score colour. With a dark accent the switched-on
+   track is white like its knob (new with the rule above): the knob is dark there. */
+.hc .panel { --score: #fff; }
+.hc .panel .toast { background: #000; border-color: #fff; }
+.hc.dim-accent .panel .switch:checked::after { background: #0b0816; }
 h1, h2, h3 { margin: 0 0 12px; line-height: 1.1; }
 h2 { font-size: calc(28px * var(--fs)); }
 h3 { font-size: calc(17px * var(--fs)); margin-top: 18px; }
@@ -67,7 +73,11 @@ p { margin: 0 0 10px; }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--accent); color: var(--on-accent, #0b0816); border-color: transparent; }
 .btn.primary:hover { filter: brightness(1.1); }
+/* high contrast: a light edge, as the button fill is close to the black panel (review 2.1.6-B8). No heavier than .btn itself,
+   so that a red, hovered or featured button keeps its own edge (review of the 2.1.7 work) */
+:where(.hc .panel) .btn:where(:not(.primary)) { border-color: #ffffff99; }
 .btn.danger { --b: #5a1426; border-color: #ff5a7a99; }
+:where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
 .btn[disabled] { opacity: .45; cursor: not-allowed; }
@@ -93,7 +103,7 @@ p { margin: 0 0 10px; }
 .nav .key { margin-left: auto; font-size: calc(12px * var(--fs)); opacity: .6; font-weight: 500; }
 .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { background: #0003; border-radius: 10px; padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
-.stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; }
+.stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
 .stat span { font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
@@ -247,6 +257,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* lists */
 .list { display: grid; gap: 8px; }
 .ach { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; border-radius: 10px; background: #0003; }
+.ach b { overflow-wrap: break-word; } /* (a long name at 150 % on a 320 px phone made the list scroll sideways, 2.1.7) */
 .ach.got { background: color-mix(in srgb, var(--accent) 14%, #0003); }
 .ach-ic { color: var(--accent); }
 .ach-ic.locked { color: #fff6; filter: grayscale(1); }
@@ -433,7 +444,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-final .lab { flex-basis: 100%; }
 .res-big, .newbest-row { display: contents; } /* (boxes only on a phone, below) */
 @media (max-height: 560px), (max-width: 560px) {
-  .res-final .lab, .res-pbbox .small { display: none; }
+  .res-pbbox .small { display: none; }
+  .res-final .lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* (as "Personal " below: a screen reader still says what the number is) */
   /* the score's box, the best and the new-best row stand directly in the row of the two scores (.res-final has no box here) */
   .res-scores { margin: 6px 0 2px; gap: 6px 8px; align-items: center; }
   .res-final { display: contents; }
@@ -493,7 +505,11 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #revive-how { margin: 12px 0 0; }
 #revive-keys { margin: 6px 0 0; }
 /* a phone held sideways: the offer tightened so the buttons stay on the first screen (pass 2.1.4-B2) */
-@media (max-height: 500px) { .revive-panel h2 { font-size: calc(20px * var(--fs)); } .rv-score { margin: 2px 0 0; } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw); } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel .nav .btn { min-height: 38px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: calc(15px * var(--fs)); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
+@media (max-height: 600px) { .rv-score { margin: 2px 0 0; } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } }
+/* (its text grows with the text size only as far as the height allows, like the results': at 125 % and more "No thanks" and
+   Restart were below the first screen, and with too few shards they are the only buttons that work. Its buttons were 38 px
+   high, less than a finger needs. Review of the 2.1.7 work) */
+@media (max-height: 500px) { .revive-panel { font-size: min(calc(16px * var(--fs)), 5vh); } .revive-panel .small { font-size: min(calc(13px * var(--fs)), 4.1vh); } .revive-panel .tag { font-size: min(calc(12px * var(--fs)), 3.8vh); } .revive-panel h2 { font-size: min(calc(20px * var(--fs)), 6.2vh); } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw, 8.5vh); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: min(calc(15px * var(--fs)), 4.7vh); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
 /* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */
 .results .kv .kv-gain b { white-space: nowrap; } /* one line, brought down to the tile by UI.fitLines: it was broken inside the number (review 2.1.6-B10) */
 @media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }

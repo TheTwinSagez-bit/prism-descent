@@ -167,7 +167,9 @@ const Save = {
   },
   // a damaged save is kept whole as a backup when there is room; only when that write fails, its first 200,000 characters
   // (a large save with ghosts and themes would otherwise always be cut and the backup be unusable: pass CO a-P4)
-  backup(raw) { if (!Store.set(SAVE_KEY + '-corrupt', raw)) Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); },
+  // Returns whether a copy was kept (with the storage full there is none: the notice said there was, 2.1.7)
+  backup(raw) { return Save.backedUp = Store.set(SAVE_KEY + '-corrupt', raw) || Store.set(SAVE_KEY + '-corrupt', raw.slice(0, 200000)); },
+  backedUp: false,
   load() {
     if (!Store.ok) Save.status = 'unavailable';
     const raw = Store.raw(SAVE_KEY);
@@ -194,15 +196,20 @@ const Save = {
     try { return fn(); } finally { if (flip) au.muted = true; }
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
+  full: false,
   write() {
     clearTimeout(Save._timer); Save._timer = null;
     if (!Save.data) return true;
     const ok = Save._asStored(() => Store.set(SAVE_KEY, Save.data));
-    if (!ok && Store.ok && !Save._warned && typeof UI !== 'undefined' && UI.toast) {
-      Save._warned = true; Save.status = 'full';
-      UI.toast('Export your save from Settings → Data to keep it.', "Progress can't be saved (storage full)");
-    }
+    if (!ok && Store.ok) { Save.full = true; if (Save.status !== 'recovered') Save.status = 'full'; Save.tellFull(); }
     return ok;
+  },
+  // A write refused while the save is being loaded waits for the menu (Main.boot asks again): the notice lasts four
+  // seconds, and on a slow device it was over before anything was on screen (seen on the CI runner, 2.1.7)
+  tellFull() {
+    if (!Save.full || Save._warned || typeof UI === 'undefined' || !UI.toast || (typeof Main !== 'undefined' && Main.state === 'boot')) return;
+    Save._warned = true;
+    UI.toast('Export your save from Settings → Data to keep it.', "Progress can't be saved (storage full)");
   },
   // write now if a save is pending (page hidden / closing)
   flush() { if (Save._timer) Save.write(); },

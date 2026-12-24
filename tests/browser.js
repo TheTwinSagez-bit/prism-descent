@@ -3895,15 +3895,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await page.setViewportSize(vp); await page.waitForTimeout(200); }
   });
 
+  // Digits of 0.753 em, a fifth wider than the style sheet's sizes assume, whatever font this machine draws the game in (a
+  // fixed letter-spacing was not enough with an Arial-like fallback: review of the 2.1.7 work). Removed with #wide-test
+  const wideDigits = () => {
+    if (document.getElementById('wide-test')) return;
+    const m = document.createElement('b'); m.className = 'big-score'; m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-size:100px;letter-spacing:0'; m.textContent = '0123456789'; document.body.append(m); const adv = m.getBoundingClientRect().width / 1000; m.remove();
+    const st = document.createElement('style'); st.id = 'wide-test'; st.textContent = '.big-score, .res-pbbox b { letter-spacing: ' + Math.max(0, 0.753 - adv).toFixed(3) + 'em }'; document.head.append(st); window.__digit = adv;
+  };
+  // a new window size, and the page's own resize listeners have run (CI's runner delivered the event after a fixed 250 ms)
+  const resizeTo = async (width, height) => {
+    const v = page.viewportSize(); if (v.width === width && v.height === height) return;
+    const n = await ev(() => { if (window.__rsz == null) { window.__rsz = 0; window.addEventListener('resize', () => { window.__rsz++; }); } return window.__rsz; });
+    await page.setViewportSize({ width, height }); await page.waitForFunction((k) => window.__rsz > k, n, { timeout: 30000 }); await page.waitForTimeout(60);
+  };
   await t('2.1.7 results in a wider font: the final score and the best are measured and brought down to one line each, also after the window changes', async () => {
     const vp = page.viewportSize();
     try {
       const out = [];
       for (const [w, h] of [[390, 844], [320, 568], [1280, 720]]) {
-        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+        await resizeTo(w, h); await ev(wideDigits);
         out.push(await ev(async (w) => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const res = [];
-          // a font a fifth wider than the one the style sheet's sizes assume (the game's first fonts are not on every device)
-          if (!document.getElementById('wide-test')) { const st = document.createElement('style'); st.id = 'wide-test'; st.textContent = '.big-score, .res-pbbox b { letter-spacing: .12em }'; document.head.append(st); }
           const q = (s) => document.querySelector(s), tx = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g; };
           const lines = (e) => new Set([...tx(e).getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
           const look = (tag) => { const big = q('.big-score'), pb = q('.res-pbbox b'), F = (getComputedStyle(q('.res-final')).display === 'contents' ? q('.res-big') : q('.res-final')).getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect(), T = tx(big).getBoundingClientRect(), P = tx(pb).getBoundingClientRect(), R = q('#ui .res-main .btn.primary').getBoundingClientRect();
@@ -3913,16 +3924,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           return res; }, w));
       }
       // the last results screen is still up at 1280: a narrower window and back, without a rebuild
-      await page.setViewportSize({ width: 360, height: 640 }); await page.waitForTimeout(250);
+      await resizeTo(360, 640);
       const narrow = await ev(() => { const q = (s) => document.querySelector(s), g = document.createRange(); g.selectNodeContents(q('.big-score')); const T = g.getBoundingClientRect(), F = (getComputedStyle(q('.res-final')).display === 'contents' ? q('.res-big') : q('.res-final')).getBoundingClientRect(), B = q('.res-pbbox').getBoundingClientRect();
         return { in: T.right <= F.right + 0.6, lines: new Set([...g.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size, clear: !(T.right > B.left + 0.5 && T.left < B.right - 0.5 && T.bottom > B.top + 0.5 && T.top < B.bottom - 0.5), px: parseFloat(getComputedStyle(q('.big-score')).fontSize) }; });
-      await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(250);
-      const wideAgain = await ev(() => { const big = document.querySelector('.big-score'), px = parseFloat(getComputedStyle(big).fontSize); document.getElementById('wide-test').remove(); UI.fitLines(); const plain = { px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize }; Main.quitToMenu(); return { px, plain }; });
+      await resizeTo(1280, 720);
+      const wideAgain = await ev(() => { const big = document.querySelector('.big-score'), px = parseFloat(getComputedStyle(big).fontSize); document.getElementById('wide-test').remove(); UI.fitLines(); const plain = { px: parseFloat(getComputedStyle(big).fontSize), fitted: !!big.style.fontSize, digit: window.__digit }; Main.quitToMenu(); return { px, plain }; });
       for (const x of out.flat()) ok(x.bigLines === 1 && x.pbLines === 1 && x.bigIn && x.pbIn && !x.meet && x.px >= 8 && x.restart, 'one line each, inside their boxes, clear of each other, Restart on the first screen: ' + JSON.stringify(x));
       ok(out.flat().some((x) => x.fitted), 'the wider font was measured and brought down somewhere (not left to the style sheet): ' + JSON.stringify(out.flat().map((x) => [x.w, x.tag, x.px, x.fitted])));
       ok(narrow.in && narrow.lines === 1 && narrow.clear, 'still one line inside its box after the window narrowed to 360 px: ' + JSON.stringify(narrow));
       ok(wideAgain.px > narrow.px, 'and larger again once the window is wide again: ' + wideAgain.px + ' > ' + narrow.px);
-      ok(!wideAgain.plain.fitted && wideAgain.plain.px >= wideAgain.px, 'in the font the sizes were made for nothing is brought down at 1280 px: ' + JSON.stringify(wideAgain.plain));
+      ok((!wideAgain.plain.fitted || wideAgain.plain.digit > 0.66) && wideAgain.plain.px >= wideAgain.px, 'in the font the sizes were made for nothing is brought down at 1280 px: ' + JSON.stringify(wideAgain.plain));
     } finally { await ev(() => { const st = document.getElementById('wide-test'); if (st) st.remove(); if (Main.state !== 'menu') Main.quitToMenu(); }); await page.setViewportSize(vp); await page.waitForTimeout(200); }
   });
 
@@ -3961,7 +3972,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await ev(() => { Save.data.settings.access.textSize = 1; Main.applySettings(); if (Main.state !== 'menu') Main.quitToMenu(); }); await page.setViewportSize(vp); await page.waitForTimeout(200); }
   });
 
-  await t('2.1.7 results details: a tie says so; "Personal best" stays for screen readers on a phone; a tile value stays whole in its tile; the offer says where the shards come from', async () => {
+  await t('2.1.7 results details: a tie says so; "Personal best" stays for screen readers on a phone; a tile value stays whole in its tile', async () => {
     const vp = page.viewportSize();
     try {
       await page.setViewportSize({ width: 932, height: 430 }); await page.waitForTimeout(150);
@@ -3985,23 +3996,88 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await page.setViewportSize(vp); await page.waitForTimeout(200); }
   });
 
+  await t('2.1.7 a notification that leaves the panel less room (a scrollbar beside it), in a wider font: the final score is brought down again', async () => {
+    const vp = page.viewportSize();
+    try { await resizeTo(390, 844); await ev(wideDigits);
+      const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const o = {}, clear = () => document.querySelectorAll('.toast').forEach((t) => t.remove());
+        // stands for the scrollbar that a taller panel gets on a computer (this browser draws none): less room while a notification is in the panel
+        const st = document.createElement('style'); st.id = 'narrow-test'; st.textContent = '#ui .panel:has(.inline-toasts .toast) { padding-right: 52px !important }'; document.head.append(st);
+        const look = () => { const big = document.querySelector('.big-score'), g = document.createRange(); g.selectNodeContents(big); const T = g.getBoundingClientRect(), box = document.querySelector('.res-big').getBoundingClientRect(), B = document.querySelector('.res-pbbox').getBoundingClientRect();
+          return { toasts: document.querySelectorAll('.inline-toasts .toast').length, px: parseFloat(getComputedStyle(big).fontSize), over: +(T.right - box.right).toFixed(1), gap: +(B.left - T.right).toFixed(1), row: Math.abs(T.top - B.top) < 40 }; };
+        Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.bonus = 12345000; clear(); UI.toast('Shown during the run', 'Before'); Main.endRun('crash'); o.opened = look(); // (one that is showing when the results open moves into the panel)
+        clear(); UI.fitLines(); o.none = look(); UI.toast('A notification', 'Now'); o.now = look(); clear(); Main.quitToMenu(); return o; });
+      ok(r.opened.toasts >= 1 && r.none.toasts === 0 && r.now.toasts === 1 && r.none.row && r.now.row && r.now.px < r.none.px, 'smaller with a notification in the panel than without: ' + JSON.stringify(r));
+      for (const k of ['opened', 'none', 'now']) ok(r[k].over <= 0.6 && r[k].gap >= -0.5, k + ': the score stays in its box, clear of the best: ' + JSON.stringify(r));
+    } finally { await ev(() => { for (const id of ['narrow-test', 'wide-test']) { const st = document.getElementById(id); if (st) st.remove(); } document.querySelectorAll('.toast').forEach((t) => t.remove()); if (Main.state !== 'menu') Main.quitToMenu(); }); await resizeTo(vp.width, vp.height); }
+  });
+
+  await t('2.1.7 results on a phone: "Final score" is hidden from the eye only, a screen reader still says what the number is', async () => {
+    const vp = page.viewportSize();
+    try { await resizeTo(390, 844);
+      const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash');
+        const l = document.querySelector('#ui .res-final .lab'), cs = getComputedStyle(l), b = l.getBoundingClientRect(); const o = [l.textContent, cs.display, cs.visibility, Math.round(b.width), Math.round(b.height)]; Main.quitToMenu(); return o; });
+      ok(r[0] === 'Final score' && r[1] !== 'none' && r[2] === 'visible' && r[3] <= 1 && r[4] <= 1, 'the label is there, one pixel large: ' + JSON.stringify(r));
+    } finally { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); }); await resizeTo(vp.width, vp.height); }
+  });
+
+  await t('2.1.7 HUD on a small phone at a large HUD scale: the distance and time line is never cut while the wallet still stands beside the score', async () => {
+    const vp = page.viewportSize(), hs0 = await ev(() => Save.data.settings.access.hudScale);
+    try { await resizeTo(320, 568);
+      const r = await ev(() => { Main.autoPause = () => {}; const out = [];
+        for (const hs of [1, 1.3, 1.6]) { Save.data.settings.access.hudScale = hs; Main.applySettings();
+          for (const w of [0, 4321, 99999, 12345678]) for (const [dist, time, bonus] of [[0, 0, 0], [523, 17.4, 900], [4321, 97.3, 40000], [12345, 754.2, 900000]]) {
+            Save.data.wallet.shards = w; Main.startRun('classic', { instant: true }); const run = Main.run; run.dist = dist; run.time = time; run.bonus = bonus; run.st.t = time; UI.updateHud(run, 60);
+            const sub = document.querySelector('.hud-score .sub'), low = document.querySelector('#hud').classList.contains('wlow'); out.push([hs, w, dist, sub.scrollWidth > sub.clientWidth, low]); Main.quitToMenu(); } }
+        return out; });
+      const bad = r.filter((x) => x[3] && !x[4]); ok(r.length === 48 && r.some((x) => x[4]) && r.some((x) => !x[4]), 'both places of the wallet were seen: ' + r.filter((x) => x[4]).length + ' of ' + r.length + ' under the score');
+      ok(!bad.length, 'cut, although the wallet could still go under the score (HUD scale, wallet, distance): ' + JSON.stringify(bad));
+    } finally { await ev((h) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.hudScale = h; Save.data.wallet.shards = 0; Main.applySettings(); }, hs0); await resizeTo(vp.width, vp.height); }
+  });
+
+  await t('2.1.7 high contrast on every theme: a notification in the panel, the revive score, the logo word and a switched-on switch are readable; a red button keeps its red edge', async () => {
+    const vp = page.viewportSize(), was = await ev(() => Save.data.theme.current);
+    try { await resizeTo(390, 844);
+      const r = await ev(() => { const out = { n: 0, bad: [], lights: 0, knobs: 0 }, hex = (c) => '#' + c.match(/[\d.]+/g).slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join('');
+        const ends = (e) => { const m = getComputedStyle(e).backgroundImage.match(/rgba?\([^)]*\)/g); return m ? m.map(hex) : []; };
+        Save.data.settings.access.highContrast = true; Main.applySettings();
+        for (const T of PRESETS) { Main.setTheme(T, false); out.n++; if (Color.contrast(T.colors.panel, '#ffffff') < 3) out.lights++;
+          const say = (what, c, min) => { if (!(c >= min)) out.bad.push(T.id + ': ' + what + ' ' + c.toFixed(2)); };
+          UI.show('menu'); UI.toast('A notification', 'Title ' + T.id); const t = document.querySelector('.inline-toasts .toast');
+          if (!t) { out.bad.push(T.id + ': no notification in the panel'); continue; }
+          const bg = hex(getComputedStyle(t).backgroundColor); for (const e of [t.querySelector('b'), t.querySelector('span')]) say('notification text', Color.contrast(hex(getComputedStyle(e).color), bg), 4.5);
+          for (const c of ends(document.querySelector('#ui .logo .word span'))) say('logo word ' + c, Color.contrast(c, '#000000'), 3);
+          if (document.documentElement.classList.contains('dim-accent')) { UI.show('settings', { tab: 'graphics' }); const sw = [...document.querySelectorAll('#ui .switch')].find((x) => x.checked); if (sw) { out.knobs++; say('switch knob', Color.contrast(hex(getComputedStyle(sw, '::after').backgroundColor), hex(getComputedStyle(sw).backgroundColor)), 3); } } }
+        // the revive offer's score has the same colours as the logo word; one light theme, the real offer
+        Main.setTheme(Main.findTheme('whiteout'), false); Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run;
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+        const sc = document.querySelector('#ui .rv-score b'); out.offer = sc ? ends(sc).map((c) => +Color.contrast(c, '#000000').toFixed(1)) : null; Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu();
+        UI.show('settings', { tab: 'data' }); const d = document.querySelector('#ui .btn.danger'); out.danger = d ? hex(getComputedStyle(d).borderTopColor) : null; return out; });
+      ok(r.n >= 50 && r.lights >= 5 && r.knobs >= 3, 'all presets seen, light ones and dark accents among them: ' + JSON.stringify([r.n, r.lights, r.knobs]));
+      ok(!r.bad.length, 'too little contrast: ' + r.bad.slice(0, 12).join('; '));
+      ok(r.offer && r.offer.length >= 2 && r.offer.every((c) => c >= 7), 'both ends of the revive score stand out on Whiteout: ' + JSON.stringify(r.offer));
+      ok(r.danger === '#ff5a7a', 'the red edge of a dangerous button: ' + r.danger);
+    } finally { await ev((id) => { Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.highContrast = false; Main.applySettings(); Main.setTheme(Main.findTheme(id), false); UI.show('menu'); document.querySelectorAll('.toast').forEach((t) => t.remove()); }, was); await resizeTo(vp.width, vp.height); }
+  });
+
   await t('2.1.7 high contrast with a dark accent (Whiteout): the final score, the headings and Play are light on the black panel; a bright accent stays', async () => {
-    const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const was = Save.data.theme.current, out = {};
-      const hex = (c) => { const m = c.match(/[\d.]+/g).map(Number); return '#' + m.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); };
-      const look = () => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash');
-        const big = document.querySelector('#ui .big-score'), re = document.querySelector('#ui .res-main .btn.primary'), other = document.querySelector('#ui .res-main .btn:not(.primary)'), panel = document.querySelector('#ui .panel');
-        const o = { panel: hex(getComputedStyle(panel).backgroundColor), score: hex(getComputedStyle(big).color), primary: hex(getComputedStyle(re).backgroundColor), label: hex(getComputedStyle(re).color), edge: getComputedStyle(other).borderTopColor, dim: document.documentElement.classList.contains('dim-accent') };
-        o.cScore = Color.contrast(o.score, o.panel); o.cPrimary = Color.contrast(o.primary, o.panel); o.cLabel = Color.contrast(o.label, o.primary); Main.quitToMenu(); return o; };
-      Save.data.settings.access.highContrast = true; Main.applySettings();
-      Main.setTheme(Main.findTheme('whiteout'), false); out.whiteHC = look();
-      Main.setTheme(Main.findTheme('prism'), false); out.prismHC = look();
-      Save.data.settings.access.highContrast = false; Main.applySettings();
-      Main.setTheme(Main.findTheme('whiteout'), false); out.whitePlain = [document.documentElement.classList.contains('hc'), getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()];
-      Main.setTheme(Main.findTheme(was), false); return out; });
-    ok(r.whiteHC.dim && r.whiteHC.panel === '#000000' && r.whiteHC.cScore >= 7 && r.whiteHC.cPrimary >= 7 && r.whiteHC.cLabel >= 7, 'Whiteout in high contrast: score, Restart and its label stand out: ' + JSON.stringify(r.whiteHC));
-    ok(!r.prismHC.dim && r.prismHC.cScore >= 4.5 && r.prismHC.score !== '#ffffff', 'a theme with a bright accent keeps its colour: ' + JSON.stringify(r.prismHC));
-    ok(/255, 255, 255/.test(r.whiteHC.edge) && /255, 255, 255/.test(r.prismHC.edge), 'buttons have a light edge on the black panel: ' + r.whiteHC.edge + ' / ' + r.prismHC.edge);
-    ok(r.whitePlain[0] === false && r.whitePlain[1].toLowerCase() === '#222222', 'without high contrast Whiteout keeps its dark accent: ' + JSON.stringify(r.whitePlain));
+    try {
+      const r = await ev(() => { Main.autoPause = () => {}; Main.offerRevive = () => false; Main.canOffer = () => false; const was = Save.data.theme.current, out = {};
+        const hex = (c) => { const m = c.match(/[\d.]+/g).map(Number); return '#' + m.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''); };
+        const look = () => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash');
+          const big = document.querySelector('#ui .big-score'), re = document.querySelector('#ui .res-main .btn.primary'), other = document.querySelector('#ui .res-main .btn:not(.primary)'), panel = document.querySelector('#ui .panel');
+          const o = { panel: hex(getComputedStyle(panel).backgroundColor), score: hex(getComputedStyle(big).color), primary: hex(getComputedStyle(re).backgroundColor), label: hex(getComputedStyle(re).color), edge: getComputedStyle(other).borderTopColor, dim: document.documentElement.classList.contains('dim-accent') };
+          o.cScore = Color.contrast(o.score, o.panel); o.cPrimary = Color.contrast(o.primary, o.panel); o.cLabel = Color.contrast(o.label, o.primary); Main.quitToMenu(); return o; };
+        Save.data.settings.access.highContrast = true; Main.applySettings();
+        Main.setTheme(Main.findTheme('whiteout'), false); out.whiteHC = look();
+        Main.setTheme(Main.findTheme('prism'), false); out.prismHC = look();
+        Save.data.settings.access.highContrast = false; Main.applySettings();
+        Main.setTheme(Main.findTheme('whiteout'), false); out.whitePlain = [document.documentElement.classList.contains('hc'), getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()];
+        Main.setTheme(Main.findTheme(was), false); return out; });
+      ok(r.whiteHC.dim && r.whiteHC.panel === '#000000' && r.whiteHC.cScore >= 7 && r.whiteHC.cPrimary >= 7 && r.whiteHC.cLabel >= 7, 'Whiteout in high contrast: score, Restart and its label stand out: ' + JSON.stringify(r.whiteHC));
+      ok(!r.prismHC.dim && r.prismHC.cScore >= 4.5 && r.prismHC.score !== '#ffffff', 'a theme with a bright accent keeps its colour: ' + JSON.stringify(r.prismHC));
+      ok(/255, 255, 255/.test(r.whiteHC.edge) && /255, 255, 255/.test(r.prismHC.edge), 'buttons have a light edge on the black panel: ' + r.whiteHC.edge + ' / ' + r.prismHC.edge);
+      ok(r.whitePlain[0] === false && r.whitePlain[1].toLowerCase() === '#222222', 'without high contrast Whiteout keeps its dark accent: ' + JSON.stringify(r.whitePlain));
+    } finally { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.highContrast = false; Main.applySettings(); Main.setTheme(Main.findTheme('prism'), false); }); }
   });
 
   await t('2.1.7 the game starts although the save cannot be written while it is loaded (wallet copy restored, or an unreadable save, with the storage full)', async () => {
@@ -4015,15 +4091,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const save = await p.evaluate(() => { const d = JSON.parse(JSON.stringify(Save.data)); delete d.wallet; d.settings.tutorialDone = true; return JSON.stringify(d); });
         // the next load finds this storage, and every write of the save is refused as a full storage refuses it
         await m.addInitScript(({ K, WK, save, kind }) => {
+          // every notification with the state of the game when it came (one lasts 4.2 s: on CI's runner it was gone, and
+          // for a player on a slow device it had been behind the loading screen)
+          // (read as it is put on the page: an observer is only called when the whole start is over)
+          window.__notes = []; { const ap = Element.prototype.append; Element.prototype.append = function (...n) { for (const x of n) if (x && x.classList && x.classList.contains('toast')) window.__notes.push([Main.state, x.textContent]); return ap.apply(this, n); }; }
           const set = Storage.prototype.setItem;
           set.call(localStorage, K, kind === 'corrupt' ? '{"v":3,"settings":{' : save); set.call(localStorage, WK, JSON.stringify({ shards: 777, earned: 900, spent: 123 }));
           Storage.prototype.setItem = function (k, v) { if (k === K) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; } return set.call(this, k, v); };
         }, { K, WK, save, kind });
         await p.reload();
         try { await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 20000 }); } catch (e) { /* reported below */ }
-        const r = await p.evaluate(() => ({ state: typeof Main !== 'undefined' ? Main.state : 'no Main', scr: typeof UI !== 'undefined' ? UI.current : null, status: Save.status, wallet: Save.data && Save.data.wallet, text: document.body.innerText.slice(0, 80), toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | ') }));
+        const r = await p.evaluate(() => ({ state: typeof Main !== 'undefined' ? Main.state : 'no Main', scr: typeof UI !== 'undefined' ? UI.current : null, status: Save.status, full: Save.full, wallet: Save.data && Save.data.wallet, text: document.body.innerText.slice(0, 80), notes: window.__notes }));
         ok(r.state === 'menu' && r.scr === 'menu' && !/failed to start/i.test(r.text) && !errs.length, kind + ': the menu is up, no start-up error: ' + JSON.stringify(r) + ' ' + errs.join(' | '));
-        ok(r.wallet && r.wallet.shards === 777 && r.status === 'full' && /can't be saved/.test(r.toast), kind + ': the wallet is back from its copy and the player is told the save is not written: ' + JSON.stringify(r));
+        ok(r.wallet && r.wallet.shards === 777 && r.full === true, kind + ': the wallet is back from its copy, the refused write is known: ' + JSON.stringify(r));
+        const told = (re) => r.notes.filter((x) => re.test(x[1]));
+        ok(told(/can't be saved/).length === 1 && told(/can't be saved/)[0][0] === 'menu', kind + ': the player is told once that the save is not written, when the menu is up: ' + JSON.stringify(r.notes));
+        ok(told(/^Save recovered/).length === (kind === 'corrupt' ? 1 : 0), kind + ': and that an unreadable save was reset: ' + JSON.stringify(r.notes));
         // and a run can be played and ended in that state
         const play = await p.evaluate(() => { Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); const s = Main.run.st.s; Main.endRun('crash'); return [s > 5, Main.state, UI.current]; });
         ok(play[0] && play[1] === 'over' && play[2] === 'results', kind + ': a run plays and ends: ' + JSON.stringify(play));
@@ -4032,119 +4115,127 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('2.1.7 the page closed while a rewarded ad plays: the run is ended and recorded; a late answer from the ad changes nothing', async () => {
-    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
-      let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
-      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
-      const runs0 = Save.data.stats.runs;
-      Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
-      run.shards = 7; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
-      const o = { offer: Main.state, canAd: Ads.canReward() };
-      const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
-      const stored = () => JSON.parse(localStorage.getItem('prism-descent-save')).settings.audio.muted;
-      const going = Main.revive('ad'); await tick(); o.busy = Main.reviveBusy; o.muteDuring = [au.muted, Save.heldMute, JSON.parse(Save.exportText()).save.settings.audio.muted];
-      window.dispatchEvent(new Event('pagehide')); await tick();
-      o.after = [Main.state, UI.current, Save.data.stats.runs - runs0, Save.data.wallet.shards, Main.reviveBusy];
-      o.saved = [JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs - runs0, stored(), au.muted];
-      answer(true); o.revived = await going; await tick();
-      o.late = [Main.state, UI.current, run.revives || 0, Save.data.wallet.shards, au.muted, Save.heldMute];
-      au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
-    ok(r.offer === 'revive' && r.canAd && r.busy === true, 'the offer is up and the ad is playing: ' + JSON.stringify(r));
-    ok(r.muteDuring[0] === true && r.muteDuring[1] === true && r.muteDuring[2] === false, 'the sound is off for the ad, and an export made meanwhile says "not muted": ' + JSON.stringify(r.muteDuring));
-    ok(r.after[0] === 'over' && r.after[1] === 'results' && r.after[2] === 1 && r.after[3] === 7 && r.after[4] === false, 'the run is recorded and its shards are in the wallet: ' + JSON.stringify(r.after));
-    ok(r.saved[0] === 1 && r.saved[1] === false && r.saved[2] === true, 'the save written as the page closes has the run and is NOT muted (the sound stays off here while the ad may still play): ' + JSON.stringify(r.saved));
-    ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7 && r.late[4] === false && r.late[5] === false, 'the ad\'s late answer revives nothing and gives the sound back: ' + JSON.stringify(r.late));
-    await toMenu();
+    try {
+      const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
+        let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
+        const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+        const runs0 = Save.data.stats.runs;
+        Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+        run.shards = 7; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+        const o = { offer: Main.state, canAd: Ads.canReward() };
+        const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
+        const stored = () => JSON.parse(localStorage.getItem('prism-descent-save')).settings.audio.muted;
+        const going = Main.revive('ad'); await tick(); o.busy = Main.reviveBusy; o.muteDuring = [au.muted, Save.heldMute, JSON.parse(Save.exportText()).save.settings.audio.muted];
+        window.dispatchEvent(new Event('pagehide')); await tick();
+        o.after = [Main.state, UI.current, Save.data.stats.runs - runs0, Save.data.wallet.shards, Main.reviveBusy];
+        o.saved = [JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs - runs0, stored(), au.muted];
+        answer(true); o.revived = await going; await tick();
+        o.late = [Main.state, UI.current, run.revives || 0, Save.data.wallet.shards, au.muted, Save.heldMute];
+        au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+      ok(r.offer === 'revive' && r.canAd && r.busy === true, 'the offer is up and the ad is playing: ' + JSON.stringify(r));
+      ok(r.muteDuring[0] === true && r.muteDuring[1] === true && r.muteDuring[2] === false, 'the sound is off for the ad, and an export made meanwhile says "not muted": ' + JSON.stringify(r.muteDuring));
+      ok(r.after[0] === 'over' && r.after[1] === 'results' && r.after[2] === 1 && r.after[3] === 7 && r.after[4] === false, 'the run is recorded and its shards are in the wallet: ' + JSON.stringify(r.after));
+      ok(r.saved[0] === 1 && r.saved[1] === false && r.saved[2] === true, 'the save written as the page closes has the run and is NOT muted (the sound stays off here while the ad may still play): ' + JSON.stringify(r.saved));
+      ok(r.revived === false && r.late[0] === 'over' && r.late[1] === 'results' && r.late[2] === 0 && r.late[3] === 7 && r.late[4] === false && r.late[5] === false, 'the ad\'s late answer revives nothing and gives the sound back: ' + JSON.stringify(r.late));
+      await toMenu();
+    } finally { await ev(() => { Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
   // review of the 2.1.7 work (reviewer 3, A2): after such a close the page can come back (the browser kept it). A second
   // offer then took a second ad while the first had not answered; the first one's late answer unlocked the offer under
   // the second ad (Esc ended the run during it) and switched the sound on during it
   await t('2.1.7 one rewarded ad at a time: while an earlier ad has not answered, the next offer has no ad button and takes no ad; it is back once the first has answered', async () => {
-    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
-      const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
-      const answers = []; let calls = 0; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { calls++; answers.push(res); }) });
-      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
-      const crash = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
-        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60); return run; };
-      const adBtn = () => { const b = document.querySelector('#revive-ad'); return b ? (b.disabled ? 'disabled' : 'on') : 'none'; };
-      const o = {};
-      const run1 = crash(); o.first = [Main.state, adBtn()]; const going1 = Main.revive('ad'); await tick(); o.playing = [Main.reviveBusy, adBtn(), calls];
-      window.dispatchEvent(new Event('pagehide')); await tick(); o.closed = [Main.state, run1.over];
-      const run2 = crash(); o.offer2 = [Main.state, adBtn(), Main.reviveBusy, au.muted];
-      o.second = [await Main.revive('ad'), calls, Main.reviveBusy, Main.state];
-      answers[0](true); o.r1 = await going1; await tick();
-      o.late = [run1.revives || 0, run2.revives || 0, Main.state, Main.reviveBusy, adBtn(), au.muted, Save.heldMute];
-      const going2 = Main.revive('ad'); await tick(); o.ad2 = [calls, Main.reviveBusy, au.muted, Save.heldMute];
-      answers[1](true); o.r2 = await going2; await tick();
-      o.end = [run2.revives || 0, Main.state, au.muted, Save.heldMute];
-      au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
-    ok(r.first[0] === 'revive' && r.first[1] === 'on' && r.playing[0] === true && r.playing[1] === 'disabled' && r.playing[2] === 1, 'the first offer has the ad button, shown disabled while its ad plays: ' + JSON.stringify([r.first, r.playing]));
-    ok(r.closed[0] === 'over' && r.closed[1] === true, 'the page closes during the ad: the run is over: ' + JSON.stringify(r.closed));
-    ok(r.offer2[0] === 'revive' && r.offer2[1] === 'none' && r.offer2[2] === false && r.offer2[3] === true, 'the next offer has no ad button while the first ad has not answered (the sound is still off): ' + JSON.stringify(r.offer2));
-    ok(r.second[0] === false && r.second[1] === 1 && r.second[2] === false && r.second[3] === 'revive', 'asking for an ad there plays none and locks nothing: ' + JSON.stringify(r.second));
-    ok(r.r1 === false && r.late[0] === 0 && r.late[1] === 0 && r.late[2] === 'revive' && r.late[3] === false && r.late[4] === 'on' && r.late[5] === false && r.late[6] === false, 'the first ad answers late: no revive for either run, the offer stays, its ad button is back, the sound is on again: ' + JSON.stringify(r.late));
-    ok(r.ad2[0] === 2 && r.ad2[1] === true && r.ad2[2] === true && r.ad2[3] === true && r.r2 === true && r.end[0] === 1 && r.end[1] === 'countdown' && r.end[2] === false && r.end[3] === false, 'the second run then revives with an ad of its own: ' + JSON.stringify([r.ad2, r.r2, r.end]));
-    await toMenu();
+    try {
+      const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 0;
+        const au = Save.data.settings.audio, muted0 = au.muted; au.muted = false;
+        const answers = []; let calls = 0; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { calls++; answers.push(res); }) });
+        const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+        const crash = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+          Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60); return run; };
+        const adBtn = () => { const b = document.querySelector('#revive-ad'); return b ? (b.disabled ? 'disabled' : 'on') : 'none'; };
+        const o = {};
+        const run1 = crash(); o.first = [Main.state, adBtn()]; const going1 = Main.revive('ad'); await tick(); o.playing = [Main.reviveBusy, adBtn(), calls];
+        window.dispatchEvent(new Event('pagehide')); await tick(); o.closed = [Main.state, run1.over];
+        const run2 = crash(); o.offer2 = [Main.state, adBtn(), Main.reviveBusy, au.muted];
+        o.second = [await Main.revive('ad'), calls, Main.reviveBusy, Main.state];
+        answers[0](true); o.r1 = await going1; await tick();
+        o.late = [run1.revives || 0, run2.revives || 0, Main.state, Main.reviveBusy, adBtn(), au.muted, Save.heldMute];
+        const going2 = Main.revive('ad'); await tick(); o.ad2 = [calls, Main.reviveBusy, au.muted, Save.heldMute];
+        answers[1](true); o.r2 = await going2; await tick();
+        o.end = [run2.revives || 0, Main.state, au.muted, Save.heldMute];
+        au.muted = muted0; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+      ok(r.first[0] === 'revive' && r.first[1] === 'on' && r.playing[0] === true && r.playing[1] === 'disabled' && r.playing[2] === 1, 'the first offer has the ad button, shown disabled while its ad plays: ' + JSON.stringify([r.first, r.playing]));
+      ok(r.closed[0] === 'over' && r.closed[1] === true, 'the page closes during the ad: the run is over: ' + JSON.stringify(r.closed));
+      ok(r.offer2[0] === 'revive' && r.offer2[1] === 'none' && r.offer2[2] === false && r.offer2[3] === true, 'the next offer has no ad button while the first ad has not answered (the sound is still off): ' + JSON.stringify(r.offer2));
+      ok(r.second[0] === false && r.second[1] === 1 && r.second[2] === false && r.second[3] === 'revive', 'asking for an ad there plays none and locks nothing: ' + JSON.stringify(r.second));
+      ok(r.r1 === false && r.late[0] === 0 && r.late[1] === 0 && r.late[2] === 'revive' && r.late[3] === false && r.late[4] === 'on' && r.late[5] === false && r.late[6] === false, 'the first ad answers late: no revive for either run, the offer stays, its ad button is back, the sound is on again: ' + JSON.stringify(r.late));
+      ok(r.ad2[0] === 2 && r.ad2[1] === true && r.ad2[2] === true && r.ad2[3] === true && r.r2 === true && r.end[0] === 1 && r.end[1] === 'countdown' && r.end[2] === false && r.end[3] === false, 'the second run then revives with an ad of its own: ' + JSON.stringify([r.ad2, r.r2, r.end]));
+      await toMenu();
+    } finally { await ev(() => { Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
   // the second of the crash animation was not covered (known since the review of 2.1.4): a page closed right at the crash
   // lost the run, its record and its shards. And a page hidden for 30 s then, or when an ad failed while it was hidden
   await t('2.1.7 a page closed in the crash animation records the run; hidden for 30 s in the animation, or after an ad failed while hidden, too; a return in time changes nothing', async () => {
-    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 500;
-      const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
-      const storedRuns = () => JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs;
-      const dying = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
-        run.shards = 5; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); Main.update(1 / 60); return run; };
-      const o = {}; let runs0 = Save.data.stats.runs, w0 = Save.data.wallet.shards;
-      let run = dying(); const s0 = Main.state; window.dispatchEvent(new Event('pagehide'));
-      o.closed = [s0, Main.state, UI.current, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0, Save.data.wallet.shards - w0];
-      // the 30 s timer is taken by hand, the page is "hidden" by an own property
-      const st0 = window.setTimeout; let held = null; window.setTimeout = (fn, ms, ...a) => (ms === 30000 ? (held = fn, -1) : st0(fn, ms, ...a));
-      const hide = (v) => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
-      try {
-        runs0 = Save.data.stats.runs; run = dying(); hide(true); o.armed = [Main.state, typeof held];
-        const h1 = held; held = null; hide(false); h1(); o.back = [Main.state, run.over, held === null]; // back in time: nothing ends, nothing armed
-        hide(true); held(); o.fired = [Main.state, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0];
-        hide(false);
-        // an ad that fails while the page is hidden
-        let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
-        runs0 = Save.data.stats.runs; run = dying(); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
-        const going = Main.revive('ad'); await tick(); hide(true); const h2 = held; held = null; h2(); o.busy = [Main.state, run.over, Main.reviveBusy];
-        answer(false); await going; await tick(); o.failed = [Main.state, run.over, typeof held];
-        if (held) held(); o.ended = [Main.state, run.over, Save.data.stats.runs - runs0];
-      } finally { window.setTimeout = st0; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }
-      o.hiddenAfter = document.hidden;
-      Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
-    ok(r.closed[0] === 'dying' && r.closed[1] === 'over' && r.closed[2] === 'results' && r.closed[3] === true && r.closed[4] === 1 && r.closed[5] === 1 && r.closed[6] === 5, 'closed in the crash animation: the run is recorded and saved, its shards are in the wallet: ' + JSON.stringify(r.closed));
-    ok(r.armed[0] === 'dying' && r.armed[1] === 'function' && r.back[0] === 'dying' && r.back[1] === false && r.back[2] === true, 'hidden in the animation arms the 30 s; back in time, the run goes on: ' + JSON.stringify([r.armed, r.back]));
-    ok(r.fired[0] === 'over' && r.fired[1] === true && r.fired[2] === 1 && r.fired[3] === 1, 'hidden for 30 s in the animation: recorded: ' + JSON.stringify(r.fired));
-    ok(r.busy[0] === 'revive' && r.busy[1] === false && r.busy[2] === true, 'hidden for 30 s while an ad plays: the ad is waited for: ' + JSON.stringify(r.busy));
-    ok(r.failed[0] === 'revive' && r.failed[1] === false && r.failed[2] === 'function' && r.ended[0] === 'over' && r.ended[1] === true && r.ended[2] === 1, 'the ad fails while hidden: the 30 s start again, then the run is recorded: ' + JSON.stringify([r.failed, r.ended]));
-    ok(r.hiddenAfter === false, 'the page is shown again after the test');
-    await toMenu();
+    try {
+      const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; Save.data.wallet.shards = 500;
+        const tick = (n = 30) => new Promise((res) => setTimeout(res, n));
+        const storedRuns = () => JSON.parse(localStorage.getItem('prism-descent-save')).stats.runs;
+        const dying = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+          run.shards = 5; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); Main.update(1 / 60); return run; };
+        const o = {}; let runs0 = Save.data.stats.runs, w0 = Save.data.wallet.shards;
+        let run = dying(); const s0 = Main.state; window.dispatchEvent(new Event('pagehide'));
+        o.closed = [s0, Main.state, UI.current, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0, Save.data.wallet.shards - w0];
+        // the 30 s timer is taken by hand, the page is "hidden" by an own property
+        const st0 = window.setTimeout; let held = null; window.setTimeout = (fn, ms, ...a) => (ms === 30000 ? (held = fn, -1) : st0(fn, ms, ...a));
+        const hide = (v) => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+        try {
+          runs0 = Save.data.stats.runs; run = dying(); hide(true); o.armed = [Main.state, typeof held];
+          const h1 = held; held = null; hide(false); h1(); o.back = [Main.state, run.over, held === null]; // back in time: nothing ends, nothing armed
+          hide(true); held(); o.fired = [Main.state, run.over, Save.data.stats.runs - runs0, storedRuns() - runs0];
+          hide(false);
+          // an ad that fails while the page is hidden
+          let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
+          runs0 = Save.data.stats.runs; run = dying(); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+          const going = Main.revive('ad'); await tick(); hide(true); const h2 = held; held = null; h2(); o.busy = [Main.state, run.over, Main.reviveBusy];
+          answer(false); await going; await tick(); o.failed = [Main.state, run.over, typeof held];
+          if (held) held(); o.ended = [Main.state, run.over, Save.data.stats.runs - runs0];
+        } finally { window.setTimeout = st0; delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }
+        o.hiddenAfter = document.hidden;
+        Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; Main.quitToMenu(); return o; });
+      ok(r.closed[0] === 'dying' && r.closed[1] === 'over' && r.closed[2] === 'results' && r.closed[3] === true && r.closed[4] === 1 && r.closed[5] === 1 && r.closed[6] === 5, 'closed in the crash animation: the run is recorded and saved, its shards are in the wallet: ' + JSON.stringify(r.closed));
+      ok(r.armed[0] === 'dying' && r.armed[1] === 'function' && r.back[0] === 'dying' && r.back[1] === false && r.back[2] === true, 'hidden in the animation arms the 30 s; back in time, the run goes on: ' + JSON.stringify([r.armed, r.back]));
+      ok(r.fired[0] === 'over' && r.fired[1] === true && r.fired[2] === 1 && r.fired[3] === 1, 'hidden for 30 s in the animation: recorded: ' + JSON.stringify(r.fired));
+      ok(r.busy[0] === 'revive' && r.busy[1] === false && r.busy[2] === true, 'hidden for 30 s while an ad plays: the ad is waited for: ' + JSON.stringify(r.busy));
+      ok(r.failed[0] === 'revive' && r.failed[1] === false && r.failed[2] === 'function' && r.ended[0] === 'over' && r.ended[1] === true && r.ended[2] === 1, 'the ad fails while hidden: the 30 s start again, then the run is recorded: ' + JSON.stringify([r.failed, r.ended]));
+      ok(r.hiddenAfter === false, 'the page is shown again after the test');
+      await toMenu();
+    } finally { await ev(() => { Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
 
   await t('2.1.7 revive fairness: a crash at a jump (hardcore RV2MC2DX, the Large jump at 6 s), the game\'s own revive for shards, and the run goes on', async () => {
-    const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
-      const unr = Save.data.settings.unranked; Save.data.settings.unranked = false; Save.data.wallet.shards = 500;
-      Main.startRun('hardcore', { instant: true, seed: 'RV2MC2DX' }); const run = Main.run, st = run.st; Main.autopilot = true;
-      const atJump = () => !st.grounded && st.row && (st.row.seg === 'bigjump' || st.row.seg === 'precision');
-      for (let k = 0; k < 120 * 12 && st.alive && !(st.t > 3 && atJump()); k++) Main.update(1 / 120);
-      const o = { reached: [st.alive, +st.t.toFixed(2), st.row && st.row.seg] };
-      const steer0 = Bot.steer; Bot.steer = () => -1; // the mistake: full left lock from the launch on, the landing is missed
-      for (let k = 0; k < 1200 && st.alive; k++) Main.update(1 / 120);
-      Bot.steer = steer0; o.death = st.cause;
-      for (let k = 0; k < 900 && Main.state === 'dying'; k++) Main.update(1 / 60);
-      o.offer = Main.state; o.ok = await Main.revive('shards'); o.paid = 500 - Save.data.wallet.shards;
-      for (let k = 0; k < 900 && Main.state === 'countdown'; k++) Main.update(1 / 60);
-      const t0 = st.t, s0 = st.s, row = Track.rowAt(st.s), tile = row && row.tiles.find((t) => st.x >= t.x0 && st.x <= t.x1);
-      o.placed = [Main.state, tile ? tile.kind : null, tile ? tile.h1 > tile.h0 : null, +st.vs.toFixed(1), +(Track.speedWindow(st.lastSafe.s)[0]).toFixed(1)];
-      for (let k = 0; k < 60 * 6 && st.alive && Main.state === 'playing'; k++) Main.update(1 / 60);
-      o.after = [st.alive, +(st.t - t0).toFixed(2), Math.round(st.s - s0), st.cause, Main.state];
-      Main.autopilot = false; Save.data.settings.unranked = unr; Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); return o; });
-    ok(r.reached[0] && r.reached[1] > 5.5 && r.reached[1] < 7 && r.reached[2] === 'bigjump', 'reached the Large jump: ' + JSON.stringify(r.reached));
-    ok(r.offer === 'revive' && r.ok === true && r.paid === 100, 'crashed (' + r.death + '), offered, revived for 100 shards: ' + JSON.stringify([r.offer, r.ok, r.paid]));
-    ok(r.placed[0] === 'playing' && r.placed[2] !== true && r.placed[3] >= r.placed[4] * 0.85 - 0.05, 'set down off the launch ramp, not slower than the course ahead is built for: ' + JSON.stringify(r.placed));
-    ok(r.after[0] === true && r.after[1] >= 5.9 && r.after[2] > 150 && r.after[4] === 'playing', 'the run goes on for the next 6 s (it used to fall again within a second): ' + JSON.stringify(r.after));
-    await toMenu();
+    try {
+      const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+        const unr = Save.data.settings.unranked; Save.data.settings.unranked = false; Save.data.wallet.shards = 500;
+        Main.startRun('hardcore', { instant: true, seed: 'RV2MC2DX' }); const run = Main.run, st = run.st; Main.autopilot = true;
+        const atJump = () => !st.grounded && st.row && (st.row.seg === 'bigjump' || st.row.seg === 'precision');
+        for (let k = 0; k < 120 * 12 && st.alive && !(st.t > 3 && atJump()); k++) Main.update(1 / 120);
+        const o = { reached: [st.alive, +st.t.toFixed(2), st.row && st.row.seg] };
+        const steer0 = window.__steer0 = Bot.steer; Bot.steer = () => -1; // the mistake: full left lock from the launch on, the landing is missed
+        for (let k = 0; k < 1200 && st.alive; k++) Main.update(1 / 120);
+        Bot.steer = steer0; o.death = st.cause;
+        for (let k = 0; k < 900 && Main.state === 'dying'; k++) Main.update(1 / 60);
+        o.offer = Main.state; o.ok = await Main.revive('shards'); o.paid = 500 - Save.data.wallet.shards;
+        for (let k = 0; k < 900 && Main.state === 'countdown'; k++) Main.update(1 / 60);
+        const t0 = st.t, s0 = st.s, row = Track.rowAt(st.s), tile = row && row.tiles.find((t) => st.x >= t.x0 && st.x <= t.x1);
+        o.placed = [Main.state, tile ? tile.kind : null, tile ? tile.h1 > tile.h0 : null, +st.vs.toFixed(1), +(Track.speedWindow(st.lastSafe.s)[0]).toFixed(1)];
+        for (let k = 0; k < 60 * 6 && st.alive && Main.state === 'playing'; k++) Main.update(1 / 60);
+        o.after = [st.alive, +(st.t - t0).toFixed(2), Math.round(st.s - s0), st.cause, Main.state];
+        Main.autopilot = false; Save.data.settings.unranked = unr; Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); return o; });
+      ok(r.reached[0] && r.reached[1] > 5.5 && r.reached[1] < 7 && r.reached[2] === 'bigjump', 'reached the Large jump: ' + JSON.stringify(r.reached));
+      ok(r.offer === 'revive' && r.ok === true && r.paid === 100, 'crashed (' + r.death + '), offered, revived for 100 shards: ' + JSON.stringify([r.offer, r.ok, r.paid]));
+      ok(r.placed[0] === 'playing' && r.placed[2] !== true && r.placed[3] >= r.placed[4] * 0.85 - 0.05, 'set down off the launch ramp (the speed floor for later revives is checked in tests/unit.js): ' + JSON.stringify(r.placed));
+      ok(r.after[0] === true && r.after[1] >= 5.9 && r.after[2] > 150 && r.after[4] === 'playing', 'the run goes on for the next 6 s (it used to fall again within a second): ' + JSON.stringify(r.after));
+      await toMenu();
+    } finally { await ev(() => { if (window.__steer0) { Bot.steer = window.__steer0; window.__steer0 = null; } Main.autopilot = false; Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
 
   await t('2.1.5 shards count as collected: a run\'s own shards pay for its revive; banked at the run\'s end less what was spent; given up when the run is left', async () => {
@@ -4251,8 +4342,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const K = 'prism-descent-save', good = localStorage.getItem(K); localStorage.setItem(K, good.slice(0, 200));
       const w = Save.load().wallet, out = [w.shards, w.earned, w.spent, JSON.parse(localStorage.getItem(K + '-wallet')).shards];
       out.push(JSON.parse(localStorage.getItem(K)).wallet.shards, Save.load().wallet.shards); // the recovered save itself holds the wallet, so a second load with nothing saved in between keeps it (pass 2.1.4-A2)
+      const arr = JSON.parse(good); arr.wallet = []; localStorage.setItem(K, JSON.stringify(arr)); out.push(Save.load().wallet.shards); // (a list is no wallet either: 2.1.7)
       localStorage.setItem(K, good); Save.load(); Save.status = 'ok'; return out;
     });
+    ok(cw[6] === 777, 'a save whose wallet is a list takes the copy: ' + JSON.stringify(cw));
     ok(cw[0] === 777 && cw[1] === 900 && cw[2] === 123 && cw[3] === 777 && cw[4] === 777 && cw[5] === 777, 'a corrupt save keeps the wallet from its own copy, also over a second load: ' + JSON.stringify(cw));
     await ev(() => Main.quitToMenu());
     const b = await crash();

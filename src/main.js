@@ -65,7 +65,8 @@ const Main = {
     const seed = cleanSeed(Main.params.get('seed') || '');
     UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
-    if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset. A backup copy was kept.', 'Save recovered');
+    if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
+    Save.tellFull(); // a write refused while the save was loaded
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {

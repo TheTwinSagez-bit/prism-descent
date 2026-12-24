@@ -75,6 +75,9 @@ const UI = {
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
+    // (notifications that moved into the panel made it taller: where that brings a scrollbar the fitted lines have less
+    // room than when they were measured above. Review of the 2.1.7 work)
+    if (UI._inl && UI._inl.children.length) UI.fitLines(node);
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
     const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
@@ -133,7 +136,7 @@ const UI = {
   _putToast(t) {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
-    box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200);
+    box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200); else UI.fitLines(); // (in the panel: its lines may have less room now)
     // (the HUD is not built yet when a save write is refused while the save is being loaded: without the check the game did not start, review 2.1.6-A1)
     if (box.id === 'toasts' && UI._hud && UI._hud.pops && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
@@ -675,9 +678,9 @@ const SCREENS = {
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
-            el('div', { class: 'stat' }, el('b', { text: fmtNum(best) }), el('span', null, 'Personal best')),
-            el('div', { class: 'stat' }, el('b', { text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
-            (() => { const b = el('b'), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
+            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: fmtNum(best) }), el('span', null, 'Personal best')),
+            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
+            (() => { const b = el('b', { 'data-fit': '' }), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } })),
           UI.siteLinks()),
         el('div', { class: 'menu-right' }, menuCards())),
@@ -862,7 +865,7 @@ const SCREENS = {
   },
   stats() {
     const S = Save.data.stats, D = Save.data;
-    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { text: v }), el('span', { text: k }))));
+    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': '', text: v }), el('span', { text: k })))); // (a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
     const recRows = Object.entries(D.records).sort();
     const last = D.lastRun;
     return UI.wide('Statistics',
@@ -976,7 +979,7 @@ const SCREENS = {
       if (!asked && Online.uid()) { asked = true; ask(); }
       const keys = SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
-        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
+        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
           : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
     });
   },
