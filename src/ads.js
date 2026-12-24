@@ -58,7 +58,7 @@ const Ads = {
     finally {
       clearTimeout(timer);
       if (Ads.provider === p) Ads.cancelReward();
-      if (!was) { au.muted = false; Save.heldMute = false; Sound.apply(au); }
+      if (!was) { Save.heldMute = false; const now = Save.data.settings.audio; au.muted = now.muted = false; Sound.apply(now); } // (other settings than at the start after a reset, which copied the held mute)
     }
   },
   // phones and small tablets (the owner's choice: banners at the top and bottom of the mobile screen)

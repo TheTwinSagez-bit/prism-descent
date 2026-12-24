@@ -33,14 +33,34 @@ const UI = {
   // sheet sizes it from its character count for an average font; the first fonts of the stack are not on every device,
   // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
   fitLines(root) {
-    const ns = [...(root || UI.root || document).querySelectorAll('[data-fit]')];
+    UI.fitWords(root);
+    const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
     for (const n of ns) n.style.fontSize = ''; // every box at its own width first: one line's fit never moves another's room
     for (const n of ns) {
       let box = n.parentElement, cs = getComputedStyle(box);
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
       const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-      const rg = document.createRange(); rg.selectNodeContents(n); const w = rg.getBoundingClientRect().width;
-      if (room > 0 && w > room + 0.5) n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (let k = 0; k < 4 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
+        const w = rg.getBoundingClientRect().width; if (w <= room + 0.5) break;
+        n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
+      }
+    }
+  },
+  // a text marked data-fit="word" may wrap, but not inside a word: it is brought down as far as its longest word needs
+  // (2.1.7: the heading "Achievement / s" on a 320 px phone, "Persona / l best" on the menu at 150 %). The marked element
+  // is a box whose width does not depend on its text. A broken word measures as the sum of its pieces, so nothing is
+  // laid out differently to measure it (a list at its end would jump). All are measured, then all are set
+  fitWords(root) {
+    let ns = [...(root || UI.root || document).querySelectorAll('[data-fit="word"]')]; const rg = document.createRange();
+    for (const n of ns) if (n.style.fontSize) n.style.fontSize = '';
+    for (let k = 0; k < 4 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
+      const px = ns.map((n) => {
+        const room = n.getBoundingClientRect().width, tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let w = 0;
+        while (tw.nextNode()) for (const m of tw.currentNode.data.matchAll(/\S+/g)) { rg.setStart(tw.currentNode, m.index); rg.setEnd(tw.currentNode, m.index + m[0].length); let x = 0; for (const r of rg.getClientRects()) x += r.width; w = Math.max(w, x); }
+        return room > 0 && w > room ? Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) : 0;
+      });
+      ns = ns.filter((n, i) => { if (px[i]) n.style.fontSize = px[i] + 'px'; return px[i] > 8; });
     }
   },
   // ---------------------------------------------------------------- screen management
@@ -116,7 +136,7 @@ const UI = {
   },
   // a back/close header used by most screens
   header(title, extra) {
-    return el('div', { class: 'head' }, el('h2', { text: title }), extra || null,
+    return el('div', { class: 'head' }, el('h2', { 'data-fit': 'word', text: title }), extra || null,
       el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
   },
   wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
@@ -678,9 +698,9 @@ const SCREENS = {
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
             id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
           el('div', { class: 'menu-stats' },
-            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: fmtNum(best) }), el('span', null, 'Personal best')),
-            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: 'Lv ' + L.level }), el('span', null, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
-            (() => { const b = el('b', { 'data-fit': '' }), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', null, 'Daily best')); })()),
+            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: fmtNum(best) }), el('span', { 'data-fit': 'word' }, 'Personal best')),
+            el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: 'Lv ' + L.level }), el('span', { 'data-fit': 'word' }, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
+            (() => { const b = el('b', { 'data-fit': '' }), f = () => { b.textContent = D.daily.date === localDateKey() ? fmtNum(D.daily.best) : '—'; }; f(); UI.onDayChange(b, f, () => localDateKey()); return el('div', { class: 'stat' }, b, el('span', { 'data-fit': 'word' }, 'Daily best')); })()),
           el('div', { class: 'bar', title: 'Experience' }, el('i', { style: { width: (L.pct * 100).toFixed(1) + '%' } })),
           UI.siteLinks()),
         el('div', { class: 'menu-right' }, menuCards())),
@@ -858,9 +878,9 @@ const SCREENS = {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
         return el('div', { class: 'ach' + (u ? ' got' : '') },
           el('span', { html: Progress.icon(a, 40, !!u) }),
-          el('div', null, el('b', { text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
+          el('div', null, el('b', { 'data-fit': 'word', text: hid ? 'Hidden achievement' : a[1] }), el('div', { class: 'small muted', text: hid ? 'Keep playing to discover it.' : a[2] + UI.rewardText(a[0]) }),
             !u && !hid ? el('div', { class: 'bar', style: { marginTop: '6px', height: '5px' } }, el('i', { style: { width: clamp(v / t, 0, 1) * 100 + '%' } })) : null),
-          el('div', { class: 'small', style: { textAlign: 'right' } }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(Math.floor(v))} / ${fmtNum(t)}` /* rounded down: never shows the target before it is reached (pass AY) */, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
+          el('div', { class: 'small ach-rw' }, u ? el('span', null, '✓ ', fmtDate(u)) : hid ? '' : `${fmtNum(Math.floor(v))} / ${fmtNum(t)}` /* rounded down: never shows the target before it is reached (pass AY) */, el('div', { class: 'muted', text: `+${ACH_XP[a[4]]} XP` })));
       })));
   },
   stats() {
@@ -981,6 +1001,7 @@ const SCREENS = {
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
         keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
           : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
+      if (box.isConnected) UI.fitLines(box); // (they arrive after the screen is shown)
     });
   },
   // the table of one online board; rows from the server only (a row marked run is this run's own, unverified score)
@@ -1172,7 +1193,7 @@ const SCREENS = {
         W.toggle('Reduced motion', S.gfx.reducedMotion, (v) => { S.gfx.reducedMotion = v; apply(); }),
         W.toggle('Camera shake', S.gfx.shake, (v) => { S.gfx.shake = v; apply(); }),
         W.toggle('Flash reduction', A.flashReduce, (v) => { A.flashReduce = v; apply(); }, 'No full-screen flashes on crashes.'),
-        W.slider('Text size', A.textSize, 0.8, 1.5, 0.05, (v) => { A.textSize = v; apply(); }, (v) => Math.round(v * 100) + '%'),
+        W.slider('Text size', A.textSize, 0.8, 1.5, 0.05, (v) => { A.textSize = v; apply(); UI.fitLines(); }, (v) => Math.round(v * 100) + '%'),
         W.slider('HUD scale', A.hudScale, 0.6, 1.6, 0.05, (v) => { A.hudScale = v; apply(); }, (v) => Math.round(v * 100) + '%'),
         W.toggle('Theater mode', !!S.theater, (v) => { S.theater = v; Save.touch(); $('#app').classList.toggle('theater', v); }, 'Hides the HUD during runs for a clean view — handy for embeds and recording.'),
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
@@ -1264,7 +1285,7 @@ const SCREENS = {
     const left = run.reviveMax - run.revives;
     const cause = run.st.cause === 'fall' ? 'fall' : 'crash';
     const pips = el('span', { class: 'rv-pips', 'aria-hidden': 'true' }); for (let k = 0; k < run.reviveMax; k++) pips.append(el('i', { class: k < left ? 'on' : '' }));
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel' + (ad ? ' with-ad' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
       el('div', { class: 'rv-head' },
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
         el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),

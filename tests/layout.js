@@ -72,6 +72,8 @@ function audit(o) {
   // the hue bar never fitted together (pass CM b-P3)
   { const sb = document.querySelector('.studio .side .body'); if (sb && shown(sb)) { const hh = sb.getBoundingClientRect().height; if (hh < Math.min(140, H * 0.4)) probs.push(`studio editor only ${Math.round(hh)}px tall`); } }
   if (!o.hud && !root) { probs.push('no screen'); return probs; }
+  // (a screen measured on the first frame of its fade-in counts as not shown, and most checks below would find nothing to check)
+  if (root && !o.hud && !shown(root)) { probs.push('the screen was measured before it was visible: nothing checked'); return probs; }
   const scope = o.hud ? document.getElementById('app') : root;
   const CTRL = 'button, input:not([type=hidden]), select, textarea, summary, a[href], .hue';
   const ctrls = [...scope.querySelectorAll(CTRL)].filter(shown).filter((e) => !(o.hud && e.closest('#ui')));
@@ -187,6 +189,16 @@ function audit(o) {
         while ((k = nums.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
           const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
           if (tops.size > 1 && !hit.has(k[0])) { hit.add(k[0]); probs.push(`number broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
+  // 6b2. nor is a word (2.1.7, found by an independent reviewer: "Warmi / ng Up" in the achievements on phones). The same
+  //      exception for codes and links; a player's own text (names, seeds) may break anywhere.
+  { const w = scope && !o.hud ? document.createTreeWalker(scope, NodeFilter.SHOW_TEXT) : null, hit = new Set();
+    while (w && w.nextNode()) { const t = w.currentNode, p = t.parentElement, txt = t.textContent;
+      if (!p || !/\p{L}{2}/u.test(txt) || !shown(p) || p.closest('#debug, textarea, input, select, code, pre')) continue;
+      const words = /\S+/g; let m;
+      while ((m = words.exec(txt))) { if (m[0].length > 16) continue; const ls = /[\p{L}\p{N}'’]{2,}/gu; let k;
+        while ((k = ls.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
+          const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+          if (tops.size > 1 && !hit.has(k[0]) && hit.size < 6) { hit.add(k[0]); probs.push(`word broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
   // 6c. a value stays inside its tile (Statistics, results, the menu's three figures)
   if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
     if (r.right > D.right + 1 || r.left < D.left - 1) probs.push(`value "${b.textContent}" runs out of its tile by ${Math.max(r.right - D.right, D.left - r.left).toFixed(0)} px`); }
@@ -342,6 +354,8 @@ function audit(o) {
         for (let i = 0; i < 14; i++) D.daily.history[localDateKey(new Date(now - i * 864e5))] = big - i * 1000;
         for (let i = 0; i < 8; i++) D.weekly.history[isoWeekKey(new Date(now - i * 7 * 864e5))] = big - i * 1000;
         D.wallet = { shards: 1234567, earned: 2345678, spent: 1111111 }; D.progress.xp = 98765432;
+        // every achievement is seen both unlocked and locked: one half at each text size
+        D.progress.achievements = {}; ACH.forEach((a, i) => { if (i % 2 === (fs === 1 ? 0 : 1)) D.progress.achievements[a[0]] = now - i * 864e5; });
         for (const k of Object.keys(D.stats)) D.stats[k] = k === 'biomesSeen' ? 255 : k === 'maxSpeed' ? 71.3 : 12345678;
         D.lastRun = { mode: 'classic', score: big, dist: 54321, time: 3456.7, speed: 61.2, date: now, k: 'classic', dev: false };
         D.settings.access.hudScale = 1; D.settings.access.textSize = fs; Main.applySettings(); Main.quitToMenu(); }, fs);
@@ -410,8 +424,39 @@ function audit(o) {
     // Restart is on screen without scrolling at the top of the results, whatever the online side holds
     const rr = await page.evaluate(() => { const b = document.querySelector('#res-retry').getBoundingClientRect(); return b.bottom <= innerHeight + 0.5 && b.top >= -0.5; });
     if (!rr) probs.push('Restart is not on screen on the results');
+    // the signed-in account screen at 150 % text, its verified bests arriving after it is shown (2.1.7: a large one ran out
+    // of its tile until the screen was opened again). The answer is set by hand; nothing is sent
+    await page.evaluate(() => { Main.quitToMenu(); document.querySelectorAll('.toast').forEach((t) => t.remove()); // (the run's own notices)
+      Save.data.settings.access.textSize = 1.5; Main.applySettings();
+      Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+      Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester'; Online.my = {}; Online.myAt = 0;
+      UI.show('account');
+      Online.my = Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 12345678, rank: 12 }])); Online.myAt = Date.now(); Online.emit(); });
+    await page.waitForTimeout(500);
+    probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => 'verified bests: ' + x));
+    if (!(await page.evaluate(() => document.querySelectorAll('#ui .my-scores .kv > div').length > 5))) probs.push('the verified bests are not shown');
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
     await ctx.close();
     return probs;
+  });
+  // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
+  // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
+  await extra('revive-640x280', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 640, height: 280 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    for (const fs of [1, 1.5]) for (const ad of [false, true]) {
+      const r = await page.evaluate(({ fs, ad }) => { UI.toast = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Save.data.wallet.shards = 3;
+        Ads.use(ad ? { name: 'test', rewardReady: () => true, rewarded: async () => false } : null);
+        Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; run.bonus = 123456; run.shards = 0;
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
+        const bs = [...document.querySelectorAll('#revive .nav .btn')].map((e) => e.getBoundingClientRect()), px = (q) => parseFloat(getComputedStyle(document.querySelector('#ui ' + q)).fontSize);
+        const o = { state: Main.state, n: bs.length, last: Math.round(Math.max(...bs.map((b) => b.bottom))), h: Math.round(Math.min(...bs.map((b) => b.height))), px: [px('#revive-no'), px('#revive-wallet'), px('.rv-head .tag')] }; Main.declineRevive(); Ads.use(null); return o; }, { fs, ad });
+      const at = `${ad ? 'with' : 'without'} an ad button, text ${fs * 100} %: `;
+      if (r.state !== 'revive' || r.n !== (ad ? 4 : 3)) probs.push(at + 'no offer to measure: ' + JSON.stringify(r));
+      if (r.last > 280 || r.h < 44) probs.push(at + `the last button ends at ${r.last} of 280 px, the lowest is ${r.h} px high`);
+      if (!ad && (r.px[0] < 14.9 || r.px[1] < 12.9 || r.px[2] < 11.9)) probs.push(at + 'text under its normal size (15 / 13 / 12 px): ' + r.px.join(' / '));
+    }
+    await ctx.close(); return probs;
   });
   // embedded in a page on a phone (an iframe that fills a mobile page, as an in-app browser or a site embed shows it)
   await extra('embedded-390x844', async () => {

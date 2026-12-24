@@ -4140,6 +4140,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       await toMenu();
     } finally { await ev(() => { Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
+  // review of the last 2.1.7 changes (F5): a reset copies the settings, the held mute with them, and the ad gave the sound
+  // back only to the settings it had started with
+  await t('2.1.7 progress reset while an ad that was cut off has not answered yet: the sound comes back with the answer, here and in the save', async () => {
+    const m = await browser.newContext({ viewport: { width: 900, height: 600 } }), p = await m.newPage();
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
+      const r = await p.evaluate(async () => { Main.offerRevive = window.__offerRevive || Main.offerRevive; Main.canOffer = window.__canOffer || Main.canOffer; Main.autoPause = () => {};
+        Save.data.settings.tutorialDone = true; Save.data.settings.audio.muted = false; Save.data.wallet.shards = 0;
+        let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
+        const tick = (n = 30) => new Promise((res) => setTimeout(res, n)), look = () => [Save.data.settings.audio.muted, Save.heldMute, JSON.parse(localStorage.getItem('prism-descent-save')).settings.audio.muted];
+        Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60);
+        Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+        const o = { offer: Main.state }, going = Main.revive('ad'); await tick(); window.dispatchEvent(new Event('pagehide')); await tick(); Main.quitToMenu();
+        o.menu = Main.state; Save.reset(); o.held = look(); answer(true); await going; await tick(); Save.write(); o.end = look(); return o; });
+      ok(r.offer === 'revive' && r.menu === 'menu' && r.held[1] === true && r.held[2] === false, 'the ad was cut off and progress reset while the mute was held, which is not in the save: ' + JSON.stringify(r));
+      ok(r.end.every((x) => x === false), 'the sound is on again after the answer, and the save says so: ' + JSON.stringify(r.end));
+    } finally { await m.close(); }
+  });
   // review of the 2.1.7 work (reviewer 3, A2): after such a close the page can come back (the browser kept it). A second
   // offer then took a second ad while the first had not answered; the first one's late answer unlocked the offer under
   // the second ad (Esc ended the run during it) and switched the sound on during it

@@ -31,7 +31,10 @@ Found by a fairness audit of 2.1.6 and confirmed in the released build through t
 ### Fixed: large numbers
 - **Main menu:** a large personal best, level or Daily best broke over two lines. At the normal text size 12,345 broke on a 320 px wide phone and 123,456 on 360 to 390 px ones; 2.1.6 has this too. The number now stays on one line and is brought down to its tile where it has to be. Found because the layout run on the CI machine draws in a wider font.
 - **Statistics** and **Your verified bests:** a number wider than its tile (12,345,678 at 150 % text) ran into the next one and made the page scroll sideways on phones.
-- Achievements: a long name at 150 % text on a 320 px phone made the list scroll sideways.
+
+### Fixed: words broken inside
+- **Achievements on phones:** the date and the XP stood beside the name and left it 25 to 120 px. They have a line of their own under the text now, and names and descriptions get the full width. At 150 % text on a 320 px phone a long name made the list scroll sideways (2.1.6). Checked on 144 cases (12 screens, 6 text sizes, two fonts, every achievement unlocked): no broken word, no sideways scrolling. At 320 px the list is a quarter shorter than in 2.1.6; at 390 px it is 5 % longer.
+- **Headings** on narrow phones or with large text ("Achievement / s", "Statistic / s", "Record / s on this device") and the menu's "Persona / l best" at 150 % text: the text is brought down as far as its longest word needs, and wraps only between words.
 
 ### Fixed: high contrast (the first three also in 2.1.6)
 - **On the ten light themes, notifications inside a panel were white on light grey** (1.2:1). On phones every notification on the menu, pause and results screens is inside the panel.
@@ -41,6 +44,7 @@ Found by a fairness audit of 2.1.6 and confirmed in the released build through t
 
 ### Fixed: "Keep going?" on short screens
 - On a phone held sideways the buttons were 38 px high (44 is the least for a finger), and at 125 % text and more "No thanks" and Restart were below the first screen. They are 44 px high now and all on the first screen at every text size; the text grows there only as far as the height allows.
+- With a browser's bars showing on a small phone held sideways (640×280) the text keeps its normal size and everything is still on the first screen.
 - On small phones held upright they are all on the first screen at the normal text size, in a wider font too. At 150 % the screen still scrolls there (KNOWN_ISSUES).
 
 ### Fixed: from the independent review of 2.1.5 and 2.1.6 (two reviewers, no P0–P2)
@@ -56,15 +60,16 @@ Found by a fairness audit of 2.1.6 and confirmed in the released build through t
 
 ### Fixed: page closed or hidden at the wrong moment
 - The page closed while a rewarded ad plays: the run is ended and recorded, as on the offer. (No ad provider is connected.)
-- From the review of this work: that close saved the game **muted** (the ad's temporary mute was written with the run). The held mute is now stored and exported as "not muted" by every write (`Save.heldMute`, set in `Ads.rewarded` beside the mute itself: two added assignments in `src/ads.js`, nothing else there changed).
+- From the review of this work: that close saved the game **muted** (the ad's temporary mute was written with the run). The held mute is now stored and exported as "not muted" by every write (`Save.heldMute`, set in `Ads.rewarded` beside the mute itself: two lines of `src/ads.js`, nothing else there changed).
+- Progress reset while an ad that was cut off had not answered yet: the reset copied the ad's temporary mute, and the game stayed muted. (Needs an ad provider; none is connected.)
 - One rewarded ad at a time: an earlier ad's late answer could unlock the offer under a second ad. While an earlier ad has not answered, the next offer has no ad button.
 - A page closed in the second of the crash animation lost the run, its record and its shards (known since the review of 2.1.4). It is recorded now; so is a page hidden for 30 s in the animation, or hidden when an ad failed.
 
 ### Reviewed
-- Three independent reviewers tried to break this work, each checked by a second one: no P0 or P1, one P2 (the high-contrast notifications, also in 2.1.6), fixed. What stays open is in KNOWN_ISSUES ("From the reviews of 2.1.7").
+- Three independent reviewers tried to break this work, each checked by a second one: no P0 or P1, one P2 (the high-contrast notifications, also in 2.1.6), fixed. A fourth reviewed the last changes: the first fix for the long achievement name broke most names inside a word on phones (P2), and on windows under 320 px high the revive offer's text had become smaller than in 2.1.6 (P3). Neither was published; both are fixed. It found no way to lose a save, shards or a record, and no false trigger of the 30 s timer. What stays open is in KNOWN_ISSUES ("From the reviews of 2.1.7").
 
 ### Tests
-- `tests/unit.js` 93 (eight new); `tests/verify.js` 66 (a revive at a jump re-played by the server verifier); `tests/browser.js` 154 (13 new); `tests/layout.js` 989 checks (new: a long-time player's numbers and the revive offer on every screen shape), run a second time in a wider font (`FONT='"DejaVu Sans"'`, also CI job `layout-wide`); CI also runs `tests/publisher.js` and `tests/rewards.js`.
+- `tests/unit.js` 93 (eight new); `tests/verify.js` 66 (a revive at a jump re-played by the server verifier); `tests/browser.js` 155 (14 new); `tests/layout.js` 990 checks (new: a long-time player's numbers and achievements, the revive offer on every screen shape, and on every screen that no word is broken inside), run a second time in a wider font (`FONT='"DejaVu Sans"'`, also CI job `layout-wide`); CI also runs `tests/publisher.js` and `tests/rewards.js`, in a job of their own. The layout suite refuses to measure a screen that is not visible yet: one new check had passed that way.
 - The new tests were run against builds without the fix they guard, and fail there.
 - Merged: `origin/main` up to `13e214a` (the "Offline version" rename, the guide's feedback link, the pinned Daily test). Those files are unchanged.
 

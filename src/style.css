@@ -104,7 +104,7 @@ p { margin: 0 0 10px; }
 .menu-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat { background: #0003; border-radius: 10px; padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
-.stat span { font-size: calc(12px * var(--fs)); opacity: .7; }
+.stat span { display: block; font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
 .bar { height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
@@ -257,7 +257,10 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* lists */
 .list { display: grid; gap: 8px; }
 .ach { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px; border-radius: 10px; background: #0003; }
-.ach b { overflow-wrap: break-word; } /* (a long name at 150 % on a 320 px phone made the list scroll sideways, 2.1.7) */
+.ach b { display: block; overflow-wrap: break-word; } /* (UI.fitWords brings a word wider than the column down to it; one that is still too wide breaks instead of making the list scroll sideways, 2.1.7) */
+.ach-rw { text-align: right; }
+/* phones: the date or progress and the XP have a line of their own under the text. Beside it they left the name 25 to 120 px (2.1.7) */
+@media (max-width: 560px) { .ach { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; } .ach-rw { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; text-align: left; } }
 .ach.got { background: color-mix(in srgb, var(--accent) 14%, #0003); }
 .ach-ic { color: var(--accent); }
 .ach-ic.locked { color: #fff6; filter: grayscale(1); }
@@ -506,10 +509,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 #revive-keys { margin: 6px 0 0; }
 /* a phone held sideways: the offer tightened so the buttons stay on the first screen (pass 2.1.4-B2) */
 @media (max-height: 600px) { .rv-score { margin: 2px 0 0; } .rv-left { margin: 2px 0 6px; } .rv-wallet p { margin: 0; } .rv-bar { margin: 0 0 3px; height: 6px; } .revive-panel { padding-top: 12px; padding-bottom: 12px; } }
-/* (its text grows with the text size only as far as the height allows, like the results': at 125 % and more "No thanks" and
+/* (its text grows with the text size only as far as the height allows, and is not under its normal size (a little with an ad button, which is one row more): at 125 % and more "No thanks" and
    Restart were below the first screen, and with too few shards they are the only buttons that work. Its buttons were 38 px
    high, less than a finger needs. Review of the 2.1.7 work) */
-@media (max-height: 500px) { .revive-panel { font-size: min(calc(16px * var(--fs)), 5vh); } .revive-panel .small { font-size: min(calc(13px * var(--fs)), 4.1vh); } .revive-panel .tag { font-size: min(calc(12px * var(--fs)), 3.8vh); } .revive-panel h2 { font-size: min(calc(20px * var(--fs)), 6.2vh); } .rv-score b { font-size: min(calc(28px * var(--fs)), 12.5vw, 8.5vh); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: min(calc(15px * var(--fs)), 4.7vh); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
+@media (max-height: 500px) { .revive-panel { --rv-lo: min(1, var(--fs)); font-size: clamp(calc(16px * var(--rv-lo)), 5vh, calc(16px * var(--fs))); } .revive-panel.with-ad { --rv-lo: calc(.85 * min(1, var(--fs))); } .revive-panel .small { font-size: clamp(calc(13px * var(--rv-lo)), 4.1vh, calc(13px * var(--fs))); } .revive-panel .tag { font-size: clamp(calc(12px * var(--rv-lo)), 3.8vh, calc(12px * var(--fs))); } .revive-panel h2 { font-size: clamp(calc(20px * var(--rv-lo)), 6.2vh, calc(20px * var(--fs))); } .rv-score b { font-size: min(12.5vw, clamp(calc(28px * var(--rv-lo)), 8.5vh, calc(28px * var(--fs)))); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 1fr 1fr; } .revive-panel .nav .btn { font-size: clamp(calc(15px * var(--rv-lo)), 4.7vh, calc(15px * var(--fs))); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
 /* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */
 .results .kv .kv-gain b { white-space: nowrap; } /* one line, brought down to the tile by UI.fitLines: it was broken inside the number (review 2.1.6-B10) */
 @media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }
