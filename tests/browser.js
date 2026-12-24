@@ -3515,10 +3515,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 
   await t('absolute touch steering (emulated phones): same at 30 / 60 / 144 fps, no teleport, lethal courses navigated by finger placement in portrait and landscape, a touch-steered Daily run verifies', async () => {
     const { verify } = require('../server/verify');
+    // Edge steering can survive the full recording on some courses (e.g. 2026-12-24).
+    // Use a repeatable course with a collision, and verify it on the same simulated day.
+    const dailyTime = Date.parse('2026-12-22T12:00:00Z');
     for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-      const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+      const m = await browser.newContext({ viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 1, timezoneId: 'UTC' });
       const p = await m.newPage(); watch(p);
       try {
+        await p.clock.setFixedTime(dailyTime);
         await p.goto(url);
         await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
         const r = await p.evaluate(() => {
@@ -3545,7 +3549,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
             for (let f = 0; f < secs * 60 && !run.over && Main.state === 'playing'; f++) { const c = Bot.corr(st.s + st.vs * 0.22 + 1, roof); if (c != null) { ev(down ? 'touchmove' : 'touchstart', solve(st, c)); down = true; } if (Bot.wantJump(st, run.P)) Main.onAction('jump'); frames(1, 1 / 60); }
             ev('touchend', 0); return run; };
           out.nav = ['classic', 'precision', 'rooftop'].map((mode) => { const run = drive(mode, 25, { seed: 'NAV-' + mode }); const o = [mode, Math.floor(run.st.s), run.st.alive]; Main.quitToMenu(); return o; });
-          // a Daily run steered only by touch (then steered off the edge): its recording must verify to the same score
+          // A Daily run steered only by touch, then held at the track edge until the crash.
           const run = drive('daily', 20, {}); Main.autopilot = false;
           if (!run.over) { ev('touchstart', innerWidth * 0.5); for (let i = 0; i < 600 && !run.over && Main.state === 'playing'; i++) { run.st.alive && ev('touchmove', run.st.x > 0 ? innerWidth : 0); frames(1, 1 / 60); } ev('touchend', 0); }
           for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
@@ -3559,7 +3563,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         ok(r.edge.every((o) => o[0] > -1) && r.edge[0][1] < -2 && r.edge[1][1] > 2, lbl + ': a finger beside the track keeps the sphere at the edge, never off it: ' + JSON.stringify(r.edge));
         ok(r.tele <= 1.0001, lbl + ': the sphere travels to the target within the physics\' lateral speed (no teleport): ' + r.tele);
         ok(r.nav.every((o) => o[2] && o[1] > 600), lbl + ': lethal Classic, Precision and Rooftop navigated by finger placement alone: ' + JSON.stringify(r.nav));
-        const v = verify({ day: r.daily.day, gen: r.daily.gen, inputs: r.daily.inputs, clientScore: r.daily.score });
+        ok(r.daily.day === '2026-12-22', lbl + ': expected the fixed Daily course, got ' + r.daily.day);
+        const v = verify({ day: r.daily.day, gen: r.daily.gen, inputs: r.daily.inputs, clientScore: r.daily.score }, dailyTime);
         ok(v.ok && v.score === r.daily.score && v.dist === r.daily.dist && !v.flagged && !r.daily.alive, lbl + ': a touch-steered Daily run verifies to the same score: ' + JSON.stringify([r.daily.score, r.daily.dist, r.daily.alive, v]));
       } finally { await m.close(); }
     }
