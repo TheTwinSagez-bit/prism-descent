@@ -227,6 +227,9 @@ function audit(o) {
     }
     console.log('layout: rendering in ' + FONT);
   }
+  // waits until the fade-ins of a page or frame are over (a fixed time is not enough on a loaded machine, and a screen on the
+  // first frame of its fade-in counts as not shown)
+  const fades = (page) => page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
   const t0 = Date.now();
   for (const V of VIEWS) {
     if (ONLY && !ONLY.test(V.name)) continue;
@@ -259,7 +262,7 @@ function audit(o) {
       // notifications slide in over their first 0.32 s (20 px from the right): measure them where they settle, not mid-slide,
       // which depended on machine load (seen once: 667x375 toast-pops-busy 'notification off screen', v1.13.3)
       await page.evaluate(() => { for (const t of document.querySelectorAll('#toasts .toast')) for (const a of t.getAnimations()) if (a.currentTime < 400) a.currentTime = 400; });
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
+      await fades(page);
       const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline, first: o.first });
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
@@ -413,7 +416,7 @@ function audit(o) {
       ["Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); Main.update(1 / 60); Main.endRun('crash')", '#res-retry', '#res-menu', '.res-online', '.res-online #nav-account, .res-online .acct-chip .btn']];
     for (const [js, ...want] of screens) {
       await page.evaluate(new Function('Save.data.settings.tutorialDone = true; UI.toast = () => {};' + js));
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(500); await fades(page);
       probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => js.slice(0, 40) + ': ' + x));
       for (const sel of want) if (!(await page.evaluate((q) => !!document.querySelector('#ui ' + q.split(', ').join(', #ui ')), sel))) probs.push(js.slice(0, 40) + ': missing ' + sel);
       // every labelled field: the label's text fits its own box and sits clear of the input (pass CS b-P2-1: the account
@@ -432,7 +435,7 @@ function audit(o) {
       Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester'; Online.my = {}; Online.myAt = 0;
       UI.show('account');
       Online.my = Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 12345678, rank: 12 }])); Online.myAt = Date.now(); Online.emit(); });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); await fades(page);
     probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => 'verified bests: ' + x));
     if (!(await page.evaluate(() => document.querySelectorAll('#ui .my-scores .kv > div').length > 5))) probs.push('the verified bests are not shown');
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
@@ -470,7 +473,7 @@ function audit(o) {
     const probs = [];
     for (const js of ["UI.show('menu')", "UI.show('settings',{tab:'controls'})", "UI.show('modes')"]) {
       await fr.evaluate(new Function('Save.data.settings.tutorialDone = true; UI.toast = () => {};' + js));
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); await fades(fr);
       probs.push(...(await fr.evaluate(audit, { touch: true, touchOnly: true })).map((x) => js + ': ' + x));
     }
     await ctx.close();
