@@ -8810,7 +8810,7 @@ const Main = {
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
     // the page was thrown away with a crashed run waiting (Main.park): said once; the dot marks it as told
-    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { D.parked += '.'; Save.touch(); if (L && MODES[L.mode]) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. The game was closed while the run waited for your answer.`, 'Your last run is saved'); } }
+    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { D.parked += '.'; Save.write(); if (L && MODES[L.mode]) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. The game was closed while the run waited for your answer.`, 'Your last run is saved'); } }
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
