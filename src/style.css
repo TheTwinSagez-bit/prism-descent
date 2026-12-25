@@ -465,6 +465,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
 .board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; }
 .foot-row > p { flex: 1 1 260px; margin: 0; }
+/* Online leaderboards on a phone: its heading on one line, and the two buttons at the end side by side; so the board of four
+   players is on one screen of the owner's iPhone (390 x 651), where the second one had pushed the last button off it */
+@media (max-width: 480px) { .foot-row .opt { display: none; } }
+@media (min-width: 356px) and (max-width: 480px) { .head h2.snug { font-size: calc(clamp(19px, 5.35vw, 28px) * var(--fs)); } }
 .name-row > input { flex: 99999 1 200px; min-width: 0; max-width: 320px; } /* (a name of 20 letters can be read whole) */
 .card .seg { gap: 8px 4px; }
 .card .row.small + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */

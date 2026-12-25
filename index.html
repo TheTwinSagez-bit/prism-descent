@@ -478,6 +478,10 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
 .board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; }
 .foot-row > p { flex: 1 1 260px; margin: 0; }
+/* Online leaderboards on a phone: its heading on one line, and the two buttons at the end side by side; so the board of four
+   players is on one screen of the owner's iPhone (390 x 651), where the second one had pushed the last button off it */
+@media (max-width: 480px) { .foot-row .opt { display: none; } }
+@media (min-width: 356px) and (max-width: 480px) { .head h2.snug { font-size: calc(clamp(19px, 5.35vw, 28px) * var(--fs)); } }
 .name-row > input { flex: 99999 1 200px; min-width: 0; max-width: 320px; } /* (a name of 20 letters can be read whole) */
 .card .seg { gap: 8px 4px; }
 .card .row.small + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */
@@ -8112,16 +8116,20 @@ const SCREENS = {
     const box = el('div', { class: 'online-board' });
     const mine = el('p', { class: 'small' });
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
+    let at = null; // where the own row stands in the list shown (null: not there yet, -1: not on it)
+    // among the first five the marked row says it all: the line above the table would only repeat it, and take a player's room on a phone (2.3.0)
+    const say = () => { mine.hidden = !mine.textContent || at === null || (at >= 0 && at < 5); };
     const load = async (force) => {
       try {
-        const rows = await Online.board(day, force), at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
+        const rows = await Online.board(day, force); at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
         Online.freshen();
         list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: i === at }, r)))
           : el('p', { class: 'small muted', text: Online.isDay(day) ? 'No verified runs on today\'s course yet. Be the first!' : 'No verified runs on this board yet. Be the first!' }));
-      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); }
+      } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); at = -1; }
+      say();
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
-    SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
+    SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; say(); });
     box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
     load(false);
     return box;
@@ -8132,7 +8140,7 @@ const SCREENS = {
     const keys = SCREENS.onlineKeys(unr), cur = keys.includes(data.key) ? data.key : keys[0];
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
-    return UI.wide('Online leaderboards',
+    const page = UI.wide('Online leaderboards',
       // (on a phone a signed-in player's screen goes without it: with it the last button was cut off at the lower edge, 2.1.11)
       el('p', { class: 'small muted online-intro' + (Online.signedIn() ? ' known' : ''), text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
@@ -8140,8 +8148,10 @@ const SCREENS = {
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
       el('div', { class: 'row foot-row' },
-        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur) + (unr ? ' (unranked)' : '')),
-        el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records on this device')));
+        el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur), unr ? el('span', { class: 'opt', text: ' (unranked)' }) : null),
+        el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records', el('span', { class: 'opt', text: ' on this device' }))));
+    page.querySelector('.head h2').classList.add('snug'); // on one line on a phone
+    return page;
   },
   onlinePanel() {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });

@@ -5223,6 +5223,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.rows > 100 && r.near > 0.015, JSON.stringify(r));
   });
 
+  await t('2.3.0 Online leaderboards: "Your verified best here" is there when the board does not show it (not on it, further down, no connection), not while it loads and not above the own row', async () => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await c.newPage(); try { await noServer(c); await p.goto(url + '?online=local'); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(async () => { const out = {}, wait = (ms) => new Promise((f) => setTimeout(f, ms)); Main.autoPause = () => {}; UI.toast = () => {}; Render._render = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {}; Save.data.settings.tutorialDone = true;
+        Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Me'; Online.ownResults();
+        const look = () => { const e = document.querySelector('#ui .online-board > p.small'); return { line: e.offsetParent ? e.textContent : '', rows: document.querySelectorAll('#ui .online-board tbody tr').length, me: [...document.querySelectorAll('#ui .online-board tbody tr')].findIndex((x) => x.classList.contains('me')) }; };
+        const board = (at, n = 9) => Array.from({ length: n }, (_, i) => (i === at ? { name: 'Me', score: 5000, dist: 900, time: 60 } : { name: 'Other' + i, score: i < at ? 9000 - i * 100 : 4000 - i * 100, dist: 800, time: 50 }));
+        for (const [k, at] of [['first', 0], ['fifth', 4], ['sixth', 5], ['gone', -1]]) { Online.my = Object.fromEntries(SCREENS.onlineKeys().map((x) => [x, { score: 5000, rank: at + 1 || 60 }])); Online.myAt = Date.now(); let go; Online.board = () => new Promise((f) => { go = () => f(board(at)); }); UI.show('menu'); UI.show('online', { key: 'classic' }); await wait(30); out[k + ' loading'] = look(); go(); await wait(30); out[k] = look(); }
+        Online.board = async () => { throw new Error('offline'); }; UI.show('menu'); UI.show('online', { key: 'classic' }); await wait(30); out.offline = look();
+        Online.st.session = null; Online.st.name = null; Online.my = {}; Online.board = async () => board(-1); UI.show('menu'); UI.show('online', { key: 'classic' }); await wait(30); out.guest = look(); return out; });
+      for (const k of ['first', 'fifth', 'sixth', 'gone']) ok(!r[k + ' loading'].line && r[k].rows === 9, k + ': ' + JSON.stringify([r[k + ' loading'], r[k]]));
+      ok(!r.first.line && r.first.me === 0 && !r.fifth.line && r.fifth.me === 4, 'above the own row: ' + JSON.stringify([r.first, r.fifth])); ok(/5,000 · rank #6/.test(r.sixth.line) && r.sixth.me === 5 && /5,000 · rank #60/.test(r.gone.line) && r.gone.me === -1, 'further down, or not on it: ' + JSON.stringify([r.sixth, r.gone]));
+      ok(/5,000 · rank/.test(r.offline.line) && r.offline.rows === 0 && !r.guest.line && r.guest.rows === 9, 'no connection, and a guest: ' + JSON.stringify([r.offline, r.guest])); } finally { await c.close(); } });
+
   await t('2.3.0 Watch replay: the recorded run once more, exactly, in every mode with an online board, with its revives; nothing is counted or sent, and the finished run is as it was', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
