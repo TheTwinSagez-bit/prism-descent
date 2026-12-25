@@ -6,7 +6,7 @@ Run everything:
 bash tests/run-all.sh
 ```
 
-CI (`.github/workflows/ci.yml`) runs six jobs on pushes and pull requests: logic; the browser suite in two shards; layout and deployment; the reader pages, offline version and reward adapter (`publisher`, with a newer Playwright: 1.49.1 cannot wait for a condition on a page whose policy forbids eval); and the layout checks a second time in a wider font (`layout-wide`). The full script above also runs the offline shell, settings accessibility, audio, bloom, screenshot, combo, frame pacing and camera tests, which CI does not. The browser shards use `SHARD=heavy` for long rendered simulations and pixel measurements and `SHARD=rest` for the remainder.
+CI (`.github/workflows/ci.yml`) runs eight jobs on pushes and pull requests: logic; the browser suite in four shards; layout and deployment; the reader pages, offline version and reward adapter (`publisher`, with a newer Playwright: 1.49.1 cannot wait for a condition on a page whose policy forbids eval); and the layout checks a second time in a wider font (`layout-wide`). The full script above also runs the offline shell, settings accessibility, audio, bloom, screenshot, combo, frame pacing and camera tests, which CI does not. The browser shards use `SHARD=heavy` for long rendered simulations and pixel measurements and `SHARD=rest1`, `rest2` and `rest3` for the remainder, in three blocks of about equal time (`SHARD=rest` runs all three).
 
 ## Automated suites
 

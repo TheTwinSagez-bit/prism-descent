@@ -15,14 +15,18 @@ const log = (line) => { results.push(line); console.log(line); };
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // local debugging: run only matching tests (and boot)
 // the long rendered simulations and on-screen pixel measurements (minutes each on the CI runner)
 const HEAVY = /mid-ground towers|instant start shows towers|moving platforms: chevrons|warning diamonds on screen|^soak:|^bloom on High/;
-// CI runs the suite as two parallel jobs (v1.15.1's single job reached 55 of its 60 minutes): SHARD=heavy runs the tests
-// above, SHARD=rest the others; unset runs everything (boot runs in both)
+// CI runs the suite as parallel jobs (v1.15.1's single job reached 55 of its 60 minutes): SHARD=heavy runs the tests
+// above, SHARD=rest the others; unset runs everything. "rest" alone took 44 minutes there (2.1.9), so it is divided into
+// three blocks of about equal time, in the order of this file: SHARD=rest1, rest2, rest3; block(n) below begins the next one.
+// Boot, the tutorial (it leaves the save as the later tests expect it) and the final error check run in every one of them
 const SHARD = process.env.SHARD || '';
-if (SHARD && SHARD !== 'heavy' && SHARD !== 'rest') { console.log('SHARD must be heavy or rest'); process.exit(2); }
+if (SHARD && !/^(heavy|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, rest, rest1, rest2 or rest3'); process.exit(2); }
+let blockNow = 1; const block = (n) => { blockNow = n; };
+const inShard = (name) => SHARD === 'heavy' ? HEAVY.test(name) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
-  // boot and the final console-error check run in both shards (each shard is its own browser: pass CK a-P3)
-  if (SHARD && !/^boot:|^no console errors overall$/.test(name) && HEAVY.test(name) !== (SHARD === 'heavy')) return;
+  // boot and the final console-error check run in every shard (each shard is its own browser: pass CK a-P3)
+  if (SHARD && !/^boot:|^no console errors overall$/.test(name) && !inShard(name)) return;
   const t0 = Date.now();
   // the long rendered simulations (thousands of software-rendered frames) took 50-95 s here and over 150 s on the CI
   // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
@@ -2477,6 +2481,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await toMenu();
   });
 
+  block(2);
   await t('every mode starts and plays 4 s on autopilot without errors', async () => {
     await ev(() => { Main.autopilot = true; });
     const order = await ev(() => MODE_ORDER.slice());
@@ -3345,6 +3350,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     });
   }
 
+  block(3);
   await t('touch gesture edge cases (emulated, explicit timestamps): newest finger steers, lifting it hands back, swipe arcs hold the aim, sparse events, flick returns, settled thumbs, sensitivity, No-Jump hint, canvas swap mid-drag', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     const p = await m.newPage(); watch(p);
