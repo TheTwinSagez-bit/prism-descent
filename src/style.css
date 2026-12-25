@@ -40,7 +40,7 @@ a { color: var(--accent); }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
 .panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
-.wide > .body { overflow: auto; flex: 1; padding: 5px 4px 5px 5px; margin: -5px 0 -5px -5px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
+.wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
 .hc .panel { --text: #fff; --btn: #26263a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
@@ -150,7 +150,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
-.seg { display: inline-flex; flex-wrap: wrap; gap: 8px 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
 /* (short screens only when touch-first: a mouse cannot scroll the row, and an 800×500 embed wraps as before: pass CV b-P3-2) */
@@ -393,14 +393,18 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 /* ---- online (1.17): the account line, the online boards, the two-column results */
-.acct-chip { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
-.acct-chip .acct-who { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
+/* the button stays beside the text while both have room and goes under it before the text is squeezed; the guest's longer text
+   needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
+.acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
+.acct-chip.guest .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); }
 .acct-chip .acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acct-chip .btn { flex: none; }
+.acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps */
+.acct-chip .btn { flex: 1 0 auto; max-width: 100%; } /* (fills its line when it stands alone; its label wraps when even that is too narrow) */
 .acct-chip .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8886; box-shadow: inset 0 0 0 1px #fff4; }
 .acct-chip .dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
-/* on a phone "Sign in / Create account" gets a line of its own; the short "Account" stays beside the name (2.1.8) */
-@media (max-width: 420px) { .acct-chip { flex-wrap: wrap; } .acct-chip .acct-who { flex: 1000 1 min(calc(100% - 20px), calc(150px * var(--fs))); } .acct-chip .btn { flex: 1 0 auto; } .acct-chip .btn.primary { flex: 1 1 100%; } }
+#menu .acct-chip:not(.guest) > .acct-who { flex-basis: min(calc(100% - 20px), calc(110px * var(--fs))); }
+@media (max-width: 560px), (min-height: 461px) { #menu .acct-chip.guest > .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); } } /* (not on a phone held sideways: there Play has to stay on the first screen) */
 /* ---- room between the things that stand under each other on a menu screen (owner, 2.1.8) ----
    Rows of tabs and of buttons, tables and boxes had no margin of their own. On a phone, where all of it is one column, the
    two rows of tabs, the table, Refresh and Play stood directly on each other. tests/layout.js measures it on every screen */
@@ -414,16 +418,27 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .wide > .body > .seg { display: flex; gap: 8px; }
 .online-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .online-board > p, .online-board > .scroll > p { margin: 0; }
-.board-head h3 { flex: 1; margin: 0; }
+.wide .acct > .seg { display: flex; }
+/* a board's heading with its tag, beside it or under it as the width allows, and Refresh at the right */
+.board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
+.board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; }
 .foot-row > p { flex: 1 1 260px; margin: 0; }
-.name-row > input { flex: 1 1 140px; min-width: 0; max-width: 320px; }
-.card .row + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */
+.name-row > input { flex: 99999 1 200px; min-width: 0; max-width: 320px; } /* (a name of 20 letters can be read whole) */
+.card .seg { gap: 8px 4px; }
+.card .row.small + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */
 table + p { margin-top: 12px; }
 details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
-@media (max-width: 560px) {
-  .board-head h3 { flex-basis: 100%; } .board-head .btn { margin-left: auto; } /* the heading, then its tag with Refresh at the right */
-  .foot-row > .btn { flex: 1 1 auto; } /* one button per line fills it: no ragged column */
-}
+@media (max-width: 560px) { .wide .row > .btn, .res-more > .btn { flex: 1 1 auto; } } /* buttons fill their lines: no ragged column */
+@media (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
+/* the row of boards that scrolls sideways fades out where more boards wait: at some widths the next one began exactly behind the
+   edge, and nothing showed that there was more (classes from SCREENS.tabStrip) */
+.tabstrip { scroll-padding: 0 20px; }
+/* (with room for the focus ring, which the scrolling row cut off at the top and the left) */
+@media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .wide > .body > .seg.tabstrip { max-width: none; padding: 5px; margin-top: -5px; margin-left: -5px; margin-right: -5px; } }
+.tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
@@ -449,8 +464,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .res-pbbox.new { box-shadow: inset 0 0 0 2px var(--accent); }
 .res-online { background: #0003; border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
-.res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; }
-.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; } /* one line, brought down to its tile by UI.fitLines ("+5,995,34 / 9" on a 402 px phone, 2.1.8) */
 .res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
@@ -458,6 +473,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
 @media (max-width: 700px) { .board-table .opt { display: none; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
 .board-table .bwrap { display: flex; flex-wrap: wrap; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; max-width: 100%; } .board-table .btag { flex: none; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .board-table { font-size: min(1em, calc(8.5vw - 10.4px)); } .board-table th { font-size: min(calc(12px * var(--fs)), .75em); } .board-table .btag { font-size: .8em; } } /* with large text the score was cut at the edge and "(not verified)" broken inside the words */
 /* room kept for the tag beside the name; where that would leave the name under eight characters the tag takes a second line and the name the whole first one */
 .board-table .bwrap.tg-you .bname { --tg: 5.5ch; } .board-table .bwrap.tg-run .bname { --tg: 12.5ch; }
 .board-table .bwrap[class*="tg-"] .bname { max-width: max(100% - var(--tg), min(100%, (8ch + var(--tg) - 100%) * 9999)); }

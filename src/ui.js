@@ -919,6 +919,7 @@ const SCREENS = {
     return SCREENS.live(box, () => {
       const key = JSON.stringify([Online.enabled(), Online.enabled() && Online.signedIn(), (Online.st && Online.st.name) || '', Online.enabled() && !!Online.uid()]); // Online.st is null when online play is off (pass CQ b-P4-7)
       if (key === shown) return; shown = key;
+      box.classList.toggle('guest', Online.enabled() && !Online.signedIn()); // (its longer text and button share a line only where both fit: style.css)
       if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
@@ -1020,7 +1021,14 @@ const SCREENS = {
   // (pass CS b-P4-8); wider screens wrap as before
   tabStrip(seg) {
     seg.classList.add('tabstrip');
-    requestAnimationFrame(() => { const on = seg.querySelector('.on'); if (on && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2); });
+    let w = 0;
+    const edge = () => { const more = seg.scrollWidth - seg.clientWidth; seg.classList.toggle('more-l', more > 2 && seg.scrollLeft > 2); seg.classList.toggle('more-r', more > 2 && seg.scrollLeft < more - 2); }; // fades out where more boards wait
+    const mid = () => { const on = seg.querySelector('.on'); w = seg.clientWidth; if (on && seg.scrollWidth > w) seg.scrollLeft = Math.max(0, on.offsetLeft - (w - on.offsetWidth) / 2); edge(); };
+    requestAnimationFrame(mid);
+    seg.addEventListener('scroll', edge, { passive: true });
+    // again when the phone is turned (only then: a browser bar that comes or goes must not undo the player's own scrolling)
+    const turned = () => { if (!seg.isConnected) window.removeEventListener('resize', turned); else if (seg.clientWidth !== w) mid(); };
+    window.addEventListener('resize', turned);
     return seg;
   },
   // one online board (top 50), with the player's own verified best
@@ -1038,7 +1046,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
-    box.append(el('div', { class: 'row board-head' }, el('h3', { text: Online.label(day) }), el('span', { class: 'tag online-tag', text: 'Online · verified' }), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
+    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(day) }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
     load(false);
     return box;
   },
@@ -1049,7 +1057,7 @@ const SCREENS = {
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
     return UI.wide('Online leaderboards',
-      el('p', { class: 'small muted', text: 'Worldwide boards. Every score here was verified by the server re-playing the run. Your own records on this device are under Records.' }),
+      el('p', { class: 'small muted online-intro', text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
@@ -1336,7 +1344,7 @@ const SCREENS = {
           el('button', { class: 'btn sm', onclick: () => load(true) }, 'Try again'));
         table.replaceChildren(); return;
       }
-      const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { text: v }), el('span', { text: k }));
+      const big = (v, k, cls) => el('div', { class: 'res-stat' + (cls ? ' ' + cls : '') }, el('b', { 'data-fit': '', text: v }), el('span', { text: k }));
       const st = [];
       if (S.mine && S.mine.verified) st.push(big(S.mine.rank ? '#' + fmtNum(S.mine.rank) : '—', 'Your global rank', 'hl'), big(fmtNum(S.mine.score), 'Your verified best'));
       else if (S.refused) st.push(big('—', 'This run was not verified, so it has no place here'));
@@ -1346,6 +1354,7 @@ const SCREENS = {
       else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
       else if (S.would === 1) st.push(big('1st', 'Would top this board'));
       stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
+      UI.fitLines(stand);
       // the top 10, then (when the player's place is further down) a gap and the rows around it
       const rows = S.top.slice();
       const inTop = S.near.some((r) => r.me) && S.near.filter((r) => r.me).every((r) => r.rank && r.rank <= 10);

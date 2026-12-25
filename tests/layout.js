@@ -199,8 +199,21 @@ function audit(o) {
         while ((k = ls.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
           const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
           if (tops.size > 1 && !hit.has(k[0]) && hit.size < 6) { hit.add(k[0]); probs.push(`word broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
+  // 6b3. no text runs under a button beside it, and a note is never squeezed to a column of single words (2.1.9, found by an
+  //      independent reviewer: the note of the Records and the guest line of the results, both only in the online version)
+  if (scope && !o.hud) {
+    const btns = [...scope.querySelectorAll('button, a.btn, select')].filter(shown).map((e) => [e, vis(e)]).filter((x) => x[1]), hit = new Set();
+    const w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode, p = t.parentElement; if (!p || !/\S/.test(t.data) || !shown(p) || p.closest('button, a.btn, select, textarea, .toast')) continue;
+      const c = vis(p); if (!c) continue; const rg = document.createRange(); rg.selectNodeContents(t); const rs = [...rg.getClientRects()].filter((r) => r.width > 0.5);
+      // (only what is seen of the text: a line scrolled out of its panel is not drawn)
+      for (const r of rs) for (const [e, b] of btns) { if (e.contains(p) || p.contains(e)) continue; const ox = Math.min(r.right, b.x1, c.x1) - Math.max(r.left, b.x0, c.x0), oy = Math.min(r.bottom, b.y1, c.y1) - Math.max(r.top, b.y0, c.y0);
+        const k = name(p) + ' × ' + name(e); if (ox > 2 && oy > 3 && !hit.has(k) && hit.size < 4) { hit.add(k); probs.push(`text runs under a button: ${k} (${Math.round(ox)}×${Math.round(oy)}px)`); } }
+      const words = t.data.trim().split(/\s+/), lines = new Set(rs.map((r) => Math.round(r.top))).size;
+      if (words.length >= 6 && lines > 4 && lines > words.length * 0.6 && !hit.has(p)) { hit.add(p); probs.push(`${lines} lines for ${words.length} words: ${name(p)} (${Math.round(p.getBoundingClientRect().width)}px wide)`); } }
+  }
   // 6c. a value stays inside its tile (Statistics, results, the menu's three figures)
-  if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
+  if (scope && !o.hud) for (const d of scope.querySelectorAll('.kv > div, .stat, .res-stat')) { const b = d.querySelector('b'); if (!b || !shown(b)) continue; const g = document.createRange(); g.selectNodeContents(b); const r = g.getBoundingClientRect(), D = d.getBoundingClientRect();
     if (r.right > D.right + 1 || r.left < D.left - 1) probs.push(`value "${b.textContent}" runs out of its tile by ${Math.max(r.right - D.right, D.left - r.left).toFixed(0)} px`); }
   // 6d. buttons that must be on the first screen, without scrolling
   if (o.first) for (const b of document.querySelectorAll(o.first)) { const r = b.getBoundingClientRect(); if (shown(b) && (r.bottom > innerHeight + 0.5 || r.top < -0.5)) probs.push(`${name(b)} is not on the first screen (${Math.round(r.top)}-${Math.round(r.bottom)} of ${innerHeight})`); }
@@ -222,6 +235,12 @@ function audit(o) {
       // two lists that scroll on their own: only what is seen of them can stand together
       if (a.s !== b.s) { const u = seen(a), w = seen(b); if (!u || !w || u.y1 < a.r.bottom - 1 || w.y0 > b.r.top + 1) continue; }
       const k = name(a.e) + ' / ' + name(b.e); if (!hit.has(k) && hit.size < 6) { hit.add(k); probs.push(`cramped: ${gap.toFixed(1)} px between ${k}`); } }
+  }
+  // 6f. a board shows its scores whole (with large text they were cut at the right edge of a small phone: "9,876,54"), and a row
+  //     of boards that goes on shows it: at some widths the next one began exactly behind the edge (2.1.9, independent review)
+  if (scope && !o.hud) {
+    for (const t of scope.querySelectorAll('.board-table')) { const b = t.parentElement; if (shown(t) && t.scrollWidth > b.clientWidth + 1) probs.push(`the board is cut at the side by ${t.scrollWidth - b.clientWidth} px`); }
+    for (const t of scope.querySelectorAll('.tabstrip')) { const more = t.scrollWidth - t.clientWidth, m = getComputedStyle(t).maskImage || getComputedStyle(t).webkitMaskImage; if (shown(t) && more > 2 && !/gradient/.test(m || '')) probs.push(`nothing shows that the row of boards goes on (${more} px more)`); }
   }
   // 7. every screen with more content than fits can scroll vertically
   if (root && !o.hud) {
@@ -423,7 +442,7 @@ function audit(o) {
   // the online screens (shown only with the online service on: the local mock here, not running, so boards say they are
   // unavailable): the menu's account line and buttons, the account screen, Online leaderboards, Settings → Online and the
   // results of a ranked run with its online side, on a phone (portrait, landscape, small) and a desktop
-  for (const [w, h, phone] of [[390, 844, 1], [844, 390, 1], [360, 640, 1], [1280, 720, 0]]) await extra(`online-${w}x${h}`, async () => {
+  for (const [w, h, phone] of [[390, 844, 1], [844, 390, 1], [360, 640, 1], [1280, 720, 0], [320, 568, 1], [430, 932, 1], [932, 430, 1]]) await extra(`online-${w}x${h}`, async () => {
     const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     try { if (phone) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } } catch (e) { /* older Chromium */ }
@@ -458,13 +477,31 @@ function audit(o) {
     probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => 'verified bests: ' + x));
     if (!(await page.evaluate(() => document.querySelectorAll('#ui .my-scores .kv > div').length > 5))) probs.push('the verified bests are not shown');
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
+    // a guest and a signed-in player at three text sizes: the Records with their button to the online boards, and the results
+    // with the guest's line, or the player's own long figures (2.1.9). The board's answer is set by hand
+    for (const fs of [1, 1.25, 1.5]) for (const guest of [true, false]) {
+      await page.evaluate(({ fs, guest }) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings();
+        Online.st.session = guest ? null : { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = guest ? '' : 'Tester'; Online.st.queue = []; Online.results = {};
+        const row = (rank, me) => ({ rank, name: me ? 'Tester' : 'Player ' + rank, score: 2234567 - rank, me });
+        Online.standing = async () => ({ mine: guest ? null : { verified: true, rank: 1234, score: 1234567 }, would: guest ? 1234 : 0, next: { gap: 123456, name: 'Somebody Else' }, top: Array.from({ length: 10 }, (_, i) => row(i + 1)), near: guest ? [] : [row(1233), row(1234, true), row(1235)] });
+        Main.autoPause = () => {}; UI.show('boards'); }, { fs, guest });
+      await page.waitForTimeout(120); await fades(page);
+      const at = `text ${fs * 100} %, ${guest ? 'guest' : 'signed in'}: `;
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + 'Records: ' + x));
+      await page.evaluate(() => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash'); });
+      await page.waitForFunction(() => document.querySelectorAll('#ui .res-stat').length > 1, null, { timeout: 10000 }); await page.waitForTimeout(80); await fades(page);
+      probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + 'results: ' + x));
+      const who = await page.evaluate(() => { const b = document.querySelector('#ui .res-online .acct-chip .acct-who b'); return b ? [b.textContent, b.scrollWidth <= b.clientWidth + 1] : null; });
+      if (!who || !who[1]) probs.push(at + 'the account line is cut: ' + JSON.stringify(who));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-res-${fs * 100}-${guest ? 'guest' : 'in'}.png`), fullPage: false });
+    }
     await ctx.close();
     return probs;
   });
   // the same screens with the boards answering, as a guest and signed in: the size of the owner's in-app browser (402x671, the
   // picture that came with "This is too cramped", 2.1.8), a small phone, a phone held sideways and a desktop, at 100 % and
   // 150 % text. The answers are set by hand; nothing is sent
-  for (const [w, h, phone] of [[402, 671, 1], [320, 568, 1], [844, 390, 1], [1280, 720, 0]]) await extra(`boards-${w}x${h}`, async () => {
+  for (const [w, h, phone] of [[402, 671, 1], [320, 568, 1], [844, 390, 1], [1280, 720, 0], [430, 932, 1], [360, 640, 1]]) await extra(`boards-${w}x${h}`, async () => {
     const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } }), page = await ctx.newPage(), probs = [];
     await page.goto('file://' + FILE + '?online=local');
     await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
@@ -482,6 +519,8 @@ function audit(o) {
       const at = `${label}, ${guest ? 'guest' : 'signed in'}, text ${fs * 100} %: `;
       if (!(await page.evaluate((q) => !!document.querySelector('#ui ' + q), want))) probs.push(at + 'missing ' + want);
       probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => at + x));
+      // a name of 20 letters can be read whole in its field
+      const cut = await page.evaluate(() => { const i = document.querySelector('#ui .name-row input'); if (!i) return 0; const v = i.value; i.value = 'Prismatic_Descent-20'; const d = i.scrollWidth - i.clientWidth; i.value = v; return d; }); if (cut > 1) probs.push(at + `a name of 20 letters is cut by ${cut} px in its field`);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `boards-${w}x${h}-${label.replace(/ /g, '-')}-${guest ? 'guest' : 'in'}-${fs * 100}.png`) });
     }
     await ctx.close(); return probs;

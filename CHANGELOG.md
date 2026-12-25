@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.1.9] — 2026-12-25 — Room on large phones and with large text
+
+Two independent reviewers looked at 2.1.8 on phones, tablets and computers. The screen from the owner's picture was clear; these are the places where text or numbers were still squeezed. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).
+
+### Fixed: text squeezed beside a button (also in 2.1.7 and earlier)
+- **Guests on large phones** (421 to 560 px wide, for example 430 and 440): "Playing as a guest" shared its line with "Sign in / Create account" and was squeezed to a narrow column, 7 lines on the results at the normal text size; at 150 % text it was one word per line and ran under the button. The button goes under the text now wherever both do not fit.
+- **Results:** a seven-digit number under Online ranking was broken over two lines ("+5,995,34 / 9" on a 402 px phone). It stays on one line and is brought down to its tile.
+- **Boards with large text on small phones:** the score column was cut at the right edge on a 320 px phone at 150 % text ("9,876,54"), and "(not verified)" was broken inside the words. Scores are whole.
+
+### Changed: Online leaderboards and the other phone screens
+- The row of boards fades out at the side where more boards wait. At some widths the next one began exactly behind the edge, and nothing showed that there was more. It is centred on the chosen board again after the phone is turned.
+- The heading, its "Online · verified" tag and Refresh share one line where there is room. In 2.1.8 Refresh always had a line of its own on phones, and long headings broke in narrow windows.
+- The introduction is shorter. On a phone held sideways it is left out, so that the heading of the board is on the first screen.
+- Buttons that share a row fill it on phones (Settings › Data, Account, results): no ragged edge.
+- The field for the display name shows a name of 20 letters whole (2.1.8 had made it narrower).
+- **Game modes:** the text of a card is close to its title again; 2.1.8 had moved it down on every card, and on a 1280×720 screen the second row of Play buttons was cut by 3 to 5 px.
+- The ring around a button chosen with the keyboard is whole in the row of boards, at the right edge, and at the end of a screen that scrolls.
+
+### Tests
+- `tests/layout.js`: no text under a button and no note squeezed to single words, on every screen; boards whole at the side; a row of boards that goes on shows it; a name of 20 letters whole in its field; the numbers of the results in their tiles. New sizes for the online screens: 430×932, 360×640, 320×568 and 932×430, with Records and results as a guest and signed in at 100, 125 and 150 % text. Twelve of the thirteen online views fail on 2.1.8 (not the computer one with the boards answering).
+- Phones are emulated; how it looks on a real phone is for the owner to see.
+
 ## [2.1.8] — 2026-12-24 — Room on the phone screens
 
 Owner, with a picture of Online leaderboards from the real iPhone: "This is too cramped." Rows of tabs, rows of buttons, tables and boxes had no margin of their own. On a phone, where all of it stands in one column, they stood directly on each other. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).
@@ -19,7 +41,7 @@ Owner, with a picture of Online leaderboards from the real iPhone: "This is too 
 - **Game modes:** the text of the Daily and Weekly cards stood 1 px under their tags. **Results:** 8 px between the rows of small buttons (6 before). **Customisation:** "Clear" stood on the favourite colours, and the last buttons on the slider under them. **How to play** on a computer: the line under the table of keys.
 - **Main menu on phones held sideways:** the Ranked / Unranked switch touched the Daily card at 150 % text (4 px under a notch at 100 %); it keeps 8 px at every text size.
 - On phones held sideways the distances are a little smaller (10 to 14 px), as there is little height.
-- The ring around a button chosen with the keyboard was cut off at the left edge of these screens.
+- The ring around a button chosen with the keyboard was cut off at the left edge of these screens (the row of boards that scrolls sideways still cut it: fixed in 2.1.9).
 
 ### Tests
 - `tests/layout.js` 994 checks in each of two fonts. New on every screen: what stands under each other keeps its distance (8 px between two controls or boxes, 4 px between a text and a control; 3.5 px inside one group such as the menu's list). New: the online screens with the boards answering, as a guest and signed in, at the size of the owner's in-app browser (402×671), a small phone, a phone held sideways and a desktop, at 100 % and 150 % text. All eight online views fail on 2.1.7.
