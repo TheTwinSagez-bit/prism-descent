@@ -290,8 +290,8 @@ const UI = {
     });
   },
   // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
-  picture(url, load) {
-    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } };
+  picture(url, load, closed) {
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
       el('div', { class: 'panel dialog' }, el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg' }), el('img', { class: 'keep', src: url, alt: 'Your picture' }),
         el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: load }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));

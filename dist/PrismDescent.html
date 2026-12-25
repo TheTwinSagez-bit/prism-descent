@@ -7167,8 +7167,8 @@ const UI = {
     });
   },
   // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
-  picture(url, load) {
-    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } };
+  picture(url, load, closed) {
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
       el('div', { class: 'panel dialog' }, el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg' }), el('img', { class: 'keep', src: url, alt: 'Your picture' }),
         el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: load }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));
@@ -9823,7 +9823,7 @@ const Main = {
     if (!share || !Input.isTouch()) return load();
     // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a
     // folder, and in an app's own browser, which may have no such sheet either, nowhere: there the picture is shown, to be held
-    const hold = () => { if (UI.current !== 'photo') return load(); Progress.stat('screenshots'); UI.picture(url, () => downloadDataURL(name, url)); };
+    const hold = () => { if (UI.current !== 'photo') return load(); UI.picture(url, () => downloadDataURL(name, url), () => Progress.stat('screenshots')); }; // (counted when it is closed: the notice of an achievement would lie over it)
     try {
       const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const files = [new File([u8], name, { type: 'image/png' })];

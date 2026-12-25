@@ -333,7 +333,7 @@ function audit(o) {
     await check('hud', null, { hud: true });
     await check('pause', () => Main.pause());
     await check('photo', () => UI.show('photo'));
-    await check('photo-picture', async () => { UI.show('photo'); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; UI.picture(c.toDataURL('image/png'), () => {}); await document.querySelector('.dialog .keep').decode(); });
+    await check('photo-picture', async () => { UI.show('photo'); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; UI.picture(c.toDataURL('image/png'), () => {}, () => {}); await document.querySelector('.dialog .keep').decode(); });
     await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
     // practice with checkpoints adds a button to pause and results; the confirmation dialog
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
