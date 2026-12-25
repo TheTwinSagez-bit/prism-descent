@@ -368,8 +368,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 480px), (max-width: 600px) and (max-height: 460px) { #replay .photo-bar { gap: 8px 6px; padding-left: 10px; padding-right: 10px; } #replay .photo-bar .btn { padding-left: 10px; padding-right: 10px; } }
 .replay-line { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 999px; background: #0009; color: #fff; } .replay-line input { flex: 1; min-width: 60px; } .replay-time { font-size: calc(13px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* "Camera behind" comes where the hint was. Held sideways that is where the sphere is: there both stand at the right */
-.replay-view { position: relative; margin-bottom: 12px; background: #0009; } #replay .photo-hint.off { position: absolute; }
-@media (max-height: 460px) { .replay-view, #replay .photo-hint { align-self: flex-end; margin-right: max(16px, env(safe-area-inset-right)); } }
+.replay-view { position: relative; margin-bottom: 12px; background: #0009; color: #fff; } #replay .photo-hint.off { position: absolute; }
+@media (max-height: 460px) { .replay-view, #replay .photo-hint { align-self: flex-end; margin-right: max(16px, env(safe-area-inset-right)); }
+  .replay .hud-score { left: max(16px, env(safe-area-inset-left)); transform: scale(var(--hs)); transform-origin: top left; text-align: left; } .replay .hud-score .sub { margin: 0; } } /* (and the score at the left, where the wallet was: with a large score display its second line lay on the sphere) */
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */

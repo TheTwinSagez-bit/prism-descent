@@ -205,7 +205,7 @@ const Main = {
     $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
     // a live run follows Restore defaults / Import too (the Controls toggles already update it)
-    if (Main.run) { if (!Main.run.P.forceNoJump) Main.run.P.jump = S.controls.manualJump !== false; Main.run.P.fastFall = S.controls.fastFall !== false; }
+    if (Main.run && !Main.run.over) { /* (not the one of a replay: it has the switches it was played with) */ if (!Main.run.P.forceNoJump) Main.run.P.jump = S.controls.manualJump !== false; Main.run.P.fastFall = S.controls.fastFall !== false; }
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
   },
@@ -782,7 +782,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo'))) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X), and photo mode with it; the studio opened from it keeps cycling (pass Y)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo')) && !Replay.held()) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X), and photo mode with it; the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     if (Replay.on) Replay.seek();
     const run = Main.run, held = Main.state === 'paused' || Replay.held(); // held: time stands still
@@ -986,13 +986,17 @@ const Replay = {
     if (!Replay.can(run) || Main.graphicsLost()) return;
     let n = 0; for (const e of run.rec.inputs) if (e[0] !== '*' && e !== '!') n++; // (settings and revives are no steps)
     Render.saveCam(run.st);
-    Replay.on = { of: run, sum, I: run.rec.inputs, n, track: Object.assign({}, Track), dead: Main.deadClock, touchCam: Render.touchCam, camK: Render.camK, speed: 1, still: false, drag: false, cam: false, to: null, at: 0, cost: 0, lock: null, ui: null };
+    Replay.on = { of: run, sum, I: run.rec.inputs, n, track: Object.assign({}, Track), dead: Main.deadClock, touchCam: Render.touchCam, camK: Render.camK, speed: 1, still: false, drag: false, cam: false, chase: null, anew: false, to: null, at: 0, cost: 0, wake: false, lock: null, ui: null };
     Main.state = 'replay'; Replay.start(); UI.hud(true); UI.show('replay'); Replay.awake();
   },
-  // nobody touches the phone while a replay plays: its screen must not go dark (a browser that does not know this, or does not allow it here: as before)
-  async awake() {
-    const W = Replay.on; if (!W || !navigator.wakeLock || document.hidden) return;
-    try { const l = await navigator.wakeLock.request('screen'); if (Replay.on === W && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else l.release(); } catch (e) { /* not allowed here */ }
+  // nobody touches the phone while a replay plays: its screen must not go dark (a browser that does not know this, or does not
+  // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
+  awake() {
+    const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
+    if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then((l) => {
+      if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
+    }).catch(() => { /* not allowed here */ });
   },
   close() {
     const W = Replay.on, gen = Track.gen; if (!W) return;
@@ -1002,6 +1006,10 @@ const Replay = {
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
   leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
+  // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
+  turn() { const W = Replay.on; if (W.cam) return; W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
+  behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
+  runCam() { const A = Replay.on.chase; if (A) { Render.camPos.set(A.pos); Render.camLook.set(A.look); Render.fadeA = A.fadeA; } else Main._snap = true; },
   toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
   start() { // at its first step
     const W = Replay.on, o = W.of, run = createRun(o.mode, Save.data.settings, o.dailyKey || o.weekKey ? null : o.seed, { unranked: o.unranked, day: o.dailyKey, week: o.weekKey });
@@ -1016,14 +1024,14 @@ const Replay = {
     const W = Replay.on, run = W.run, st = run.st; let e;
     for (; (e = W.I[W.i]) !== undefined; W.i++) {
       if (e[0] === '*') { const f = e.charCodeAt(2) - 0x30; W.opts.sens = (e.charCodeAt(1) - 0x30) / 20; if (!run.P.forceNoJump) run.P.jump = !!(f & 1); run.P.fastFall = !!(f & 2); }
-      else if (e === '!') { RunSim.revive(run); Render.resetTrail(); }
+      else if (e === '!') { RunSim.revive(run); Render.resetTrail(); W.anew = true; }
       else break;
     }
     if (e === undefined || !st.alive) return false;
     const n = e.charCodeAt(0) - 0x30, f = Math.floor(n / 41); W.i++; W.k++;
     if (f & 1) Physics.requestJump(st); st.drop = !!(f & 2);
     Main.ev.length = Main.fxq.length = 0;
-    RunSim.step(run, ((n % 41) - 20) / 20, W.opts, Main.ev, Main.fxq);
+    RunSim.step(run, ((n % 41) - 20) / 20, W.opts, Main.ev, Main.fxq); RunSim.clock(run); // (here, as the leaderboard does: a sphere that falls goes on, its distance and score do not)
     if (!quiet) for (const it of Main.fxq) Main.present(run, it);
     else if (!st.alive && st.cause !== 'fall' && st.hitObs) st.hitObs.broken = true; // (as Main.die does)
     Main.fxq.length = 0;
@@ -1034,23 +1042,28 @@ const Replay = {
   seek() {
     const W = Replay.on; if (W.to == null) return;
     const t0 = performance.now(), k = clamp(Math.round(W.to), 0, W.n); if (W.drag && k < W.k && W.cost * k / W.n > 60 && t0 - W.at < 180) return;
-    const from = k < W.k ? 0 : W.k; W.to = null;
-    if (k < W.k) Replay.start();
-    // quietly, but the trail of the last second is laid: a sphere that is held there would have none
-    const lay = k - 96, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
+    const back = k < W.k, from = back ? 0 : W.k; W.to = null;
+    if (back) Replay.start();
+    // quietly, but the trail of the last second is laid, and the camera goes the way of the last two: a sphere that is held there
+    // would have no trail, and the camera would stand as near as behind one that rests
+    const lay = k - 96, way = k - 240, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
+    let due = 0, snap = back || W.k < way; if (!snap && W.cam) Replay.runCam();
     while (W.k < k && Replay.step(true)) {
       const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - Render.BEHIND, st.lastSafe.s - 2 * ROW));
       if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
+      if (W.anew) { W.anew = false; snap = true; due = 1; } if (W.k > way && (++due === 2 || W.k === k || !st.alive)) { Render.chase(st, due * SIM_DT, snap); snap = false; due = 0; } // (two steps are a picture)
     }
+    if (snap) Render.chase(W.run.st, 0, true);
+    if (W.cam) W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false };
     if (k - from > 600) W.cost = (performance.now() - t0) * W.n / (k - from); // ms for the whole run
-    W.end = W.k >= W.n; Replay.fresh(true);
+    W.end = W.k >= W.n; Replay.fresh(true); Main._snap = W.cam; Render.drawDist = Render.viewDist(W.run.st.vs);
   },
   tick(dt, view) {
-    const W = Replay.on, run = W.run, st = run.st, held = Replay.held(); view.dt = held ? 0 : dt * W.speed; if (W.cam) view.camDt = dt; // the camera turns at its own pace, also while time stands still
+    const W = Replay.on, run = W.run, st = run.st, held = Replay.held(); view.dt = held ? 0 : dt * W.speed; if (W.cam) { view.camDt = dt; view.chase = W.chase; } // the camera turns at its own pace, also while time stands still
     if (held) { /* nothing moves */ } else if (W.end) Main.afterRun(st, view.dt);
     else if (!st.alive) {
       if (Main.crashing(st, view.dt, view)) {
-        if (W.I[W.i] === '!') { Replay.step(); Replay.fresh(); Main._snap = false; view.snap = true; view.dead = view.hideBall = view.showDead = false; UI.pop('Revived', true); Sound.play('recover'); }
+        if (W.I[W.i] === '!') { Replay.step(); Replay.fresh(); Main._snap = W.anew = false; view.snap = true; if (W.chase) W.chase.snap = true; view.dead = view.hideBall = view.showDead = false; UI.pop('Revived', true); Sound.play('recover'); }
         else W.end = true;
       }
     } else {
@@ -1059,9 +1072,8 @@ const Replay = {
       view.followDt = used; // the camera goes as far as the sphere did
     }
     if (!st.alive && (held || W.end)) { view.dead = !view.snap; view.showDead = st.cause === 'fall'; view.hideBall = !view.showDead; } // (snap: behind the place of the crash)
-    RunSim.clock(run);
     Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40 + Render.midAhead()); Track.trim(Math.min(st.s - Render.BEHIND, st.lastSafe.s - 2 * ROW));
-    if (W.ui) W.ui();
+    Replay.awake(); if (W.ui) W.ui();
   },
 };
 

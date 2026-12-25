@@ -106,7 +106,7 @@ const Input = {
     const edge = (i) => btn(i) && !prev[i];
     const playing = (typeof Main !== 'undefined') && Main.playing();
     if (edge(0)) { if (!playing && (typeof UI !== 'undefined') && UI.padActivate()) { /* clicked focused control */ } else Input.onAction && Input.onAction('start'); }
-    if (edge(9)) Input.onAction && Input.onAction('pause');
+    if (edge(9)) Input.onAction && Input.onAction('pause', { code: 'Start' }); // (holds a replay as P does; B leaves it)
     if (edge(1)) Input.onAction && Input.onAction('pause');
     if (edge(3)) Input.onAction && Input.onAction('restart');
     if (playing && edge(12)) Input.onAction && Input.onAction('jump');

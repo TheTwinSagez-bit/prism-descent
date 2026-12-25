@@ -911,3 +911,23 @@ The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 p
 | P4 | Practice on the smallest phones held sideways: "Restart from checkpoint" takes the room of two buttons, which can add a row | 568x320 without a Fullscreen button (iPhone): 28 px to scroll, every button in view (2.1.11: 228 px) |
 | P4 | With 150 % text "Restart from checkpoint" stands on two lines on computers and tablets | the menu has two columns there now and need not be scrolled |
 | P4 | Photo mode opened deep in a fall beside a tight curve, and the camera dragged about wildly: it can move more than 5 m in one frame | 3 of 5,268 simulated drives |
+
+## From the review of 2.3.0 (2026-12-25)
+
+One reviewer, on the first candidate (`50b9579`, not published). No P0 or P1: in 48 runs with uneven frames, revives and changed settings the replay was the run at every step, at 576 places the slider was moved to as well, and nothing was booked or sent. All ten findings were fixed before the release, each with a test in `tests/browser.js` that fails when the fault is put back:
+
+| Severity | What was wrong in the candidate | Now |
+|---|---|---|
+| P2 | After a fall the replay ended with more score, distance and time than the results: its clock ran on with the falling sphere | it stops where the clock of the run stopped |
+| P3 | Settings applied again during a replay (another tab saves, Automatic quality takes a step) wrote today's Manual jump and Fast fall switches into it: it became another run, with another end | it keeps the switches of its recording |
+| P3 | The slider stopped up to 11 steps (0.09 s) before the end of most runs | reaches the last step |
+| P3 | "Camera behind" was hard to read in 10 of the 50 themes | white on dark in all of them |
+| P3 | After the slider the camera stood 7 m behind the sphere, where the run had 10 to 14 m at speed | where it stood in the run (measured: within 1 cm) |
+| P3 | The same after "Camera behind" in a held replay | the same |
+| P3 | The phone's screen was kept on also while the replay was held and after its end | only while it plays |
+| P4 | Held, it went on being drawn in the themes that change their colours | at rest |
+| P4 | Start on a gamepad left the replay | holds it and lets it go on, as P does; B leaves |
+| P4 | 150 % text and score display on the smallest phones held sideways (568x320): the line under the score lay on the sphere | on low screens the score of a replay stands at the top left |
+| Tests | Seven more faults, put into the candidate on purpose, passed: the recorded switches not read; the camera not placed anew after a revive; sparks, pop-ups and the obstacle that was hit left as they were after the slider; a replay opened while the graphics are lost; its screen built anew when another tab saves. And the numbers at the end of a replay were not compared with the results | each fails a test |
+
+Left as it is (P4): "Camera behind" is 36 px high on computers with a mouse, as the other small buttons there (44 px on touchscreens). Not checked on a real phone: TESTING.md, "Not covered by automation".

@@ -1326,36 +1326,11 @@ const Render = {
     const g = Render.gfx || GFX_PRESETS.medium;
     const tw = time % 3600; // keep shader time small: mediump GPUs lose precision after ~30 min
     Render.U.time.value = tw; Render.SKU.time.value = tw; Render.starU.time.value = tw; Render.U.mvScroll.value = g.reducedMotion ? 0 : 1;
+    Render._pose(st, view, dt);
     // sphere position
-    const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b;
+    const p = Render._p, b = Render._b;
     const bx = p[0], by = p[1], bz = p[2];
-    const fx = b[0], fy = b[1], fz = b[2], ux = b[6], uy = b[7], uz = b[8], rx = b[3], ry = b[4], rz = b[5];
-    // tunnels: lower the camera under roofs, see through roof / wall pieces between camera and sphere
-    {
-      const hb = st.h + 2 * PHYS.R - 0.1, cb = Track.ceiling(st.s, st.x, hb);
-      const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
-      const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
-      // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
-      // (photo mode's camera stands anywhere: _photoCam)
-      const ph = Render.camMode === 'photo', fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
-      if (view.snap) { Render.camUp = upT; if (!ph) Render.fadeA = fT; }
-      Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
-      if (!ph) { Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8)); Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5; }
-      if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
-    }
-    // touch steering: partial sideways follow, eased; under a roof the camera stays inside the sphere's tube (pass BI)
-    {
-      const kT = Render.camMode === 'showcase' ? 1 : Render.camKT();
-      Render.camK = view.snap ? kT : Render.camK + (kT - Render.camK) * (1 - Math.exp(-dt * 2.5));
-      Render._tube = null;
-      const r = Track.rowAt(st.s);
-      if (kT < 1 && r && r.tubes && Track.ceiling(st.s, st.x, st.h + 2 * PHYS.R - 0.1) < Infinity) {
-        const tb = r.tubes.find((t) => st.x >= t[0] && st.x <= t[1]);
-        if (tb && tb[1] - tb[0] > 1) { const B = Render._tubeB || (Render._tubeB = [0, 0]); B[0] = tb[0] + 0.45; B[1] = tb[1] - 0.45; Render._tube = B; }
-      }
-    }
-    // camera
-    Render._camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz);
+    const rx = b[3], ry = b[4], rz = b[5];
     Render._frameView();
     Render._rebase(Render.camPos[0], Render.camPos[1], Render.camPos[2]);
     const O = Render.origin;
@@ -1531,6 +1506,44 @@ const Render = {
     }
     return false;
   },
+  // where the camera is and looks to, one frame further (frame draws it). view.chase: a replay with the player's camera has the
+  // one of the run go along unseen, to be where it was in the run when it is wanted again (2.3.0)
+  _pose(st, view, dt) {
+    const ph = Render.camMode === 'photo', A = ph && view.chase || null, F = ph ? A : Render, snap = A ? A.snap : view.snap; // (F: whose view through a tunnel this is)
+    const p = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), b = Render._b, at = [p[0], p[1], p[2], b[0], b[1], b[2], b[6], b[7], b[8]];
+    // tunnels: lower the camera under roofs, see through roof / wall pieces between camera and sphere
+    {
+      const hb = st.h + 2 * PHYS.R - 0.1, cb = Track.ceiling(st.s, st.x, hb);
+      const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
+      const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
+      // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
+      // (photo mode's camera stands anywhere: _photoCam)
+      const fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
+      if (snap) { Render.camUp = upT; if (F) F.fadeA = fT; }
+      Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
+      if (F) F.fadeA += (fT - F.fadeA) * (1 - Math.exp(-dt * 8)); if (!ph) { Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5; }
+      if (st.grounded || snap) Render.lookH += (st.h - Render.lookH) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+    }
+    // touch steering: partial sideways follow, eased; under a roof the camera stays inside the sphere's tube (pass BI)
+    {
+      const kT = Render.camMode === 'showcase' ? 1 : Render.camKT();
+      Render.camK = snap ? kT : Render.camK + (kT - Render.camK) * (1 - Math.exp(-dt * 2.5));
+      Render._tube = null;
+      const r = Track.rowAt(st.s);
+      if (kT < 1 && r && r.tubes && Track.ceiling(st.s, st.x, st.h + 2 * PHYS.R - 0.1) < Infinity) {
+        const tb = r.tubes.find((t) => st.x >= t[0] && st.x <= t[1]);
+        if (tb && tb[1] - tb[0] > 1) { const B = Render._tubeB || (Render._tubeB = [0, 0]); B[0] = tb[0] + 0.45; B[1] = tb[1] - 0.45; Render._tube = B; }
+      }
+    }
+    Render._camera(st, view, ...at);
+    if (A) {
+      const C = Render.camPos, L = Render.camLook; Render.camPos = A.pos; Render.camLook = A.look; Render.camMode = 'follow';
+      Render._camera(st, { dt, followDt: view.followDt, dead: view.dead, snap }, ...at); A.snap = false;
+      Render.camPos = C; Render.camLook = L; Render.camMode = 'photo';
+    }
+  },
+  // the camera of a run goes on for used seconds without a picture: on the way to another place of a replay
+  chase(st, used, snap) { const m = Render.camMode; Render.camMode = 'follow'; Render._pose(st, { dt: 2 * SIM_DT, followDt: used, snap }, 2 * SIM_DT); Render.camMode = m; },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.camDt != null ? view.camDt : view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH); photo mode and a held replay move nothing else
     let tx, ty, tz, lx, ly, lz;

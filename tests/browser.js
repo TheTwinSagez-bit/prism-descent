@@ -5240,27 +5240,32 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
-      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; window.__sent = 0; const f = Online.submit; Online.submit = (...a) => { __sent++; return f.apply(Online, a); }; window.__draw = Render._render; Render._render = () => {}; window.__loop = Main.loop; Main.loop = () => {}; window.__buzz = 0; Haptics.ok = true; Save.data.settings.controls.haptics = 'on'; navigator.vibrate = () => { __buzz++; return true; }; if (window.__canOffer) Main.canOffer = window.__canOffer; if (window.__offerRevive) Main.offerRevive = window.__offerRevive; });
-      for (const [mode, unranked, revives] of [['classic', true, 2], ['classic', false, 1], ['hardcore', false, 0], ['timetrial', false, 1], ['daily', false, 0], ['weekly', false, 0], ['rooftop', true, 1], ['nojump', false, 0], ['precision', false, 0]]) {
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; window.__sent = 0; const f = Online.submit; Online.submit = (...a) => { __sent++; return f.apply(Online, a); }; window.__draw = Render._render; Render._render = () => {}; window.__loop = Main.loop; Main.loop = () => {}; window.__buzz = 0; window.__drop = null; Haptics.ok = true; Save.data.settings.controls.haptics = 'on'; navigator.vibrate = () => { __buzz++; return true; }; if (window.__canOffer) Main.canOffer = window.__canOffer; if (window.__offerRevive) Main.offerRevive = window.__offerRevive; });
+      const ends = []; for (const [mode, unranked, revives] of [['classic', true, 2], ['classic', false, 1], ['hardcore', false, 0], ['timetrial', false, 1], ['daily', false, 0], ['weekly', false, 0], ['rooftop', true, 1], ['nojump', false, 0], ['precision', false, 0]]) {
         const o = await p.evaluate(async ([mode, unranked, revives]) => {
           const S = Save.data.settings; S.unranked = unranked; Save.data.wallet.shards = 5000; Main.startRun(mode, { instant: true, seed: mode === 'daily' || mode === 'weekly' ? undefined : 'FILM-' + mode }); let left = revives, die = 500, atEnd = null;
           const val = (r) => [r.st.s, r.st.x, r.st.h, r.st.vs, r.st.t, r.time, r.dist, r.bonus, Scoring.score(r), r.shards, r.nearMisses, r.perfects, r.landings, r.hops, r.hurdles, r.revives, r.roofDist, r.bestCombo, r.maxAir, r.st.maxSpeed, r.st.cause, r.st.alive].join();
           for (let n = 0; Main.state !== 'over' && n < 9000; n++) {
             if (Main.state === 'playing') { Main.autopilot = --die > 0 ? 'roof' : false; if (n % 97 === 0) { Physics.requestJump(Main.run.st); Main.run.rec.jump = true; } if (n === 200) S.controls.sensitivity = 1.35; }
+            if (n === 0) { __drop = Input.drop; Input.drop = () => true; } // (from the moment on that nobody steers)
             // (what the run was at its crash: a sphere that fell goes on falling meanwhile)
             if (Main.state === 'dying') { if (!atEnd) atEnd = val(Main.run); } else if (Main.state === 'playing') atEnd = null;
             if (Main.state === 'revive') { if (left-- > 0) { await Main.revive('shards'); die = 400; Main.state = 'playing'; UI.show(null); } else Main.declineRevive(); } else Main.update(1 / 60);
           }
-          Main.autopilot = false; S.controls.sensitivity = 1; const run = Main.run, sum = Main.lastSummary, rows = Track.rows, st = run.st, inputs = run.rec.inputs.length, sent = __sent; if (Main.state !== 'over') return [mode, 'did not end'];
-          const buzz = __buzz; Main.update(1 / 60); const save = JSON.stringify(Save.data), cam = [...Render.camPos]; Replay.open(run, sum); const W = Replay.on; W.speed = 4; let last = null, n = 0;
-          while (!W.end && n++ < 9000) { const a = W.run.st.alive; Main.update(1 / 60); if (a && !W.run.st.alive) last = val(W.run); }
-          const shown = W.run.st.alive ? val(W.run) : last, ended = W.end; W.to = 0; Main.update(0.0001); const zero = [W.k, W.run.time]; W.to = W.n; Main.update(0.0001); const quiet = val(W.run); W.to = Math.floor(W.n / 2); Main.update(0.0001); const half = val(W.run); W.to = W.n; Main.update(0.0001); W.to = Math.floor(W.n / 2); Main.update(0.0001); const again = val(W.run);
-          const over = W.run.over && !W.run.rec && Main.state === 'replay'; UI.back(); const back = [Main.state, UI.current, Main.run === run, Track.rows === rows, run.st === st, run.rec.inputs.length === inputs, !Replay.on].join(), kept = JSON.stringify(Save.data) === save && __sent === sent && __buzz === buzz; Main.update(1 / 60);
+          Main.autopilot = false; Input.drop = __drop; S.controls.sensitivity = 1; const run = Main.run, sum = Main.lastSummary, rows = Track.rows, st = run.st, inputs = run.rec.inputs.length, sent = __sent; if (Main.state !== 'over') return [mode, 'did not end'];
+          // today's switches are not those of the run, also when the settings are applied again meanwhile (another tab, the automatic quality)
+          S.controls.manualJump = S.controls.fastFall = false; Main.applySettings();
+          const buzz = __buzz; Main.update(1 / 60); const save = JSON.stringify(Save.data), cam = [...Render.camPos]; Replay.open(run, sum); const W = Replay.on; W.speed = 4; let last = null, n = 0, rv = 0, far = 0; const dist = () => { const st = W.run.st, q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]); return Math.hypot(...q.map((v, i) => v - Render.camPos[i])); };
+          while (!W.end && n++ < 9000) { const a = W.run.st.alive; if (n === 60) Main.applySettings(); Main.update(1 / 60); if (a && !W.run.st.alive) last = val(W.run); if (W.run.revives > rv) { rv = W.run.revives; far = Math.max(far, dist()); } }
+          Main.update(1 / 60); const sums = (r) => [r.time, r.dist, Scoring.score(r)].join(), end = sums(W.run) === sums(run) && Number(document.querySelector('#hud .sc').textContent.replace(/\D/g, '')) === Scoring.score(run);
+          const shown = W.run.st.alive ? val(W.run) : last, ended = W.end; W.to = 0; Main.update(0.0001); const zero = [W.k, W.run.time]; W.to = W.n; Main.update(0.0001); const quiet = val(W.run), hit = W.run.st.hitObs, broken = !hit || !!hit.broken; W.to = Math.floor(W.n / 2); Main.update(0.0001); const half = val(W.run); W.to = W.n; Main.update(0.0001); W.to = Math.floor(W.n / 2); Main.update(0.0001); const again = val(W.run);
+          const over = W.run.over && !W.run.rec && Main.state === 'replay'; UI.back(); const back = [Main.state, UI.current, Main.run === run, Track.rows === rows, run.st === st, run.rec.inputs.length === inputs, !Replay.on].join(), kept = JSON.stringify(Save.data) === save && __sent === sent && __buzz === buzz; S.controls.manualJump = S.controls.fastFall = true; Main.applySettings(); Main.update(1 / 60);
           const d = Math.max(...cam.map((v, i) => Math.abs(v - Render.camPos[i]))), live = atEnd || val(run);
-          return [mode, unranked, run.revives, +run.time.toFixed(1), { shown: shown === live, quiet: quiet === live, half: half === again && half !== live, zero: zero.join() === '0,0', ended, over, back: back === 'over,results,true,true,true,true,true', kept, cam: d < 1e-6 }, [live, shown, quiet, back, d]];
+          return [mode, unranked, run.revives, +run.time.toFixed(1), { shown: shown === live, quiet: quiet === live, half: half === again && half !== live, zero: zero.join() === '0,0', ended, end, over, back: back === 'over,results,true,true,true,true,true', kept, cam: d < 1e-6, behind: far < 9, broken }, [live, shown, quiet, back, d, far], run.st.cause, !!hit];
         }, [mode, unranked, revives]);
-        ok(o[4] && Object.values(o[4]).every(Boolean) && o[2] === revives, JSON.stringify(o));
+        ok(o[4] && Object.values(o[4]).every(Boolean) && o[2] === revives, JSON.stringify(o)); ends.push(o[6] === 'fall' ? 'fall' : o[7] ? 'hit' : 'other');
       }
+      ok(['fall', 'hit'].every((x) => ends.filter((y) => y === x).length > 1), 'the runs end by falls and by crashes: ' + ends);
       // only where there is a recording: zen, practice and custom runs have none
       const none = await p.evaluate(() => ['zen', 'practice', 'custom'].map((mode) => { Main.quitToMenu(); Main.startRun(mode, { instant: true, skipTutorial: true, seed: 'N-1' }); for (let i = 0; i < 200; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('quit'); return [Main.state, UI.current, !!document.querySelector('#res-replay'), Replay.can(run)].join(); }));
       ok(none.every((x) => x === 'over,results,false,false'), JSON.stringify(none)); ok(!perr.length, perr.join(' | '));
@@ -5323,16 +5328,55 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           W.to = Math.round(W.n * 0.6); go(60); out.behind = [at()[1], free()];
           for (const yaw of [0, 1.2, 2.4]) for (const speed of [0.5, 1, 4]) { W.to = Math.round(W.n * 0.6); go(1); W.cam = true; Render.photoStart(Main.run.st); Object.assign(Render.photo, { yaw, pitch: 0.35, dist: 7, left: 1 }); W.speed = speed; go(60);
             for (let i = 0; i < 60 && Main.run.st.alive; i++) { go(1); const a = at(); out.views++; out.top = Math.max(out.top, Main.run.st.vs); out.far = Math.max(out.far, Math.abs(a[0] - 0.5), Math.abs(a[1] - free() / 2)); } }
+          // the largest score display: neither its number nor the line under it lies on the sphere (on a small phone held sideways it did)
+          const A = Save.data.settings.access; A.textSize = A.hudScale = 1.5; Main.applySettings(); out.on = []; for (const cam of [false, true]) { W.still = true; W.cam = false; W.to = Math.round(W.n * 0.6); go(2); if (cam) { Replay.turn(); Object.assign(Render.photo, { yaw: 0.9, left: 1 }); go(60); } const a = at(), x = a[0] * innerWidth, y = a[1] * innerHeight; for (const q of ['.sc', '.sub']) { const g = document.createRange(); g.selectNodeContents(document.querySelector('#hud ' + q)); const b = g.getBoundingClientRect(), t = q === '.sc' ? b.height * 0.16 : 0; /* (a number is lower than its line) */ if (!(b.width > 20)) out.on.push('no ' + q); if (b.left < x + 6 && b.right > x - 6 && b.top + t < y + 6 && b.bottom - t > y - 6) out.on.push([cam, q, Math.round(x), Math.round(y), Math.round(b.top), Math.round(b.bottom)].join()); } }
+          A.textSize = A.hudScale = 1; Main.applySettings(); W.cam = true; W.still = false;
           // held in the middle of the crash: the camera turns, nothing else moves; afterwards it goes on to the end
           W.speed = 1; W.to = W.n - 30; go(1); for (let i = 0; i < 200 && Main.run.st.alive; i++) go(1); go(8); Replay.toggle(); const still = () => JSON.stringify([[...Render.P.pos], [...Render.F.p], Render.F.live, Main.deadT, W.k]), a = still(), c0 = [...Render.camPos], alive = Render.P.life.reduce((n, x) => n + (x > 0), 0);
           Render.photo.yaw = -1.5; Render.photo.left = 1; go(40); out.held = [still() === a, alive > 5, Render.F.live > 5, Math.hypot(...c0.map((x, i) => x - Render.camPos[i])) > 1, W.end]; Replay.toggle(); go(120); out.after = [still() !== a, W.end];
           // the picture: without the controls it is centred; the screen gets its own view back at once
           const cam = Render.camera, view = () => JSON.stringify(cam.view && cam.view.enabled ? [cam.view.offsetY > 10] : []), f = Render.canvas.toDataURL; let shot = null; Render.canvas.toDataURL = function (...x) { shot = view(); drawn = 0; return f.apply(this, x); }; const before = view(); Render.screenshot(true); delete Render.canvas.toDataURL; out.view = [before, shot, view(), drawn > 0].join(); Replay.close(); go(1); out.left = view(); return out;
         });
-        ok(r.views > 300 && r.top > 80 && r.far < 0.01, `${w}x${h}, the sphere: ` + JSON.stringify(r)); ok(r.behind[0] < r.behind[1] - 0.05 && r.behind[0] > 0.2, `${w}x${h}, with the camera of the run: ` + JSON.stringify(r.behind));
+        ok(r.views > 300 && r.top > 80 && r.far < 0.01, `${w}x${h}, the sphere: ` + JSON.stringify(r)); ok(r.behind[0] < r.behind[1] - 0.05 && r.behind[0] > 0.2, `${w}x${h}, with the camera of the run: ` + JSON.stringify(r.behind)); ok(!r.on.length, `${w}x${h}, the score lies on the sphere: ` + r.on);
         ok(r.held.join() === 'true,true,true,true,false' && r.after.join() === 'true,true', `${w}x${h}, held: ` + JSON.stringify([r.held, r.after])); ok(r.view === '[true],[],[true],true' && r.left === '[]', `${w}x${h}, the picture: ` + JSON.stringify([r.view, r.left])); ok(!perr.length, perr.join(' | '));
       } finally { await m.close(); }
     }
+  });
+
+  // (the slider stopped up to 11 steps before the end; the camera stood 7 m behind the sphere where the run had 10 to 14; a
+  // held replay went on being drawn in a theme that changes its colours, and Start on a gamepad left it)
+  await t('2.3.0 a replay as the review of it found it: the slider reaches the end; at every place the camera stands where it stood in the run, and "Camera behind" puts it there; nothing of another place stays in the picture; held means still; Start on a gamepad holds it; its texts are readable in every theme', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(async () => {
+        Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; Render._render = () => {}; Main.loop = () => {}; const go = (n) => { for (let i = 0; i < n; i++) Main.update(1 / 60); }, out = {}, $ = (q) => document.querySelector(q);
+        // a run through tunnels, with a revive
+        if (window.__canOffer) Main.canOffer = window.__canOffer; if (window.__offerRevive) Main.offerRevive = window.__offerRevive; Save.data.settings.unranked = true; Save.data.wallet.shards = 9000; Main.startRun('classic', { instant: true, seed: 'T19' }); let left = 1, die = 1200, under = 0;
+        for (let n = 0; Main.state !== 'over' && n < 9000; n++) { if (Main.state === 'playing') Main.autopilot = --die > 0; if (Main.state === 'revive') { if (left-- > 0) { await Main.revive('shards'); die = 700; Main.state = 'playing'; UI.show(null); } else Main.declineRevive(); } else Main.update(1 / 60); }
+        Main.autopilot = false; const run = Main.run, sum = Main.lastSummary;
+        Render.lost = true; Replay.open(run, sum); out.lost = [Main.state, Replay.on].join(); Render.lost = false; Replay.open(run, sum); const W = Replay.on, place = $('#replay-place');
+        const slide = (v) => { place.value = v; place.dispatchEvent(new Event('input')); go(1); place.dispatchEvent(new Event('change')); go(1); }, look = () => [...Render.camPos, ...Render.camLook, Render.camUp, Render.lookH, Render.fadeA * 5, Render.camera.fov, Render.drawDist];
+        W.still = true; slide(place.max); out.end = [W.n % 12 > 0, W.k === W.n, W.end, W.run.st.alive, $('#replay-play').textContent, $('.replay-time').textContent.split(' / ').map((x, i, a) => x === a[0]).join('+'), place.value === place.max].join(); go(2);
+        // from the start to the end in one go: where the camera is at every picture
+        const was = new Map(); Replay.toggle(); go(1); while (!W.end) { go(1); if (W.run.st.alive) { was.set(W.k, look()); if (Render.camUp < 2) under++; } } out.under = under; out.jumps = out.behind = 0; out.off = out.back = 0; const off = () => { const w = was.get(W.k); return w ? Math.max(...look().map((v, i) => Math.abs(v - w[i]))) : -1; };
+        W.still = true; const at = Array.from({ length: 48 }, (_, i) => 12 * Math.floor(((i * 29) % 48 + 0.5) / 48 * W.n / 12)); for (const k of [24, 0, 120, ...at]) { slide(k); const d = W.run.st.alive ? off() : -1; if (d >= 0) { out.jumps++; out.off = Math.max(out.off, d); } }
+        // the player's camera for a second and a half, then the one of the run: from motion, held, and with the slider moved meanwhile
+        for (let i = 0; i < 12; i++) { W.still = true; slide(at[i * 3] % (W.n - 600)); Replay.turn(); $('#replay-view').hidden = false; Object.assign(Render.photo, { yaw: 1.2, dist: 5, left: 1 }); W.still = false; go(90); if (i % 3) { W.still = true; go(20); } if (i % 3 === 2) slide(at[i * 3 + 1] % (W.n - 300)); const turned = Math.hypot(...look().slice(0, 3).map((v, j) => v - (was.get(W.k) || look())[j])); $('#replay-view').click(); W.still = true; go(2); const d = W.run.st.alive && turned > 1 ? off() : -1; if (d >= 0) { out.behind++; out.back = Math.max(out.back, d); } }
+        // the sparks and pop-ups of one place are not in the picture of another
+        const q = Track.world(W.run.st.s, W.run.st.x, W.run.st.h, [0, 0, 0]), sparks = () => Render.P.life.reduce((n, x) => n + (x > 0), 0), pops = () => $('#hud .pops') ? $('#hud .pops').childElementCount : document.querySelectorAll('#hud .pop').length; Render.emit(30, ...q, Render.colors.trail, { spread: 1, up: 1, life: 5, size: 0.2, grav: 0 }); UI.pop('A'); const had = [sparks() > 20, pops()]; slide(at[5]); out.left = [...had, sparks(), pops()].join();
+        // held: nothing is drawn, whatever the theme; playing: its colours go on
+        const count = (o, k, n) => { const f = o[k]; let c = 0; o[k] = (...x) => { c++; return f(...x); }; go(n); o[k] = f; return c; }; Main.setTheme(PRESETS.find((t) => t.rainbow && t.rainbow.keys.length), false); go(5); const still = count(Render, 'frame', 60); W.still = false; out.colours = [still, count(Main, 'refreshColors', 30) > 3].join(); W.still = true;
+        // white on the dark ground under them, in every theme
+        Replay.turn(); $('#replay-view').hidden = false; out.dim = PRESETS.filter((t) => { Main.setTheme(t, false); return ['#replay-view', '.photo-hint', '.replay-time'].some((x) => getComputedStyle($('#replay ' + x)).color !== 'rgb(255, 255, 255)'); }).map((t) => t.id).join();
+        // another tab saves: the screen under the player's finger stays
+        const node = $('#replay'); Main._stale = true; Main.comeBack(); Main._stale = false; out.same = node === $('#replay');
+        // a gamepad: Start holds it and lets it go on, B leaves it
+        const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }, press = (i) => { pad.buttons[i].pressed = true; go(1); pad.buttons[i].pressed = false; go(1); }; Save.data.settings.controls.gamepad = true; navigator.getGamepads = () => [pad]; W.still = false; go(1); press(9); const a = [Main.state, W.still]; press(9); const b = [Main.state, W.still]; press(1); out.pad = [...a, ...b, Main.state, UI.current, Main.run === run].join(); return out;
+      });
+      const j = JSON.stringify(r); ok(r.end === 'true,true,true,false,Again,true+true,true', 'the end of the slider: ' + j); ok(r.jumps > 40 && r.under > 20 && r.off < 0.1, 'the camera at a place: ' + j); ok(r.behind >= 9 && r.back < 0.1, 'the camera behind again: ' + j);
+      ok(r.left === 'true,1,0,0', 'left of another place: ' + j); ok(r.colours === '0,true', 'held in a theme that changes its colours: ' + j); ok(r.dim === '', 'hard to read: ' + r.dim); ok(r.pad === 'replay,true,replay,false,over,results,true', 'the gamepad: ' + j); ok(r.lost === 'over,' && r.same, 'no graphics; another tab: ' + j); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
   });
 
   // How much the way of the camera beside the sphere changes from one frame to the next, against the camera of the run itself (whose
@@ -5354,7 +5398,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
-  await t('2.3.0 a replay and what happens meanwhile: the leaderboard verifies the run, the page is hidden, the browser takes the graphics away; the phone stays awake while a replay is open, and only then', async () => {
+  await t('2.3.0 a replay and what happens meanwhile: the leaderboard verifies the run, the page is hidden, the browser takes the graphics away; the phone stays awake while a replay plays, and only then', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
       await noServer(m); await p.goto(url + '?online=local'); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
@@ -5369,15 +5413,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const run = Main.run, line = () => document.querySelector('#ui .online-line').textContent; await until(() => answer); out.before = [Main.state, UI.current, Online.st.queue.length, /verified/i.test(line()), held()];
         Replay.open(run, Main.lastSummary); const W = Replay.on; await wait(0); out.open = [Main.state, held(), !!W.lock]; answer(); await until(() => !Online.st.queue.length); const n = run.rec.inputs.length;
         out.answered = [Main.state, UI.current, Replay.on === W, W.run.rec === null, Online.st.queue.length, held()];
-        // hidden: it is held, and the browser takes the lock back; seen again, it asks for a new one, once
-        W.still = false; hide(true); locks[0].release(); await wait(0); out.hidden = [W.still, held(), W.lock]; hide(false); await wait(0); hide(false); await wait(0); out.seen = [Main.state, held(), W.lock === locks[locks.length - 1] || locks.filter((l) => l.held).length];
+        // hidden: it is held, and the browser takes the lock back; seen again it is still held, and the phone may go dark; it asks again when it goes on, once
+        W.still = false; hide(true); locks[0].release(); await wait(0); out.hidden = [W.still, held(), W.lock]; hide(false); await wait(0); hide(false); await wait(120); out.seen = [Main.state, W.still, held(), W.lock]; Replay.toggle(); out.goes = [await until(() => held() === 1), W.lock === locks[locks.length - 1], locks.length];
+        W.still = true; out.rests = [await until(() => held() === 0), W.lock]; W.still = false; out.again = [await until(() => held() === 1), locks.length]; W.to = W.n; out.ends = [await until(() => W.end && held() === 0), W.lock, Main.state]; Replay.toggle(); out.anew = [await until(() => !W.end && held() === 1), locks.length];
         // the graphics are lost: held, no error; and the picture is back when they are
         W.still = false; const x = Render.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); out.lost = [await until(() => Render.lost), W.still, Main.state]; await wait(100); x.restoreContext(); out.restored = [await until(() => !Render.lost), await until(() => Main.pauseDrawn >= 2 && !Render.dirty), W.still];
         const k = W.k; W.still = false; out.on = [await until(() => W.k > k + 20 || W.end), !Render.lost];
         UI.back(); await wait(0); out.closed = [Main.state, UI.current, Main.run === run, run.rec.inputs.length === n, held(), Replay.on]; out.line = line(); return out;
       });
       const j = JSON.stringify(r); ok(r.before.join() === 'over,results,1,false,0', 'before: ' + j); ok(r.open.join() === 'replay,1,true' && r.answered.join() === 'replay,replay,true,true,0,1', 'the answer: ' + j);
-      ok(r.hidden.join() === 'true,0,' && r.seen.slice(0, 2).join() === 'replay,1', 'hidden and seen again: ' + j); ok(r.lost.join() === 'true,true,replay' && r.restored.join() === 'true,true,true' && r.on.join() === 'true,true', 'the graphics: ' + j);
+      ok(r.hidden.join() === 'true,0,' && r.seen.join() === 'replay,true,0,' && r.goes.join() === 'true,true,2', 'hidden and seen again: ' + j); ok(r.rests.join() === 'true,' && r.again.join() === 'true,3' && r.ends.join() === 'true,,replay' && r.anew.join() === 'true,4', 'it may go dark while the replay is held, and at its end: ' + j); ok(r.lost.join() === 'true,true,replay' && r.restored.join() === 'true,true,true' && r.on.join() === 'true,true', 'the graphics: ' + j);
       ok(r.closed.join() === 'over,results,true,true,0,' && /verified/i.test(r.line), 'the results afterwards: ' + j); ok(!perr.length, perr.join(' | '));
     } finally { await m.close(); }
   });

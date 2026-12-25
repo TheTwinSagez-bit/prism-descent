@@ -1399,16 +1399,17 @@ const SCREENS = {
   // a run once more (Replay in main.js), with photo mode's camera as soon as the player turns it
   replay() {
     const W = Replay.on, all = fmtTime(W.of.time);
-    const view = el('button', { class: 'btn sm replay-view', id: 'replay-view', hidden: !W.cam, onclick: () => { W.cam = false; view.hidden = true; pad.focus({ preventScroll: true }); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; } }, 'Camera behind');
+    const view = el('button', { class: 'btn sm replay-view', id: 'replay-view', hidden: !W.cam, onclick: () => { Replay.behind(); view.hidden = true; pad.focus({ preventScroll: true }); } }, 'Camera behind');
     const play = el('button', { class: 'btn primary', id: 'replay-play', onclick: () => Replay.toggle() }), time = el('span', { class: 'replay-time' });
     const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; rate(); } });
     const rate = () => { speed.textContent = pace(); speed.setAttribute('aria-label', 'Speed ' + pace()); }; rate();
-    const place = el('input', { type: 'range', id: 'replay-place', min: 0, max: W.n, step: 12, 'aria-label': 'Place in the run', oninput: () => { W.drag = true; W.to = Number(place.value); W.at = performance.now(); show(); }, onchange: () => { W.drag = false; } });
+    // (a slider stops at its steps only: its end is the first one that is not before the last step of the run)
+    const place = el('input', { type: 'range', id: 'replay-place', min: 0, max: Math.ceil(W.n / 12) * 12, step: 12, 'aria-label': 'Place in the run', oninput: () => { W.drag = true; W.to = Math.min(W.n, Number(place.value)); W.at = performance.now(); show(); }, onchange: () => { W.drag = false; } });
     for (const t of ['pointerup', 'pointercancel', 'blur']) place.addEventListener(t, () => { W.drag = false; });
     const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
-    const show = () => { if (!W.drag) place.value = W.k; const now = fmtTime(W.to == null ? W.run.time : W.to * SIM_DT); set(time, `${now} / ${all}`); place.setAttribute('aria-valuetext', now); set(play, W.end ? 'Again' : W.still ? 'Play' : 'Pause'); };
+    const show = () => { if (!W.drag) place.value = W.k < W.n ? W.k : place.max; const now = fmtTime(W.to == null ? W.run.time : W.to * SIM_DT); set(time, `${now} / ${all}`); place.setAttribute('aria-valuetext', now); set(play, W.end ? 'Again' : W.still ? 'Play' : 'Pause'); };
     W.ui = show; show();
-    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }, () => Replay.toggle()); if (W.cam) hint.classList.add('off');
+    const [pad, hint] = cameraPad(() => { Replay.turn(); view.hidden = false; }, () => Replay.toggle()); if (W.cam) hint.classList.add('off');
     return el('div', { id: 'replay' }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
       el('button', { class: 'btn', id: 'replay-save', onclick: () => { W.still = !W.end; Main.wantShot = true; show(); } }, 'Save picture'), el('button', { class: 'btn', id: 'replay-done', onclick: () => UI.back() }, 'Done')));
   },
