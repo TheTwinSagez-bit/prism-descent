@@ -15,23 +15,30 @@ const Newer = {
     if (window.PD_STANDALONE || window.PD_FAMILY || !/^https?:$/.test(location.protocol) || window.origin === 'null' || navigator.onLine === false || document.hidden || UI.current !== 'menu' || Date.now() < Newer.next) return;
     Newer.next = Date.now() + 600e3;
     const v = /'prism-descent-(\d+\.\d+\.\d+)'/.exec(await Newer.get('sw.js', 'no-cache'));
-    if (v && Newer.after(v[1], VERSION)) { Newer.version = v[1]; Newer.show(); }
+    if (v) { Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); } // (a version that was withdrawn is not offered any longer)
   },
-  // in the place of the version line, so that Play stays on the first screen of a phone held sideways
+  // over the version line, which keeps its place: the answer comes while the menu is open, and nothing may move under a
+  // finger that is on its way to Play (up to 47 px on phones in the first draft, review 2.1.11)
   button() { return el('button', { class: 'btn sm', id: 'menu-update', hidden: true, onclick: Newer.load }); },
   show() { // (not while a shared seed waits for Play: starting the page again would lose it)
     const b = $('#menu-update'); if (!b) return;
-    b.hidden = !Newer.version || !!Main.pendingSeed; b.previousElementSibling.hidden = !b.hidden; b.setAttribute('aria-busy', String(Newer.busy)); b.textContent = (Newer.busy ? 'Loading version ' : 'Update to version ') + Newer.version + (Newer.busy ? '…' : '');
+    const v = Newer.version, on = !!v && !Main.pendingSeed, texts = Newer.busy ? [`Loading version ${v}…`, `Loading ${v}…`, 'Loading…', '↻'] : [`Update to version ${v}`, `Update to ${v}`, 'Update', '↻'];
+    b.hidden = !on; b.parentElement.classList.toggle('offer', on); b.setAttribute('aria-busy', String(Newer.busy)); b.removeAttribute('aria-label');
+    for (const t of texts) { b.textContent = t; if (b.offsetWidth <= b.parentElement.clientWidth) break; } // (as much of it as the line has room for: Fullscreen stands beside it, and the text may be large)
+    if (!b.textContent.includes(v)) b.setAttribute('aria-label', texts[0]);
   },
+  // is everything of this player stored? (Storage may be off, or full: then this page holds the only copy)
+  kept() { Save.sync(); if (Online._unsaved && Online._unsaved.length) Online.save(); return Save.write() && !(Online._unsaved && Online._unsaved.length); },
   async load() {
     if (Newer.busy) return;
+    if (!Newer.kept() && !(await UI.confirm('This browser could not store all of your progress: its storage is off or full. The update loads the page again, and what is not stored is lost. Settings → Data can export it first.', 'Update anyway'))) return;
     Newer.busy = true; Newer.show();
     // The page starts again only when the new one has arrived: a bad connection leaves the player with the game, not with an
     // error page. (On a slow one the copy kept for offline play answers first, and the new page takes its place meanwhile)
     let got = false;
     for (let i = 0; i < 4 && !got; i++) { const t = await Newer.get(location.pathname, 'reload'), v = /VERSION = '(\d+\.\d+\.\d+)'/.exec(t); if (!t) break; got = !!v && Newer.after(v[1], VERSION); }
     Newer.busy = false; Newer.show();
-    if (!got) UI.toast('The new version could not be loaded. Please try again in a few minutes.');
+    if (!got) { Newer.next = 0; UI.toast('The new version could not be loaded. Please try again in a few minutes.'); } // (the menu asks again when it opens next)
     else if (UI.current === 'menu' && !UI.modal) { Save.flush(); location.reload(); } // (a player who has gone on meanwhile is offered it again)
   },
 };

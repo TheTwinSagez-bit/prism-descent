@@ -109,7 +109,12 @@ p { margin: 0 0 10px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
 .logo .word span { display: block; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; } .ver .nb { white-space: nowrap; } #menu-update { flex: 1 1 calc(110px * var(--fs)); min-width: 0; } /* (with large text on a narrow phone it has a line to itself) */ /* the number stays whole; the row takes a second line where it does not fit beside Fullscreen (2.1.10 is one digit longer) */
+.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; } .ver .nb { white-space: nowrap; } .ver-slot { position: relative; flex: 1; } /* the number stays whole; the row takes a second line where it does not fit beside Fullscreen (2.1.10 is one digit longer) */
+/* "Update to version …" (main.js, Newer) lies over the version line and takes no room of its own: nothing moves when it
+   comes. The finger has 44 px (the gaps above and below the line), the eye a small pill */
+.ver-slot.offer .ver { visibility: hidden; }
+#menu-update { position: absolute; left: 0; top: 50%; translate: 0 -50%; min-width: 0; min-height: 0; padding: 5px 12px; border-radius: 99px; font-size: calc(13px * var(--fs)); line-height: 1.2; white-space: nowrap; }
+#menu-update::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; }
 .logo > * { min-width: 0; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
@@ -246,6 +251,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 #toasts { position: absolute; top: max(var(--headbot, 0px), calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)))); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
 .toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; }
 .toast b { display: block; }
+#toasts .toast.gone { display: none; } /* UI.toastsClear */
 @keyframes toast { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
 
 /* countdown */
@@ -272,9 +278,9 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
 /* the rank stands beside the score: after the name it dropped alone onto a second line ("· #2", 2.1.10) */
-.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
+.my-scores .kv > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; align-items: baseline; align-content: start; } /* (a long score with large text has the line to itself, the rank stands below it: it was printed over the last digits) */ .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } .my-scores .kv span { flex: 0 0 100%; font-size: calc(12px * var(--fs)); }
 .kv div { background: #0003; border-radius: 10px; padding: 8px 10px; }
-.kv b { display: block; font-size: calc(19px * var(--fs)); white-space: nowrap; } /* a value stays on one line with its unit, brought down to its tile by UI.fitLines */
+.kv b[data-fit="word"] { white-space: normal; line-height: 1.15; } .kv b { display: block; font-size: calc(19px * var(--fs)); white-space: nowrap; } /* a value stays on one line with its unit, brought down to its tile by UI.fitLines */
 .kv span, .res-stat span { display: block; font-size: calc(12px * var(--fs)); line-height: 1.3; padding: .316em 0; } /* (one line is as high as the line of the tile; two stand closer together) */
 .kv span { opacity: .7; }
 .btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; }
@@ -411,7 +417,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 560px) { .online-board .opt { display: none; } .online-board .bname { max-width: 12ch; } } /* wider views show longer names (pass CB b-L9) */
 .streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
 .streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); }
-#toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
+#toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px), var(--headbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
 /* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
 .inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .nav .inline-toasts { grid-column: 1 / -1; margin: 0; } .inline-toasts:empty { display: none; }
 .inline-toasts .toast { animation: none; box-shadow: none; }
@@ -6878,7 +6884,7 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
-    window.addEventListener('resize', () => { UI.fitLines(); UI.toastsClear(); });
+    window.addEventListener('resize', () => { UI.fitLines(); UI.toastsClear(); Newer.show(); });
     // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -7004,12 +7010,23 @@ const UI = {
   },
   // floating notifications keep clear of the title and Back (the Studio: Done) of the open screen: where they would cover
   // the heading they stand below it (up to 2.1.10 they covered both for 4 s, on phones on nearly every screen). Measured
-  // within the screen, which moves up a little while it fades in
+  // within the screen, which moves up a little while it fades in. The newest is always whole: where several find no room
+  // below the heading they stand as much higher as they need, and where the screen is too low even for that the oldest go
   toastsClear() {
     const T = document.getElementById('toasts'), h = UI.root && UI.root.querySelector('.wide > .head, .studio .head'), s = h && h.closest('.screen'); if (!T) return;
-    T.style.setProperty('--headbot', '0px'); if (!s || !T.children.length) return;
-    const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = T.getBoundingClientRect();
-    if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) T.style.setProperty('--headbot', Math.ceil(H.bottom - up) + 6 + 'px');
+    const put = (y) => T.style.setProperty('--headbot', Math.max(0, Math.ceil(y)) + 'px'), box = () => T.getBoundingClientRect();
+    put(0); for (const t of T.children) t.classList.remove('gone');
+    // (a panel in the middle of the screen moves its heading up when it grows: the online board arrives after the screen)
+    if (UI._grow) UI._grow.disconnect(); if (!T.children.length || !UI.root) return;
+    let y = 0;
+    if (s) {
+      const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = box();
+      if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) put(y = H.bottom - up + 6);
+      const p = h.parentElement, was = p.offsetHeight; (UI._grow = new ResizeObserver(() => { if (p.isConnected && p.offsetHeight !== was) UI.toastsClear(); })).observe(p);
+    }
+    const over = () => box().bottom - (UI.root.getBoundingClientRect().bottom - 8);
+    if (over() > 0) put(y - over());
+    for (const t of [...T.children].slice(0, -1)) { if (over() <= 1) break; t.classList.add('gone'); }
   },
   // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
   // of a second on a slow device)
@@ -7628,8 +7645,7 @@ const SCREENS = {
         el('div', { class: 'menu-left panel' },
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
-            el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
-            Newer.button(),
+            el('div', { class: 'ver-slot' }, el('div', { class: 'ver' }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`), Newer.button()),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
@@ -7822,7 +7838,7 @@ const SCREENS = {
   },
   stats() {
     const S = Save.data.stats, D = Save.data;
-    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': '', text: v }), el('span', { text: k })))); // (a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
+    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': /\d/.test(v) ? '' : 'word', text: v }), el('span', { text: k })))); // (a mode's name may take two lines; a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
     const recRows = Object.entries(D.records).sort();
     const last = D.lastRun;
     return UI.wide('Statistics',
@@ -8883,23 +8899,30 @@ const Newer = {
     if (window.PD_STANDALONE || window.PD_FAMILY || !/^https?:$/.test(location.protocol) || window.origin === 'null' || navigator.onLine === false || document.hidden || UI.current !== 'menu' || Date.now() < Newer.next) return;
     Newer.next = Date.now() + 600e3;
     const v = /'prism-descent-(\d+\.\d+\.\d+)'/.exec(await Newer.get('sw.js', 'no-cache'));
-    if (v && Newer.after(v[1], VERSION)) { Newer.version = v[1]; Newer.show(); }
+    if (v) { Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); } // (a version that was withdrawn is not offered any longer)
   },
-  // in the place of the version line, so that Play stays on the first screen of a phone held sideways
+  // over the version line, which keeps its place: the answer comes while the menu is open, and nothing may move under a
+  // finger that is on its way to Play (up to 47 px on phones in the first draft, review 2.1.11)
   button() { return el('button', { class: 'btn sm', id: 'menu-update', hidden: true, onclick: Newer.load }); },
   show() { // (not while a shared seed waits for Play: starting the page again would lose it)
     const b = $('#menu-update'); if (!b) return;
-    b.hidden = !Newer.version || !!Main.pendingSeed; b.previousElementSibling.hidden = !b.hidden; b.setAttribute('aria-busy', String(Newer.busy)); b.textContent = (Newer.busy ? 'Loading version ' : 'Update to version ') + Newer.version + (Newer.busy ? '…' : '');
+    const v = Newer.version, on = !!v && !Main.pendingSeed, texts = Newer.busy ? [`Loading version ${v}…`, `Loading ${v}…`, 'Loading…', '↻'] : [`Update to version ${v}`, `Update to ${v}`, 'Update', '↻'];
+    b.hidden = !on; b.parentElement.classList.toggle('offer', on); b.setAttribute('aria-busy', String(Newer.busy)); b.removeAttribute('aria-label');
+    for (const t of texts) { b.textContent = t; if (b.offsetWidth <= b.parentElement.clientWidth) break; } // (as much of it as the line has room for: Fullscreen stands beside it, and the text may be large)
+    if (!b.textContent.includes(v)) b.setAttribute('aria-label', texts[0]);
   },
+  // is everything of this player stored? (Storage may be off, or full: then this page holds the only copy)
+  kept() { Save.sync(); if (Online._unsaved && Online._unsaved.length) Online.save(); return Save.write() && !(Online._unsaved && Online._unsaved.length); },
   async load() {
     if (Newer.busy) return;
+    if (!Newer.kept() && !(await UI.confirm('This browser could not store all of your progress: its storage is off or full. The update loads the page again, and what is not stored is lost. Settings → Data can export it first.', 'Update anyway'))) return;
     Newer.busy = true; Newer.show();
     // The page starts again only when the new one has arrived: a bad connection leaves the player with the game, not with an
     // error page. (On a slow one the copy kept for offline play answers first, and the new page takes its place meanwhile)
     let got = false;
     for (let i = 0; i < 4 && !got; i++) { const t = await Newer.get(location.pathname, 'reload'), v = /VERSION = '(\d+\.\d+\.\d+)'/.exec(t); if (!t) break; got = !!v && Newer.after(v[1], VERSION); }
     Newer.busy = false; Newer.show();
-    if (!got) UI.toast('The new version could not be loaded. Please try again in a few minutes.');
+    if (!got) { Newer.next = 0; UI.toast('The new version could not be loaded. Please try again in a few minutes.'); } // (the menu asks again when it opens next)
     else if (UI.current === 'menu' && !UI.modal) { Save.flush(); location.reload(); } // (a player who has gone on meanwhile is offered it again)
   },
 };

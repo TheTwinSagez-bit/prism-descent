@@ -13,7 +13,7 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
-    window.addEventListener('resize', () => { UI.fitLines(); UI.toastsClear(); });
+    window.addEventListener('resize', () => { UI.fitLines(); UI.toastsClear(); Newer.show(); });
     // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -139,12 +139,23 @@ const UI = {
   },
   // floating notifications keep clear of the title and Back (the Studio: Done) of the open screen: where they would cover
   // the heading they stand below it (up to 2.1.10 they covered both for 4 s, on phones on nearly every screen). Measured
-  // within the screen, which moves up a little while it fades in
+  // within the screen, which moves up a little while it fades in. The newest is always whole: where several find no room
+  // below the heading they stand as much higher as they need, and where the screen is too low even for that the oldest go
   toastsClear() {
     const T = document.getElementById('toasts'), h = UI.root && UI.root.querySelector('.wide > .head, .studio .head'), s = h && h.closest('.screen'); if (!T) return;
-    T.style.setProperty('--headbot', '0px'); if (!s || !T.children.length) return;
-    const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = T.getBoundingClientRect();
-    if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) T.style.setProperty('--headbot', Math.ceil(H.bottom - up) + 6 + 'px');
+    const put = (y) => T.style.setProperty('--headbot', Math.max(0, Math.ceil(y)) + 'px'), box = () => T.getBoundingClientRect();
+    put(0); for (const t of T.children) t.classList.remove('gone');
+    // (a panel in the middle of the screen moves its heading up when it grows: the online board arrives after the screen)
+    if (UI._grow) UI._grow.disconnect(); if (!T.children.length || !UI.root) return;
+    let y = 0;
+    if (s) {
+      const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = box();
+      if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) put(y = H.bottom - up + 6);
+      const p = h.parentElement, was = p.offsetHeight; (UI._grow = new ResizeObserver(() => { if (p.isConnected && p.offsetHeight !== was) UI.toastsClear(); })).observe(p);
+    }
+    const over = () => box().bottom - (UI.root.getBoundingClientRect().bottom - 8);
+    if (over() > 0) put(y - over());
+    for (const t of [...T.children].slice(0, -1)) { if (over() <= 1) break; t.classList.add('gone'); }
   },
   // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
   // of a second on a slow device)
@@ -763,8 +774,7 @@ const SCREENS = {
         el('div', { class: 'menu-left panel' },
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
-            el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
-            Newer.button(),
+            el('div', { class: 'ver-slot' }, el('div', { class: 'ver' }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`), Newer.button()),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
@@ -957,7 +967,7 @@ const SCREENS = {
   },
   stats() {
     const S = Save.data.stats, D = Save.data;
-    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': '', text: v }), el('span', { text: k })))); // (a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
+    const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': /\d/.test(v) ? '' : 'word', text: v }), el('span', { text: k })))); // (a mode's name may take two lines; a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
     const recRows = Object.entries(D.records).sort();
     const last = D.lastRun;
     return UI.wide('Statistics',

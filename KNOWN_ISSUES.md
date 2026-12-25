@@ -864,4 +864,5 @@ Three reviewers, each checked by a second one, and a fourth for the last changes
 | P4 (new) | Results: Restart is below the first screen in extreme cases | 26 of 3,740: scores of 13 characters, or a window under 320 px wide |
 | P4 (trade-off) | Menu: a large best on a narrow phone is smaller than its own label at large text, and the text size setting does not enlarge it | 320 px: 123,456 at 13.8 px, 1,234,567 at 11.2 px, label 12 to 18 px. 2.1.6 kept the size and broke the number over 2 to 4 lines |
 | P4 (test only) | "2.1.7 results at a large text size on a narrow phone" fails when the game is drawn in WenQuanYi Zen Hei | very tall lines; passes in five other fonts |
+| P4 | Phone results: a screen reader says "New personal best!" before the personal best, on the screen it stands below it | read in the order of the page's text (again in the review of 2.1.11), not tried with a screen reader |
 | P4 (also in 2.1.6) | Storage that refuses even a small test write: the save is ignored for that visit; storage whose reads fail: a new save is started and later replaces the old one | not seen in a browser, provoked in tests |
