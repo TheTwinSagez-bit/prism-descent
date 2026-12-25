@@ -485,7 +485,8 @@ function audit(o) {
     await page.waitForTimeout(500); await fades(page);
     probs.push(...(await page.evaluate(audit, { touch: !!phone, touchOnly: !!phone })).map((x) => 'verified bests: ' + x));
     if (!(await page.evaluate(() => document.querySelectorAll('#ui .my-scores .kv > div').length > 5))) probs.push('the verified bests are not shown');
-    for (const x of await page.evaluate(() => [...document.querySelectorAll('#ui .my-scores .kv > div')].filter((d) => { const b = d.querySelector('b').getBoundingClientRect(), i = d.querySelector('i'), r = i && i.getBoundingClientRect(); return !r || r.top > b.bottom - 4 || r.left < b.left || i.getClientRects().length !== 1; }).map((d) => d.textContent).slice(0, 3))) probs.push('the rank is not beside its score: ' + x);
+    // (at 150 %: a long score has the line to itself and its rank stands right below. Up to 2.1.11's review it stood beside it at any size, over the last digits)
+    for (const x of await page.evaluate(() => [...document.querySelectorAll('#ui .my-scores .kv > div')].filter((d) => { const q = document.createRange(), e = d.querySelector('i'); if (!e || e.getClientRects().length !== 1) return true; q.selectNodeContents(d.querySelector('b')); const b = q.getBoundingClientRect(), i = e.getBoundingClientRect(), beside = i.left >= b.right + 2 && i.top < b.bottom - 4 && i.bottom > b.top + 4, below = i.top >= b.bottom - 6 && i.top < b.bottom + 14 && Math.abs(i.left - b.left) < 3; return !beside && !below; }).map((d) => d.textContent).slice(0, 3))) probs.push('the rank is neither beside its score nor below it: ' + x);
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `online-${w}x${h}-bests.png`) });
     // a guest and a signed-in player at three text sizes: the Records with their button to the online boards, and the results
     // with the guest's line, or the player's own long figures (2.1.9). The board's answer is set by hand

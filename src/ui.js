@@ -64,7 +64,8 @@ const UI = {
   fitLines(root) {
     UI.fitWords(root);
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
-    for (const n of ns) { n.style.fontSize = ''; const c = n.closest('.acct-chip'); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
+    const pair = (n) => n.closest('.acct-chip, .my-scores .kv > div'); // a line with a neighbour beside it, which may go below
+    for (const n of ns) { n.style.fontSize = ''; const c = pair(n); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
     const fit = (n) => {
       let box = n.parentElement, cs = getComputedStyle(box);
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
@@ -76,9 +77,9 @@ const UI = {
       }
     };
     for (const n of ns) {
-      fit(n); const chip = n.style.fontSize && n.closest('.acct-chip'), px = parseFloat(n.style.fontSize); if (!chip) continue;
-      // (a player's name that would get much smaller beside the Account button has the line to itself, and the button goes below it: 20 letters in a wide font, 2.1.11)
-      n.style.fontSize = ''; if (px < parseFloat(getComputedStyle(n).fontSize) * 0.72) chip.classList.add('long'); fit(n);
+      fit(n); const box = n.style.fontSize && pair(n), px = parseFloat(n.style.fontSize); if (!box) continue;
+      // (a player's name that would get much smaller beside the Account button has the line to itself, and the button goes below it: 20 letters in a wide font. A verified score and its rank with large text likewise, 2.1.11)
+      n.style.fontSize = ''; if (px < parseFloat(getComputedStyle(n).fontSize) * 0.72) box.classList.add('long'); fit(n);
     }
   },
   // a text marked data-fit="word" may wrap, but not inside a word: it is brought down as far as its longest word needs
@@ -1082,7 +1083,7 @@ const SCREENS = {
       if (!asked && Online.uid()) { asked = true; ask(); }
       const keys = SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
-        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) }), el('i', { title: 'Your rank', text: '#' + fmtNum(Online.my[k].rank) }), el('span', { text: Online.label(k) }))))
+        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('div', { class: 'sc' }, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) })), el('i', { title: 'Your rank', text: '#' + fmtNum(Online.my[k].rank) }), el('span', { text: Online.label(k) }))))
           : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
       if (box.isConnected) UI.fitLines(box); // (they arrive after the screen is shown)
     });
