@@ -1,21 +1,12 @@
 # Session progress
 
-## Paused work (branch `wip/next`, 2026-12-24 23:01 UTC)
-Paused at the owner's request to fix the cramped Online leaderboards screen first (published from `main` as its own release).
-The branch starts at `95e65a5` and holds the fixes for the confirmed findings of the 2.1.7 regression review (no P0-P2 among them).
-
-Done, with tests that fail on 2.1.7:
-- one save for several pages of the game (`Save.sync`, `Main.comeBack`), wallet copy, mute held for an ad, best of a day that comes back
-- waiting online runs with a wrong clock, given-up runs named; service worker stores the server's page, not the browser's old copy
-- server functions accept runs of 2.1.7 and 2.1.6 (`_shared/older.ts`), so they can be deployed before the page
-- light themes: switches, lines and progress bars visible; revive offer's columns; account line wraps; double taps
-- safe spots: a rider beside the invisible strip gets them, 0.6 s of calm course ahead, at most 1.5 s apart (`Physics._goodSpot`); the offer says how far back a revive goes; the display shows the set-down place during the countdown
-
-Left to do:
-1. taps that carry over onto the revive offer or the next screen (half a second, and a series of taps that began before the screen came)
-2. keep a crashed run when a phone throws the hidden page away while the offer is open (store the save as if the run had ended, take it back on return)
-3. the day streak after a Daily run with a wrong date; the cards' best of a day read from the history
-4. goldens (only Zen cases with catches may change), every suite, docs, server functions first, release
+## Session 2026-12-25
+- **2.1.10 published** (`2114c1b`): the fixes from the review of 2.1.7, paused on 2026-12-24 at 23:01 UTC for the cramped screens (2.1.8, 2.1.9) and resumed on 2026-12-25 at 00:14 UTC. Fresh-clone full suite: 14 logic suites without a failure (unit 98, replay 56, score 57, touchsim 6, fingers 11, verify 66, online 65, onlineclient 167, onlinerace 25, supabase 58, supabase-sql 65), browser 180, layout 1,005 in the game's font and 1,005 in DejaVu Sans, 11 single tests; CI eight jobs green, one of them (a third of the browser suite) in its second attempt after two page loads had timed out on a slow machine; public check 13/13, live check 56/56, both test accounts deleted.
+- Server first: `submit-run` v5 and `submit-daily` v7 were deployed before the page. They re-play a run with the logic of the release it was played on. Runs of version 2.1.9 were accepted by the new functions before the page changed and again after it (live check from the 2.1.9 release, 56/56 both times), and a rehearsal with the files that were deployed re-played 64 runs of 2.1.6, 2.1.7, 2.1.9 and 2.1.10 with 128 revives without a difference.
+- Safe spots, checked by simulation (2,349 revives in four modes with the keyboard): 64 m back on average, nine in ten under about 116 m, the longest 231 m; 361 with touch: 78 m, the longest 302 m; under the rule of 2.1.7 up to 579 m, and up to 1,186 m for riders who kept beside the middle (10,522 crashes; at most 174 m now, in 581).
+- Four independent reviewers read the release before it went out; what they found is in CHANGELOG 2.1.10 or in KNOWN_ISSUES.
+- CI: the long part of the browser suite runs as three jobs of about equal time (it took 44 minutes as one).
+- Open: KNOWN_ISSUES, "From the reviews of 2.1.7" (P4). Owner: an ad network account; a look at the revive offer, the menu and Online leaderboards on the real iPhone (only emulated here).
 
 ## Session 2026-12-24
 - **2.1.9 published** (`750c9b7`): the points of the two reviewers of 2.1.8 (large phones, large text). Fresh-clone full suite: 14 logic suites without a failure (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, onlinerace 25, supabase 43, supabase-sql 65), browser 11 + 147, layout 1,000 in the game's font and 1,000 in DejaVu Sans, 11 single tests; CI six jobs green; public check 13/13, live check 56/56, both test accounts deleted.

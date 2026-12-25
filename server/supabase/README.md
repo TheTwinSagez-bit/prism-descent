@@ -24,6 +24,12 @@ The first real username account appeared on 2026-12-19. From now on, cleaning up
 throwaway accounts (by name, through the game's delete path). It never empties tables, and it leaves `signup_log`
 (rows expire after a day). Live checks also no longer assume an empty board.
 
+### 2.1.10 (2026-12-25)
+- `submit-run` deployed as version 5 and `submit-daily` as version 7, `verify_jwt` on, **before** the page (new `SIM_REV` `3cd24fa3f15b91da`: safe spots). Their entry files import `game.mjs`, `serve.ts` and `older.ts` from this repository on GitHub, pinned to the 2.1.10 commit `2114c1bece0c14281744fcbd271b6cb668450cb9` (`game.mjs` sha256 `f8cfbac14311e4081aaaa86f12899dddd092b952060e55d0b10e367a4bab0189`); every file there, and the earlier releases' `game.mjs` named in `older.ts`, was checked byte-identical to the build or its release commit.
+- Runs of version 2.1.9 were accepted by the new functions before the page changed and again after it (live check from the 2.1.9 release, 56/56 both times), and a rehearsal with the files that were deployed re-played 64 runs of 2.1.6, 2.1.7, 2.1.9 and 2.1.10 with 128 revives without a difference.
+- `create-account`, `delete-account` and the database are unchanged.
+- Public check 13/13, live check 56/56, both test accounts deleted.
+
 ### 2.1.7 (2026-12-24)
 - `submit-run` deployed as version 4 and `submit-daily` as version 6, `verify_jwt` on (new `SIM_REV` `d0c39f4f92d3ebb0`: safe spots, and the place and speed of a revive). Their entry files import `game.mjs` and `serve.ts` from this repository on GitHub, pinned to the 2.1.7 commit `fb04c22c0f3ce99cf986446b4ecca4bdae1196da`; `game.mjs` (sha256 `f3a19959b643610b3992c725c8cad3e7ce0bc8d4a90e4aef2457f25605b35676`), `serve.ts` and `handler.mjs` there were checked byte-identical to the build. `serve.ts` and `handler.mjs` have not changed since 2.1.0.
 - `create-account`, `delete-account` and the database are unchanged.

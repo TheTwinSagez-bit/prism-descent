@@ -4,7 +4,11 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [2.1.11] — UNRELEASED — Small things that stood in the way
 
-What was left on the list of the reviews of 2.1.7. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Changed: Online leaderboards on a phone
+- **Signed in, everything is on one screen** of an iPhone 390 px wide in an in-app browser (390 × 651 px for the game), with one player on the board: from the heading to "My records on this device", which was cut off at the lower edge by 33 px, and by 51 px on the unranked side. The introduction is for guests now; signed-in players know what the boards are.
+- On the unranked side the heading no longer breaks into two lines; its tag says "Online · verified · unranked".
 
 ### Fixed: text size and names
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
@@ -16,7 +20,7 @@ What was left on the list of the reviews of 2.1.7. Looks only: no game logic, no
 - A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen.
 - High contrast with an accent that cycles through the colours (Rainbow): Play, the headings and the score turned white and back twice in each cycle. They keep one look.
 
-## [2.1.10] — UNRELEASED — Fairer revives, and no run lost
+## [2.1.10] — 2026-12-25 — Fairer revives, and no run lost
 
 The findings of the regression review of 2.1.7 (nothing above P3) and what turned up while fixing them. The game logic changes (safe spots, a new `SIM_REV`); the courses do not (`COURSE_GEN` stays 1.9). Runs recorded on 2.1.0 to 2.1.9 that still wait on a device are accepted by the server.
 
