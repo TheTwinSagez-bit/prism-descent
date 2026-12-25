@@ -7,8 +7,8 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 The menu offers a newer version of the game, Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
 ### Added: "Update to version …" in the menu
-- A page that stays open keeps its version, for days in an app's browser on a phone, and nothing said so: a fix that was live looked as if it had not been made. While the menu is open the game now asks its own site which version is published (at most every ten minutes, and again when the player comes back to the page) and offers a newer one in the place of the version line, so Play stays where it is.
-- The page starts again only when the new version has arrived. Without a connection the game stays as it is and says so. Save, records and runs that wait to be sent are kept.
+- A page that stays open keeps its version, for days in an app's browser on a phone, and nothing said so: a fix that was live looked as if it had not been made. While the menu is open the game now asks its own site which version is published (at most every ten minutes, and again when the player comes back to the page) and offers a newer one on the version line. Nothing in the menu moves when it comes, so Play stays under the finger.
+- The page starts again only when the new version has arrived. Without a connection the game stays as it is and says so. Save, records and runs that wait to be sent are kept; where the browser could not store them (its storage is off or full), the button asks first.
 - Nothing about the player is sent. The downloaded file and the offline version never ask; nor does a page during a run, without a connection, or with a shared seed waiting for Play.
 - Pages of 2.1.10 and earlier that are still open cannot offer this yet: load them again once.
 
@@ -20,10 +20,11 @@ The menu offers a newer version of the game, Online leaderboards fits on one pho
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
 - A value and its unit stay on one line in every tile. "54,321 m" was broken before the "m" at a large text size.
 - **Play screen with a large display scale (up to 160 %) on a small phone:** no line under the score is cut short any more ("12,345 m · 12:3…", "Practice — not rec…", "Best 12,345,…"). Where the wallet has moved below the score, the lines use the whole row up to the pause button; one that still does not fit gets a little smaller, and a long text goes onto a second line.
+- **Online account with large text:** a long verified score and its rank no longer lie over each other; the rank goes below the score. In Statistics a long mode name takes two lines instead of small letters.
 - A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes. In a wide typeface it has the line to itself, and the button is below it.
 
 ### Fixed: notices and colours
-- A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen.
+- A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen. This holds on the screens of the pause menu too, and when an online board arrives after its screen. Several notices at once on a small phone: the newest is always whole.
 - High contrast with an accent that cycles through the colours (Rainbow): Play, the headings and the score turned white and back twice in each cycle. They keep one look.
 
 ## [2.1.10] — 2026-12-25 — Fairer revives, and no run lost

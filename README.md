@@ -19,7 +19,7 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Install | open the web version in Chrome → ⋮ menu → *Install Prism Descent* (works offline after the first visit) |
 | Local dev | open `index.html` directly from disk (`file://` works) |
 
-On iPhone, open the web version in Safari, tap **Share → Add to Home Screen**, then launch from the new icon. For offline play, let the first visit finish loading while connected. If the host stalls for 3.5 seconds, the web version uses the cached game when available. Shared seed and course links keep their parameters offline.
+On iPhone, open the web version in Safari, tap **Share → Add to Home Screen**, then launch from the new icon. For offline play, let the first visit finish loading while connected. If the host stalls for 3.5 seconds, the web version uses the cached game when available. Shared seed and course links keep their parameters offline. A page that stays open keeps its version: when a newer one is published, the main menu offers **Update to version …** in the place of the version line (from 2.1.11 on).
 
 ### Controls
 
