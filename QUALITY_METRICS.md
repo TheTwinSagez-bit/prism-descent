@@ -73,3 +73,7 @@ Release commit `2114c1b`. Fresh-clone full suite: 14 logic suites without a fail
 ## 2.1.11 (2026-12-25)
 
 Release commit `a2ab5bc`. Logic tests all pass; browser 182 passed, 0 failed (five parts: 7 + 6 + 87 + 30 + 52); layout 1024 passed, 0 failed in each of two typefaces; deployment 13; publisher, rewards, offline, accessible settings, audio, bloom, screenshot, combo, camera and pacing all pass; CI green in all nine jobs (run 51818558674). Public check 13 ok, live check 56 passed, the live page equals the tested build byte for byte, the update button tried against the real site with and without a service worker. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.
+
+## 2.2.0 (2026-12-25)
+
+Release commit `91bd594`. Complete run on a fresh clone green: 191 browser tests, 1,070 layout checks in each of two typefaces, every logic, online, SQL, publisher, offline and deploy suite; CI green (nine jobs). Live since 20:02 UTC, the page byte for byte the tested build; public check 13 of 13, live check 56 of 56, throwaway accounts deleted; the update button of 2.1.11 brings 2.2.0. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested (the share sheet and holding a picture need a real phone).

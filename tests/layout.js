@@ -572,22 +572,23 @@ function audit(o) {
     await ctx.close(); return probs;
   });
   // photo mode gave the pause menu a button more: on a phone it still needs no scrolling, upright or held sideways (there up to
-  // 178 px had to be scrolled before), and the two buttons that share a line keep to one line each. So it is with the three
-  // buttons more that Practice has, and with the largest text on phones as large as the owner's
+  // 178 px had to be scrolled before), and the two buttons that share a line keep to one line each. So it is with the two
+  // buttons more that Practice has, and with the largest text on phones as large as the owner's; the panel is wider with
+  // larger text (a computer's window of 1366 × 650: two columns, no scrolling)
   await extra('pause-fits', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
     await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
     await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = UI.toast; UI.toast = () => {}; Object.assign(Save.data.settings.practice, { checkpoints: true, invincible: true });
       window.__paused = (mode, fs) => { if (Main.run) Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Main.startRun(mode, { instant: true, skipTutorial: true, seed: 'PAUSE' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.pause(); }; });
-    for (const [mode, fs, note] of [['classic', 1, false], ['classic', 1, true], ['practice', 1, false], ['classic', 1.5, false], ['practice', 1.5, false]]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430]]) {
+    for (const [mode, fs, note] of [['classic', 1, false], ['classic', 1, true], ['practice', 1, false], ['classic', 1.5, false], ['practice', 1.5, false]]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430], ...(fs > 1 ? [[1366, 650]] : [])]) {
       if (w === 320 && h === 568) await page.evaluate(([mode, fs]) => __paused(mode, fs), [mode, fs]);
       if (note && Math.min(w, h) === 320) continue; // (a notice that came during the run: a phone shows it in this menu for a few seconds; every button is still in view, but on the smallest phones)
       await page.setViewportSize({ width: w, height: h }); await page.evaluate((note) => { UI.show('settings'); document.querySelectorAll('.toast').forEach((t) => t.remove()); if (note) __toast.call(UI, 'New in the Studio: Neon', 'Level 2'); UI.show('pause'); }, note); await fades(page);
       const r = await page.evaluate(() => { const bs = [...document.querySelectorAll('#ui .nav .btn')], last = bs[bs.length - 1]; let e = last.parentElement; const over = []; while (e && e !== document.body) { if (/auto|scroll/.test(getComputedStyle(e).overflowY)) over.push(e.scrollHeight - e.clientHeight); e = e.parentElement; }
         const lines = (b) => { const q = document.createRange(); q.selectNodeContents(b); return new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size; }; return { note: document.querySelectorAll('#ui .inline-toasts .toast').length, n: bs.length, full: UI.canFullscreen(), over: Math.max(0, ...over), out: Math.round(last.getBoundingClientRect().bottom - innerHeight), low: Math.min(...bs.map((b) => b.getBoundingClientRect().height)), two: bs.filter((b) => lines(b) > 1).map((b) => b.textContent) }; });
-      // (large text: a phone as large as the owner's needs no scrolling upright; Practice on the lowest screen is 28 px too long, with large text more)
-      const whole = mode === 'classic' ? fs === 1 || h > 600 : fs === 1 && w !== 568 && !(w === 320 && process.env.FONT), prac = mode === 'practice';
-      if (r.note !== +note || r.n !== (prac ? 10 : 8) - (r.full ? 0 : 1) || whole && (!note && r.over > 0 || r.out > 0) || r.low < 43.5 || r.two.some((x) => !(prac && (fs > 1 || w === 320) && w < 480 && x === 'Restart from checkpoint'))) probs.push(`${mode} ${w}x${h} text ${fs}: ` + JSON.stringify(r));
+      // (large text: a phone as large as the owner's needs no scrolling upright, nor from 667 px on held sideways; Practice on the lowest screen is 28 px too long, with large text more)
+      const whole = mode === 'classic' ? fs === 1 || h > 600 || w > 600 : fs === 1 ? w !== 568 && !(w === 320 && process.env.FONT) : w > 1000, prac = mode === 'practice';
+      if (r.note !== +note || r.n !== (prac ? 10 : 8) - (r.full ? 0 : 1) || whole && (!note && r.over > 0 || r.out > 0) || r.low < 43.5 || r.two.some((x) => !(prac && (fs > 1 || w === 320) && (w < 480 || w > 1000) && x === 'Restart from checkpoint'))) probs.push(`${mode} ${w}x${h} text ${fs}: ` + JSON.stringify(r));
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `pause-fits-${mode}-${w}x${h}-${fs}${note ? '-notice' : ''}.png`) });
     }
     await ctx.close(); return probs;

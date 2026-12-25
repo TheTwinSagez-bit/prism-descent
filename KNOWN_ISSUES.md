@@ -898,7 +898,16 @@ By design: blocks, pillars and raised lanes between the camera and the sphere ar
 | P4 | Custom graphics with the least scenery and a far view: the towers behind the sphere took the places of those ahead, which vanished as photo mode opened (20 to 7) | those of the run come first, the others are drawn as well |
 | P4 | Looking back, the towers behind the sphere were pale shapes without edges: their fade-in stood still with the pause | there at full strength |
 | P4 | Paused deep in a fall, the camera jumped out from under the track in one frame (1.9 m at 6 m below it, up to 19 m) | it glides out, as it does everything else |
-| P4 | With 150 % text the pause menu was a line longer than in 2.1.11 on phones up to 390 px wide and at 480x320; "Restart from checkpoint" stood on two lines on phones held sideways | shorter than in 2.1.11 but on phones up to 360 px wide; one line |
+| P4 | With 150 % text the pause menu was a line longer than in 2.1.11 on phones up to 390 px wide and at 480x320; "Restart from checkpoint" stood on two lines on phones held sideways | a line longer only on phones up to 360 px wide, elsewhere as long as in 2.1.11 or shorter; one line there |
 | Tests | With the way out of blocks and pillars switched off, the test of the camera still passed: none of its places needed it | twelve places that do |
 
-The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 px (2.1.11: 178) and in Practice with checkpoints, which has up to three buttons more, at 320x480 by 68 (118), 480x320 by 128 (278) and 568x320 by 28 px (278). With 150 % text: upright on phones up to 360 px wide by 26 to 186 px, a line more than in 2.1.11 (0 to 129 px), at 375x553 by 56 px as before; held sideways up to 640 px wide by 43 to 83 px (214 to 254); Practice upright up to 336 px (279), sideways up to 197 px (368).
+The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 px (2.1.11: 178) and in Practice with checkpoints, which has two buttons more, at 320x480 by 68 (118), 480x320 by 128 (278) and 568x320 by 28 px (278). With 150 % text: upright on phones up to 360 px wide by 26 to 186 px, a line more than in 2.1.11 (0 to 129 px), at 375x553 by 56 px as before; held sideways up to 640 px wide by 43 to 83 px (214 to 254); Practice upright up to 336 px (279), sideways up to 197 px (368).
+
+**Third look** (2026-12-25, the same reviewer, at the release commit `91bd594`): the four and the test gap confirmed closed, nothing above P4. 120 of 120 pictures of runs and pauses are the same pixel for pixel as before the last fixes, and the camera comes to rest at every one of 4,052 places it was sent to. Left as they are:
+
+| Priority | Issue | Measured |
+|---|---|---|
+| P4 (by design) | A run draws no towers more than 10 m behind the sphere, so in a tight curve some appear at the edge of the picture as photo mode opens and are gone after Done | in view in 3 of 24 openings |
+| P4 | Practice on the smallest phones held sideways: "Restart from checkpoint" takes the room of two buttons, which can add a row | 568x320 without a Fullscreen button (iPhone): 28 px to scroll, every button in view (2.1.11: 228 px) |
+| P4 | With 150 % text "Restart from checkpoint" stands on two lines on computers and tablets | the menu has two columns there now and need not be scrolled |
+| P4 | Photo mode opened deep in a fall beside a tight curve, and the camera dragged about wildly: it can move more than 5 m in one frame | 3 of 5,268 simulated drives |
