@@ -1362,8 +1362,8 @@ const SCREENS = {
   // photo mode: the paused run without the HUD. A finger or the mouse turns the camera around the sphere; two fingers, the
   // wheel or + and − move it nearer or away; the arrow keys turn it, too. Nothing of the run changes: it is paused all the time
   photo() {
-    const P = Object.assign(Render.photo, { yaw: 0, pitch: 0.3, dist: 7, at: performance.now() }), at = new Map(); let gap = 0;
-    const moved = () => { P.at = performance.now(); hint.classList.add('off'); };
+    const P = Render.photoStart(Main.run.st), at = new Map(); let gap = 0;
+    const moved = () => { P.left = 1; hint.classList.add('off'); };
     const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
     const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
     const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });

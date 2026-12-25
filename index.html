@@ -3356,7 +3356,7 @@ const GFX_PRESETS = {
 const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
-  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, at: 0 },
+  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, left: 1 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
@@ -4765,12 +4765,18 @@ const Render = {
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
+  // photo mode begins where the camera of the paused picture is, so it only turns to the sphere (and is not in the roof of a tunnel)
+  photoStart(st) {
+    const C = Render.camPos, B = new Float64Array(9), O = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0], B), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], on = (k) => d[0] * B[k] + d[1] * B[k + 1] + d[2] * B[k + 2], n = Math.hypot(...d) || 1;
+    return Object.assign(Render.photo, { yaw: clamp(Math.atan2(on(3), -on(0)), -2.5, 2.5), pitch: clamp(Math.asin(clamp(on(6) / n, -1, 1)), 0.04, 1.45), dist: clamp(n, 2.4, 20), left: 1 });
+  },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
       const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
       tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
+      P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]); // what is left of the way there: at rest nothing is drawn (Main.frame)
     } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;
@@ -8221,8 +8227,8 @@ const SCREENS = {
   // photo mode: the paused run without the HUD. A finger or the mouse turns the camera around the sphere; two fingers, the
   // wheel or + and − move it nearer or away; the arrow keys turn it, too. Nothing of the run changes: it is paused all the time
   photo() {
-    const P = Object.assign(Render.photo, { yaw: 0, pitch: 0.3, dist: 7, at: performance.now() }), at = new Map(); let gap = 0;
-    const moved = () => { P.at = performance.now(); hint.classList.add('off'); };
+    const P = Render.photoStart(Main.run.st), at = new Map(); let gap = 0;
+    const moved = () => { P.left = 1; hint.classList.add('off'); };
     const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
     const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
     const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
@@ -9756,7 +9762,7 @@ const Main = {
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     // (photo mode: once the camera has come to rest)
-    const rest = UI.current === 'pause' ? Main.pauseDrawn >= 2 : UI.current === 'photo' && performance.now() - Render.photo.at > 1500;
+    const rest = UI.current === 'pause' ? Main.pauseDrawn >= 2 : UI.current === 'photo' && Render.camMode === 'photo' && Render.photo.left < 0.003;
     if (Main.state === 'paused' && rest && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)

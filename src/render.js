@@ -31,7 +31,7 @@ const GFX_PRESETS = {
 const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
-  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, at: 0 },
+  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, left: 1 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
@@ -1440,12 +1440,18 @@ const Render = {
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
+  // photo mode begins where the camera of the paused picture is, so it only turns to the sphere (and is not in the roof of a tunnel)
+  photoStart(st) {
+    const C = Render.camPos, B = new Float64Array(9), O = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0], B), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], on = (k) => d[0] * B[k] + d[1] * B[k + 1] + d[2] * B[k + 2], n = Math.hypot(...d) || 1;
+    return Object.assign(Render.photo, { yaw: clamp(Math.atan2(on(3), -on(0)), -2.5, 2.5), pitch: clamp(Math.asin(clamp(on(6) / n, -1, 1)), 0.04, 1.45), dist: clamp(n, 2.4, 20), left: 1 });
+  },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
       const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
       tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
+      P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]); // what is left of the way there: at rest nothing is drawn (Main.frame)
     } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;

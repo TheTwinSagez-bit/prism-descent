@@ -894,7 +894,7 @@ const Main = {
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     // (photo mode: once the camera has come to rest)
-    const rest = UI.current === 'pause' ? Main.pauseDrawn >= 2 : UI.current === 'photo' && performance.now() - Render.photo.at > 1500;
+    const rest = UI.current === 'pause' ? Main.pauseDrawn >= 2 : UI.current === 'photo' && Render.camMode === 'photo' && Render.photo.left < 0.003;
     if (Main.state === 'paused' && rest && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
     Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
