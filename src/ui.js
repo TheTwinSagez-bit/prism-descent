@@ -143,20 +143,18 @@ const UI = {
   // within the screen, which moves up a little while it fades in. The newest is always whole: where several find no room
   // below the heading they stand as much higher as they need, and where the screen is too low even for that the oldest go
   toastsClear() {
-    const T = document.getElementById('toasts'), h = UI.root && UI.root.querySelector('.wide > .head, .studio .head'), s = h && h.closest('.screen'); if (!T) return;
-    const put = (y) => T.style.setProperty('--headbot', Math.max(0, Math.ceil(y)) + 'px'), box = () => T.getBoundingClientRect();
-    put(0); for (const t of T.children) t.classList.remove('gone');
+    const T = document.getElementById('toasts'), h = UI.root && UI.root.querySelector('.wide > .head, .studio .head'), s = h && h.closest('.screen'); if (!T || !UI.root) return;
+    const put = (y) => T.style.setProperty('--headbot', Math.max(0, Math.ceil(y)) + 'px'), box = () => T.getBoundingClientRect(), over = () => box().bottom - (UI.root.getBoundingClientRect().bottom - 8);
     // (a panel in the middle of the screen moves its heading up when it grows: the online board arrives after the screen)
-    if (UI._grow) UI._grow.disconnect(); if (!T.children.length || !UI.root) return;
-    let y = 0;
-    if (s) {
-      const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = box();
-      if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) put(y = H.bottom - up + 6);
-      const p = h.parentElement, was = p.offsetHeight; (UI._grow = new ResizeObserver(() => { if (p.isConnected && p.offsetHeight !== was) UI.toastsClear(); })).observe(p);
-    }
-    const over = () => box().bottom - (UI.root.getBoundingClientRect().bottom - 8);
-    if (over() > 0) put(y - over());
-    for (const t of [...T.children].slice(0, -1)) { if (over() <= 1) break; t.classList.add('gone'); }
+    const p = s && T.children.length ? h.parentElement : null;
+    if (UI._grow !== p) { UI._grow = p; if (!UI._grows) UI._grows = new ResizeObserver(() => UI.toastsClear()); UI._grows.disconnect(); if (p) UI._grows.observe(p); }
+    for (const t of T.children) t.classList.remove('gone');
+    const place = () => {
+      let y = 0; put(0);
+      if (s) { const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = box(); if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) put(y = H.bottom - up + 6); }
+      if (over() > 0) put(y - over()); return over() <= 1;
+    };
+    if (T.children.length) for (const t of [null, ...[...T.children].slice(0, -1)]) { if (t) t.classList.add('gone'); if (place()) break; }
   },
   // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
   // of a second on a slow device)
@@ -215,7 +213,7 @@ const UI = {
   _putToast(t) {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
-    box.append(t); if (box.id === 'toasts') setTimeout(() => t.remove(), 4200); else UI.fitLines(); // (in the panel: its lines may have less room now)
+    box.append(t); if (box.id === 'toasts') setTimeout(() => { t.remove(); UI.toastsClear(); }, 4200); else UI.fitLines(); // (in the panel: its lines may have less room now)
     // (the HUD is not built yet when a save write is refused while the save is being loaded: without the check the game did not start, review 2.1.6-A1)
     if (box.id === 'toasts' && UI._hud && UI._hud.pops && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
