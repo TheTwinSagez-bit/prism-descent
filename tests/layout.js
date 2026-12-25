@@ -332,6 +332,7 @@ function audit(o) {
     await page.evaluate(() => { for (let i = 0; i < 600 && Main.state !== 'playing'; i++) Main.update(1 / 60); for (let i = 0; i < 30; i++) Main.update(1 / 60); });
     await check('hud', null, { hud: true });
     await check('pause', () => Main.pause());
+    await check('photo', () => UI.show('photo'));
     await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
     // practice with checkpoints adds a button to pause and results; the confirmation dialog
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
