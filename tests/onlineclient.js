@@ -858,7 +858,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const scores = (C) => JSON.stringify([C.O.st.queue.map((x) => x.clientScore), JSON.parse(mem.get(KEY)).queue.map((x) => x.clientScore)]);
     hook = async (u) => (/submit-/.test(u.pathname) ? resp(503, 'busy') : null); let C = start([waiting()]); await settle(); C.O.submit(run(), 9); await settle(); const s0 = scores(C);
     older(C, [waiting()]); const s1 = scores(C); ok(s0 === '[[9],[9]]' && s1 === '[[9],[9]]', '2.1.10: the newest run, gone from the other tab\'s copy: ' + JSON.stringify([s0, s1]));
-    const e = C.O.st.queue[0]; older(C, [], { done: [C.O.gone(e)] }); ok(scores(C) === '[[],[]]', '2.1.10: sent by the other tab, it is not put back: ' + scores(C));
+    const e = C.O.st.queue[0]; older(C, [], { done: [C.O.qid(e)] }); ok(scores(C) === '[[],[]]', '2.1.10: sent by the other tab, it is not put back: ' + scores(C));
     C = start([]); await settle(); C.O.submit(run(), 9); await settle(); C.O._just.t -= 5000; older(C, []); ok(scores(C) === '[[],[]]', 'nor when it was queued a while ago (a release without that record sent it): ' + scores(C));
     C = start([]); await settle(); C.O.submit(run(), 9); await settle(); older(C, [waiting({ clientScore: 12, at: 7 })]); ok(scores(C) === '[[12],[12]]', 'a better one of the same board stays: ' + scores(C));
     let sent = 0; hook = async (u) => (/submit-/.test(u.pathname) ? (sent++, resp(200, { ok: true, score: 9, best: 9, rank: 1 })) : null); C = start([]); await settle(); C.O.submit(run(), 9); const q = JSON.parse(mem.get(KEY)).queue; await settle();
@@ -873,6 +873,10 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     // mistaken for the one taken out, and never sent (third review of 2.1.10)
     { await settle(); C = start([]); await settle(); const real = Date.now, T = real(); let a; Date.now = () => T; try { C.O.release(C.O.hold(run(), 900)); C.O.submit(run(), 900); a = scores(C); } finally { Date.now = real; }
       ok(a === '[[900],[900]]', '2.1.10: a run that ends in the millisecond it was released waits to be sent: ' + a); }
+    // the same score on another board in the same millisecond is another run; and what a held run had replaced comes back once
+    { await settle(); C = start([]); await settle(); const real = Date.now, T = real(); let a; Date.now = () => T; try { C.O.submit({ mode: 'classic', day: today(), seed: 'ABCDEFGH', competitive: true, rec: { inputs: ['*D3', 'A', 'A'], full: false } }, 900); const n = C.O.st.queue.length; C.O.release(C.O.hold(run(), 900)); a = [n, C.O.st.queue.map((x) => x.board || 'daily')]; } finally { Date.now = real; }
+      ok(JSON.stringify(a) === '[1,["classic"]]', '2.1.10: a run of another board is taken out with the held one: ' + JSON.stringify(a));
+      await settle(); C = start([waiting({ clientScore: 500, inputs: '*D3AB' })]); await settle(); const h = C.O.hold(run(), 900), held = scores(C); C.O.release(h); C.O.release(h); ok(held === '[[900],[900]]' && scores(C) === '[[500],[500]]', '2.1.10: taken out twice, the run it had replaced is back once: ' + JSON.stringify([held, scores(C)])); }
     // another page has booked the held run, and this one ends with it: it goes out now, not after the two minutes, and is not
     // called worse than itself
     for (const one of [true, false]) { await settle(); C = start([]); await settle(); const real = Date.now, T = real(); let held; Date.now = one ? () => T : real; try { C.O.hold(run(), 900); held = C.O.st.queue[0].retryAt > real() + 100e3; if (!one) await new Promise((f) => setTimeout(f, 5)); C.O.submit(run(), 900); } finally { Date.now = real; } // (within one millisecond, and later)

@@ -630,7 +630,7 @@ const DEFAULT_SAVE = {
   daily: { date: '', best: 0, attempts: 0, history: {} },
   weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
   lastRun: null,
-  parked: '', // marks of the crashed runs this save was stored with while their pages were hidden, the last one at the end; a dot: told (Main.park)
+  parked: '', // marks of the crashed runs this save was stored with while their pages were hidden, the last one at the end (Main.park)
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
   wallet: { shards: 0, earned: 0, spent: 0 }, // shards to spend on revives (2.1): earned by collecting them in runs
@@ -2870,7 +2870,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = 'd874a47c41facaa5';
+;const SIM_REV = '3cd24fa3f15b91da';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
