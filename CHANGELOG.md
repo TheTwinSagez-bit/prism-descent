@@ -8,6 +8,13 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 - **Pause › Photo mode** shows the paused run without the score and the other displays. A finger or the mouse turns the camera around the sphere, two fingers or the wheel move it nearer or away; on a keyboard the arrow keys, + and − do the same. It begins where the camera of the run is, and Done or Esc leads back to the pause screen with its own picture.
 - **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded, as Pause › Screenshot does.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
+- The camera never goes under the track. In a tunnel the roof turns see-through as soon as the camera is above it.
+
+### Fixed: what the review of 2.1.11 left
+- When the first of several notices ended, the next one could jump from below the heading to the top of the screen while it was being read (Account, Records on this device and other screens whose heading stands low). It moves up by the room of the one that ended, and no more.
+- After a notice on another screen, a pop-up in the next run ("Perfect landing") could stand up to 130 px too low for a second.
+- A notice stays clear of the heading while the text size is being changed under it.
+- "Update to version …" on a computer, when another window of the game had saved in the meantime: the keyboard focus went to Play behind the question, so that Enter started a run. It is on Cancel, and stays on the button while the new version loads.
 
 ## [2.1.11] — 2026-12-25 — Small things that stood in the way
 

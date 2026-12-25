@@ -28,7 +28,7 @@ const Newer = {
     if (!b.textContent.includes(v)) b.setAttribute('aria-label', texts[0]);
   },
   // is everything of this player stored? (Storage may be off, or full: then this page holds the only copy)
-  kept() { if (Main.syncSave()) UI.show('menu'); if (Online._unsaved && Online._unsaved.length) Online.save(); return Save.write() && !(Online._unsaved && Online._unsaved.length); },
+  kept() { if (Main.syncSave()) UI.show('menu', { focusSel: '#menu-update' }); if (Online._unsaved && Online._unsaved.length) Online.save(); return Save.write() && !(Online._unsaved && Online._unsaved.length); },
   async load() {
     if (Newer.busy) return;
     if (!Newer.kept() && !(await UI.confirm('This browser could not store all of your progress: its storage is off or full. The update loads the page again, and what is not stored is lost. Settings → Data can export it first.', 'Update anyway'))) return;

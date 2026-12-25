@@ -5044,6 +5044,19 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
+  // another window has saved meanwhile: the menu is built again when the offer is pressed, and its Play button took the focus
+  // 30 ms later, behind the question (Enter started a run instead of answering it) or beside "Loading" (review 2.1.11)
+  await t('2.2.0 update offer on a keyboard: the focus stays on it, or is on Cancel of its question, also where the menu is built again', async () => {
+    const m = await browser.newContext({ viewport: { width: 1000, height: 640 } }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; window.__shows = 0; const s = UI.show; UI.show = (...a) => { __shows++; return s(...a); }; Main.syncSave = () => true; window.__write = Save.write; Save.write = () => false; Newer.get = () => new Promise(() => {}); Newer.version = '99.0.0'; Newer.show(); });
+      const press = async () => { await p.keyboard.press('Enter'); await p.waitForTimeout(250); return p.evaluate(() => { const a = document.activeElement; return [a.id || (a === document.body ? 'body' : a.textContent), a.closest('[role="dialog"]') ? 'in the dialog' : UI.modal ? 'behind the dialog' : 'no dialog', Main.state, Newer.busy ? 'loading' : 'not loading', __shows].join(', '); }); };
+      await p.focus('#menu-update'); let s = await press(); ok(s === 'Cancel, in the dialog, menu, not loading, 1', 'storage full: ' + s); s = await press(); ok(/no dialog, menu, not loading, 1$/.test(s), 'Enter answers: ' + s);
+      await p.evaluate(() => { Save.write = window.__write; }); await p.focus('#menu-update'); s = await press(); ok(s === 'menu-update, no dialog, menu, loading, 2', 'loading: ' + s); s = await press(); ok(s === 'menu-update, no dialog, menu, loading, 2', 'pressed again: ' + s); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
   // measured without drawing: Render.frame places the camera, and a paused run lets it glide there
   await t('2.2.0 photo mode: the camera is never under the track, and inside a tunnel the roof is see-through whenever the camera is above it', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));

@@ -867,13 +867,6 @@ Three reviewers, each checked by a second one, and a fourth for the last changes
 | P4 | Phone results: a screen reader says "New personal best!" before the personal best, on the screen it stands below it | read in the order of the page's text (again in the review of 2.1.11), not tried with a screen reader |
 | P4 (also in 2.1.6) | Storage that refuses even a small test write: the save is ignored for that visit; storage whose reads fail: a new save is started and later replaces the old one | not seen in a browser, provoked in tests |
 
-## From the review of 2.1.11 (2026-12-25), not fixed
+## From the review of 2.1.11 (2026-12-25)
 
-One reviewer, four looks: at the first candidate, after each round of fixes, and at the release commit. The findings of the first three are fixed (CHANGELOG); these are from the last one. None of them was in 2.1.10.
-
-| Priority | Issue | Measured |
-|---|---|---|
-| P4 | Two or three notices on a screen whose heading stands low (Account signed out, Records on this device): when the oldest ends, the next one jumps from below the heading to the top of the screen | 55 of 528 cases, 232 to 401 px at normal text |
-| P4 (rare) | A notice that ends on a screen with a heading leaves its place behind: in the next run a pop-up such as "Perfect landing" stands too low when a notice arrives while it is up | 22 px at 320x568, none at 390x651; 128 px there at 150 % text; 1.15 s at most |
-| P4 (rare) | Update offer on a computer, after another window saved in the meantime: the keyboard focus goes to Play behind the question (or beside "Loading") | reproduced with the keyboard and the mouse; phones not affected |
-| P4 (rare) | Moving the "Text size" slider while a notice is up does not place the notice again | covers the second line of a heading at 320x568 for 4 s at most |
+One reviewer, four looks: at the first candidate, after each round of fixes, and at the release commit. Nothing above P3. Eleven of the fifteen P4 and both P3 were fixed before the release (CHANGELOG), the last four in 2.2.0: a notice that jumped over a heading when an older one ended, a pop-up of a run placed too low after a notice on another screen, the keyboard focus behind the update question, a notice over the heading while the text size changes. Still open from it: the order in which a screen reader reads the phone results (table above).
