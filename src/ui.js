@@ -1030,7 +1030,7 @@ const SCREENS = {
       if (!asked && Online.uid()) { asked = true; ask(); }
       const keys = SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).filter((k) => Online.my[k]);
       box.replaceChildren(el('h3', { text: 'Your verified online bests' }),
-        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) }), el('span', { text: `${Online.label(k)} · #${fmtNum(Online.my[k].rank)}` }))))
+        keys.length ? el('div', { class: 'kv' }, keys.map((k) => el('div', null, el('b', { 'data-fit': '', text: fmtNum(Online.my[k].score) }), el('i', { title: 'Your rank', text: '#' + fmtNum(Online.my[k].rank) }), el('span', { text: Online.label(k) }))))
           : el('p', { class: 'small muted', text: Online.myAt ? 'No verified runs on the current boards yet.' : tries > 4 ? 'Could not load your verified bests right now.' : 'Loading…' }));
       if (box.isConnected) UI.fitLines(box); // (they arrive after the screen is shown)
     });

@@ -30,6 +30,7 @@ The findings of the regression review of 2.1.7 (nothing above P3) and what turne
 - The cards on the main menu (Daily challenge, Last run, Tip) keep a panel behind their text.
 - "Keep going?" on tablets and small windows: "No thanks — see results" stays on one line beside Restart.
 - With large text on the smallest phones Back goes under a long title, instead of the title getting smaller than the text below it.
+- Online account: your rank stands beside each verified best. After a long name it dropped alone onto a second line ("· #2").
 - Records on a phone: after turning it, the chosen tab is still in view.
 - Automatic quality showed one black frame when it changed the resolution.
 - The sound: what you choose while an ad runs stays (Mute key, Settings, an imported save).

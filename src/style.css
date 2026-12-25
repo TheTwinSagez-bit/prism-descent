@@ -255,6 +255,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #0b0816); font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
+/* the rank stands beside the score: after the name it dropped alone onto a second line ("· #2", 2.1.10) */
+.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
 .kv div { background: #0003; border-radius: 10px; padding: 8px 10px; }
 .kv b { display: block; font-size: calc(19px * var(--fs)); }
 .kv span { font-size: 12px; opacity: .7; }
