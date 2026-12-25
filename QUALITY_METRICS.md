@@ -61,3 +61,7 @@ Release commit `fb04c22`. Full suite from fresh clones: the 14 logic suites all 
 ## 2.1.8 (2026-12-25)
 
 Release commit `d9dbcd0`. Fresh clone of the release commit: 14 of 14 logic suites, browser suite 158/0 (heavy 11, rest 147), layout 994/0 in each of two fonts, all eleven single tests; CI green (six jobs, run 51687078273). Live since 00:18 UTC, public check 13/13, live check 56/56, both test accounts deleted. Places on the menu screens where two things stood closer than 8 px under each other (or a text closer than 4 px to a control), counted on 48 screens and states each: 402×671 132 in 2.1.7, 0 now; 360×640 124, 0; 844×390 117, 0; 1280×720 110, 0. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.
+
+## 2.1.9 (2026-12-25)
+
+Release commit `750c9b7`. Fresh-clone full suite: 14 logic suites without a failure (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, onlinerace 25, supabase 43, supabase-sql 65), browser 11 + 147, layout 1,000 in the game's font and 1,000 in DejaVu Sans, 11 single tests; CI six jobs green. Public check 13/13, live check 56/56, both test accounts deleted. The results' board with seven-figure scores, measured at 25 phone widths (320 to 440 px) and three text sizes: in 2.1.8 it ran out at the side in 17 of 75 cases in the fonts of this machine and in 29 of 75 in DejaVu Sans, by up to 48 and 76 px; now in none. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.

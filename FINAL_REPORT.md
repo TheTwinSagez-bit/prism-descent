@@ -97,3 +97,7 @@ No P0, P1 or P2 defect is known. Open P3/P4 items are listed in KNOWN_ISSUES.md;
 ## Addendum: 2.1.8 (2026-12-25)
 
 2.1.8 answers the owner's picture of Online leaderboards on a real iPhone ("This is too cramped"). Tabs, tables, boxes and buttons of all menu screens keep a distance from what stands under them, and the layout suite measures it on every screen. Looks only: the game logic, the scores and the server are unchanged. Verification: fresh clone of the release commit: 14 of 14 logic suites, browser suite 158/0 (heavy 11, rest 147), layout 994/0 in each of two fonts, all eleven single tests; CI green (six jobs, run 51687078273), live since 00:18 UTC, public check 13/13, live check 56/56, both test accounts deleted. Not verified: how it looks on a physical phone.
+
+## Addendum: 2.1.9 (2026-12-25)
+
+2.1.9 holds what two independent reviewers of 2.1.8 found on large phones and with large text; looks only. Verification: fresh-clone full suite: 14 logic suites without a failure (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, onlinerace 25, supabase 43, supabase-sql 65), browser 11 + 147, layout 1,000 in the game's font and 1,000 in DejaVu Sans, 11 single tests; CI six jobs green; public check 13/13, live check 56/56, both test accounts deleted. Not verified: how it looks on a physical phone.

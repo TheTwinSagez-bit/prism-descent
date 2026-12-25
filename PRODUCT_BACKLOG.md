@@ -4,14 +4,14 @@ Ordered by value to players ÷ cost. Items move to a release in ROADMAP.md when 
 
 Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio · **[U]** UI/UX · **[P]** performance · **[Q]** QA/tooling · effort S/M/L.
 
-## Now (after 2.1.8, 2026-12-25)
+## Now (after 2.1.9, 2026-12-25)
 
 Ordered by value to players ÷ cost. The measured defects behind item 3 are in KNOWN_ISSUES, "From the reviews of 2.1.7".
 
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 1 | **Owner:** choose an ad network (CrazyGames or Poki) and create the account | The ad button on the revive offer, the phone banners and the reward adapter are built and tested with stand-in providers; without an account nothing is shown | then S |
-| 2 | **Owner:** look at Online leaderboards (2.1.8), the menu, the results and "Keep going?" on the real iPhone | Phones are only emulated here | — |
+| 2 | **Owner:** look at Online leaderboards (2.1.8 and 2.1.9), the menu, the results and "Keep going?" on the real iPhone | Phones are only emulated here | — |
 | 3 | [U] The P4 list from the reviews (rainbow accent in high contrast, notices over a heading, units in result tiles) | Small, no game logic | S |
 | 4 | [U] Photo mode: pause, free orbit, hide the HUD, screenshot | Themes and cosmetics are the game's identity; a screenshot today shows the chase camera's view only | M |
 | 5 | [G] Branching routes revealed by jumps | More to decide on a course; needs generator, reachability and verifier work | L |
