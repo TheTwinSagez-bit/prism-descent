@@ -372,7 +372,7 @@ const Main = {
     const own = Save.data, keep = Object.assign({}, Session), { onUnlock, onLevel } = Progress, { result, shardDebt, xpGiven } = run, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     let sum = null, online = null;
     try {
-      Save.data = deepClone(own); Save.data.parked = id; Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
+      Save.data = deepClone(own); Save.data.parked = `${own.parked} ${id}`.trim().slice(-60); Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
       sum = Progress.finishRun(run);
     } catch (e) { Log.err(e, 'park'); }
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
@@ -381,11 +381,11 @@ const Main = {
     Main._parked = { id, run, sum, online, text: Store.raw(SAVE_KEY) };
   },
   // The player is back, or the run goes on or ends while the page is hidden: the stored save is this page's own again. Only
-  // when another page of the game went on from the parked one (its mark is in that save) the run has been booked: true, and
-  // it ends where it crashed, with nothing booked twice
+  // when another page of the game went on from the parked one (its mark is in that save, maybe with that page's own marks
+  // after it) the run has been booked: true, and it ends where it crashed, with nothing booked twice
   unpark() {
     const p = Main._parked; if (!p) return false; Main._parked = null;
-    if (Store.raw(SAVE_KEY) !== p.text) { Main.syncSave(); if (String(Save.data.parked).replace('.', '') === p.id) { p.run.booked = p.sum; p.run.noRevive = true; return true; } } else Save.write();
+    if (Store.raw(SAVE_KEY) !== p.text) { Main.syncSave(); if (Save.data.parked.includes(p.id)) { p.run.booked = p.sum; p.run.noRevive = true; return true; } } else Save.write();
     try { Online.release(p.online); } catch (e) { Log.err(e, 'unpark online'); }
     return false;
   },

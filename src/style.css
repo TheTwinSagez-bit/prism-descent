@@ -95,7 +95,7 @@ p { margin: 0 0 10px; }
 .logo svg { flex: none; filter: drop-shadow(0 6px 18px #0009); }
 .logo .word { font-size: calc(44px * var(--fs)); font-weight: 850; line-height: .95; letter-spacing: -.01em; }
 .logo .word span { display: block; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; }
+.ver { font-size: calc(12px * var(--fs)); opacity: .6; overflow-wrap: anywhere; } .ver .nb { white-space: nowrap; } /* the number stays whole; the row takes a second line where it does not fit beside Fullscreen (2.1.10 is one digit longer) */
 .logo > * { min-width: 0; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
@@ -355,7 +355,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* the pause button keeps a 44 px touch target at small HUD scales */
 @media (pointer: coarse) { .hud-right { transform: scale(max(var(--hs), 1)); } } #app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
 /* studio header: the title never runs into the undo / redo / done buttons */
-.studio .head { gap: 8px; }
+.studio .head { gap: 8px; flex-wrap: nowrap; } /* (on the smallest phones too: Done under the title took a quarter of the editor's height) */
 .studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
 
 /* practice / custom segment picker: grouped, scrollable */

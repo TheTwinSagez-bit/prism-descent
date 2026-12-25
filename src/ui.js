@@ -722,7 +722,7 @@ const SCREENS = {
         el('div', { class: 'menu-left panel' },
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
-            el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? `Offline version · v${VERSION}` : `v${VERSION} · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+            el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },

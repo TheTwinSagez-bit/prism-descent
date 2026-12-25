@@ -728,7 +728,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('review pass G: first Daily of the day, saved motion blur, key holes, pause-menu restarts', async () => {
     const r = await ev(() => {
       Save.data.settings.tutorialDone = true; Main.debug = false;
-      Save.data.records.daily = { best: 9000, dist: 0, time: 0, date: 0, seed: 'OLD' }; Save.data.daily.date = '2000-01-01'; Save.data.daily.best = 50;
+      Save.data.records.daily = { best: 9000, dist: 0, time: 0, date: 0, seed: 'OLD' }; Save.data.daily.date = '2000-01-01'; Save.data.daily.best = 50; delete Save.data.daily.history[localDateKey()]; // (runs of earlier tests today: they count since 2.1.10)
       Main.startRun('daily', { instant: true }); Main.autopilot = true; for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.autopilot = false;
       Main.endRun('crash'); const daily = { newBest: Main.lastSummary.newBest, text: /today's course/.test(document.querySelector('.panel.results').textContent) };
       Main.quitToMenu();
@@ -4433,6 +4433,16 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const n1 = await n.evaluate(() => { const D = Save.data, w = [D.stats.runs, D.wallet.shards]; D.wallet.shards += 3; Save.write(); return w; }); E(n1, [4, 69], 'the second page has the run');
       const z = await m.evaluate(() => { const sc = Scoring.score(Main.run); __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), Main.lastSummary.score === sc, Save.data.parked.length > 5]; });
       E(z, ['over', 'results', 4, 72, 4, 4, true, true], 'the first page shows its results and books nothing twice');
+      // both pages wait with a crashed run of their own: each counts once, whichever comes back first
+      await m.evaluate(() => { __T.crash(10, true); __T.hide(true); });
+      const w1 = await n.evaluate(() => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
+        window.__hide = (v) => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+        Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 90; i++) Main.update(1 / 60); run.shards = 20; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state !== 'revive'; i++) Main.update(1 / 60);
+        __hide(true); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [Main.state, Save.data.stats.runs, D.stats.runs, D.wallet.shards]; });
+      E(w1, ['revive', 5, 6, 102], 'the second page waits too');
+      const w2 = await m.evaluate(() => { __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), ...__T.sum(__T.stored())]; }); E(w2, ['over', 'results', 6, 102, 6, 6, 6, 102, 6, 6], 'the first page back: its run has been counted');
+      const w3 = await n.evaluate(() => { __hide(false); const x = [Main.state, Save.data.stats.runs, Save.data.wallet.shards]; Main.declineRevive(); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [...x, Main.state, D.stats.runs, D.wallet.shards]; });
+      E(w3, ['revive', 5, 82, 'over', 6, 102], 'the second page back: its offer goes on, and its run counts once');
     } finally { await c.close(); if (k) await k.close(); }
   });
   await t('2.1.10 the sound the player sets while an ad that was cut off has not answered stays (Mute key, Settings, an imported save)', async () => {
