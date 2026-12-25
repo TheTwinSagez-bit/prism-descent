@@ -2983,8 +2983,9 @@ function makeRunVerifier(G) {
 // (COURSE_GEN) count, so no run of an old course lands on a current board. If none knows it, the current one's answer stands.
 // An older release set a revived run back to its last safe spot however far behind that was, and landings and roofs on the
 // way count again: a rider who kept off the narrow safe strip on purpose could ride kilometres twice. So an older run may
-// be revived only where the way back is at most MAX_BACK metres (the longest of about 2,900 simulated ordinary crashes: 579).
-const MAX_BACK = 600;
+// be revived only where the way back is at most MAX_BACK metres: far enough that no honest run is refused (the longest of
+// about 2,900 simulated ordinary crashes: 579; of 10,522 with riders who keep up to 2.8 m beside the middle: 1,186).
+const MAX_BACK = 1500;
 function limitBack(G) {
   if (G.limitedBack || !G.createRun) return; G.limitedBack = true;
   const make = G.createRun;

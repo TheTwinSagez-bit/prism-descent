@@ -4406,6 +4406,25 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(JSON.stringify(early) === '["revive","over","over"]', 'a tap 0.2 s after the offer came is ignored (the keyboard is not), one after 0.6 s counts: ' + JSON.stringify(early));
     } finally { await m.close(); }
   });
+  await t('2.1.10 a tap on the text of a switch in the settings switches it, also where a finger has scrolled the menu or steered a run before', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__up = 0; for (const x of ['pointerup', 'pointercancel']) window.addEventListener(x, () => window.__up++, true); window.__sw = () => [...document.querySelectorAll('#ui label.f')].filter((x) => x.querySelector('input.switch'))[1]; });
+      const cdp = await m.newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+      // the tap on the label's text; the browser sends a second click to the switch itself
+      const place = () => p.evaluate(() => { UI.show('settings', { tab: 'access' }); const l = __sw().querySelector('.lab'), r = l.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; }), on = () => p.evaluate(() => __sw().querySelector('input').checked);
+      const drag = async ([x, y], dx, dy) => { const n = await p.evaluate(() => window.__up); await touch('touchStart', [[x, y]]); for (let k = 1; k <= 8; k++) { await touch('touchMove', [[x + dx * k / 8, y + dy * k / 8]]); await p.waitForTimeout(16); } await touch('touchEnd', []); await p.waitForFunction((n) => window.__up > n, n, { timeout: 20000 }); };
+      const [x, y] = await place(), got = {};
+      for (const how of ['nothing before', 'scrolled', 'steered']) {
+        await p.evaluate(() => UI.show('menu')); await p.waitForTimeout(600);
+        if (how === 'scrolled') await drag([x + 6, y + 5], 4, -120);
+        if (how === 'steered') { await p.evaluate(() => Main.startRun('zen', { instant: true })); await p.waitForTimeout(400); await drag([x + 10, y + 8], 60, 6); await p.evaluate(() => Main.quitToMenu()); }
+        await place(); await p.waitForTimeout(700); const a = await on(); await p.touchscreen.tap(x, y); await p.waitForTimeout(300); const b = await on(); await p.waitForTimeout(600); await p.touchscreen.tap(x, y); await p.waitForTimeout(300); got[how] = [a !== b, a === await on()];
+      }
+      ok(JSON.stringify(got) === JSON.stringify({ 'nothing before': [true, true], scrolled: [true, true], steered: [true, true] }), 'the first tap switches, the second one back: ' + JSON.stringify(got));
+    } finally { await m.close(); }
+  });
   await t('2.1.10 a slow device: a tap made before the next screen could be seen presses nothing on it (a button elsewhere, the revive offer), quick taps on one screen count; the run\'s own Pause, held across "Go!", pauses', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await m.newPage(); watch(p);
     try {
@@ -4485,13 +4504,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const say = () => g.evaluate(() => ({ s: [Save.data.stats.runs, Save.data.wallet.shards, (Save.data.boards['u-classic'] || []).length], t: [...document.querySelectorAll('.toast')].map((e) => e.textContent).filter((x) => /last run/i.test(x)) }));
       const g1 = await say(); E(g1.s, [1, 107, 1], 'the next start has the run'); ok(g1.t.length === 1 && g1.t[0].includes('Classic') && g1.t[0].includes(r.score.toLocaleString('en-US')), 'it says so: ' + JSON.stringify([g1, r.score]));
       await g.waitForTimeout(500); await open(g); const g2 = await say(); E(g2.s, [1, 107, 1], 'the second start'); ok(g2.t.length === 0, 'said once: ' + JSON.stringify(g2));
+      // the game is opened in a second tab and only looked at: back in the first one, whichever event the browser sends first, the
+      // offer goes on. (The start of the second one marks the run as told, which ended the offer: third review of 2.1.10)
+      const said = (p) => p.evaluate(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).filter((x) => /last run/i.test(x)));
+      await m.evaluate(() => { __T.crash(10, true); }); n = await c.newPage(); watch(n);
+      for (const first of ['focus', 'visibilitychange']) {
+        await m.evaluate(() => __T.hide(true)); await open(n); const n0 = [await n.evaluate(() => [Save.data.stats.runs, Save.data.wallet.shards]), await said(n)];
+        E(n0[0], [4, 69], 'the new tab has the run'); ok(n0[1].length === 1 && !/closed/.test(n0[1][0]), 'and tells of it, without claiming that the game was closed: ' + JSON.stringify(n0));
+        await m.waitForFunction(() => /\.$/.test(JSON.parse(localStorage.getItem('prism-descent-save')).parked), null, { timeout: 30000 });
+        const y = await m.evaluate((first) => { if (first === 'focus') { Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); window.dispatchEvent(new Event('focus')); } __T.hide(false); if (first !== 'focus') window.dispatchEvent(new Event('focus')); return [Main.state, UI.current, ...__T.sum(Save.data), ...__T.sum(__T.stored()), __T.stored().parked]; }, first);
+        E(y, ['revive', 'revive', 3, 59, 3, 3, 3, 59, 3, 3, ''], `back (${first} first): the offer goes on, the run is not counted yet`);
+      }
       // a second page of the game goes on from the stored save while the first is hidden: the run ends where it crashed, once
-      await m.evaluate(() => { __T.crash(10, true); __T.hide(true); }); n = await c.newPage(); watch(n); await open(n);
+      await m.evaluate(() => __T.hide(true)); await open(n);
       const n1 = await n.evaluate(() => { const D = Save.data, w = [D.stats.runs, D.wallet.shards]; D.wallet.shards += 3; Save.write(); return w; }); E(n1, [4, 69], 'the second page has the run');
       const sees = (p, runs, shards) => p.waitForFunction(([r, w]) => { const D = JSON.parse(localStorage.getItem('prism-descent-save')); return D.stats.runs === r && D.wallet.shards === w; }, [runs, shards], { timeout: 30000 }); // (what one page stores reaches the other a moment later)
       await sees(m, 4, 72);
-      const z = await m.evaluate(() => { const sc = Scoring.score(Main.run); __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), Main.lastSummary.score === sc, Save.data.parked.length > 5]; });
-      E(z, ['over', 'results', 4, 72, 4, 4, true, true], 'the first page shows its results and books nothing twice');
+      const z = await m.evaluate(() => { const sc = Scoring.score(Main.run); __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), Main.lastSummary.score === sc, Save.data.parked, __T.stored().parked]; });
+      E(z, ['over', 'results', 4, 72, 4, 4, true, '', ''], 'the first page shows its results and books nothing twice');
       // both pages wait with a crashed run of their own: each counts once, whichever comes back first
       await m.evaluate(() => { __T.crash(10, true); __T.hide(true); }); await sees(n, 5, 82);
       const w1 = await n.evaluate(() => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
@@ -4500,8 +4530,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         __hide(true); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [Main.state, Save.data.stats.runs, D.stats.runs, D.wallet.shards]; });
       E(w1, ['revive', 5, 6, 102], 'the second page waits too'); await sees(m, 6, 102);
       const w2 = await m.evaluate(() => { __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), ...__T.sum(__T.stored())]; }); E(w2, ['over', 'results', 6, 102, 6, 6, 6, 102, 6, 6], 'the first page back: its run has been counted');
+      { const text = () => localStorage.getItem('prism-descent-save'); let a = 1, b = 2; for (let i = 0; i < 300 && a !== b; i++) { a = await m.evaluate(text); b = await n.evaluate(text); if (a !== b) await n.waitForTimeout(100); } ok(a === b, 'the two pages never hold the same save'); } // (nobody changes tabs faster than that)
       const w3 = await n.evaluate(() => { __hide(false); const x = [Main.state, Save.data.stats.runs, Save.data.wallet.shards]; Main.declineRevive(); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [...x, Main.state, D.stats.runs, D.wallet.shards]; });
       E(w3, ['revive', 5, 82, 'over', 6, 102], 'the second page back: its offer goes on, and its run counts once');
+      // the results of all of them have been seen: the next start has nothing to say (it named the last run as one that had been waiting)
+      await open(n); const n3 = await said(n); ok(n3.length === 0, 'the next start announces a run whose results were shown: ' + JSON.stringify(n3));
     } finally { await c.close(); if (k) await k.close(); web.close(); }
   });
   // (a random test of 100s of such sequences found every sixth one wrong before; these are its shortest)
@@ -4555,11 +4588,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // an ad plays; hidden, another page goes on from the save with the run in it; the ad is watched to its end after that
         let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((f) => { answer = f; }) }); Save.data.settings.audio.muted = false; Save.heldMute = false;
         crash(5); const going = Main.revive('ad'); await tick(); hide(true); s = get(); s.wallet.shards += 7; put(s); o.during = [Main.state, Save.data.settings.audio.muted, get().settings.audio.muted]; hide(false); o.shown = Main.state; answer(true); o.ad = [await going, Main.state, ...sum(Save.data), ...sum(get()), Save.data.settings.audio.muted, Save.heldMute];
+        // a practice run that another page booked while it waited, and that goes on from its checkpoint: its experience counts once
+        Save.data.settings.practice.checkpoints = true; Save.data.settings.practice.invincible = false; Main.quitToMenu(); Main.startRun('practice', { instant: true }); { const run = Main.run; Main.autopilot = true; for (let i = 0; i < 240; i++) Main.update(1 / 60); Main.autopilot = false; run.cps.push({ s: run.st.s, x: 0, h: 0, vs: 20, t: 0 }); Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); Main.update(1 / 60); }
+        const xp0 = Save.data.progress.xp; o.dying = Main.state; hide(true); s = get(); const got = s.progress.xp - xp0; s.wallet.shards++; put(s); hide(false); const xp1 = Save.data.progress.xp; o.practice = [got > 0, Main.state, xp1 - xp0 === got]; Main.restartCheckpoint(); Main.endRun('crash'); o.practice.push(Main.state, Save.data.progress.xp - xp1);
         Save.data.parked = 'abc'; o.exp = JSON.parse(Save.exportText()).save.parked; Save.data.parked = ''; return o;
       } finally { Ads.use(null); delete document.hidden; Main.offerRevive = () => false; Main.canOffer = () => false; Save.heldMute = false; Save.data.settings.audio.muted = false; Save.write(); } });
     const E = (k, v) => ok(JSON.stringify(r[k]) === JSON.stringify(v), k + ': ' + JSON.stringify(r[k]) + ', expected ' + JSON.stringify(v));
     E('older', [30, 350, 30, 350, 4000]); E('further', [31, 350, 4100]); E('crash', 'revive'); E('parked', [32, 360]); E('again', [32, 363, 'revive']); E('back', ['revive', 31, 353, 31, 353]); E('end', [32, 363]);
-    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 33, 375, 33, 375, false, false]); E('exp', ''); await toMenu();
+    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 33, 375, 33, 375, false, false]); E('dying', 'dying'); E('practice', [true, 'over', true, 'over', 0]); E('exp', ''); await toMenu();
   });
   await t('2.1.10 the revive offer names the way back from where the run ended, after a fall as after a crash', async () => {
     const r = await ev(async () => { Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = [];

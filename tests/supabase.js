@@ -169,7 +169,8 @@ function record(seed, maxSteps, crash) {
       ok(JSON.stringify(got) === JSON.stringify(['new', 'b', 'a', 'bad inputs', 'bad inputs', 'update 9.9.9', 'update 9.9.9']), `withOlder (${what}): each run by its own release; a refusal stands; other courses and unknown versions get the current release's answer: ` + JSON.stringify(got));
     }
     // how far back a revive may go in a run of an earlier release: what lies on the way counts again, and those releases set no
-    // limit. This one's logic without its safe spots stands for one: every revive goes back to the start
+    // limit. This one's logic without its safe spots stands for one: every revive goes back to the start. (The longest way back of
+    // an honest run in simulations: 1,186 m, a rider beside the middle of the track; it must pass)
     {
       const O = load(); O.SIM_REV = 'old'; O.Physics._goodSpot = () => false; const T = require('../server/verify');
       const old = { G: O, verify: T.makeVerifier(O), verifyRun: T.makeRunVerifier(O) }, make = O.createRun;
@@ -179,8 +180,8 @@ function record(seed, maxSteps, crash) {
         for (let i = 0; i < 1500 && st.alive; i++) step(20, false);
         const back = Math.round(st.s - st.lastSafe.s); out.push('!'); O.RunSim.revive(run); for (let i = 0; i < 60; i++) step(0, false); O.RunSim.clock(run);
         return { back, sub: { mode: 'classic', seed: 'ABCDEFGH', gen: G.COURSE_GEN, sim: 'old', version: '9.0.0', inputs: out.join(''), clientScore: O.Scoring.score(run) } }; };
-      const near = ride(450), far = ride(900), alone = [near, far].map((r) => old.verifyRun(r.sub, NOW)), v = M.withOlder(M, [old], 'verifyRun'), got = [near, far].map((r) => v(r.sub, NOW));
-      ok(near.back > 440 && near.back < M.MAX_BACK && far.back > M.MAX_BACK && alone.every((r) => r.ok && r.revives === 1 && !r.flagged), 'two runs of an earlier release, revived over less and over more than the limit: ' + JSON.stringify([near.back, far.back, M.MAX_BACK, alone]));
+      const near = ride(1200), far = ride(1800), alone = [near, far].map((r) => old.verifyRun(r.sub, NOW)), v = M.withOlder(M, [old], 'verifyRun'), got = [near, far].map((r) => v(r.sub, NOW));
+      ok(near.back > 1186 && near.back < M.MAX_BACK && far.back > M.MAX_BACK && alone.every((r) => r.ok && r.revives === 1 && !r.flagged), 'two runs of an earlier release, revived over less and over more than the limit: ' + JSON.stringify([near.back, far.back, M.MAX_BACK, alone]));
       ok(got[0].ok && got[0].score === alone[0].score && got[0].revives === 1 && !got[1].ok && got[1].reason === 'bad inputs', 'only the first is accepted: ' + JSON.stringify(got));
       M.withOlder(M, [old], 'verify'); ok(O.createRun !== make && O.limitedBack === true, 'the limit is set once for a release that serves both functions');
     }
