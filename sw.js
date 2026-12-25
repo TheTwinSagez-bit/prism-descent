@@ -1,5 +1,5 @@
 // Service worker: offline play after the first visit. Network-first for the page so updates arrive.
-const CACHE = 'prism-descent-2.1.11';
+const CACHE = 'prism-descent-2.2.0';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'];
 // (asked from the server, not from the browser's own cache: that one can still hold the old page, which was then the one kept for offline play)
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
