@@ -31,11 +31,11 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s.
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
-- A revive goes back to the last safe spot (typically 10–90 m behind the crash). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).
+- A revive goes back to the last safe spot (since 2.1.10: 60 m behind the crash on average, nine in ten under about 115 m, the longest of 2,349 simulated ones 208 m; the offer names the distance). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).
 - The server checks how many revives a run used, not how they were paid for: shards and rewarded ads are on the device, so a modified game gets its one (ranked) or three (unranked) revives free.
 - An unranked Daily or Weekly run is compared with one device record across all days and weeks (as Classic is); the ranked ones keep a record per day or week.
 - With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
-- A tap that starts at the moment the revive offer appears could land on a button. Reported by review, not reproduced; the offer's buttons are below the centre and "No thanks" has the focus.
+- "Keep going?" and the results after a crash take no tap in their first half second (2.1.10), so a very quick answer there is not counted; the buttons look the same during that time.
 
 ## P0
 | # | Issue | Evidence | Status |

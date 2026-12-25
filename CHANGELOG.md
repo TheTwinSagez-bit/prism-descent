@@ -2,6 +2,44 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.1.10] — UNRELEASED — Fairer revives, and no run lost
+
+The findings of the regression review of 2.1.7 (nothing above P3) and what turned up while fixing them. The game logic changes (safe spots, a new `SIM_REV`); the courses do not (`COURSE_GEN` stays 1.9). Runs recorded on 2.1.0 to 2.1.9 that still wait on a device are accepted by the server.
+
+### Changed: where a revive goes on (also a catch in Zen)
+- **You are not set back hundreds of metres any more.** Only the middle 1.8 m of the 6.5 m wide track counted as a safe spot, so a player who rode beside it passed none for a long time; in simulations the way back was up to 579 m. Now any firm, level place counts. In 2,349 simulated revives in four modes the way back was 60 m on average, nine in ten under about 115 m, the longest 208 m.
+- **You have time to look before you must steer.** A safe spot needs 0.6 s of course ahead that asks for no steering; only if the last one is more than a second and a half back does any firm place do. Before, a revive inside a zigzag left a quarter of a second.
+- You are never set down beside the track. In a sharp zigzag that was up to 0.94 m off its edge, hanging over the void through the 3-2-1.
+- The offer says how far back you go ("57 m back"), and the distance and score on the display are those of that place already during the 3-2-1.
+- A catch ends a boost completely: the speed bar went on showing it.
+
+### Fixed: runs and progress that were lost
+- **A crashed run while the phone is put away.** If the page was hidden at "Keep going?" and the phone then threw it away, the run was gone: points, shards, records, online score. (An iPhone stops the timers of a hidden page, so the 30-second rule never ended there.) The run is stored the moment the page is hidden. Back in time, the offer is still open and nothing counts twice; after a restart the game says once that the last run is saved.
+- **Two windows or tabs of the game**, or coming back with the browser's Back button: the older one wrote its old save over the newer one, and shards, records and levels were lost. A page takes over what another one saved, when you come back to it, before a run starts and before a run is booked.
+- **Runs waiting for the online board after an update.** A release that changes the game logic answered every waiting run of the release before with "older version". The server checks such a run with the logic it was played on now.
+- A guest's run is kept until they sign in, as the results say. It was dropped after a week. Only Daily and Weekly runs end with their day or week, and the text says so.
+- A waiting run that can never be ranked is no longer dropped without a word: the game says why.
+- After the device's clock had been wrong: a waiting run was not sent until that wrong time came; the best of the day or week and the day streak were lost. A theme or save file could not be chosen a second time after Cancel.
+
+### Fixed: taps
+- A double tap on "No thanks" pressed Restart, and one on "Main menu" in the results started a new run: the second tap landed on what the first one had brought up. A quick series of taps belongs to the screen on which it began.
+- A finger still tapping when a run ends no longer buys a revive: "Keep going?" and the results after a crash take no tap in their first half second.
+
+### Fixed: light themes and other screens
+- On the light themes a switched-off switch, an empty progress bar, the lines between settings and the hints in text boxes could hardly be seen; red buttons had near-black text on dark red.
+- The cards on the main menu (Daily challenge, Last run, Tip) keep a panel behind their text.
+- "Keep going?" on tablets and small windows: "No thanks — see results" stays on one line beside Restart.
+- With large text on the smallest phones Back goes under a long title, instead of the title getting smaller than the text below it.
+- Records on a phone: after turning it, the chosen tab is still in view.
+- Automatic quality showed one black frame when it changed the resolution.
+- The sound: what you choose while an ad runs stays (Mute key, Settings, an imported save).
+- If the browser takes the graphics away while an ad plays, the revived run waits on the pause screen.
+- The offline copy of the game is fetched from the server after an update, not from the browser's own older copy.
+
+### For developers
+- `server/supabase/functions/_shared/older.ts` lists the earlier releases whose runs are still accepted; `withOlder` in `server/verify-core.js`.
+- The golden recordings changed in two cases, the two Zen runs with catches (`REPLAY-zen-3`, `-4`).
+
 ## [2.1.9] — 2026-12-25 — Room on large phones and with large text
 
 Two independent reviewers looked at 2.1.8 on phones, tablets and computers. The screen from the owner's picture was clear; these are the places where text or numbers were still squeezed. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).

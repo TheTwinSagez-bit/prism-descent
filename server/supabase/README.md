@@ -181,12 +181,16 @@ the commit you deployed (`git rev-parse HEAD`) for next time. Order (passes CJ b
    `main` deploys Pages at once, so run it from the release commit **before** that commit is pushed or merged to
    `main` (`git checkout <release commit>` on the release branch). Migrations only add or replace, so the page still
    being served keeps working with them.
-2. The functions about 10 minutes after the release's Pages deployment has finished: a page still cached by a browser
-   is then rarely older than the server. Until the server is
-updated, it answers runs from the new page with "update" (HTTP 409) and the game keeps them waiting, trying again every
-30 minutes, until the server is updated or the day's course closes (about two days); the results screen says "waiting
-for the leaderboard to update". A run from a page older than the server is refused (the page asks for a reload; a run
-played on an older version says so). Nothing is lost while the server is a step behind, but no Daily run is ranked either.
+2. The functions next, still before the release reaches Pages (since 2.1.10): they accept the runs of the releases in
+   `_shared/older.ts` as well as their own, so a page that is a step behind loses nothing. **A release that changes the game
+   logic (`SIM_REV`) first adds the release before it to the top of `_shared/older.ts`**, pinned to that release's commit.
+   They import from GitHub at the release commit, so that commit must be on GitHub first (a branch is enough).
+3. Then push to `main`.
+
+If the server is left a step behind, it answers runs from the new page with "update" (HTTP 409) and the game keeps them
+waiting, trying again every 30 minutes, until the server is updated or the day's course closes (about two days); the results
+screen says "waiting for the leaderboard to update". A run from a release that is not in the list is refused, and the player
+is told that it is from an older version.
 
 ## Removing it
 Empty `ONLINE_CONFIG` again and push: the online features disappear and the game is exactly as before. Deleting the
