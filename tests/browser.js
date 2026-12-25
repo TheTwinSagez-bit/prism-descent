@@ -4516,6 +4516,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // opened in the background it is said when the player looks at it (a notice lasts four seconds)
       await g.evaluate(() => localStorage.removeItem('prism-descent-save-told')); await k.addInitScript(() => Object.defineProperty(document, 'hidden', { get: () => !window.__seen, configurable: true }));
       const b = await k.newPage(); watch(b); await open(b); const b1 = await lastRun(b); await b.evaluate(() => { window.__seen = true; document.dispatchEvent(new Event('visibilitychange')); }); const b2 = await lastRun(b); ok(b1.length === 0 && b2.length === 1, 'opened in the background: ' + JSON.stringify([b1, b2]));
+      // two runs wait: each is told once, also when the mark of the later one has left the save again (its run went on)
+      const g3 = await g.evaluate(() => { const D = Save.data, a = D.parked, say = [], toast = UI.toast, tell = (marks) => { D.parked = marks; const n = say.length; Main.tellParked(); return say.length - n; }; UI.toast = (x, title) => say.push(title); try { return [tell(a), tell(a + ' ' + a.slice(0, -1) + (a.endsWith('0') ? '1' : '0')), tell(a)]; } finally { UI.toast = toast; D.parked = a; } });
+      E(g3, [0, 1, 0], 'two runs: told before, told now, not told again');
     } finally { await c.close(); if (k) await k.close(); web.close(); }
   });
   await t('2.1.10 a second page of the game while a crashed run waits in the first: only opened, it ends no offer; used, the run ends where it crashed; each run counts once, whichever page comes back first; the next start announces none of them', async () => {
@@ -4612,6 +4615,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         const undo = () => { const text = localStorage.getItem(KEY), c = JSON.parse(text); c.settings.audio.music = 0.31; put(c); const mid = Save.data.settings.audio.music; put(JSON.parse(text)); return [mid, localStorage.getItem(KEY) === text]; };
         const points = () => [Input.cfg === Save.data.settings.controls, Sound.cfg === Save.data.settings.audio, Save.data.theme.custom.includes(Main.theme)], all = sum(Save.data);
         crash(4); hide(true); o.undo = undo(); hide(false); o.undone = [Main.state, ...points(), Save.data.settings.audio.music !== 0.31, JSON.stringify(sum(Save.data)) === JSON.stringify(all)]; Main.quitToMenu();
+        // changed, changed back and changed again: the last choice stays. (The third save is the text this page had read before: it
+        // was taken for one it knew, and the older save was written over it: second look of the fourth review)
+        { const m0 = Save.data.settings.audio.music; crash(4); hide(true); undo(); s = get(); s.settings.audio.music = 0.31; put(s); o.redo = [Save.data.settings.audio.music, get().settings.audio.music]; hide(false); o.redo.push(Main.state, Save.data.settings.audio.music, get().settings.audio.music); Main.quitToMenu(); Save.data.settings.audio.music = m0; Save.write(); }
         Save.data.theme.custom = Save.data.theme.custom.filter((x) => x !== mine && x.id !== mine.id); Save.data.theme.current = th; Main.setTheme(Main.findTheme(th), false); Save.write();
         // an ad plays; hidden, another page goes on from the save with the run in it; the ad is watched to its end after that
         let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((f) => { answer = f; }) }); Save.data.settings.audio.muted = false; Save.heldMute = false;
@@ -4625,7 +4631,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       } finally { Ads.use(null); delete document.hidden; Main.offerRevive = () => false; Main.canOffer = () => false; Save.heldMute = false; Save.data.settings.audio.muted = false; Save.write(); } });
     const E = (k, v) => ok(JSON.stringify(r[k]) === JSON.stringify(v), k + ': ' + JSON.stringify(r[k]) + ', expected ' + JSON.stringify(v));
     E('older', [30, 350, 30, 350, 4000]); E('further', [31, 350, 4100]); E('crash', 'revive'); E('parked', [32, 360]); E('again', [32, 363, 'revive']); E('back', ['revive', 31, 353, 31, 353]); E('end', [32, 363]);
-    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 33, 375, 33, 375, false, false]); E('undo', [0.31, true]); E('undone', ['revive', true, true, true, true, true]); E('cut', [false, 'revive', 'revive', 'revive', true, true]); E('dying', 'dying'); E('practice', [true, 'over', true, 'over', 0]); E('exp', ''); await toMenu();
+    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 34, 379, 34, 379, false, false]); E('undo', [0.31, true]); E('undone', ['revive', true, true, true, true, true]); E('redo', [0.31, 0.31, 'over', 0.31, 0.31]); E('cut', [false, 'revive', 'revive', 'revive', true, true]); E('dying', 'dying'); E('practice', [true, 'over', true, 'over', 0]); E('exp', ''); await toMenu();
   });
   await t('2.1.10 the revive offer names the way back from where the run ended, after a fall as after a crash', async () => {
     const r = await ev(async () => { Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = [];

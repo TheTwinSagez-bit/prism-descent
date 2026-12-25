@@ -4,7 +4,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [2.1.11] — UNRELEASED — Small things that stood in the way
 
-What was left on the list of the reviews of 2.1.7. Looks and the list of waiting runs only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+What was left on the list of the reviews of 2.1.7. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
 ### Fixed: text size and names
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
@@ -14,9 +14,6 @@ What was left on the list of the reviews of 2.1.7. Looks and the list of waiting
 ### Fixed: notices and colours
 - A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen.
 - High contrast with an accent that cycles through the colours (Rainbow): Play, the headings and the score turned white and back twice in each cycle. They keep one look.
-
-### Fixed: runs waiting for the online board
-- Two tabs that both waited at "Keep going?" on the same board: when the run with the lower score ended for good, it was not queued, because the better one was waiting. If that one went on and ended lower, was left, or ended under another account, neither reached the board.
 
 ## [2.1.10] — UNRELEASED — Fairer revives, and no run lost
 

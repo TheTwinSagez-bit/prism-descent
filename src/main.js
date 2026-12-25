@@ -98,15 +98,15 @@ const Main = {
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
   // is only opened writes nothing into the save, or it would write over the page whose run waits
   tellParked() {
-    Main.comeBack(); const D = Save.data, L = D.lastRun, id = D.parked.split(' ').pop(), KEY = SAVE_KEY + '-told'; if (!id || Store.get(KEY) === id) return;
-    Store.set(KEY, id); if (L && MODES[L.mode] && Math.abs(L.date - parseInt(id.slice(0, -6), 36)) < 1000) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. Its results had not been shown yet.`, 'Your last run is saved');
+    Main.comeBack(); const D = Save.data, L = D.lastRun, id = D.parked.split(' ').pop(), KEY = SAVE_KEY + '-told', told = String(Store.get(KEY) || '').split(' '); if (!id || told.includes(id)) return;
+    Store.set(KEY, told.concat(id).slice(-13).join(' ')); if (L && MODES[L.mode] && Math.abs(L.date - parseInt(id.slice(0, -6), 36)) < 1000) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. Its results had not been shown yet.`, 'Your last run is saved');
   },
   // what another page of the game saved meanwhile is taken over (Save.sync): before a run, before a run or a revive is
   // booked, and whenever the player comes back to this page. Not while a crashed run of this page waits (Main.park) and the
   // stored save is still the one it was parked in: then this page's own save is the one in use, all the time
   syncSave() {
     if (Main.state === 'boot' || Main.state === 'error') return false;
-    const p = Main._parked; if (p && Main._untouched(p)) { if (Save.data !== p.own) { Save.data = p.own; Main.useSave(); } return false; }
+    const p = Main._parked; if (p && Main._untouched(p)) { Save.seen = Store.raw(SAVE_KEY); if (Save.data !== p.own) { Save.data = p.own; Main.useSave(); } return false; }
     if (!Save.sync()) return false;
     Main.useSave(); return true;
   },

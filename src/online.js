@@ -68,7 +68,8 @@ const Online = {
       // (pass CU b-P2-1); the new account's are read at once
       const k0 = Online._resK; Online.ownResults();
       // a waiting run another tab has sent (or dropped) waits no longer: its line here would never change (pass CW b-P3-3)
-      const waits = new Set(Online.st.queue.filter((x) => Online.mine(x)).map((x) => Online.kOf(x))); let gone = false;
+      // (a run that is only held has no line)
+      const waits = new Set(Online.st.queue.filter((x) => Online.mine(x) && !x.held).map((x) => Online.kOf(x))); let gone = false;
       for (const b in Online.results) { const r = Online.results[b]; if (r && (r.status === 'queued' || r.status === 'kept') && !waits.has(b)) { delete Online.results[b]; gone = true; } }
       if ((Online._resK !== k0 || gone) && Online.signedIn() && Online.uid()) Online.syncMine();
       Online.emit(); Online.wake(); // a run another tab left waiting is retried here too (pass CB b-L3)
@@ -595,13 +596,13 @@ const Online = {
     return e;
   },
   // Where a run goes: the list with it in, or null when a better one of the same slot waits (Online.slot). One waits per
-  // board, player and game logic, and a better one takes its place. Runs that are held (Online.hold) may go on yet: they
-  // stand beside the others, take nobody's place, and keep none away. A better one that was only held kept the best run
-  // that had really ended from being sent (2.1.10, two pages that both waited)
+  // board, player and game logic, and a better one takes its place. Runs that were held (Online.hold) may go on yet: they
+  // stand beside the others, take nobody's place, and keep none away, or the best run that has really ended is not sent
+  // when the better one goes on (2.1.10, two pages that both waited)
   place(e) {
-    const q = Online.st.queue, same = Online.slot(e); if (Online.held(e)) return q.concat([e]);
-    const old = Online.best(q.filter((x) => same(x) && !Online.held(x))); if (old && old.clientScore >= e.clientScore) return null; // (two tabs may each have queued one)
-    return q.filter((x) => !same(x) || (Online.held(x) && x.clientScore > e.clientScore)).concat([e]);
+    const q = Online.st.queue, same = Online.slot(e), old = Online.best(q.filter((x) => same(x) && !x.held)); // (two tabs may each have queued one)
+    if (old && old.clientScore >= e.clientScore) return null;
+    return q.filter((x) => e.held || !same(x) || (x.held && x.clientScore > e.clientScore)).concat([e]);
   },
   room(e) {
     const K = Online.kOf(e);
@@ -615,7 +616,7 @@ const Online = {
   // run of a sign-in replaced each other: pass CC b-6). And the same game logic: an older version's run may be refused by an
   // updated server and the new one would be lost with it (pass CH b-F1), or, on a server still on the older logic, be the
   // one that is accepted (pass CJ b-F2)
-  slot(e) { const K = Online.kOf(e); return (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen; },
+  slot(e) { const K = Online.kOf(e); return (x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen; },
   // Two tabs that store their runs within the same few milliseconds do not know of each other's yet, and the later write has
   // the last word: this tab's newest run, gone from the list right after it was queued although nobody took it out, is put
   // back (2.1.10)
@@ -628,11 +629,10 @@ const Online = {
   // ended there, but is not sent for two minutes. `release` takes it out again, once (2.1.10)
   hold(run, score) {
     if (!Online.eligible(run)) return null;
-    Online.ownResults(); const e = Online.entry(run, score), res = Online.results[Online.kOf(e)];
-    if (!Online.place(e) || (res && Number.isFinite(res.best) && res.best >= score)) return null; // (no better than one that waits or was sent: nothing to keep)
-    e.held = e.retryAt = Date.now() + 120e3; Online.st.queue = Online.place(e); Online._just = { e, t: Date.now() }; Online.room(e); Online.save(); Online.emit(); return e;
+    Online.ownResults(); const e = Object.assign(Online.entry(run, score), { held: true, retryAt: Date.now() + 120e3 }), q = Online.place(e), res = Online.results[Online.kOf(e)];
+    if (!q || (res && Number.isFinite(res.best) && res.best >= score)) return null; // (no better than one that waits or was sent: nothing to keep)
+    Online.st.queue = q; Online._just = { e, t: Date.now() }; Online.room(e); Online.save(); Online.emit(); return e;
   },
-  held(x) { return Online.ahead(x.held, 120e3); },
   release(e) {
     if (!e || e.out) return; const id = Online.qid(e); Online.takeOut(e); Online.st.queue = Online.st.queue.filter((x) => Online.qid(x) !== id);
     Online.save(); Object.defineProperty(e, 'out', { value: true }); Online.emit(); Online.flush();
@@ -673,8 +673,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find(is(e))
-          || Online.st.queue.find((x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
+        const same = Online.slot(e), cur = Online.st.queue.find(is(e)) || Online.st.queue.find((x) => same(x) && !x.held) || e;
         // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
         // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any
         // other 5xx from the gateway or runtime (502/503/504 pages, a boot error during a redeploy: pass CO b-2)
