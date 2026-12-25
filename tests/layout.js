@@ -611,6 +611,21 @@ function audit(o) {
       return { probs, n, screens, of: list.length }; });
     await ctx.close(); if (r.screens !== r.of || r.n < 300) r.probs.push(`only ${r.n} texts on ${r.screens} of ${r.of} screens measured`); return r.probs;
   });
+  // the player's name in the account box stands there whole, up to the 20 letters a name may have. Beside the Account button on
+  // phones 360 to 390 px wide it was cut from 17 letters on ("TheTwinSagezOf…", up to 2.1.10); at 150 % on more sizes
+  for (const [w, h] of [[320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [844, 390]]) await extra(`long-name-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), page = await ctx.newPage();
+    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(async () => { const probs = [], two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); let n = 0; Save.data.settings.tutorialDone = true; Main.autoPause = () => {};
+      Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {}; Online.board = async () => []; Online.standing = async () => ({ mine: null, would: 0, next: null, top: [], near: [] });
+      Online.st.session = { access: 'x', refresh: 'y', exp: 9e15, uid: 'u1', sid: 's1' };
+      const go = { menu: () => UI.show('menu'), online: () => UI.show('online'), results: () => { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash'); } };
+      for (const fs of [1, 1.5]) for (const s in go) { Save.data.settings.access.textSize = fs; Main.applySettings(); if (Main.state !== 'menu') Main.quitToMenu(); Online.st.name = 'Al'; go[s](); await two(); const e0 = document.querySelector('#ui .acct-chip .bname'); if (!e0) { probs.push(`${s}: no account box`); continue; }
+        const short = parseFloat(getComputedStyle(e0).fontSize); Online.st.name = 'TheTwinSagezOfPrism1'; Online.emit(); await two(); const e = document.querySelector('#ui .acct-chip .bname'), px = parseFloat(getComputedStyle(e).fontSize); n++; // (the name arrives while the screen is open, as after a sign-in)
+        if (e.scrollWidth > e.clientWidth + 1) probs.push(`${s}, text ${fs * 100} %: the name is cut (${e.scrollWidth} px in ${e.clientWidth})`); if (px < 11 || px > short) probs.push(`${s}, text ${fs * 100} %: the name is ${px} px, a short one ${short} px`); }
+      return { probs, n }; });
+    await ctx.close(); if (r.n !== 6) r.probs.push(r.n + ' of 6 boxes measured'); return r.probs;
+  });
   // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
   await extra('revive-640x280', async () => {

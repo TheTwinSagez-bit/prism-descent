@@ -978,8 +978,9 @@ const SCREENS = {
       if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
-          el('span', { class: 'acct-who' }, el('b', { class: 'bname', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
+          el('span', { class: 'acct-who' }, el('b', { class: 'bname', 'data-fit': '', text: Online.st.name || (Online.uid() ? 'Player' : 'Signing in…') }), el('span', { class: 'small muted', text: Online.uid() ? 'Signed in · verified scores sync to any device' : 'Checking the account…' })),
           opts.here ? '' : el('button', { class: 'btn sm', id: opts.id || null, onclick: () => UI.openAccount(opts.from) }, 'Account')); // ('' and not null: replaceChildren prints "null", pass CV b-P3-3)
+        if (box.isConnected) UI.fitLines(box); // (a long name stays whole beside the button: from 17 letters it ended in "…" on phones 360 to 390 px wide, up to 2.1.10)
       } else {
         const family = opts.id === 'nav-account' && UI.familyLink();
         box.replaceChildren(el('span', { class: 'dot', 'aria-hidden': 'true' }),
