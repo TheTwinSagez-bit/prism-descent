@@ -870,3 +870,23 @@ Three reviewers, each checked by a second one, and a fourth for the last changes
 ## From the review of 2.1.11 (2026-12-25)
 
 One reviewer, four looks: at the first candidate, after each round of fixes, and at the release commit. Nothing above P3. Eleven of the fifteen P4 and both P3 were fixed before the release (CHANGELOG), the last four in 2.2.0: a notice that jumped over a heading when an older one ended, a pop-up of a run placed too low after a notice on another screen, the keyboard focus behind the update question, a notice over the heading while the text size changes. Still open from it: the order in which a screen reader reads the phone results (table above).
+
+## From the review of 2.2.0 (2026-12-25)
+
+One reviewer, on the first candidate (`e2b1e39`, not published). No P0 or P1. All eleven findings were fixed before the release, each with a test in `tests/browser.js` or `tests/layout.js` that fails on the candidate:
+
+| Severity | What was wrong in the candidate | Now |
+|---|---|---|
+| P2 | Photo mode: the camera dragged up over the sphere turned the picture upside down (up was measured from the track, which slopes) | up is measured from the horizon and ends 7° before the vertical |
+| P3 | Photo mode: after the phone was turned round, the old field of view stayed | follows the new shape of the screen at once |
+| P3 | The back gesture with a picture shown over the results led to the main menu | closes the picture |
+| P3 | The buttons to steer with (touchscreen laptops, "Always") and theater mode's pause button lay over photo mode | hidden there |
+| P3 | In a tunnel a low camera at the side saw only the wall; rarely the camera stood in a raised lane, a block or a pillar | the wall turns see-through; the camera stays in front of such things or goes over them |
+| P4 | The sparks of a landing died when photo mode opened | they stay as the pause left them |
+| P4 | Looking back, the course ended in mid-air about 30 m behind the sphere | goes on as far as it can be seen |
+| P4 | Download under a shown picture gave no answer | the line above the picture says what happened |
+| P4 | The pause menu had to be scrolled on some small phones because of the new button | no more scrolling than before at normal text size, upright; none held sideways |
+| P4 | Themes with changing colours went on drawing while the camera rested | at rest |
+| P4 (older) | The walls of a tunnel flickered where they meet the sides of the floor, seen from outside | no longer in one plane |
+
+By design: blocks, pillars and raised lanes between the camera and the sphere are not see-through (about 1 in 200 places around it); the player goes round them. The pause menu still has to be scrolled at 320x480 (18 px, as in 2.1.11) and with 150 % text: upright on phones up to 375 px wide by 98 to 186 px, which is a button more than in 2.1.11 (41 to 129 px), held sideways by 13 to 83 px (2.1.11: 184 to 254 px).

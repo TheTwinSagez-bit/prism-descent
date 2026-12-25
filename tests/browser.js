@@ -5095,27 +5095,93 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   // measured without drawing: Render.frame places the camera, and a paused run lets it glide there
-  await t('2.2.0 photo mode: the camera is never under the track, and inside a tunnel the roof is see-through whenever the camera is above it', async () => {
+  // Checked against the course itself, not with the code that places the camera: thousands of places around the sphere. (Review of
+  // 2.2.0: the way up led past the vertical, where the picture turns upside down; a tunnel's wall hid the sphere; now and then
+  // the camera stood in a block, a pillar or a ramp.) Natural things in the way, such as a pillar between, are the player's to go round
+  await t('2.2.0 photo mode: wherever the player looks from, the camera is in nothing solid and not under the track; a tunnel is see-through when it is in the way; the picture never turns over', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
-      const r = await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Render._render = () => {}; const out = { views: 0, over: 0, min: 9, low: '', inside: 0, above: 0, hid: 0, below: 0, faded: 0, at: null }, P = Save.data.settings.practice, v3 = () => [0, 0, 0];
-        const view = (st, yaw, pitch, dist) => { Object.assign(Render.photo, { yaw, pitch, dist, left: 1 }); Render.camMode = 'photo'; Render.frame(st, { snap: true, dt: 1 / 60, alpha: 1 }); return Render.camPos; };
-        Main.startRun('classic', { instant: true, seed: 'PH-3' }); Main.run.invincible = true; Main.autopilot = true; let next = 200;
-        for (let i = 0; i < 9000 && out.views < 900; i++) { Main.update(1 / 60); const st = Main.run.st; if (st.s < next) continue; next = st.s + 35;
-          for (const [yaw, pitch, dist] of [[0, 0.04, 20], [0.8, 0.04, 6], [-1.6, 0.04, 12], [2.4, 0.04, 20]]) { const C = view(st, yaw, pitch, dist); let best = [1e9, 0]; out.views++;
-            for (let s = st.s - 24; s < st.s + 24; s += 0.5) for (const x of [-5, -3, -1, 1, 3, 5]) { const A = Track.world(s, x, 0, v3()), U = Track.world(s, x, 1, v3()), d = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], h = d[0] * (U[0] - A[0]) + d[1] * (U[1] - A[1]) + d[2] * (U[2] - A[2]), off = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - h * h; if (off < best[0]) best = [off, h]; }
-            if (best[0] < 1.5) { out.over++; if (best[1] < out.min) { out.min = best[1]; out.low = `${Math.round(st.s)} m, ${yaw}/${pitch}/${dist}`; } } } }
-        P.segments = ['tunnel']; P.checkpoints = false; P.startSpeed = 26; Main.quitToMenu(); Main.startRun('practice', { instant: true, skipTutorial: true, seed: 'T-1' }); Main.run.invincible = true; Main.autopilot = true;
-        for (let i = 0; i < 3000 && out.inside < 150; i++) { Main.update(1 / 60); const st = Main.run.st, cb = Track.ceiling(st.s, st.x, st.h + 0.9); if (i % 5 || !st.grounded || cb === Infinity) continue; out.inside++;
-          for (const [yaw, pitch, dist] of [[0, 0.08, 5], [0.8, 0.9, 8], [-1.6, 1.3, 14], [2.4, 0.6, 10]]) { view(st, yaw, pitch, dist); if (st.h + PHYS.R + Math.sin(pitch) * dist > cb) { out.above++; if (Render.fadeA < 0.9) out.hid++; } else { out.below++; if (Render.fadeA > 0.1) out.faded++; } }
-          if (out.at === null && out.inside > 20) { out.at = st.s; break; } }
-        Main.pause(); return out; });
-      ok(r.views > 700 && r.over > 300 && r.min > 0.4, 'under the track, or too close to it: ' + JSON.stringify(r)); ok(r.inside > 20 && r.above > 40 && r.below > 10 && !r.hid && !r.faded, 'the roof: ' + JSON.stringify(r));
-      // over the paused run, as the player does it: up through the roof and down again; each time it comes to rest
-      await p.evaluate(() => UI.show('photo')); const go = async (pitch, dist) => { await p.evaluate(([pitch, dist]) => Object.assign(Render.photo, { yaw: 0.4, pitch, dist, left: 1 }), [pitch, dist]); await p.waitForFunction(() => Render.camMode === 'photo' && Render.photo.left < 0.003, null, { timeout: 30000 }); return p.evaluate(() => Render.fadeA); };
-      const up = await go(1.2, 12), down = await go(0.06, 4); ok(up > 0.9 && down < 0.02, `see-through from above ${up}, from inside ${down}`); ok(!perr.length, perr.join(' | '));
+      const r = await p.evaluate(() => {
+        Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.loop = () => {}; Render._render = () => {}; const S = Save.data.settings, V = new THREE.Vector3();
+        // what is solid at that place of the track (distance, sideways, height)
+        const solid = (s, x, h, t) => { const r = Track.rowAt(s); if (!r) return ''; const f = (s - r.s0) / ROW;
+          for (const l of r.tiles) { const o = l.mv ? Track.tileX(l, t) : 0; if (x < l.x0 + o || x > l.x1 + o) continue; const top = l.h0 + (l.h1 - l.h0) * f - (l.fall || 0); if (h < top && h > top - (l.th || PHYS.THICK)) return l.roof ? 'tunnel' : 'floor'; }
+          for (const b of r.tubes || []) if (h > b[3] - PHYS.THICK && h < b[2] && (x > b[0] - TUN.WT && x < b[0] || x > b[1] && x < b[1] + TUN.WT)) return 'tunnel';
+          for (let i = r.i - 3; i <= r.i + 3; i++) for (const o of (Track.row(i) || { obs: [] }).obs) { if (o.broken || h > o.hb + o.ht || h < o.hb) continue; const d = s - Track.row(i).s0 - o.so, e = x - o.x;
+            if (o.type === 'pillar') { if (Math.hypot(d, e) < o.r) return 'pillar'; } else if (o.type === 'spinner') { const a = t * o.freq + o.ph, c = Math.cos(a), n = Math.sin(a), l = clamp(e * c + d * n, -o.len, o.len); if (Math.hypot(e - l * c, d - l * n) < o.th / 2) return 'spinner'; } else if (Math.abs(x - Physics._obsX(o, t)) < o.w / 2 && Math.abs(d) < o.d / 2) return 'block'; }
+          return ''; };
+        // the place of the track a point in the world is at
+        const place = (T, s, x) => { const q = [0, 0, 0], Q = new Float64Array(9); let h = 0; for (let k = 0; k < 8; k++) { Track.world(s, x, 0, q, Q); const d = T.map((v, i) => v - q[i]), on = (i) => d[0] * Q[i] + d[1] * Q[i + 1] + d[2] * Q[i + 2]; h = on(6); s += on(0); x += on(3); } return [s, x, h]; };
+        const seen = (P) => { V.set(...P.map((v, i) => v - Render.origin[i])).project(Render.camera); return [V.x * Render.camera.aspect, V.y]; };
+        const out = { views: 0, tunnels: 0, low: 9, inside: [], hidden: [], solid: 0, veiled: 0, turned: 0, moved: 0 };
+        for (const [mode, seed, first, every, count] of [['classic', 'G1', 120, 70, 9], ['hardcore', 'G2', 100, 60, 9], ['rooftop', 'G2', 262, 70, 6], ['tunnels', 'X', 90, 9, 16]]) {
+          const tun = mode === 'tunnels'; if (tun) Object.assign(S.practice, { segments: ['tunnel'], checkpoints: false, startSpeed: 26 });
+          Main.quitToMenu(); Main.startRun(tun ? 'practice' : mode, { instant: true, skipTutorial: true, seed }); Main.run.invincible = true; Main.autopilot = mode === 'rooftop' ? 'roof' : true; const st = Main.run.st; let next = first, n = 0;
+          for (let i = 0; i < 9000 && n < count; i++) { Main.update(1 / 60); if (st.s < next || tun && Track.ceiling(st.s, st.x, st.h + 0.9) === Infinity) continue; next = st.s + every + (n * 37 % 50); n++; if (tun) out.tunnels++; const t = st.t, ball = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]); Render.camMode = 'photo';
+            for (const yaw of [-2.5, -1.6, -0.8, 0, 0.8, 1.6, 2.5]) for (const dist of [2.4, 8, 20]) { let last = null; for (const pitch of [-0.3, 0.1, 0.5, 1, 1.45]) {
+              const P = Object.assign(Render.photo, { yaw, pitch: Math.max(Render.photoLow(yaw), pitch), dist }), at = [mode, Math.round(st.s), yaw, pitch, dist].join(' '); Render.frame(st, { snap: true, dt: 0, camDt: 0.02, time: 1, trackT: t }); out.views++; if (P.d < dist - 0.01 || P.up > 0.01) out.moved++;
+              const C = [...Render.camPos], q = place(C, st.s - Math.cos(yaw) * P.d, st.x + Math.sin(yaw) * P.d), w = solid(...q, t); out.low = Math.min(out.low, q[2]); if (w && !(w === 'tunnel' && Render.fadeA > 0.9)) out.inside.push(at + ' ' + w);
+              let hit = false; for (let k = 0; k < 57 && !hit; k++) hit = solid(...place(C.map((c, i) => c + (ball[i] - c) * k / 60), q[0] + (st.s - q[0]) * k / 60, q[1] + (st.x - q[1]) * k / 60), t) === 'tunnel';
+              if (hit && Render.fadeA < 0.9) out.hidden.push(at); if (!hit && tun) out[Render.fadeA < 0.1 ? 'solid' : 'veiled']++; // (see-through within 15 cm of the roof as well)
+              // the way of travel on the picture turns a little with the height of the camera, never round
+              Render.camera.updateMatrixWorld(); const a = seen(ball), z = seen(ball.map((v, i) => v + [Render._b[0], 0, Render._b[2]][i] * 0.2)), g = Math.atan2(z[0] - a[0], z[1] - a[1]); if (last != null) { const d = Math.abs(g - last); out.turned = Math.max(out.turned, Math.min(d, 2 * Math.PI - d)); } last = pitch >= 0.5 ? g : null; } }
+            Render.camMode = 'follow'; } }
+        return out; });
+      ok(r.views > 3500 && r.tunnels > 14 && r.moved > 10, 'too few places: ' + JSON.stringify(r)); ok(!r.inside.length && r.low > 0.4, 'in something, or under the track: ' + JSON.stringify([r.low, r.inside.length, r.inside.slice(0, 5)])); ok(!r.hidden.length && r.solid > 5 * r.veiled && r.solid > 300, 'the tunnel: ' + JSON.stringify([r.hidden.length, r.hidden.slice(0, 5), r.solid, r.veiled])); ok(r.turned < 0.6, 'the picture turns over: ' + r.turned); ok(!perr.length, perr.join(' | '));
     } finally { await m.close(); }
+  });
+
+  await t('2.2.0 photo mode as the review of it found it: a drag up over the sphere, the phone turned round, the sparks, a theme that changes its colours, the course behind, the buttons of the run', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; const r = Render._render; Render._render = () => {}; Main.startRun('classic', { instant: true, seed: 'X' }); Main.run.invincible = true; Main.autopilot = true; for (let i = 0; i < 720; i++) Main.update(1 / 60); Main.autopilot = false; Render._render = r;
+        const q = Track.world(Main.run.st.s, Main.run.st.x, 0.5, [0, 0, 0]); Render.emit(60, ...q, '#ffffff', { life: 3 }); window.__sparks = () => Render.P.life.reduce((n, x) => n + (x > 0), 0); Main.pause(); });
+      await p.waitForFunction(() => Main.state === 'paused' && Main.pauseDrawn >= 2 && !Render.dirty, null, { timeout: 30000 }); const s0 = await p.evaluate(() => __sparks()), cdp = await m.newCDPSession(p), touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+      const rested = () => p.waitForFunction(() => Render.camMode === 'photo' && Render.photo.left < 0.003 && !Render.dirty, null, { timeout: 30000 }); await p.waitForTimeout(600); await p.tap('#pause-photo'); await rested();
+      // (the angle on the picture of the way ahead: 0 is up)
+      const way = () => p.evaluate(() => { const c = Render.camera, B = Render._b, v = new THREE.Vector3(), q = Track.world(Main.run.st.s, Main.run.st.x, Main.run.st.h + PHYS.R, [0, 0, 0]), on = (k) => { v.set(q[0] + B[0] * k - Render.origin[0], q[1] + B[1] * k - Render.origin[1], q[2] + B[2] * k - Render.origin[2]).project(c); return [v.x * c.aspect, v.y]; }; c.updateMatrixWorld(); const a = on(0), z = on(0.3); return [Math.round(Math.atan2(z[0] - a[0], z[1] - a[1]) * 57.3), +Render.photo.pitch.toFixed(2)]; });
+      const w0 = await way(); await touch('touchStart', [195, 200]); for (let k = 1; k <= 30; k++) await touch('touchMove', [195, 200 + k * 10]); await touch('touchEnd'); await rested(); const w1 = await way(); ok(Math.abs(w0[0]) < 3 && Math.abs(w1[0]) < 3 && w1[1] === 1.45, 'dragged up over the sphere: ' + JSON.stringify([w0, w1]));
+      await p.focus('#photo .photo-view'); for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowDown'); await rested(); const w2 = await way(); ok(w2[1] < 1.1 && w2[1] > 0.9 && Math.abs(w2[0]) < 3, 'and down again at once: ' + JSON.stringify(w2));
+      const lens = () => p.evaluate(() => [Render.camera.fov, Render.fovTarget(Main.run.st), innerWidth].map((x) => Math.round(x * 10) / 10)); const l = [await lens()];
+      for (const [w, h] of [[844, 390], [390, 651]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForFunction((w) => Render.W === w && Render.camMode === 'photo' && !Render.dirty, w, { timeout: 20000 }); await rested(); l.push(await lens()); } ok(l.every((x) => Math.abs(x[0] - x[1]) < 0.2) && Math.abs(l[0][0] - l[1][0]) > 10 && l[2][0] === l[0][0], 'the field of view after a turn of the phone: ' + JSON.stringify(l));
+      const n = await p.evaluate(() => [__sparks(), Track.base * ROW, Main.run.st.s]); ok(s0 > 20 && n[0] === s0, `sparks: ${s0}, in photo mode ${n[0]}`); ok(n[2] > 350 && n[1] > 0 && n[2] - n[1] > 300, `the course goes on behind the sphere: from ${n[1]} at ${n[2]} m`);
+      // the picture rests with every theme; nothing of the run lies over it, in theater mode either
+      const still = await p.evaluate(async () => { const wait = (n) => new Promise((f) => setTimeout(f, n)); Save.data.settings.theater = true; Main.setTheme(Main.findTheme('aurora-borealis')); Main.applySettings(); for (let i = 0; i < 100 && (Render.photo.left >= 0.003 || Render.dirty); i++) await wait(50); await wait(300); const n0 = Render._fn, c0 = JSON.stringify(Render.colors); await wait(900); const vis = (q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); return !!r.width && getComputedStyle(e).visibility === 'visible'; };
+        const a = [Main.theme.name, Render._fn - n0, JSON.stringify(Render.colors) === c0, vis('.hud-pause')]; UI.back(); await wait(200); a.push(UI.current, vis('.hud-pause')); return a; });
+      ok(still.join() === 'Aurora Borealis,0,true,false,pause,true', 'at rest, and theater mode: ' + still); ok(await p.evaluate(() => __sparks()) === s0, 'the sparks of the pause screen'); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+    // a laptop with a touchscreen: its buttons to steer with belong to the run
+    const c = await browser.newContext({ viewport: { width: 1100, height: 650 }, hasTouch: true }), q = await c.newPage(); await q.addInitScript(() => { const m = window.matchMedia.bind(window); window.matchMedia = (x) => { const r = m(x), v = /hover: none/.test(x) || x === '(pointer: coarse)' ? false : /pointer: fine/.test(x) ? true : null; return v == null ? r : { matches: v, media: x, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; }; });
+    try {
+      await q.goto(url); await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await q.evaluate(async () => { const wait = (n) => new Promise((f) => setTimeout(f, n)), n = () => [...document.querySelectorAll('#touchpad .tbtn')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility === 'visible'; }).length; Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.startRun('classic', { instant: true, seed: 'X' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); const out = [UI.touchOnly(), n() > 1]; Main.pause(); UI.show('photo'); await wait(200); out.push(n()); UI.back(); Main.resume(); await wait(100); out.push(n() > 1); return out; });
+      ok(r.join() === 'false,true,0,true', 'the buttons to steer with: ' + r);
+    } finally { await c.close(); }
+  });
+
+  await t('2.2.0 a picture shown over the results: the back gesture closes it, and the results are still there; Download says that it did something', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, acceptDownloads: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.copyText = async () => true; navigator.canShare = () => false; Main.canOffer = () => false; Main.startRun('classic', { instant: true, seed: 'X' }); for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.endRun('crash'); });
+      await p.waitForFunction(() => UI.current === 'results', null, { timeout: 20000 });
+      for (const name of ['Share results', 'Screenshot']) {
+        await p.waitForTimeout(700); await p.locator('#ui .btn').filter({ hasText: new RegExp('^' + name + '$') }).tap(); await p.waitForSelector('.dialog .keep', { timeout: 20000 }); await p.waitForTimeout(600);
+        const t0 = await p.textContent('#dlg-msg'), [dl] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.tap('#picture-load')]), t1 = await p.textContent('#dlg-msg'), h = await p.evaluate(async () => { history.back(); await new Promise((f) => setTimeout(f, 500)); return [Main.state, UI.current, !UI.modal, !document.querySelector('.dialog'), !!(history.state && history.state.pdRun)].join(); });
+        ok(/\.png$/.test(dl.suggestedFilename()) && t0 === 'Press and hold the picture to save it.' && /^Download requested\. .*hold the picture/.test(t1), name + ': ' + JSON.stringify([t0, t1])); ok(h === 'over,results,true,true,true', name + ', back: ' + h); }
+      const out = await p.evaluate(async () => { history.back(); await new Promise((f) => setTimeout(f, 500)); return [Main.state, UI.current].join(); }); ok(out === 'menu,menu', 'the next one leaves the results: ' + out); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
+  await t("2.2.0 a tunnel's walls are not in one plane with the sides of the floor under them (seen from outside, they flickered)", async () => {
+    const r = await page.evaluate(() => { const keep = [Main.loop, Render._render, Render._box, Main.autoPause]; Main.loop = () => {}; Render._render = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Object.assign(Save.data.settings.practice, { segments: ['tunnel'], checkpoints: false, startSpeed: 26 });
+      const out = { rows: 0, near: 9, at: '' }; let W = [], F = []; Render._box = function (...a) { const [m, , s, x, h, w, ht] = a; if (m === Render.T.walls) W.push([s, x, w, h, ht]); if (m === Render.T.tiles) F.push([s, x, w, h, ht]); return keep[2].apply(this, a); };
+      Main.startRun('practice', { instant: true, skipTutorial: true, seed: 'X' }); Main.run.invincible = true; Main.autopilot = true;
+      for (let i = 0; i < 1800; i++) { W = []; F = []; Main.update(1 / 60); if (i % 90) continue; for (const [s, x, w, h, ht] of W) { out.rows++; for (const f of F) if (f[0] === s && Math.min(f[3] + f[4] / 2, h + ht / 2) - Math.max(f[3] - f[4] / 2, h - ht / 2) > 0.05) for (const a of [f[1] - f[2] / 2, f[1] + f[2] / 2]) for (const b of [x - w / 2, x + w / 2]) if (Math.sign(a - f[1]) === Math.sign(b - x) && Math.abs(a - b) < out.near) { out.near = Math.abs(a - b); out.at = [s, a, b].join(); } } }
+      Main.autopilot = false; Main.quitToMenu(); [Main.loop, Render._render, Render._box, Main.autoPause] = keep; requestAnimationFrame(Main.loop); return out; });
+    ok(r.rows > 100 && r.near > 0.015, JSON.stringify(r));
   });
 
   await t('2.3.0 Watch replay: the recorded run once more, exactly, in every mode with an online board, with its revives; nothing is counted or sent, and the finished run is as it was', async () => {
@@ -5215,6 +5281,53 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         ok(r.held.join() === 'true,true,true,true,false' && r.after.join() === 'true,true', `${w}x${h}, held: ` + JSON.stringify([r.held, r.after])); ok(r.view === '[true],[],[true],true' && r.left === '[]', `${w}x${h}, the picture: ` + JSON.stringify([r.view, r.left])); ok(!perr.length, perr.join(' | '));
       } finally { await m.close(); }
     }
+  });
+
+  // How much the way of the camera beside the sphere changes from one frame to the next, against the camera of the run itself (whose
+  // roughest moments are the sphere's landings). Tied to the track under the sphere it swung into curves and banks at once and dodged blocks
+  await t('2.3.0 the camera the player has turned goes along with a replay as steadily as the one of the run: into curves and banks, over edges, past blocks', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(() => {
+        Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; Main.canOffer = () => false; Render._render = () => {}; Main.loop = () => {}; const go = (n) => { for (let i = 0; i < n; i++) Main.update(1 / 60); };
+        Main.startRun('hardcore', { instant: true, seed: 'PHOTO' }); Main.autopilot = true; for (let i = 0; i < 1700 && Main.state === 'playing'; i++) go(1); Main.autopilot = false; for (let i = 0; i < 6000 && Main.state !== 'over'; i++) go(1);
+        Replay.open(Main.run, Main.lastSummary); const W = Replay.on, out = [];
+        for (const [yaw, pitch] of [[null], [0, 0.12], [0.5, 0.12], [-1.6, 0.12], [0.5, 0.35], [2.4, 0.35]]) {
+          W.to = 60; W.still = W.end = W.cam = false; go(1); if (yaw != null) { W.cam = true; Render.photoStart(Main.run.st); Object.assign(Render.photo, { yaw, pitch, dist: 7 }); } go(60); let d0 = null, v0 = null; const c = [];
+          for (let i = 0; i < 1400 && Main.run.st.alive; i++) { go(1); const st = Main.run.st, q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]), d = q.map((v, k) => Render.camPos[k] - v); if (d0) { const v = d.map((x, k) => x - d0[k]); if (v0) c.push(Math.hypot(...v.map((x, k) => x - v0[k]))); v0 = v; } d0 = d; }
+          c.sort((a, b) => a - b); out.push([yaw, pitch, c.length, +c[Math.floor(c.length * 0.99)].toFixed(3), +c[c.length - 1].toFixed(3)]); }
+        return out; });
+      const run = r[0]; ok(r.length === 6 && r.every((x) => x[2] > 1000), 'too few frames: ' + JSON.stringify(r)); ok(r.slice(1).every((x) => x[3] <= run[3] && x[4] <= run[4] + 0.05), 'yaw, pitch, frames, 99 %, most: ' + JSON.stringify(r)); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
+  await t('2.3.0 a replay and what happens meanwhile: the leaderboard verifies the run, the page is hidden, the browser takes the graphics away; the phone stays awake while a replay is open, and only then', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await noServer(m); await p.goto(url + '?online=local'); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(async () => {
+        const wait = (n) => new Promise((f) => setTimeout(f, n)), until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await wait(50); return !!f(); }, out = {}, locks = []; Save.data.settings.tutorialDone = true; UI.toast = () => {};
+        Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => { const l = new EventTarget(); l.held = true; l.release = async () => { if (!l.held) return; l.held = false; l.dispatchEvent(new Event('release')); }; locks.push(l); return l; } } });
+        const held = () => locks.filter((l) => l.held).length, hide = (v) => { Object.defineProperty(document, 'hidden', { get: () => v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+        // a stand-in for the service, which answers when it is told to
+        let answer = null; Online.whoami = async () => {}; Online.syncMine = async () => false; Online.standing = async () => null; Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester';
+        Online.authed = (mt, path) => (/submit-run/.test(path) ? new Promise((f) => { answer = () => f({ status: 200, data: { ok: true, score: Main.lastSummary.score, best: Main.lastSummary.score, rank: 1 } }); }) : Promise.resolve({ status: 200, data: [] }));
+        const draw = Render._render; Render._render = () => {}; Main.canOffer = () => false; Main.startRun('classic', { instant: true }); Main.autopilot = true; for (let i = 0; i < 420; i++) Main.update(1 / 60); Main.autopilot = false; Main.endRun('crash'); Render._render = draw;
+        const run = Main.run, line = () => document.querySelector('#ui .online-line').textContent; await until(() => answer); out.before = [Main.state, UI.current, Online.st.queue.length, /verified/i.test(line()), held()];
+        Replay.open(run, Main.lastSummary); const W = Replay.on; await wait(0); out.open = [Main.state, held(), !!W.lock]; answer(); await until(() => !Online.st.queue.length); const n = run.rec.inputs.length;
+        out.answered = [Main.state, UI.current, Replay.on === W, W.run.rec === null, Online.st.queue.length, held()];
+        // hidden: it is held, and the browser takes the lock back; seen again, it asks for a new one, once
+        W.still = false; hide(true); locks[0].release(); await wait(0); out.hidden = [W.still, held(), W.lock]; hide(false); await wait(0); hide(false); await wait(0); out.seen = [Main.state, held(), W.lock === locks[locks.length - 1] || locks.filter((l) => l.held).length];
+        // the graphics are lost: held, no error; and the picture is back when they are
+        W.still = false; const x = Render.renderer.getContext().getExtension('WEBGL_lose_context'); x.loseContext(); out.lost = [await until(() => Render.lost), W.still, Main.state]; await wait(100); x.restoreContext(); out.restored = [await until(() => !Render.lost), await until(() => Main.pauseDrawn >= 2 && !Render.dirty), W.still];
+        const k = W.k; W.still = false; out.on = [await until(() => W.k > k + 20 || W.end), !Render.lost];
+        UI.back(); await wait(0); out.closed = [Main.state, UI.current, Main.run === run, run.rec.inputs.length === n, held(), Replay.on]; out.line = line(); return out;
+      });
+      const j = JSON.stringify(r); ok(r.before.join() === 'over,results,1,false,0', 'before: ' + j); ok(r.open.join() === 'replay,1,true' && r.answered.join() === 'replay,replay,true,true,0,1', 'the answer: ' + j);
+      ok(r.hidden.join() === 'true,0,' && r.seen.slice(0, 2).join() === 'replay,1', 'hidden and seen again: ' + j); ok(r.lost.join() === 'true,true,replay' && r.restored.join() === 'true,true,true' && r.on.join() === 'true,true', 'the graphics: ' + j);
+      ok(r.closed.join() === 'over,results,true,true,0,' && /verified/i.test(r.line), 'the results afterwards: ' + j); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
   });
 
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });

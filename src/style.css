@@ -117,6 +117,11 @@ p { margin: 0 0 10px; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
+/* the pause menu: two short buttons share a line; three columns on a phone held sideways, so that it need not be scrolled */
+.nav .pair { display: flex; flex-wrap: wrap; gap: 6px; } .nav .pair .btn { flex: 1 1 0; min-width: max-content; padding-right: 8px; } /* (one line each: where both do not fit beside each other, they stand below each other) */
+@media (max-width: 359px) { .nav .pair .btn { justify-content: center; padding-left: 5px; padding-right: 5px; } }
+@media (max-height: 820px) and (min-width: 600px) { .nav .pair { display: contents; } }
+@media (max-height: 460px) and (min-width: 480px) { .pause-panel { width: min(640px, 100%); } .pause-panel .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(116px * var(--fs) + 26px)), 1fr)); } .nav .pair { display: contents; } }
 /* desktop menu: information column beside the menu */
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
 .menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
@@ -349,14 +354,14 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* theater mode: no HUD during runs, except the pause button (touch players need it) */
 .theater #hud { visibility: hidden; }
 .theater #hud .hud-pause { visibility: visible; }
-/* photo mode over a paused run: only the picture, and a bar with two buttons */
-.photo #hud { visibility: hidden; }
+/* photo mode over a paused run: only the picture, and a bar with two buttons (not the buttons that steer, nor theater mode's pause button) */
+.photo #hud, .photo #hud .hud-pause { visibility: hidden; } .photo #touchpad { display: none; }
 #photo, #replay { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
 .photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
 .photo-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 /* a replay: the score of the run stays; its other displays make room for the controls */
-.replay .hud-left, .replay .hud-right { visibility: hidden; } .replay .speedo, .replay .combo, .replay #touchpad, .replay .hud-score .pb, .replay .hud-score .mode { display: none !important; }
+.replay .hud-left, .replay .hud-right, .replay #hud .hud-pause { visibility: hidden; } .replay .speedo, .replay .combo, .replay #touchpad, .replay .hud-score .pb, .replay .hud-score .mode { display: none !important; }
 #replay .photo-bar { gap: 8px; width: min(560px, 100%); } #replay .photo-bar .btn { flex: 0 1 auto; padding-left: 14px; padding-right: 14px; } #replay-play { min-width: 5.2em; } #replay-speed { min-width: 3.2em; }
 @media (max-width: 480px) { #replay .photo-bar { gap: 8px 6px; padding-left: 10px; padding-right: 10px; } #replay .photo-bar .btn { padding-left: 10px; padding-right: 10px; } }
 .replay-line { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 999px; background: #0009; color: #fff; } .replay-line input { flex: 1; min-width: 60px; } .replay-time { font-size: calc(13px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; }

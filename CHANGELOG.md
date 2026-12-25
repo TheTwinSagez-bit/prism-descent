@@ -9,13 +9,10 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 ### Added: Watch replay
 - **Watch replay**, with the results of every mode that has an online board (ranked and unranked): the run once more, from the start to the crash, with its revives, its sounds and its score. It is the recording the leaderboard checks a run by, played step by step, so it is the run itself and not a film of it.
 - Play and pause, half to four times the speed, and a slider to go to any moment, back as well. On a keyboard Space and P hold it.
-- **The camera is the player's:** a finger or the mouse turns it around the sphere while the run goes on, two fingers or the wheel move it nearer or away, as in photo mode. "Camera behind" takes it back to where it was in the run. The sphere stays in the middle of the free part of the screen, also at full speed.
+- **The camera is the player's:** a finger or the mouse turns it around the sphere while the run goes on, two fingers or the wheel move it nearer or away, as in photo mode. "Camera behind" takes it back to where it was in the run. The sphere stays in the middle of the free part of the screen, also at full speed, and the camera swings into curves and banks as smoothly as the one of the run.
 - **Save picture** holds the moment and saves it as photo mode does; sparks and shards stand still with it, so a crash can be photographed from any side.
 - Done, Esc and the back gesture lead back to the results, which are as they were. Nothing of a replay is counted, recorded or sent; no banner shows over it, and the phone does not vibrate. The screen of a phone stays on while it plays (where the browser allows it).
 - Zen, Practice and Custom runs are not recorded, so they have no replay.
-
-### Changed
-- In photo mode the sparks of a landing stand still like the rest of the paused run while the camera turns; they went on flying for a second.
 
 ## [2.2.0] — UNRELEASED — Photo mode
 
@@ -24,18 +21,24 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded.
 - The picture is drawn at the full resolution of the screen (1170 × 1953 px on an iPhone 390 px wide, instead of 351 to 975 px across, as the quality setting has it), up to 3.2 million pixels, and looks the same otherwise.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
-- The camera never goes under the track. In a tunnel the roof turns see-through as soon as the camera is above it.
+- The camera can go right above the sphere and round to look back up the course. It never goes under the track nor into a block, a pillar or a ramp, and a tunnel's roof and walls turn see-through while they stand between the camera and the sphere.
 
 ### Changed: Screenshot and Share results on a phone
 - **Share results** opens the phone's own sheet with the results card and its text, to send to a friend or to keep. Until now it put a file into the downloads folder and the text on the clipboard.
 - **Screenshot**, on the pause screen and with the results, saves its picture in the same way as photo mode, and at the full resolution of the screen, on computers too.
 - Computers download the picture as before, also those with a touchscreen, whose sheet may have no place to save a file.
 
+### Changed: the pause menu fits on a phone held sideways
+- Its buttons stand in three columns there, so that nothing has to be scrolled; before, 178 px had to be on the smallest iPhones, and about 200 px on every phone with the largest text. Upright, Screenshot and Photo mode share a line, so the menu is as short as it was.
+
 ### Fixed: what the review of 2.1.11 left
 - When the first of several notices ended, the next one could jump from below the heading to the top of the screen while it was being read (Account, Records on this device and other screens whose heading stands low). It moves up by the room of the one that ended, and no more.
 - After a notice on another screen, a pop-up in the next run ("Perfect landing") could stand up to 130 px too low for a second.
 - A notice stays clear of the heading while the text size is being changed under it.
 - "Update to version …" on a computer, when another window of the game had saved in the meantime: the keyboard focus went to Play behind the question, so that Enter started a run. It is on Cancel, and stays on the button while the new version loads.
+
+### Fixed: found on the way
+- The walls of a tunnel lay in one plane with the sides of the floor under them and could flicker there, seen from outside.
 
 ## [2.1.11] — 2026-12-25 — Small things that stood in the way
 

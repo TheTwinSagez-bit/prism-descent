@@ -299,9 +299,10 @@ const UI = {
   // a picture for the player to keep, on a phone without a sheet to pass it to (UI.give): held with a finger, the browser offers to save it
   picture(url, load, closed) {
     const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
+    const msg = el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg', role: 'status' }); // (Download answers here: in an app's own browser it may end nowhere)
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
-      el('div', { class: 'panel dialog' }, el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg' }), el('img', { class: 'keep', src: url, alt: 'Your picture' }),
-        el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: load }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));
+      el('div', { class: 'panel dialog' }, msg, el('img', { class: 'keep', src: url, alt: 'Your picture' }),
+        el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: () => { msg.textContent = (load() ? 'Download requested. If nothing arrives, press' : 'Your browser blocked the download. Press') + ' and hold the picture to save it.'; } }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));
     UI._openModal(m, close); setTimeout(() => UI.focus(m.querySelector('.btn.primary')), 20);
   },
   prompt(title, value, okLabel = 'Save') {
@@ -1367,7 +1368,7 @@ const SCREENS = {
   },
   pause() {
     const run = Main.run;
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow' },
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow pause-panel' },
       el('h2', { text: 'Paused' }),
       run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }) : null,
       el('div', { class: 'nav' },
@@ -1378,8 +1379,8 @@ const SCREENS = {
         run && (!run.lethal || run.invincible) ? el('button', { class: 'btn', onclick: () => Main.endRun('finish') }, 'Finish run') : null,
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
-        el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
-        run ? el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode') : null,
+        el('div', { class: 'pair' }, el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+          run ? el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode') : null),
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
@@ -1583,7 +1584,7 @@ const SCREENS = {
 function cameraPad(begin, tap) {
   const P = Render.photo, at = new Map(); let gap = 0, used = false;
   const moved = () => { P.left = 1; hint.classList.add('off'); }, start = () => { if (begin) begin(); };
-  const turn = (dx, dy) => { start(); P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { start(); P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
+  const turn = (dx, dy) => { start(); P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, Render.photoLow(P.yaw), 1.45); moved(); }, zoom = (k) => { start(); P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
   const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
   const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
   box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } used = at.size > 0; at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });

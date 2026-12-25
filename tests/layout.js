@@ -571,6 +571,22 @@ function audit(o) {
     }
     await ctx.close(); return probs;
   });
+  // photo mode gave the pause menu a button more: on a phone it still needs no scrolling, upright or held sideways (there up to
+  // 178 px had to be scrolled before), and the two buttons that share a line keep to one line each
+  await extra('pause-fits', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = UI.toast; UI.toast = () => {}; Main.startRun('classic', { instant: true, seed: 'PAUSE' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.pause(); });
+    for (const note of [false, true]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430]]) {
+      if (note && Math.min(w, h) === 320) continue; // (a notice that came during the run: a phone shows it in this menu for a few seconds; every button is still in view, but on the smallest phones)
+      await page.setViewportSize({ width: w, height: h }); await page.evaluate((note) => { UI.show('settings'); document.querySelectorAll('.toast').forEach((t) => t.remove()); if (note) __toast.call(UI, 'New in the Studio: Neon', 'Level 2'); UI.show('pause'); }, note); await fades(page);
+      const r = await page.evaluate(() => { const bs = [...document.querySelectorAll('#ui .nav .btn')], last = bs[bs.length - 1]; let e = last.parentElement; const over = []; while (e && e !== document.body) { if (/auto|scroll/.test(getComputedStyle(e).overflowY)) over.push(e.scrollHeight - e.clientHeight); e = e.parentElement; }
+        const lines = (b) => { const q = document.createRange(); q.selectNodeContents(b); return new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size; }; return { note: document.querySelectorAll('#ui .inline-toasts .toast').length, n: bs.length, over: Math.max(0, ...over), out: Math.round(last.getBoundingClientRect().bottom - innerHeight), low: Math.min(...bs.map((b) => b.getBoundingClientRect().height)), two: bs.filter((b) => lines(b) > 1).map((b) => b.textContent) }; });
+      if (r.note !== +note || r.n < 7 || !note && r.over > 0 || r.out > 0 || r.low < 43.5 || r.two.length) probs.push(`${w}x${h}: ` + JSON.stringify(r));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `pause-fits-${w}x${h}${note ? '-notice' : ''}.png`) });
+    }
+    await ctx.close(); return probs;
+  });
   // a board fits at every phone width, not only at the sizes above: the results' board and the online one from 320 to 440 px
   // in steps of 5, at four text sizes, with seven-figure scores (2.1.9: between 361 and 415 px the score ran out by up to
   // 17 px with large text, while the sizes on either side were fine)
