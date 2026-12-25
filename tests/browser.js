@@ -5028,6 +5028,30 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
+  // measured without drawing: Render.frame places the camera, and a paused run lets it glide there
+  await t('2.2.0 photo mode: the camera is never under the track, and inside a tunnel the roof is see-through whenever the camera is above it', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Render._render = () => {}; const out = { views: 0, over: 0, min: 9, low: '', inside: 0, above: 0, hid: 0, below: 0, faded: 0, at: null }, P = Save.data.settings.practice, v3 = () => [0, 0, 0];
+        const view = (st, yaw, pitch, dist) => { Object.assign(Render.photo, { yaw, pitch, dist, left: 1 }); Render.camMode = 'photo'; Render.frame(st, { snap: true, dt: 1 / 60, alpha: 1 }); return Render.camPos; };
+        Main.startRun('classic', { instant: true, seed: 'PH-3' }); Main.run.invincible = true; Main.autopilot = true; let next = 200;
+        for (let i = 0; i < 9000 && out.views < 900; i++) { Main.update(1 / 60); const st = Main.run.st; if (st.s < next) continue; next = st.s + 35;
+          for (const [yaw, pitch, dist] of [[0, 0.04, 20], [0.8, 0.04, 6], [-1.6, 0.04, 12], [2.4, 0.04, 20]]) { const C = view(st, yaw, pitch, dist); let best = [1e9, 0]; out.views++;
+            for (let s = st.s - 24; s < st.s + 24; s += 0.5) for (const x of [-5, -3, -1, 1, 3, 5]) { const A = Track.world(s, x, 0, v3()), U = Track.world(s, x, 1, v3()), d = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], h = d[0] * (U[0] - A[0]) + d[1] * (U[1] - A[1]) + d[2] * (U[2] - A[2]), off = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - h * h; if (off < best[0]) best = [off, h]; }
+            if (best[0] < 1.5) { out.over++; if (best[1] < out.min) { out.min = best[1]; out.low = `${Math.round(st.s)} m, ${yaw}/${pitch}/${dist}`; } } } }
+        P.segments = ['tunnel']; P.checkpoints = false; P.startSpeed = 26; Main.quitToMenu(); Main.startRun('practice', { instant: true, skipTutorial: true, seed: 'T-1' }); Main.run.invincible = true; Main.autopilot = true;
+        for (let i = 0; i < 3000 && out.inside < 150; i++) { Main.update(1 / 60); const st = Main.run.st, cb = Track.ceiling(st.s, st.x, st.h + 0.9); if (i % 5 || !st.grounded || cb === Infinity) continue; out.inside++;
+          for (const [yaw, pitch, dist] of [[0, 0.08, 5], [0.8, 0.9, 8], [-1.6, 1.3, 14], [2.4, 0.6, 10]]) { view(st, yaw, pitch, dist); if (st.h + PHYS.R + Math.sin(pitch) * dist > cb) { out.above++; if (Render.fadeA < 0.9) out.hid++; } else { out.below++; if (Render.fadeA > 0.1) out.faded++; } }
+          if (out.at === null && out.inside > 20) { out.at = st.s; break; } }
+        Main.pause(); return out; });
+      ok(r.views > 700 && r.over > 300 && r.min > 0.4, 'under the track, or too close to it: ' + JSON.stringify(r)); ok(r.inside > 20 && r.above > 40 && r.below > 10 && !r.hid && !r.faded, 'the roof: ' + JSON.stringify(r));
+      // over the paused run, as the player does it: up through the roof and down again; each time it comes to rest
+      await p.evaluate(() => UI.show('photo')); const go = async (pitch, dist) => { await p.evaluate(([pitch, dist]) => Object.assign(Render.photo, { yaw: 0.4, pitch, dist, left: 1 }), [pitch, dist]); await p.waitForFunction(() => Render.camMode === 'photo' && Render.photo.left < 0.003, null, { timeout: 30000 }); return p.evaluate(() => Render.fadeA); };
+      const up = await go(1.2, 12), down = await go(0.06, 4); ok(up > 0.9 && down < 0.02, `see-through from above ${up}, from inside ${down}`); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 
   await browser.close();

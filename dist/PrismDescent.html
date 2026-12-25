@@ -4666,7 +4666,7 @@ const Render = {
       const ph = Render.camMode === 'photo' ? Render.photo : null, fT = cb < Infinity && st.alive && st.h + PHYS.R + (ph ? Math.sin(ph.pitch) * ph.dist : Render.camUp) > cb - 0.15 ? 0.92 : 0;
       if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
       Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
-      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8));
+      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-(ph && view.fxDt != null ? view.fxDt : dt) * 8)); // (over a paused run only the clock of the effects goes on)
       Render.fadeS0 = st.s - (ph ? 21 : 11); Render.fadeS1 = st.s + (ph ? 21 : 1.5); if (ph) ph.fade = Math.abs(fT - Render.fadeA);
       if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
     }
@@ -4783,8 +4783,10 @@ const Render = {
     if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
       const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
       tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
-      // (never under the track: where it bends upwards away from the sphere, the camera stands half a metre above it)
-      const q = Track.world(st.s - c, st.x + s, 0.5, P.at || (P.at = [0, 0, 0])), low = (q[0] - tx) * ux + (q[1] - ty) * uy + (q[2] - tz) * uz; if (low > 0) { tx += ux * low; ty += uy * low; tz += uz * low; }
+      // (never under the track, which may bend upwards away from the sphere: half a metre above the place it is over)
+      const q = P.at || (P.at = [0, 0, 0]), Q = P.on || (P.on = new Float64Array(9)); let sc = st.s - c, xc = st.x + s, h = 0;
+      for (let k = 0; k < 4; k++) { Track.world(sc, xc, 0, q, Q); const dx = tx - q[0], dy = ty - q[1], dz = tz - q[2]; h = dx * Q[6] + dy * Q[7] + dz * Q[8]; sc += dx * Q[0] + dy * Q[1] + dz * Q[2]; xc += dx * Q[3] + dy * Q[4] + dz * Q[5]; }
+      if (h < 0.5) { tx += Q[6] * (0.5 - h); ty += Q[7] * (0.5 - h); tz += Q[8] * (0.5 - h); }
       P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]) + (P.fade || 0); // what is left of the way there: at rest nothing is drawn (Main.frame)
     } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
