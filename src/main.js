@@ -84,6 +84,7 @@ const Main = {
     // (2.1.7: the second of the crash animation counts as well. A page closed right at the crash lost the run, its record
     // and its shards. And while a rewarded ad is playing: its answer will not come any more; one that does come later is
     // ignored, as the offer is over. Review 2.1.6-A5)
+    document.addEventListener('visibilitychange', () => Replay.awake());
     document.addEventListener('visibilitychange', () => Main.armHidden());
     window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); try { Online.unlease(); } catch (e) { /* no online side */ } }); // (what was being sent is cut off with the page: the next one need not wait for this one's lock, 2.1.10)
     window.addEventListener('blur', () => { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); }); // (a change still waiting to be stored is stored now: another window of the game reads the save when it is chosen, 2.1.10)
@@ -98,7 +99,7 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
+      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
       else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
        else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
@@ -164,7 +165,7 @@ const Main = {
     if (document.hidden || !Main._stale) return; // (a hidden page takes the save over, and shows it when it is seen again)
     if (!Main.reviveBusy && Main.booked()) { Main.endRun(Main.run.st.cause); return; }
     // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
-    const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown'].includes(scr)) return;
+    const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown', 'replay'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
     const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
@@ -233,6 +234,7 @@ const Main = {
 
   // ------------------------------------------------------------ demo (menu background)
   startDemo() {
+    Replay.on = null;
     const P = { v0: 30, vmax: 30, accel: 0, fixedSpeed: true, obstacles: 0.8, lethal: false };
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
@@ -264,6 +266,7 @@ const Main = {
   skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
+    Replay.on = null;
     Main.syncSave();
     Sound.init(); Render.resetView(); Input.clearTouch(); UI.clearPops(); // a new run starts with no touch steering held and no pop-ups
     Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
@@ -363,6 +366,14 @@ const Main = {
   // Only after a crash: a run that ends with the sphere alive (Time Trial time-out, Finish run) keeps a still picture,
   // or its platform would move or fall away from under the drawn sphere (pass AQ)
   afterRun(st, dt) { if (st.alive) return; Main.deadClock = (Main.deadClock || 0) + dt; Physics.collapse(st, st.t + Main.deadClock); },
+  // one frame of the crash animation; true when it is over
+  crashing(st, dt, view) {
+    Main.deadT += dt; Main.afterRun(st, dt);
+    view.dead = true; view.showDead = st.cause === 'fall';
+    if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
+    else view.hideBall = true;
+    return Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85);
+  },
   ZEN_IDLE: 30, // seconds
   IDLE_MODES: ['zen', 'custom', 'practice'], // unranked modes that can run unattended and still earn something: stats, XP (passes AK, AM)
   // Zen idle activity, measured on run time so it is the same at any frame rate: the steering must have moved by more
@@ -377,7 +388,7 @@ const Main = {
     if (run.inMax - run.inMin > Main.IN_RANGE || edge) { run.inT0 = run.time; run.inMin = run.inMax = raw; return true; }
     return false;
   },
-  autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); },
+  autoPause() { if (Main.state === 'playing' || Main.state === 'countdown') Main.pause(); else if (Replay.on) Replay.on.still = true; },
   quitToMenu() {
     Main.releaseBack();
     Main.state = 'menu'; Main.run = null; UI.hud(false); UI.debugPanel(!!Main.debug); // the panel's state and what is shown stay in step; it works on the menu demo (pass AQ)
@@ -527,7 +538,7 @@ const Main = {
   },
 
   // ------------------------------------------------------------ input actions
-  onAction(a) {
+  onAction(a, e) {
     const st = Main.state, scr = UI.current;
     if (a === 'fullscreen') { UI.fullscreen(); return; }
     if (a === 'mute') { const au = Save.data.settings.audio; Save.heldMute = false; /* the player's own choice from here on, whatever an ad does */ au.muted = !au.muted; Sound.apply(au); Save.touch(); UI.toast(au.muted ? 'Sound muted' : 'Sound on'); return; }
@@ -536,6 +547,7 @@ const Main = {
       if (st === 'playing' || st === 'countdown') return Main.pause();
       if (st === 'paused' && scr === 'pause') return Main.resume();
       if (st === 'revive' && scr === 'revive') return Main.declineRevive();
+      if (st === 'replay' && scr === 'replay' && e && e.code !== 'Escape') return Replay.toggle(); // P holds a replay as it does a run; Esc leaves it
       return UI.back();
     }
     if (a === 'restart') {
@@ -637,7 +649,7 @@ const Main = {
   },
   die(run, cause, wp) {
     const c = Main.colors, st = run.st, S = Save.data.settings;
-    Main.state = 'dying'; Main.deadT = 0; Main.deadClock = 0;
+    if (!Replay.on) Main.state = 'dying'; Main.deadT = 0; Main.deadClock = 0;
     if (cause === 'crash' || cause === 'wall') {
       Sound.play('crash'); Haptics.pulse([45, 30, 70], true);
       Render.shatter(wp[0], wp[1], wp[2], [c.ballPrimary, c.ballSecondary, c.ballGrid], 28, 10, 0.16);
@@ -691,7 +703,7 @@ const Main = {
     Main.fpsAcc += dt; Main.fpsN++;
     if (Main.fpsAcc >= 0.5) { Main.fps = Main.fpsN / Main.fpsAcc; Main.fpsAcc = 0; Main.fpsN = 0; }
     // automatic performance scaling
-    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused') { Main.workAcc = Main.workN = 0; return; } // (script time is not carried into the next measured window: pass CW a-P4-4)
+    if (Save.data.settings.gfx.preset !== 'auto' || Main.state === 'paused' || Replay.held()) { Main.workAcc = Main.workN = 0; return; } // (script time is not carried into the next measured window: pass CW a-P4-4)
     Main.perfAcc += dt; Main.perfN++; Main.perfT += dt; (Main.perfD || (Main.perfD = [])).push(dt);
     if (Main.perfT >= 2.5) {
       // rob: the mean without the slowest 8 % of frames. Probes are judged on it, so a few long frames in a window (a
@@ -771,7 +783,8 @@ const Main = {
     const t = Main.theme;
     if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
-    const run = Main.run;
+    if (Replay.on) Replay.seek();
+    const run = Main.run, held = Main.state === 'paused' || Replay.held(); // held: time stands still
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };
     view.trackT = null; // set below for a run: the render clock of the track (pass AP)
     Main._snap = false;
@@ -874,39 +887,36 @@ const Main = {
         if (!run.lethal || run.invincible || run.reviveMax || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
         Track.trim(keep);
       } else if (Main.state === 'dying') {
-        Main.deadT += dt; Main.afterRun(st, dt);
-        view.dead = true; view.showDead = st.cause === 'fall';
-        if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
-        else view.hideBall = true;
-        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) { if (!Main.offerRevive(run)) Main.endRun(st.cause); UI.byItself(); }
+        if (Main.crashing(st, dt, view)) { if (!Main.offerRevive(run)) Main.endRun(st.cause); UI.byItself(); }
+      } else if (Main.state === 'replay') { Replay.tick(dt, view);
       } else if (Main.state === 'over' || Main.state === 'paused' || Main.state === 'revive') {
         if (Main.state === 'over' || Main.state === 'revive') Main.afterRun(st, dt);
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
         if (Main.state === 'paused') {
           view.dt = 0;
-          if (UI.current !== 'pause') { view.fxDt = dt; Main._camAway = true; } // Customise / Settings: the camera may move
+          if (UI.current !== 'pause') { view[UI.current === 'photo' ? 'camDt' : 'fxDt'] = dt; Main._camAway = true; } // Customise / Settings: the camera may move (photo mode: only the camera, the sparks of a landing stay as they are)
           else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }
-      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing', run, Main.state === 'paused');
+      Sound.update(st.vs, st.grounded && st.alive, Main.state === 'playing' || Replay.moving(), run, held);
       Render.ghost = Main.ghostPos(); // this frame's ghost, before the HUD measures the gap to it (pass AU)
       UI.updateHud(run, Main.fps);
     }
     if (Main.debug) Main.dbgFrame(st);
-    Render.still = Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo'); // the frozen pause picture: no motion-blur blend (pass AK)
-    Render.camMode = UI.current === 'photo' ? 'photo' : (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
-    Render.streakOK = Main.state === 'playing' && !!Main.run && st === Main.run.st;
+    Render.still = held && ['pause', 'photo', 'replay'].includes(UI.current); // the frozen pause picture: no motion-blur blend (pass AK)
+    Render.camMode = UI.current === 'photo' || (Replay.on && Replay.on.cam) ? 'photo' : (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.streakOK = (Main.state === 'playing' || Replay.moving()) && !!Main.run && st === Main.run.st;
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
     // paused: the picture is frozen, so stop redrawing once it is on screen (saves battery / heat);
     // anything that changes the picture (resize, theme, graphics, cosmetics) marks Render.dirty
     // (photo mode: once the camera has come to rest)
-    const rest = UI.current === 'pause' ? Main.pauseDrawn >= 2 : UI.current === 'photo' && Render.camMode === 'photo' && Render.photo.left < 0.003;
-    if (Main.state === 'paused' && rest && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
-    Main.pauseDrawn = Main.state === 'paused' ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
+    const rest = UI.current === 'pause' || (UI.current === 'replay' && !Replay.on.cam) ? Main.pauseDrawn >= 2 : (UI.current === 'photo' || UI.current === 'replay') && Render.camMode === 'photo' && Render.photo.left < 0.003;
+    if (held && rest && !Render.dirty) { if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); } return; }
+    Main.pauseDrawn = held ? (Main.pauseDrawn || 0) + 1 : 0; Render.dirty = false;
     // ghost of the best run on this seed (Ghost in modes.js)
     Render.ghost = Main.ghostPos();
-    if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' || Main.state === 'revive' ? (Main.deadClock || 0) : 0);
+    if (Main.run && st === Main.run.st) view.trackT = st.t + (Main.state === 'dying' || Main.state === 'over' || Main.state === 'revive' || (Replay.on && !st.alive) ? (Main.deadClock || 0) : 0);
     Render.frame(st, view);
     if (Main._camSave && Main.state === 'paused') { Main._camSave = false; Render.saveCam(st); } // the camera as the paused picture shows it (pass AL)
     // announce a new biome once it dominates the view
@@ -957,6 +967,94 @@ const Main = {
       `seed ${Track.seed}`, `segment ${r ? r.seg : '-'}  difficulty ${(Track.G ? Track.G.d : 0).toFixed(2)}`,
       `corridor ${r ? r.safe0.toFixed(2) + '…' + r.safe1.toFixed(2) : '-'}`, `scale ${Render.autoScale.toFixed(2)}  errors ${Log.errors.length}`,
     ].join('\n');
+  },
+};
+
+// ---------------------------------------------------------------- a run once more (2.3.0)
+// The results of a recorded run (RunRec: every mode with an online board) offer it. A second run on the same course gets the
+// recorded inputs step by step, as the leaderboard's verifier does (RunRec.play), here with picture and sound. The player can
+// stop it, go to any place of it, and turn the camera as in photo mode. That second run is `over` from the start and has no
+// recording: it is never booked, parked, revived for shards or sent. The finished run is left alone; its course is set aside
+// meanwhile and is back when the replay is closed.
+const Replay = {
+  on: null, SPEEDS: [1, 2, 4, 0.5],
+  can(run) { const R = run && run.over && run.rec; return !!R && !R.full && R.inputs.length > 40; }, // (a third of a second at least)
+  held() { const W = Replay.on; return !!W && (W.still || W.drag); }, // time stands still
+  moving() { const W = Replay.on; return !!W && !W.still && !W.drag && !W.end && W.run.st.alive; },
+  open(run, sum) {
+    if (!Replay.can(run) || Main.graphicsLost()) return;
+    let n = 0; for (const e of run.rec.inputs) if (e[0] !== '*' && e !== '!') n++; // (settings and revives are no steps)
+    Render.saveCam(run.st);
+    Replay.on = { of: run, sum, I: run.rec.inputs, n, track: Object.assign({}, Track), dead: Main.deadClock, touchCam: Render.touchCam, camK: Render.camK, speed: 1, still: false, drag: false, cam: false, to: null, at: 0, cost: 0, lock: null, ui: null };
+    Main.state = 'replay'; Replay.start(); UI.hud(true); UI.show('replay'); Replay.awake();
+  },
+  // nobody touches the phone while a replay plays: its screen must not go dark (a browser that does not know this, or does not allow it here: as before)
+  async awake() {
+    const W = Replay.on; if (!W || !navigator.wakeLock || document.hidden) return;
+    try { const l = await navigator.wakeLock.request('screen'); if (Replay.on === W && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else l.release(); } catch (e) { /* not allowed here */ }
+  },
+  close() {
+    const W = Replay.on, gen = Track.gen; if (!W) return;
+    Replay.on = null; if (W.lock) W.lock.release().catch(() => {}); Object.assign(Track, W.track); Track.gen = gen + 1;
+    Main.run = W.of; Main.state = 'over'; Replay.fresh(); Main._snap = false; Main.deadClock = W.dead;
+    Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
+    UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
+  },
+  toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
+  start() { // at its first step
+    const W = Replay.on, o = W.of, run = createRun(o.mode, Save.data.settings, o.dailyKey || o.weekKey ? null : o.seed, { unranked: o.unranked, day: o.dailyKey, week: o.weekKey });
+    Object.assign(run, { over: true, rec: null, timeLimit: o.timeLimit, key: o.key });
+    Object.assign(W, { run, i: 0, k: 0, end: false, opts: { lethal: run.lethal, invincible: false, sens: 1 } });
+    Main.run = run; Replay.fresh();
+  },
+  // after a jump to another place: nothing of the one before is left in the picture
+  fresh() { Render.resetView(); Render.resetTrail(); Render.clearParticles(); UI.clearPops(); Render.touchCam = false; Render.camK = 1; Render.dirty = true; Main._snap = true; Main.acc = Main.deadT = Main.deadClock = Main.pauseDrawn = 0; },
+  // one recorded step, after the settings and the revive before it; false when there is none
+  step(quiet) {
+    const W = Replay.on, run = W.run, st = run.st; let e;
+    for (; (e = W.I[W.i]) !== undefined; W.i++) {
+      if (e[0] === '*') { const f = e.charCodeAt(2) - 0x30; W.opts.sens = (e.charCodeAt(1) - 0x30) / 20; if (!run.P.forceNoJump) run.P.jump = !!(f & 1); run.P.fastFall = !!(f & 2); }
+      else if (e === '!') RunSim.revive(run);
+      else break;
+    }
+    if (e === undefined || !st.alive) return false;
+    const n = e.charCodeAt(0) - 0x30, f = Math.floor(n / 41); W.i++; W.k++;
+    if (f & 1) Physics.requestJump(st); st.drop = !!(f & 2);
+    Main.ev.length = Main.fxq.length = 0;
+    RunSim.step(run, ((n % 41) - 20) / 20, W.opts, Main.ev, Main.fxq);
+    if (!quiet) for (const it of Main.fxq) Main.present(run, it);
+    else if (!st.alive && st.cause !== 'fall' && st.hitObs) st.hitObs.broken = true; // (as Main.die does)
+    Main.fxq.length = 0;
+    return true;
+  },
+  // the slider has been moved: once a frame, to where it is now. Going back means from the start; where that takes long (a
+  // run of many minutes) it waits until the finger rests
+  seek() {
+    const W = Replay.on; if (W.to == null) return;
+    const t0 = performance.now(), k = clamp(Math.round(W.to), 0, W.n); if (W.drag && k < W.k && W.cost * k / W.n > 60 && t0 - W.at < 180) return;
+    const from = k < W.k ? 0 : W.k; W.to = null;
+    if (k < W.k) Replay.start();
+    while (W.k < k && Replay.step(true)) { const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW)); }
+    if (k - from > 600) W.cost = (performance.now() - t0) * W.n / (k - from); // ms for the whole run
+    W.end = W.k >= W.n; Replay.fresh();
+  },
+  tick(dt, view) {
+    const W = Replay.on, run = W.run, st = run.st, held = Replay.held(); view.dt = held ? 0 : dt * W.speed; if (W.cam) view.camDt = dt; // the camera turns at its own pace, also while time stands still
+    if (held) { /* nothing moves */ } else if (W.end) Main.afterRun(st, view.dt);
+    else if (!st.alive) {
+      if (Main.crashing(st, view.dt, view)) {
+        if (W.I[W.i] === '!') { Replay.step(); Replay.fresh(); Main._snap = false; view.snap = true; view.dead = view.hideBall = view.showDead = false; UI.pop('Revived', true); Sound.play('recover'); }
+        else W.end = true;
+      }
+    } else {
+      let used = 0; Main.acc += view.dt;
+      while (Main.acc >= SIM_DT && st.alive) { Main.acc -= SIM_DT; if (!Replay.step()) { W.end = true; break; } used += SIM_DT; }
+      view.followDt = used; // the camera goes as far as the sphere did
+    }
+    if (!st.alive && (held || W.end)) { view.dead = !view.snap; view.showDead = st.cause === 'fall'; view.hideBall = !view.showDead; } // (snap: behind the place of the crash)
+    RunSim.clock(run);
+    Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40 + Render.midAhead()); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW));
+    if (W.ui) W.ui();
   },
 };
 

@@ -1336,7 +1336,7 @@ const Render = {
       const ph = Render.camMode === 'photo' ? Render.photo : null, fT = cb < Infinity && st.alive && st.h + PHYS.R + (ph ? Math.sin(ph.pitch) * ph.dist : Render.camUp) > cb - 0.15 ? 0.92 : 0;
       if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
       Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
-      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-(ph && view.fxDt != null ? view.fxDt : dt) * 8)); // (over a paused run only the clock of the effects goes on)
+      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-(ph && view.camDt != null ? view.camDt : dt) * 8)); // (over a paused run only the camera moves)
       Render.fadeS0 = st.s - (ph ? 21 : 11); Render.fadeS1 = st.s + (ph ? 21 : 1.5); if (ph) ph.fade = Math.abs(fT - Render.fadeA);
       if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
     }
@@ -1427,14 +1427,17 @@ const Render = {
     Render.fovKick = Math.max(0, Render.fovKick - dt * 12);
     if (Render._fovSnap) { Render._fovSnap = false; Render.camera.fov = fovT; Render.camera.updateProjectionMatrix(); } // a new run starts at its own FOV (pass AF)
     // time frozen on the pause screen: no easing, but the zoom still follows a changed target (window resized or rotated) (pass AM)
-    else if (dt === 0 && view.fxDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
-    else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
+    else if (dt === 0 && view.fxDt == null && view.camDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
+    else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.camDt != null ? view.camDt : view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
   },
   // centre the picture on a page region (the studio's preview strip) instead of the whole canvas
   _frameView() {
     const v = Render.viewEl, cam = Render.camera, cv = Render.renderer && Render.renderer.domElement;
+    // a replay: centred on what its controls leave free, or they would cover the sphere on a small phone (2.3.0)
+    const u = Render.barEl, free = u && u.isConnected && cv ? cv.getBoundingClientRect() : null; if (u && !u.isConnected) Render.barEl = null;
+    if (free && free.height > 2) { cam.setViewOffset(free.width, free.height, 0, clamp((free.bottom - u.getBoundingClientRect().top) / 2, 0, free.height / 3), free.width, free.height); return; }
     if (!v || !v.isConnected || !cv || Render.camMode !== 'showcase') { if (cam.view && cam.view.enabled) cam.clearViewOffset(); if (v && !v.isConnected) Render.viewEl = null; return; }
     const r = v.getBoundingClientRect(), c = cv.getBoundingClientRect(), W = c.width, H = c.height;
     if (W < 2 || H < 2 || r.width < 2 || r.height < 2) return;
@@ -1445,12 +1448,14 @@ const Render = {
   // photo mode begins where the camera of the paused picture is, so it only turns to the sphere (and is not in the roof of a tunnel)
   photoStart(st) {
     const C = Render.camPos, B = new Float64Array(9), O = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0], B), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], on = (k) => d[0] * B[k] + d[1] * B[k + 1] + d[2] * B[k + 2], n = Math.hypot(...d) || 1;
-    return Object.assign(Render.photo, { yaw: clamp(Math.atan2(on(3), -on(0)), -2.5, 2.5), pitch: clamp(Math.asin(clamp(on(6) / n, -1, 1)), 0.04, 1.45), dist: clamp(n, 2.4, 20), left: 1 });
+    return Object.assign(Render.photo, { yaw: clamp(Math.atan2(on(3), -on(0)), -2.5, 2.5), pitch: clamp(Math.asin(clamp(on(6) / n, -1, 1)), 0.04, 1.45), dist: clamp(n, 2.4, 20), left: 1, ball: null });
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
-    const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
+    const C = Render.camPos, L = Render.camLook, dt = view.camDt != null ? view.camDt : view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH); photo mode and a held replay move nothing else
     let tx, ty, tz, lx, ly, lz;
     if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
+      // (in a replay the sphere moves: the camera goes with it, and only what the player does to it is eased. It would hang behind and lose a fast sphere)
+      { const P = Render.photo, a = P.ball || (P.ball = [bx, by, bz]), d = [bx - a[0], by - a[1], bz - a[2]]; for (let i = 0; i < 3; i++) { C[i] += d[i]; L[i] += d[i]; a[i] += d[i]; } }
       const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
       tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
       // (never under the track, which may bend upwards away from the sphere: half a metre above the place it is over)
@@ -1547,10 +1552,11 @@ const Render = {
   screenshot(sharp) {
     if (Render.lost) return null; // a lost graphics context would give a blank picture (pass CU a-P4-9)
     const r = Render.renderer, pr = r.getPixelRatio(), k = sharp ? Math.max(1, Math.min(3, Math.sqrt(3.2e6 / Math.max(1, Render.W * Render.H))) / pr) : 1;
+    const cam = Render.camera, w = Render.barEl && cam.view && cam.view.enabled ? Object.assign({}, cam.view) : null; // (no controls in the picture: it is centred as ever)
     const size = (k) => { Render.px.value = k; r.setPixelRatio(pr * k); if (Render._post) Render._sizePost(); };
     try {
-      if (k > 1) size(k);
+      if (k > 1) size(k); if (w) cam.clearViewOffset();
       Render._render(); return r.getContext().isContextLost() ? null : Render.canvas.toDataURL('image/png');
-    } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1) try { size(1); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
+    } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1 || w) try { if (k > 1) size(1); if (w) cam.setViewOffset(w.fullWidth, w.fullHeight, w.offsetX, w.offsetY, w.width, w.height); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
   },
 };

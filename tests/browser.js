@@ -5118,6 +5118,102 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
+  await t('2.3.0 Watch replay: the recorded run once more, exactly, in every mode with an online board, with its revives; nothing is counted or sent, and the finished run is as it was', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; window.__sent = 0; const f = Online.submit; Online.submit = (...a) => { __sent++; return f.apply(Online, a); }; window.__draw = Render._render; Render._render = () => {}; window.__loop = Main.loop; Main.loop = () => {}; window.__buzz = 0; Haptics.ok = true; Save.data.settings.controls.haptics = 'on'; navigator.vibrate = () => { __buzz++; return true; }; if (window.__canOffer) Main.canOffer = window.__canOffer; if (window.__offerRevive) Main.offerRevive = window.__offerRevive; });
+      for (const [mode, unranked, revives] of [['classic', true, 2], ['classic', false, 1], ['hardcore', false, 0], ['timetrial', false, 1], ['daily', false, 0], ['weekly', false, 0], ['rooftop', true, 1], ['nojump', false, 0], ['precision', false, 0]]) {
+        const o = await p.evaluate(async ([mode, unranked, revives]) => {
+          const S = Save.data.settings; S.unranked = unranked; Save.data.wallet.shards = 5000; Main.startRun(mode, { instant: true, seed: mode === 'daily' || mode === 'weekly' ? undefined : 'FILM-' + mode }); let left = revives, die = 500, atEnd = null;
+          const val = (r) => [r.st.s, r.st.x, r.st.h, r.st.vs, r.st.t, r.time, r.dist, r.bonus, Scoring.score(r), r.shards, r.nearMisses, r.perfects, r.landings, r.hops, r.hurdles, r.revives, r.roofDist, r.bestCombo, r.maxAir, r.st.maxSpeed, r.st.cause, r.st.alive].join();
+          for (let n = 0; Main.state !== 'over' && n < 9000; n++) {
+            if (Main.state === 'playing') { Main.autopilot = --die > 0 ? 'roof' : false; if (n % 97 === 0) { Physics.requestJump(Main.run.st); Main.run.rec.jump = true; } if (n === 200) S.controls.sensitivity = 1.35; }
+            // (what the run was at its crash: a sphere that fell goes on falling meanwhile)
+            if (Main.state === 'dying') { if (!atEnd) atEnd = val(Main.run); } else if (Main.state === 'playing') atEnd = null;
+            if (Main.state === 'revive') { if (left-- > 0) { await Main.revive('shards'); die = 400; Main.state = 'playing'; UI.show(null); } else Main.declineRevive(); } else Main.update(1 / 60);
+          }
+          Main.autopilot = false; S.controls.sensitivity = 1; const run = Main.run, sum = Main.lastSummary, rows = Track.rows, st = run.st, inputs = run.rec.inputs.length, sent = __sent; if (Main.state !== 'over') return [mode, 'did not end'];
+          const buzz = __buzz; Main.update(1 / 60); const save = JSON.stringify(Save.data), cam = [...Render.camPos]; Replay.open(run, sum); const W = Replay.on; W.speed = 4; let last = null, n = 0;
+          while (!W.end && n++ < 9000) { const a = W.run.st.alive; Main.update(1 / 60); if (a && !W.run.st.alive) last = val(W.run); }
+          const shown = W.run.st.alive ? val(W.run) : last, ended = W.end; W.to = 0; Main.update(0.0001); const zero = [W.k, W.run.time]; W.to = W.n; Main.update(0.0001); const quiet = val(W.run); W.to = Math.floor(W.n / 2); Main.update(0.0001); const half = val(W.run); W.to = W.n; Main.update(0.0001); W.to = Math.floor(W.n / 2); Main.update(0.0001); const again = val(W.run);
+          const over = W.run.over && !W.run.rec && Main.state === 'replay'; UI.back(); const back = [Main.state, UI.current, Main.run === run, Track.rows === rows, run.st === st, run.rec.inputs.length === inputs, !Replay.on].join(), kept = JSON.stringify(Save.data) === save && __sent === sent && __buzz === buzz; Main.update(1 / 60);
+          const d = Math.max(...cam.map((v, i) => Math.abs(v - Render.camPos[i]))), live = atEnd || val(run);
+          return [mode, unranked, run.revives, +run.time.toFixed(1), { shown: shown === live, quiet: quiet === live, half: half === again && half !== live, zero: zero.join() === '0,0', ended, over, back: back === 'over,results,true,true,true,true,true', kept, cam: d < 1e-6 }, [live, shown, quiet, back, d]];
+        }, [mode, unranked, revives]);
+        ok(o[4] && Object.values(o[4]).every(Boolean) && o[2] === revives, JSON.stringify(o));
+      }
+      // only where there is a recording: zen, practice and custom runs have none
+      const none = await p.evaluate(() => ['zen', 'practice', 'custom'].map((mode) => { Main.quitToMenu(); Main.startRun(mode, { instant: true, skipTutorial: true, seed: 'N-1' }); for (let i = 0; i < 200; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('quit'); return [Main.state, UI.current, !!document.querySelector('#res-replay'), Replay.can(run)].join(); }));
+      ok(none.every((x) => x === 'over,results,false,false'), JSON.stringify(none)); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+  await t('2.3.0 the replay screen: play and pause, speed, the slider, the camera under a finger, the picture; no ad and no other display in the way; Done, Esc and the back gesture lead to the results', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; const r = Render._render; Render._render = () => {}; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); Main.autopilot = 'roof'; for (let i = 0; i < 1500 && Main.state === 'playing'; i++) Main.update(1 / 60); Main.autopilot = false; for (let i = 0; i < 3000 && Main.state !== 'over'; i++) Main.update(1 / 60); Render._render = r; });
+      await p.waitForFunction(() => UI.current === 'results' && document.querySelector('#res-replay')); await p.waitForTimeout(700); await p.tap('#res-replay'); await p.waitForFunction(() => UI.current === 'replay' && Replay.on.k > 5, null, { timeout: 30000 }); await p.waitForTimeout(600);
+      const on = () => p.evaluate(() => { const W = Replay.on; return { still: W.still, drag: W.drag, cam: W.cam, k: W.k, n: W.n, end: W.end, speed: W.speed, mode: Render.camMode, yaw: Render.photo.yaw, play: document.querySelector('#replay-play').textContent, place: Number(document.querySelector('#replay-place').value), time: document.querySelector('.replay-time').textContent, view: !document.querySelector('#replay-view').hidden, state: Main.state }; });
+      const scr = await p.evaluate(() => ({ score: getComputedStyle(document.querySelector('.hud-score')).visibility, wallet: getComputedStyle(document.querySelector('.hud-left')).visibility, pause: getComputedStyle(document.querySelector('.hud-right')).visibility, speedo: getComputedStyle(document.querySelector('.speedo')).display, ad: Ads.bannerTime(), small: [...document.querySelectorAll('#replay .btn:not([hidden]), #replay-place')].map((b) => [b.id, b.getBoundingClientRect()]).filter(([, b]) => b.height < 43.5 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth).map((x) => x[0]) }));
+      ok(scr.score === 'visible' && scr.wallet === 'hidden' && scr.pause === 'hidden' && scr.speedo === 'none' && scr.ad === false && !scr.small.length, 'the screen: ' + JSON.stringify(scr));
+      // Pause: it stands still, and once the picture is drawn nothing more is; Play goes on from there
+      await p.tap('#replay-play'); await p.waitForFunction(() => Replay.on.still && Main.pauseDrawn >= 2, null, { timeout: 30000 }); let a = await on(); ok(a.play === 'Play' && a.mode === 'follow' && !a.view, 'paused: ' + JSON.stringify(a));
+      const drawn = await p.evaluate(async () => { const f = Render.frame; let n = 0; Render.frame = (...x) => { n++; return f(...x); }; await new Promise((r) => setTimeout(r, 500)); Render.frame = f; return n; }); let b = await on(); ok(b.k === a.k && drawn === 0, `it stands still: ${a.k}/${b.k}, drawn ${drawn}`);
+      // the slider: to a place ahead, and back; it stays paused there
+      const slide = (f) => p.evaluate((f) => { const i = document.querySelector('#replay-place'); i.value = Math.round(Replay.on.n * f); i.dispatchEvent(new Event('input', { bubbles: true })); const label = document.querySelector('.replay-time').textContent; return new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => { i.dispatchEvent(new Event('change', { bubbles: true })); res(label); }))); }, f);
+      const label = await slide(0.75); await p.waitForFunction(() => Replay.on.to == null && !Replay.on.drag, null, { timeout: 20000 }); b = await on(); ok(Math.abs(b.k / b.n - 0.75) < 0.01 && b.still && Math.abs(b.place - b.k) <= 12 && label === b.time, 'ahead: ' + JSON.stringify([label, b])); const at = await p.evaluate(() => JSON.stringify([Main.run.st.s, Main.run.st.x, Main.run.time]));
+      await slide(0.2); await p.waitForFunction(() => Replay.on.to == null, null, { timeout: 20000 }); b = await on(); ok(Math.abs(b.k / b.n - 0.2) < 0.01 && b.still, 'back: ' + JSON.stringify(b)); await slide(0.75); await p.waitForFunction(() => Replay.on.to == null, null, { timeout: 20000 }); ok(await p.evaluate(() => JSON.stringify([Main.run.st.s, Main.run.st.x, Main.run.time])) === at, 'the same place is the same moment');
+      // a finger turns the camera; "Camera behind" takes it back
+      const cdp = await m.newCDPSession(p), touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }); await touch('touchStart', [250, 260]); for (let x = 240; x >= 130; x -= 10) await touch('touchMove', [x, 260]); await touch('touchEnd');
+      await p.waitForFunction(() => Render.camMode === 'photo', null, { timeout: 20000 }); b = await on(); ok(b.cam && b.view && b.yaw > 0.4 && b.still, 'turned: ' + JSON.stringify(b)); await p.waitForTimeout(600); await p.tap('#replay-play'); await p.waitForFunction((k) => Replay.on.k > k + 10, b.k, { timeout: 30000 }); b = await on(); ok(!b.still && b.play === 'Pause' && b.mode === 'photo', 'it goes on with the camera where it is: ' + JSON.stringify(b));
+      await p.tap('#replay-view'); await p.waitForFunction(() => Render.camMode === 'follow', null, { timeout: 20000 }); b = await on(); ok(!b.cam && !b.view, 'behind the sphere again: ' + JSON.stringify(b));
+      // four speeds in turn, the last one slower than the run
+      const sp = []; for (let i = 0; i < 4; i++) { await p.waitForTimeout(560); await p.tap('#replay-speed'); sp.push(await p.evaluate(() => [Replay.on.speed, document.querySelector('#replay-speed').textContent].join())); } ok(sp.join(' ') === '2,2× 4,4× 0.5,½× 1,1×', 'speeds: ' + sp.join(' '));
+      // Save picture holds it (the picture may open the phone's sheet) and saves what is on the screen
+      await p.evaluate(() => { window.__sh = []; navigator.canShare = (d) => !!d.files; navigator.share = async (d) => { __sh.push([d.files[0].type, d.files[0].size]); }; }); await slide(0.5); await p.tap('#replay-save'); await p.waitForFunction(() => __sh.length === 1, null, { timeout: 20000 }); b = await on(); const sh = await p.evaluate(() => __sh); ok(b.still && b.play === 'Play' && sh[0][0] === 'image/png' && sh[0][1] > 20000, 'the picture: ' + JSON.stringify([sh, b]));
+      // the end, and once more
+      await slide(1); await p.waitForFunction(() => Replay.on.end, null, { timeout: 20000 }); b = await on(); ok(b.play === 'Again' && b.k === b.n && b.time.split(' / ')[0] === b.time.split(' / ')[1], 'the end: ' + JSON.stringify(b)); await p.waitForTimeout(600); await p.tap('#replay-play'); await p.waitForFunction(() => !Replay.on.end && Replay.on.k > 5 && Replay.on.k < Replay.on.n / 2, null, { timeout: 30000 });
+      // Space and P stop it; on a button Space presses the button. R does not start a run here
+      await p.focus('#replay .photo-view'); await p.keyboard.press('Space'); a = await on(); await p.keyboard.press('p'); b = await on(); await p.focus('#replay-speed'); await p.keyboard.press('Space'); const c = await on(); await p.keyboard.press('r'); const d = await on(); ok(a.still && !b.still && !c.still && c.speed === 2 && d.state === 'replay' && d.n === a.n, 'keys: ' + JSON.stringify([a, b, c, d]));
+      // Done, Esc and the back gesture: each to the results of the run, from where the run can be watched again
+      for (const how of ['done', 'esc', 'back']) {
+        if (how === 'done') await p.tap('#replay-done'); else if (how === 'esc') await p.keyboard.press('Escape'); else await p.evaluate(() => history.back());
+        await p.waitForFunction(() => UI.current === 'results' && Main.state === 'over' && !Replay.on, null, { timeout: 20000 }); const r = await p.evaluate(() => [document.querySelector('#app').classList.contains('replay'), document.querySelector('#hud').hidden, Main.run.over && !!Main.run.rec].join()); ok(r === 'false,true,true', how + ': ' + r); if (how === 'back') break;
+        await p.waitForTimeout(700); await p.tap('#res-replay'); await p.waitForFunction(() => UI.current === 'replay' && Replay.on.k > 3, null, { timeout: 30000 }); await p.waitForTimeout(600);
+      }
+      // a restart from the results is an ordinary run
+      await p.waitForTimeout(600); await p.evaluate(() => { Main.restart(false); }); ok(await p.evaluate(() => ['countdown', 'playing'].includes(Main.state) && !Replay.on && !!Main.run.rec && !Main.run.over), 'a new run'); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
+  await t('2.3.0 a replay keeps the sphere in the middle of what its controls leave free, from every side and at full speed; a held moment stands still, sparks and shards too, while the camera turns; a saved picture is centred as ever', async () => {
+    for (const [w, h] of [[390, 651], [568, 320]]) {
+      const m = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+      try {
+        await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+        const r = await p.evaluate(() => {
+          Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; let drawn = 0; Render._render = () => { drawn++; }; Main.loop = () => {}; const go = (n) => { for (let i = 0; i < n; i++) Main.update(1 / 60); };
+          Main.startRun('hardcore', { instant: true, seed: 'PHOTO' }); Main.autopilot = true; for (let i = 0; i < 3600 && Main.state === 'playing'; i++) Main.update(1 / 60); Main.autopilot = false; for (let i = 0; i < 6000 && Main.state !== 'over'; i++) Main.update(1 / 60);
+          const run = Main.run, out = { far: 0, top: 0, views: 0 }, v = new THREE.Vector3(), free = () => document.querySelector('#replay .photo-bar').getBoundingClientRect().top / innerHeight;
+          const at = () => { const st = Main.run.st, q = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0]), O = Render.origin; Render.camera.updateMatrixWorld(); v.set(q[0] - O[0], q[1] - O[1], q[2] - O[2]).project(Render.camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; };
+          Replay.open(run, Main.lastSummary); const W = Replay.on;
+          // the camera of the run: the sphere is above the controls
+          W.to = Math.round(W.n * 0.6); go(60); out.behind = [at()[1], free()];
+          for (const yaw of [0, 1.2, 2.4]) for (const speed of [0.5, 1, 4]) { W.to = Math.round(W.n * 0.6); go(1); W.cam = true; Render.photoStart(Main.run.st); Object.assign(Render.photo, { yaw, pitch: 0.35, dist: 7, left: 1 }); W.speed = speed; go(60);
+            for (let i = 0; i < 60 && Main.run.st.alive; i++) { go(1); const a = at(); out.views++; out.top = Math.max(out.top, Main.run.st.vs); out.far = Math.max(out.far, Math.abs(a[0] - 0.5), Math.abs(a[1] - free() / 2)); } }
+          // held in the middle of the crash: the camera turns, nothing else moves; afterwards it goes on to the end
+          W.speed = 1; W.to = W.n - 30; go(1); for (let i = 0; i < 200 && Main.run.st.alive; i++) go(1); go(8); Replay.toggle(); const still = () => JSON.stringify([[...Render.P.pos], [...Render.F.p], Render.F.live, Main.deadT, W.k]), a = still(), c0 = [...Render.camPos], alive = Render.P.life.reduce((n, x) => n + (x > 0), 0);
+          Render.photo.yaw = -1.5; Render.photo.left = 1; go(40); out.held = [still() === a, alive > 5, Render.F.live > 5, Math.hypot(...c0.map((x, i) => x - Render.camPos[i])) > 1, W.end]; Replay.toggle(); go(120); out.after = [still() !== a, W.end];
+          // the picture: without the controls it is centred; the screen gets its own view back at once
+          const cam = Render.camera, view = () => JSON.stringify(cam.view && cam.view.enabled ? [cam.view.offsetY > 10] : []), f = Render.canvas.toDataURL; let shot = null; Render.canvas.toDataURL = function (...x) { shot = view(); drawn = 0; return f.apply(this, x); }; const before = view(); Render.screenshot(true); delete Render.canvas.toDataURL; out.view = [before, shot, view(), drawn > 0].join(); Replay.close(); go(1); out.left = view(); return out;
+        });
+        ok(r.views > 300 && r.top > 80 && r.far < 0.01, `${w}x${h}, the sphere: ` + JSON.stringify(r)); ok(r.behind[0] < r.behind[1] - 0.05 && r.behind[0] > 0.2, `${w}x${h}, with the camera of the run: ` + JSON.stringify(r.behind));
+        ok(r.held.join() === 'true,true,true,true,false' && r.after.join() === 'true,true', `${w}x${h}, held: ` + JSON.stringify([r.held, r.after])); ok(r.view === '[true],[],[true],true' && r.left === '[]', `${w}x${h}, the picture: ` + JSON.stringify([r.view, r.left])); ok(!perr.length, perr.join(' | '));
+      } finally { await m.close(); }
+    }
+  });
+
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 
   await browser.close();

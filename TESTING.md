@@ -64,5 +64,6 @@ See the *Test log* section of [DEVELOPMENT.md](DEVELOPMENT.md) for the most rece
 - Frame rate on real devices (Chromebooks, phones, tablets). Headless SwiftShader rendering is CPU-emulated, so its FPS is meaningless; the suite reports only JS time per frame.
 - Real touchscreens (iOS Safari, Android Chrome), real gamepads, real fullscreen inside a Google Sites embed. Touch gestures (absolute steering: the drawn sphere under the finger, edge holds; swipe up / down) are tested only in headless Chromium with emulated touch (Pixel 5 and iPhone 13 viewports, phone landscape) via CDP touch events; no WebKit / Safari engine is installed, so iPhone results are Chromium emulation, not Safari.
 - Saving a picture on a real phone, from photo mode, Screenshot and Share results: the phone's share sheet (is "Save Image" there also for the results card, which brings a text?) and holding the picture (2.2.0). The tests put a stand-in in the place of the share sheet.
+- A replay on a real phone (2.3.0): does it run smoothly with the camera turned and at four times the speed, is the slider easy to hold under a thumb, does the screen stay on, and is the sound right.
 - Audio quality and mix (the suite only checks that audio code runs without errors).
 - Subjective feel: difficulty curve, steering response, readability of every theme.

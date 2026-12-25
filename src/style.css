@@ -351,10 +351,18 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .theater #hud .hud-pause { visibility: visible; }
 /* photo mode over a paused run: only the picture, and a bar with two buttons */
 .photo #hud { visibility: hidden; }
-#photo { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+#photo, #replay { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
 .photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
 .photo-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+/* a replay: the score of the run stays; its other displays make room for the controls */
+.replay .hud-left, .replay .hud-right { visibility: hidden; } .replay .speedo, .replay .combo, .replay #touchpad, .replay .hud-score .pb, .replay .hud-score .mode { display: none !important; }
+#replay .photo-bar { gap: 8px; width: min(560px, 100%); } #replay .photo-bar .btn { flex: 0 1 auto; padding-left: 14px; padding-right: 14px; } #replay-play { min-width: 5.2em; } #replay-speed { min-width: 3.2em; }
+@media (max-width: 480px) { #replay .photo-bar { gap: 8px 6px; padding-left: 10px; padding-right: 10px; } #replay .photo-bar .btn { padding-left: 10px; padding-right: 10px; } }
+.replay-line { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 999px; background: #0009; color: #fff; } .replay-line input { flex: 1; min-width: 60px; } .replay-time { font-size: calc(13px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* "Camera behind" comes where the hint was. Held sideways that is where the sphere is: there both stand at the right */
+.replay-view { position: relative; margin-bottom: 12px; background: #0009; } #replay .photo-hint.off { position: absolute; }
+@media (max-height: 460px) { .replay-view, #replay .photo-hint { align-self: flex-end; margin-right: max(16px, env(safe-area-inset-right)); } }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */

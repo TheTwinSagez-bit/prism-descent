@@ -176,6 +176,10 @@ function audit(o) {
     for (const c of P.children) { const l = pr.left + c.offsetLeft, t = pr.top + c.offsetTop, rr = l + c.offsetWidth, b = t + c.offsetHeight;
       if (b > innerHeight + 0.5 || t - 24 < -0.5 || l < -0.5 || rr > innerWidth + 0.5) probs.push(`pop-up "${c.textContent}" off screen (${Math.round(l)},${Math.round(t)}-${Math.round(rr)},${Math.round(b)})`);
       if (s && rr > s.left + 2 && l < s.right - 2 && b > s.top + 2 && t - 24 < s.bottom - 2) probs.push(`pop-up "${c.textContent}" meets the speedometer`); } } }
+  // over a replay the score of the run stays free, and the pop-ups stay clear of the controls (2.3.0)
+  if (UI.current === 'replay') { const at = (q) => [...document.querySelectorAll(q)].filter(shown).map((e) => [e, e.getBoundingClientRect()]), own = at('#replay .btn, #replay .replay-line, #replay .photo-hint');
+    for (const [a, r] of at('#hud .hud-score > div, #pops .pop')) for (const [b, q] of own) if (r.width && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2) probs.push(`replay: ${name(b)} over ${name(a)}`);
+    for (const [b, q] of own) if (q.left < safe.l - 0.5 || q.right > W - safe.r + 0.5 || q.top < safe.t - 0.5 || q.bottom > H - safe.b + 0.5) probs.push(`replay: ${name(b)} outside the screen or its safe area (${[q.left, q.top, q.right, q.bottom].map(Math.round)})`); }
   if (o.maxInline != null) { const n = document.querySelectorAll('#ui .inline-toasts .toast').length; if (n > o.maxInline) probs.push(`${n} notifications carried into this screen`); }
   if (o.toasts) { const n = document.querySelectorAll('#toasts .toast, #ui .inline-toasts .toast').length; if (n < o.toasts) probs.push(`only ${n} of ${o.toasts} notifications left after the screen was shown again`); }
   if (o.hud && o.touchOnly) { const tb = [...document.querySelectorAll('#touchpad .tbtn')].filter(shown); if (tb.length) probs.push('gameplay buttons shown on a touch-only device: ' + tb.map(name).join(', ')); }
@@ -334,8 +338,12 @@ function audit(o) {
     await check('pause', () => Main.pause());
     await check('photo', () => UI.show('photo'));
     await check('photo-picture', async () => { UI.show('photo'); const c = document.createElement('canvas'); c.width = innerWidth; c.height = innerHeight; UI.picture(c.toDataURL('image/png'), () => {}, () => {}); await document.querySelector('.dialog .keep').decode(); });
-    await check('results', () => { Main.resume(); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
+    await check('results', () => { Main.resume(); Main.state = 'playing'; UI.show(null); /* (its countdown was held above) */ for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.endRun('finish'); }, { keys: true, screen: 'results' });
     await check('results-picture', async () => { const c = document.createElement('canvas'); c.width = 1200; c.height = 630; UI.picture(c.toDataURL('image/png'), () => {}, () => {}); await document.querySelector('.dialog .keep').decode(); }); // (the results card, where there is no sheet to share it with)
+    // the run once more: with its hint, and with the camera turned. As wide as its texts get: a run of half an hour, a six-digit score
+    await check('replay', () => { UI.closeModal(); const run = Main.run, t = run.time; run.time = 1799.9; Replay.open(run, Main.lastSummary); run.time = t; for (let i = 0; i < 20; i++) Main.update(1 / 60); const W = Replay.on; W.still = true; Main.run.bonus = 654321; W.ui = null; Main.update(1 / 60); document.querySelector('.replay-time').textContent = '29:59.9 / ' + document.querySelector('.replay-time').textContent.split(' / ')[1]; }, { screen: 'replay' });
+    await check('replay-turned', () => { const v = document.querySelector('#replay .photo-view'), ev = (t, x) => v.dispatchEvent(new PointerEvent(t, { pointerId: 9, clientX: x, clientY: 90 })); ev('pointerdown', 200); ev('pointermove', 140); ev('pointerup', 140); Main.update(1 / 60); Render.photo.left = 0; }, { screen: 'replay' });
+    await page.evaluate(() => { document.querySelector('#replay-done').click(); });
     // practice with checkpoints adds a button to pause and results; the confirmation dialog
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.practice.checkpoints = true; Main.startRun('practice', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.run.cps = Main.run.cps.length ? Main.run.cps : [{ s: Main.run.st.s, x: 0, h: 0, t: 0 }]; });
     await check('practice-pause', () => Main.pause());
@@ -608,6 +616,19 @@ function audit(o) {
       for (const x of r[1]) { n++; if (x.under) under++; const at = `${w} px, text ${Math.round(fs * 100)} %, "${x.title}": `;
         if (x.under && x.room >= 2) probs.push(at + `Back stands under a title that leaves ${x.room} px beside it`); if (x.px < x.text * 0.98) probs.push(at + `the title is ${x.px} px, the text ${x.text.toFixed(1)} px`); if (Math.abs(x.right) > 1) probs.push(at + `Back ends ${x.right} px before the right edge`); } }
     await ctx.close(); if (n !== 160 || !under) probs.push(`${n} of 160 headers measured, ${under} with Back under the title`); return probs;
+  });
+  // a replay at the other text and HUD sizes: every control in reach and on the screen, the score free, the pop-ups above the
+  // controls (2.3.0). The texts as wide as they get: a run of half an hour, a six-digit score
+  for (const [w, h, touch] of [[390, 651, 1], [320, 568, 1], [360, 640, 1], [568, 320, 1], [844, 390, 1], [768, 1024, 1], [1280, 720, 0]]) await extra(`replay-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage(), probs = [];
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Render._render = () => {}; Main.loop = () => {}; Main.autoPause = () => {}; UI.toast = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('quit'); Main.run.time = 1799.9; });
+    for (const fs of [1, 1.25, 1.5]) for (const hs of [0.75, 1, 1.5]) for (const turned of [0, 1]) {
+      await page.evaluate(([fs, hs, turned]) => { const A = Save.data.settings.access; A.textSize = fs; A.hudScale = hs; Main.applySettings(); Replay.open(Main.run, Main.lastSummary); const W = Replay.on; for (let i = 0; i < 20; i++) Main.update(1 / 60); W.still = true; Main.run.bonus = 654321; W.ui = null; if (turned) { W.cam = true; UI.show('replay'); W.ui = null; }
+        Main.update(1 / 60); document.querySelector('.replay-time').textContent = '29:59.9 / 29:59.9'; for (const t of ['Perfect landing +75', 'Rooftop shortcut +120', 'Shard ×12 +25']) UI.pop(t); }, [fs, hs, turned]);
+      await page.waitForTimeout(30); const r = await page.evaluate(audit, { touch: !!touch, touchOnly: !!touch, hud: false }); if (await page.evaluate(() => !document.querySelector('#replay .replay-time').textContent.includes('29:59.9 / 29'))) r.push('the time was not measured');
+      for (const x of r) probs.push(`text ${fs * 100} %, HUD ${hs * 100} %${turned ? ', turned' : ''}: ${x}`); if (SHOTS) await page.screenshot({ path: path.join(OUT, `replay-${w}x${h}-${fs}-${hs}-${turned}.png`) }); await page.evaluate(() => { Replay.close(); }); }
+    await ctx.close(); return probs;
   });
   // a notification that is still showing when a screen is opened leaves its title and Back (the Studio: Done) free. Up to
   // 2.1.10 it covered both for the rest of its 4 s, on phones on nearly every screen. Where three of them find no room

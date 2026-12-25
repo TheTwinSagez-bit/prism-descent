@@ -109,7 +109,7 @@ const UI = {
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
     Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
-    $('#app').classList.toggle('photo', name === 'photo');
+    for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c);
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
@@ -190,6 +190,7 @@ const UI = {
     if (c === 'account' && UI.ret) { const r = UI.ret; UI.ret = null; r(); return; }
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
+    if (Main.state === 'replay') { Replay.close(); return; }
     if (c === 'results') { Main.quitToMenu(); return; }
     if (c === 'revive' || Main.state === 'revive') { Main.declineRevive(); return; } // no thanks: on to the results
     if (c === 'tutorial') { UI.show('menu'); return; }
@@ -613,7 +614,7 @@ const UI = {
     const P = UI._hud.pops; if (!P.children.length) return;
     const RISE = 24, S = UI._hud.speedo, room = innerHeight - 8 - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0);
     const C = UI._hud.combo; // the combo counter too (bottom left on phones; pass BU2, seen on CI at 320×568)
-    const block = [...[S, C].filter((e) => e && e.offsetParent !== null && e.textContent), ...[...$('#toasts').children].filter((c) => c.offsetParent !== null)].map((e) => e.getBoundingClientRect());
+    const block = [...[S, C].filter((e) => e && e.offsetParent !== null && e.textContent), ...[...$('#toasts').children, ...$$('#replay .photo-bar, #replay .photo-hint:not(.off), #replay .replay-view')].filter((c) => c.offsetParent !== null)].map((e) => e.getBoundingClientRect());
     const bad = () => { const pr = P.getBoundingClientRect(); return [...P.children].some((c) => { const l = pr.left + c.offsetLeft, t = pr.top + c.offsetTop, r = l + c.offsetWidth, b = t + c.offsetHeight;
       return b > room || t - RISE < 0 || block.some((s) => r > s.left - 4 && l < s.right + 4 && b > s.top - 4 && t - RISE < s.bottom + 4); }); };
     if (!bad()) return;
@@ -1385,19 +1386,26 @@ const SCREENS = {
   // photo mode: the paused run without the HUD. A finger or the mouse turns the camera around the sphere; two fingers, the
   // wheel or + and − move it nearer or away; the arrow keys turn it, too. Nothing of the run changes: it is paused all the time
   photo() {
-    const P = Render.photoStart(Main.run.st), at = new Map(); let gap = 0;
-    const moved = () => { P.left = 1; hint.classList.add('off'); };
-    const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
-    const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
-    const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
-    box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
-    box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
-      const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
-    box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
-    box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
-    return el('div', { id: 'photo' }, box, hint, el('div', { class: 'photo-bar' },
+    Render.photoStart(Main.run.st);
+    return el('div', { id: 'photo' }, ...cameraPad(), el('div', { class: 'photo-bar' },
       el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
+  },
+  // a run once more (Replay in main.js), with photo mode's camera as soon as the player turns it
+  replay() {
+    const W = Replay.on, all = fmtTime(W.of.time);
+    const view = el('button', { class: 'btn sm replay-view', id: 'replay-view', hidden: !W.cam, onclick: () => { W.cam = false; view.hidden = true; pad.focus({ preventScroll: true }); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; } }, 'Camera behind');
+    const play = el('button', { class: 'btn primary', id: 'replay-play', onclick: () => Replay.toggle() }), time = el('span', { class: 'replay-time' });
+    const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', 'aria-label': 'Speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; speed.textContent = pace(); } }, pace());
+    const place = el('input', { type: 'range', id: 'replay-place', min: 0, max: W.n, step: 12, 'aria-label': 'Place in the run', oninput: () => { W.drag = true; W.to = Number(place.value); W.at = performance.now(); show(); }, onchange: () => { W.drag = false; } });
+    for (const t of ['pointerup', 'pointercancel', 'blur']) place.addEventListener(t, () => { W.drag = false; });
+    const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
+    const show = () => { if (!W.drag) place.value = W.k; const now = fmtTime(W.to == null ? W.run.time : W.to * SIM_DT); set(time, `${now} / ${all}`); place.setAttribute('aria-valuetext', now); set(play, W.end ? 'Again' : W.still ? 'Play' : 'Pause'); };
+    W.ui = show; show();
+    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }); if (W.cam) hint.classList.add('off');
+    // Space holds it and lets it go on, unless it is there to press a button (P: Main.onAction)
+    const keys = (e) => { if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('button')) return; e.preventDefault(); Replay.toggle(); };
+    return el('div', { id: 'replay', onkeydown: keys }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
+      el('button', { class: 'btn', id: 'replay-save', onclick: () => { W.still = !W.end; Main.wantShot = true; show(); } }, 'Save picture'), el('button', { class: 'btn', id: 'replay-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
@@ -1527,6 +1535,7 @@ const SCREENS = {
       el('div', { class: 'row res-more' },
         el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'),
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
+        Replay.can(run) ? el('button', { class: 'btn sm', id: 'res-replay', onclick: () => Replay.open(run, sum) }, 'Watch replay') : null,
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
         el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
@@ -1570,6 +1579,22 @@ const SCREENS = {
   },
 };
 
+// the finger or mouse that turns the camera around the sphere, with its hint (photo mode, and a replay: begin() is called before
+// every move)
+function cameraPad(begin) {
+  const P = Render.photo, at = new Map(); let gap = 0;
+  const moved = () => { P.left = 1; hint.classList.add('off'); }, start = () => { if (begin) begin(); };
+  const turn = (dx, dy) => { start(); P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { start(); P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
+  const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
+  const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
+  box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
+    const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
+  box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
+  box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
+  return [box, hint];
+}
 // a picture for the player to keep or to send on, with a text. On a phone or tablet the system's own sheet puts it among the
 // photos ("Save Image") or passes it to a friend; a download ends in a folder there, and in an app's own browser, which may have
 // no such sheet either, nowhere: then the picture is shown, to be held (but not over a run, where the player has gone on by

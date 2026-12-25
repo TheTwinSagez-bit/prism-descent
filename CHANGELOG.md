@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.3.0] — UNRELEASED — Watch your run again
+
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Added: Watch replay
+- **Watch replay**, with the results of every mode that has an online board (ranked and unranked): the run once more, from the start to the crash, with its revives, its sounds and its score. It is the recording the leaderboard checks a run by, played step by step, so it is the run itself and not a film of it.
+- Play and pause, half to four times the speed, and a slider to go to any moment, back as well. On a keyboard Space and P hold it.
+- **The camera is the player's:** a finger or the mouse turns it around the sphere while the run goes on, two fingers or the wheel move it nearer or away, as in photo mode. "Camera behind" takes it back to where it was in the run. The sphere stays in the middle of the free part of the screen, also at full speed.
+- **Save picture** holds the moment and saves it as photo mode does; sparks and shards stand still with it, so a crash can be photographed from any side.
+- Done, Esc and the back gesture lead back to the results, which are as they were. Nothing of a replay is counted, recorded or sent; no banner shows over it, and the phone does not vibrate. The screen of a phone stays on while it plays (where the browser allows it).
+- Zen, Practice and Custom runs are not recorded, so they have no replay.
+
+### Changed
+- In photo mode the sparks of a landing stand still like the rest of the paused run while the camera turns; they went on flying for a second.
+
 ## [2.2.0] — UNRELEASED — Photo mode
 
 ### Added: photo mode

@@ -320,7 +320,7 @@ const Input = {
 const Haptics = {
   ok: typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function',
   last: 0,
-  on() { const h = Save.data.settings.controls.haptics; return Haptics.ok && (h === 'on' || (h === 'auto' && Input.isTouch())); },
+  on() { const h = Save.data.settings.controls.haptics; return Haptics.ok && !(typeof Replay !== 'undefined' && Replay.on) && (h === 'on' || (h === 'auto' && Input.isTouch())); },
   pulse(p, force) {
     if (!Haptics.on()) return false;
     const now = performance.now(); if (!force && now - Haptics.last < 60) return false; // no buzzing on rapid events (a crash always plays: pass T)
