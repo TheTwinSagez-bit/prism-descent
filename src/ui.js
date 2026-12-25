@@ -1104,7 +1104,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; mine.hidden = !mine.textContent; });
-    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(day) }), el('span', { class: 'tag online-tag', text: 'Online · verified' })), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
+    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
     load(false);
     return box;
   },
@@ -1115,7 +1115,8 @@ const SCREENS = {
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
     return UI.wide('Online leaderboards',
-      el('p', { class: 'small muted online-intro', text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
+      // (on a phone a signed-in player's screen goes without it: with it the last button was cut off at the lower edge, 2.1.11)
+      el('p', { class: 'small muted online-intro' + (Online.signedIn() ? ' known' : ''), text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
       SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),

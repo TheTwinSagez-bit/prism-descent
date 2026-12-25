@@ -529,6 +529,27 @@ function audit(o) {
     }
     await ctx.close(); return probs;
   });
+  // The owner's own screen ("This is too cramped", an iPhone 390 px wide in its in-app browser, 651 px of it for the game):
+  // signed in, first on a board of one, everything from the heading to the last button is on the first screen (up to 2.1.10
+  // the last button was cut off), and no two rows stand closer than 8 px. The picture that came with the message shows the
+  // phone's own typeface (Avenir Next): its texts are up to 5 % narrower than here and its rows as high, so what fits here
+  // fits there. In the wide typeface (FONT) only the room between the rows is checked
+  await extra('owner-online-390x651', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
+    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    for (const unr of [false, true]) {
+      await page.evaluate((unr) => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+        Online.board = async () => [{ name: 'Admin', score: 13930, dist: 9120, time: 171 }]; Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Admin'; Online.ownResults();
+        Online.my = Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 13930, rank: 1 }])); Online.myAt = Date.now(); UI.show('online', { unr }); }, unr);
+      await page.waitForSelector('#ui .online-board tbody tr.me'); await fades(page);
+      const r = await page.evaluate(() => { const B = (e) => e.getBoundingClientRect(), last = document.querySelector('#ui .foot-row .btn:last-child'); let s = last; while (s && !/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
+        const rows = ['.head', '.acct-chip', '.rank-tabs', '.tabstrip', '.board-head', '.online-board > p.small', '.online-board table', '.foot-row'].map((q) => [q, document.querySelector('#ui ' + q)]).filter((x) => x[1] && x[1].offsetParent).map(([q, e]) => [q, B(e).top, B(e).bottom]);
+        return { over: s.scrollHeight - s.clientHeight, cut: Math.round(B(last).bottom - B(s).bottom), rows, close: rows.slice(1).map((x, i) => [rows[i][0] + ' / ' + x[0], Math.round(x[1] - rows[i][2])]).filter((x) => x[1] < 8) }; });
+      if (!FONT && (r.over > 0 || r.cut > 0)) probs.push(`${unr ? 'unranked' : 'ranked'}: ${r.over} px do not fit, the last button is cut by ${r.cut} px`); if (r.close.length) probs.push('closer than 8 px: ' + JSON.stringify(r.close)); if (r.rows.length < 7) probs.push('rows not found: ' + JSON.stringify(r.rows.map((x) => x[0])));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `owner-online-${unr ? 'unranked' : 'ranked'}.png`) });
+    }
+    await ctx.close(); return probs;
+  });
   // a board fits at every phone width, not only at the sizes above: the results' board and the online one from 320 to 440 px
   // in steps of 5, at four text sizes, with seven-figure scores (2.1.9: between 361 and 415 px the score ran out by up to
   // 17 px with large text, while the sizes on either side were fine)

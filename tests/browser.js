@@ -23,6 +23,7 @@ const SHARD = process.env.SHARD || '';
 if (SHARD && !/^(heavy|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, rest, rest1, rest2 or rest3'); process.exit(2); }
 let blockNow = 1; const block = (n) => { blockNow = n; };
 const inShard = (name) => SHARD === 'heavy' ? HEAVY.test(name) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
+let settle = async () => {}; // (set once the suite's first page is there)
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
   // boot and the final console-error check run in every shard (each shard is its own browser: pass CK a-P3)
@@ -36,6 +37,7 @@ async function t(name, fn) {
   try { await Promise.race([fn(), to]); pass++; log(`ok   ${name} (${Date.now() - t0} ms)`); }
   catch (e) { fail++; log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
   finally { clearTimeout(timer); }
+  const t1 = Date.now(); await settle(); if (Date.now() - t1 > 2000) log(`     (what this test drew took ${Date.now() - t1} ms longer)`);
 }
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
 const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL/i;
@@ -60,6 +62,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   };
   watch(page);
+  // A test can send thousands of frames to the graphics within a second. Without a graphics card they are drawn for up to a
+  // minute afterwards, and whatever comes next waits behind them: a page opened by the next test took 73 s to load, and 1.6 s
+  // once the first page had caught up (two cores, Chromium 131; a CI job of 2.1.10 failed by it). So a test begins when the
+  // one before it has been drawn: reading one pixel waits for all that was sent before
+  settle = () => { let timer; return Promise.race([page.evaluate(() => { const r = typeof Render !== 'undefined' && Render.renderer, g = r && r.getContext(); if (!g || g.isContextLost()) return;
+      const at = g.getParameter(g.FRAMEBUFFER_BINDING); if (at) g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); if (at) g.bindFramebuffer(g.FRAMEBUFFER, at); }).catch(() => {}),
+    new Promise((f) => { timer = setTimeout(f, 240000); })]).then(() => clearTimeout(timer)); };
   const url = 'file://' + FILE;
   // The same page over http, for tests in which pages share their storage or are started again: from file://, with a second
   // context open, this browser (158) loses the storage of any page, a plain one too, in one of three starts
@@ -405,7 +414,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await shot('06-tutorial');
     await ev(() => document.querySelector('#ui .btn.primary').click()); await wait(150);
     ok(['countdown', 'playing'].includes(await state()), 'state ' + await state());
-    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 5000 });
+    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 30000 });
     ok(await ev(() => Save.data.settings.tutorialDone), 'tutorial remembered');
   });
 
@@ -547,7 +556,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
    } finally {
     // never leak autopilot / practice settings into the following tests, even when this one fails
     await ev(() => { Main.autopilot = false; Save.data.settings.practice.segments = []; Main.startRun('classic', { instant: true, skipTutorial: true }); });
-    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 5000 });
+    await page.waitForFunction(() => Main.state === 'playing', null, { timeout: 30000 });
    }
   });
 

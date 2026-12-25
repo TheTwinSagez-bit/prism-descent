@@ -441,6 +441,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 table + p { margin-top: 12px; }
 details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
 @media (max-width: 560px) { .wide .row > .btn, .res-more > .btn { flex: 1 1 auto; } } /* buttons fill their lines: no ragged column */
+@media (max-width: 560px) { .online-intro.known { display: none; } }
 @media (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
 /* the row of boards that scrolls sideways fades out where more boards wait: at some widths the next one began exactly behind the
    edge, and nothing showed that there was more (classes from SCREENS.tabStrip) */
