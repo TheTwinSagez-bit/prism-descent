@@ -168,8 +168,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .hud-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 max(16px, env(safe-area-inset-left)); }
 .hud-score { text-align: center; position: absolute; left: var(--scx, 50%); transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
 .hud-score .sc { font-size: calc(46px * var(--scfit, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
-.hud-score .sub { font-size: 14px; opacity: .85; font-variant-numeric: tabular-nums; }
-.hud-score .pb { font-size: 13px; color: var(--hud); }
+.hud-score .sub { font-size: calc(14px * var(--subfit, 1)); opacity: .85; font-variant-numeric: tabular-nums; }
+.hud-score .pb { font-size: calc(13px * var(--subfit, 1)); color: var(--hud); }
 .hud-score .sub, .hud-score .pb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, none); margin: 0 auto; }
 .hud-score .mode { display: none; font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: var(--modew, calc((100vw - 32px) / var(--hs))); margin: 0 auto; }
 .hud-left, .hud-right { transform: scale(var(--hs)); font-size: 14px; display: grid; gap: 4px; }

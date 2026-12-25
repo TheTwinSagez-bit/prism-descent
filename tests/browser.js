@@ -4043,17 +4043,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); }); await resizeTo(vp.width, vp.height); }
   });
 
-  await t('2.1.7 HUD on a small phone at a large HUD scale: the distance and time line is never cut while the wallet still stands beside the score', async () => {
-    const vp = page.viewportSize(), hs0 = await ev(() => Save.data.settings.access.hudScale);
-    try { await resizeTo(320, 568);
-      const r = await ev(() => { Main.autoPause = () => {}; const out = [];
+  await t('2.1.7 HUD on a small phone at a large HUD scale: the distance and time line is never cut (2.1.11: also with the wallet under the score, where the line gets smaller)', async () => {
+    const vp = page.viewportSize(), hs0 = await ev(() => Save.data.settings.access.hudScale), r = [];
+    try { for (const size of [[320, 568], [280, 600]]) { await resizeTo(...size);
+      r.push(...await ev(() => { Main.autoPause = () => {}; const out = [];
         for (const hs of [1, 1.3, 1.6]) { Save.data.settings.access.hudScale = hs; Main.applySettings();
           for (const w of [0, 4321, 99999, 12345678]) for (const [dist, time, bonus] of [[0, 0, 0], [523, 17.4, 900], [4321, 97.3, 40000], [12345, 754.2, 900000]]) {
             Save.data.wallet.shards = w; Main.startRun('classic', { instant: true }); const run = Main.run; run.dist = dist; run.time = time; run.bonus = bonus; run.st.t = time; UI.updateHud(run, 60);
-            const sub = document.querySelector('.hud-score .sub'), low = document.querySelector('#hud').classList.contains('wlow'); out.push([hs, w, dist, sub.scrollWidth > sub.clientWidth, low]); Main.quitToMenu(); } }
-        return out; });
-      const bad = r.filter((x) => x[3] && !x[4]); ok(r.length === 48 && r.some((x) => x[4]) && r.some((x) => !x[4]), 'both places of the wallet were seen: ' + r.filter((x) => x[4]).length + ' of ' + r.length + ' under the score');
-      ok(!bad.length, 'cut, although the wallet could still go under the score (HUD scale, wallet, distance): ' + JSON.stringify(bad));
+            const sub = document.querySelector('.hud-score .sub'), low = document.querySelector('#hud').classList.contains('wlow'), pb = document.querySelector('.hud-score .pb'); out.push([hs, w, dist, sub.scrollWidth > sub.clientWidth || pb.scrollWidth > pb.clientWidth, low, parseFloat(getComputedStyle(sub).fontSize) * hs]); Main.quitToMenu(); } }
+        return out; })); }
+      const bad = r.filter((x) => x[3]); ok(r.length === 96 && r.some((x) => x[4]) && r.some((x) => !x[4]), 'both places of the wallet were seen: ' + r.filter((x) => x[4]).length + ' of ' + r.length + ' under the score');
+      ok(!bad.length, 'cut (HUD scale, wallet, distance): ' + JSON.stringify(bad)); ok(r.every((x) => x[5] >= 13.5), 'and still as large as at the normal scale: ' + JSON.stringify(r.filter((x) => x[5] < 13.5))); ok(r.some((x) => x[5] < 14 * x[0] - 0.1), 'nothing had to get smaller here: this proves nothing');
     } finally { await ev((h) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.hudScale = h; Save.data.wallet.shards = 0; Main.applySettings(); }, hs0); await resizeTo(vp.width, vp.height); }
   });
 

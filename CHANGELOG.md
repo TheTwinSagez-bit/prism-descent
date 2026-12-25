@@ -9,6 +9,7 @@ What was left on the list of the reviews of 2.1.7. Looks only: no game logic, no
 ### Fixed: text size and names
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
 - A value and its unit stay on one line in every tile. "54,321 m" was broken before the "m" at a large text size.
+- **Play screen with a large display scale (up to 160 %) on a small phone:** the line with distance and time gets a little smaller instead of being cut short ("12,345 m · 12:3…").
 - A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes.
 
 ### Fixed: notices and colours
