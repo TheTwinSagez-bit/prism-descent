@@ -6,9 +6,15 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ### Added: photo mode
 - **Pause › Photo mode** shows the paused run without the score and the other displays. A finger or the mouse turns the camera around the sphere, two fingers or the wheel move it nearer or away; on a keyboard the arrow keys, + and − do the same. It begins where the camera of the run is, and Done or Esc leads back to the pause screen with its own picture.
-- **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded, as Pause › Screenshot does.
+- **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded.
+- The picture is drawn at the full resolution of the screen (1170 × 1953 px on an iPhone 390 px wide, instead of 351 to 975 px across, as the quality setting has it), up to 3.2 million pixels, and looks the same otherwise.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
 - The camera never goes under the track. In a tunnel the roof turns see-through as soon as the camera is above it.
+
+### Changed: Screenshot and Share results on a phone
+- **Share results** opens the phone's own sheet with the results card and its text, to send to a friend or to keep. Until now it put a file into the downloads folder and the text on the clipboard.
+- **Screenshot**, on the pause screen and with the results, saves its picture in the same way as photo mode, and at the full resolution of the screen, on computers too.
+- Computers download the picture as before, also those with a touchscreen, whose sheet may have no place to save a file.
 
 ### Fixed: what the review of 2.1.11 left
 - When the first of several notices ended, the next one could jump from below the heading to the top of the screen while it was being read (Account, Records on this device and other screens whose heading stands low). It moves up by the room of the one that ended, and no more.

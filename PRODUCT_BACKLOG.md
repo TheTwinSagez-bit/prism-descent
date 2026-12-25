@@ -96,7 +96,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 - [G] Grind rails (a rideable thin rail with balance steering); wall-ride banks.
 - [G] Secret / branching routes revealed by jumps; vertical transitions between levels.
 - [U] "Obstacles avoided" statistic (needs an engine hook; near misses already cover close passes).
-- [V] Photo mode (pause, free orbit, hide HUD, screenshot) and a cinematic replay of the last run.
+- [V] A cinematic replay of the last run (photo mode is in 2.2.0); the results card with the picture of the run instead of a drawn track.
 - ✅ [A] Tunnel ambience, wind rising with speed, music that follows speed and skill chains (tempo and harmony).
 - ✅ [Q] Replay-based regression tests (record → replay → identical result): `tests/replay.js`, 1.10.0.
 - [G] Course editor beyond rules: hand-placed segment sequences (shareable course codes for rules shipped in 1.9.0).

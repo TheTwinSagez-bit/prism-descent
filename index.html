@@ -3365,6 +3365,7 @@ const Render = {
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
   camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, left: 1 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
+  px: { value: 1 }, // what is measured in pixels (stars, sparks, dust, the glow's width) is this much larger: more than 1 only in a sharp picture (screenshot)
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
 
@@ -4005,9 +4006,9 @@ const Render = {
     g.setAttribute('aAlpha', new THREE.BufferAttribute(P.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
-      uniforms: { scale: { value: 300 } },
-      vertexShader: `attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA; uniform float scale;
-        void main(){ vC = color; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(aSize * scale / max(-mv.z, 0.1), 1.0, 64.0); gl_Position = projectionMatrix * mv; }`,
+      uniforms: { scale: { value: 300 }, px: Render.px },
+      vertexShader: `attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA; uniform float scale, px;
+        void main(){ vC = color; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = px * clamp(aSize * scale / max(-mv.z, 0.1), 1.0, 64.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d); if (r > 0.25) discard; float a = vA * (1.0 - r * 4.0); gl_FragColor = vec4(vC * a, a); }`,
     });
     P.mat = mat;
@@ -4235,10 +4236,10 @@ const Render = {
       sp[i * 3] = Math.cos(a) * r * 1400; sp[i * 3 + 1] = y * 1400; sp[i * 3 + 2] = Math.sin(a) * r * 1400; ss[i] = rng.next();
     }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('aS', new THREE.BufferAttribute(ss, 1));
-    Render.starU = { c: { value: new THREE.Color() }, time: { value: 0 }, amt: { value: 1 } };
+    Render.starU = { c: { value: new THREE.Color() }, time: { value: 0 }, amt: { value: 1 }, px: Render.px };
     Render.stars = new THREE.Points(sg, new THREE.ShaderMaterial({
       uniforms: Render.starU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute float aS; varying float vS; uniform float time; void main(){ vS = 0.5 + 0.5 * sin(time * (1.0 + aS * 3.0) + aS * 40.0); gl_PointSize = 1.0 + aS * 2.2; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
+      vertexShader: `attribute float aS; varying float vS; uniform float time, px; void main(){ vS = 0.5 + 0.5 * sin(time * (1.0 + aS * 3.0) + aS * 40.0); gl_PointSize = px * (1.0 + aS * 2.2); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 c; uniform float amt; varying float vS; void main(){ gl_FragColor = vec4(c * vS * amt, 1.0); }`,
     }));
     Render.stars.frustumCulled = false; Render.stars.renderOrder = -9;
@@ -4299,10 +4300,10 @@ const Render = {
     const M = 260, mp = new Float32Array(M * 3);
     for (let i = 0; i < M * 3; i++) mp[i] = (Math.random() - 0.5) * 60;
     const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3).setUsage(THREE.DynamicDrawUsage));
-    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 } };
+    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 }, px: Render.px };
     Render.motes = new THREE.Points(mg, new THREE.ShaderMaterial({
       uniforms: Render.moteU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float scale, size; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `uniform float scale, size, px; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = px * clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 c; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; if (dot(d,d) > 0.25) discard; gl_FragColor = vec4(c * vA * 0.7, vA); }`,
     }));
     Render.motes.frustumCulled = false; Render.motesP = mp;
@@ -4587,7 +4588,7 @@ const Render = {
     r.setRenderTarget(P.main); r.render(Render.scene, Render.camera);
     if (g.bloom) {
       P.bright.uniforms.t.value = P.main.texture; Render._pass(P.bright, P.a);
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0, n = Math.min(24, Math.round(2 * Render.px.value ** 2)); i < n; i++) { // (each one widens the glow by its square root)
         P.blur.uniforms.t.value = P.a.texture; P.blur.uniforms.d.value.set(1 / P.a.width, 0); Render._pass(P.blur, P.b);
         P.blur.uniforms.t.value = P.b.texture; P.blur.uniforms.d.value.set(0, 1 / P.a.height); Render._pass(P.blur, P.a);
       }
@@ -4873,9 +4874,16 @@ const Render = {
   },
   // world point for a track-space position (absolute coords)
   worldAt(s, x, h) { return Track.world(s, x, h, [0, 0, 0]); },
-  screenshot() {
+  // the picture on the screen. sharp (a picture for the player, 2.2.0): drawn once more at the screen's full resolution, up to
+  // 3.2 million pixels. The quality settings stay well below that for speed: one saved on a phone was 624 px wide instead of 1170
+  screenshot(sharp) {
     if (Render.lost) return null; // a lost graphics context would give a blank picture (pass CU a-P4-9)
-    try { Render._render(); return Render.canvas.toDataURL('image/png'); } catch (e) { Log.err(e, 'screenshot'); return null; }
+    const r = Render.renderer, pr = r.getPixelRatio(), k = sharp ? Math.max(1, Math.min(3, Math.sqrt(3.2e6 / Math.max(1, Render.W * Render.H))) / pr) : 1;
+    const size = (k) => { Render.px.value = k; r.setPixelRatio(pr * k); if (Render._post) Render._sizePost(); };
+    try {
+      if (k > 1) size(k);
+      Render._render(); return r.getContext().isContextLost() ? null : Render.canvas.toDataURL('image/png');
+    } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1) try { size(1); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
   },
 };
 
@@ -7172,7 +7180,7 @@ const UI = {
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
-  // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
+  // a picture for the player to keep, on a phone without a sheet to pass it to (UI.give): held with a finger, the browser offers to save it
   picture(url, load, closed) {
     const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
@@ -8265,7 +8273,7 @@ const SCREENS = {
     const P = Render.photoStart(Main.run.st), at = new Map(); let gap = 0;
     const moved = () => { P.left = 1; hint.classList.add('off'); };
     const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
-    const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
+    const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
     const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
     box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
     box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
@@ -8274,7 +8282,7 @@ const SCREENS = {
     box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
     box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
     return el('div', { id: 'photo' }, box, hint, el('div', { class: 'photo-bar' },
-      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = Main.wantShare = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
+      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
@@ -8447,6 +8455,21 @@ const SCREENS = {
   },
 };
 
+// a picture for the player to keep or to send on, with a text. On a phone or tablet the system's own sheet puts it among the
+// photos ("Save Image") or passes it to a friend; a download ends in a folder there, and in an app's own browser, which may have
+// no such sheet either, nowhere: then the picture is shown, to be held (but not over a run, where the player has gone on by
+// then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
+// done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
+UI.give = function (name, url, text, done) {
+  const at = UI.current, load = () => downloadDataURL(name, url);
+  const none = () => { if (UI.touchOnly() && UI.current === at && !UI.modal) UI.picture(url, load, () => done('shown')); else done(load() ? 'loaded' : 'blocked'); };
+  if (UI.touchOnly()) try {
+    const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const d = { files: [new File([u8], name, { type: 'image/png' })] }; if (text) d.text = text;
+    if (navigator.canShare && navigator.canShare(d)) { navigator.share(d).then(() => done('sent'), (e) => { if (!e || !/^(Abort|InvalidState)Error$/.test(e.name)) none(); }); return; } // (invalid state: a second tap, the sheet is open already)
+  } catch (e) { /* no sheet for files */ }
+  none();
+};
 // shareable results card (PNG) + text
 UI.shareCard = function (run, sum) {
   const c = Main.colors, w = 1200, h = 630;
@@ -8464,9 +8487,13 @@ UI.shareCard = function (run, sum) {
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
   g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
-  let ok = false;
-  try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
-  copyText(text).then((c2) => UI.toast(ok || c2 ? (ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : '') : 'Could not download or copy the result on this browser.', 'Share'));
+  const done = async (how) => {
+    if (how === 'sent') return; // (the text went with it)
+    const copied = await copyText(text), said = [how === 'loaded' && 'Result card downloaded.', copied && 'Result text copied to the clipboard.'].filter(Boolean).join(' ');
+    if (said || how !== 'shown') UI.toast(said || 'Could not download or copy the result on this browser.', 'Share');
+  };
+  let url = null; try { url = cv.toDataURL('image/png'); } catch (e) { return done('blocked'); }
+  UI.give(`prism-descent-result-${Date.now() % 100000}.png`, url, text, done);
 };
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once
@@ -9822,20 +9849,12 @@ const Main = {
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
   takeScreenshot() {
-    const url = Render.screenshot(), share = Main.wantShare; Main.wantShare = false;
+    const url = Render.screenshot(true);
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
-    const name = `prism-descent-${localDateKey()}-${Date.now() % 100000}.png`;
-    const load = () => { if (!downloadDataURL(name, url)) { UI.toast('Your browser blocked the download'); return; } Progress.stat('screenshots'); UI.toast('Screenshot download requested'); };
-    if (!share || !Input.isTouch()) return load();
-    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a
-    // folder, and in an app's own browser, which may have no such sheet either, nowhere: there the picture is shown, to be held
-    const hold = () => { if (UI.current !== 'photo') return load(); UI.picture(url, () => downloadDataURL(name, url), () => Progress.stat('screenshots')); }; // (counted when it is closed: the notice of an achievement would lie over it)
-    try {
-      const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      const files = [new File([u8], name, { type: 'image/png' })];
-      if (navigator.canShare && navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (!e || e.name !== 'AbortError') hold(); }); return; } // (closed by the player: nothing more)
-    } catch (e) { /* no sheet for files */ }
-    hold();
+    UI.give(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url, '', (how) => {
+      if (how === 'blocked') { UI.toast('Your browser blocked the download'); return; }
+      Progress.stat('screenshots'); if (how === 'loaded') UI.toast('Screenshot download requested');
+    });
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {

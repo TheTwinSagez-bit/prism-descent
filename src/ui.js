@@ -295,7 +295,7 @@ const UI = {
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
-  // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
+  // a picture for the player to keep, on a phone without a sheet to pass it to (UI.give): held with a finger, the browser offers to save it
   picture(url, load, closed) {
     const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
@@ -1388,7 +1388,7 @@ const SCREENS = {
     const P = Render.photoStart(Main.run.st), at = new Map(); let gap = 0;
     const moved = () => { P.left = 1; hint.classList.add('off'); };
     const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
-    const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
+    const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
     const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
     box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
     box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
@@ -1397,7 +1397,7 @@ const SCREENS = {
     box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
     box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
     return el('div', { id: 'photo' }, box, hint, el('div', { class: 'photo-bar' },
-      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = Main.wantShare = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
+      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
@@ -1570,6 +1570,21 @@ const SCREENS = {
   },
 };
 
+// a picture for the player to keep or to send on, with a text. On a phone or tablet the system's own sheet puts it among the
+// photos ("Save Image") or passes it to a friend; a download ends in a folder there, and in an app's own browser, which may have
+// no such sheet either, nowhere: then the picture is shown, to be held (but not over a run, where the player has gone on by
+// then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
+// done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
+UI.give = function (name, url, text, done) {
+  const at = UI.current, load = () => downloadDataURL(name, url);
+  const none = () => { if (UI.touchOnly() && UI.current === at && !UI.modal) UI.picture(url, load, () => done('shown')); else done(load() ? 'loaded' : 'blocked'); };
+  if (UI.touchOnly()) try {
+    const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const d = { files: [new File([u8], name, { type: 'image/png' })] }; if (text) d.text = text;
+    if (navigator.canShare && navigator.canShare(d)) { navigator.share(d).then(() => done('sent'), (e) => { if (!e || !/^(Abort|InvalidState)Error$/.test(e.name)) none(); }); return; } // (invalid state: a second tap, the sheet is open already)
+  } catch (e) { /* no sheet for files */ }
+  none();
+};
 // shareable results card (PNG) + text
 UI.shareCard = function (run, sum) {
   const c = Main.colors, w = 1200, h = 630;
@@ -1587,9 +1602,13 @@ UI.shareCard = function (run, sum) {
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
   g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
-  let ok = false;
-  try { ok = downloadDataURL(`prism-descent-result-${Date.now() % 100000}.png`, cv.toDataURL('image/png')); } catch (e) { ok = false; }
-  copyText(text).then((c2) => UI.toast(ok || c2 ? (ok ? 'Result card downloaded. ' : '') + (c2 ? 'Result text copied to the clipboard.' : '') : 'Could not download or copy the result on this browser.', 'Share'));
+  const done = async (how) => {
+    if (how === 'sent') return; // (the text went with it)
+    const copied = await copyText(text), said = [how === 'loaded' && 'Result card downloaded.', copied && 'Result text copied to the clipboard.'].filter(Boolean).join(' ');
+    if (said || how !== 'shown') UI.toast(said || 'Could not download or copy the result on this browser.', 'Share');
+  };
+  let url = null; try { url = cv.toDataURL('image/png'); } catch (e) { return done('blocked'); }
+  UI.give(`prism-descent-result-${Date.now() % 100000}.png`, url, text, done);
 };
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once

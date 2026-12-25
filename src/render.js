@@ -33,6 +33,7 @@ const Render = {
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
   camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, left: 1 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
+  px: { value: 1 }, // what is measured in pixels (stars, sparks, dust, the glow's width) is this much larger: more than 1 only in a sharp picture (screenshot)
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
 
@@ -673,9 +674,9 @@ const Render = {
     g.setAttribute('aAlpha', new THREE.BufferAttribute(P.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
-      uniforms: { scale: { value: 300 } },
-      vertexShader: `attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA; uniform float scale;
-        void main(){ vC = color; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(aSize * scale / max(-mv.z, 0.1), 1.0, 64.0); gl_Position = projectionMatrix * mv; }`,
+      uniforms: { scale: { value: 300 }, px: Render.px },
+      vertexShader: `attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA; uniform float scale, px;
+        void main(){ vC = color; vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = px * clamp(aSize * scale / max(-mv.z, 0.1), 1.0, 64.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d); if (r > 0.25) discard; float a = vA * (1.0 - r * 4.0); gl_FragColor = vec4(vC * a, a); }`,
     });
     P.mat = mat;
@@ -903,10 +904,10 @@ const Render = {
       sp[i * 3] = Math.cos(a) * r * 1400; sp[i * 3 + 1] = y * 1400; sp[i * 3 + 2] = Math.sin(a) * r * 1400; ss[i] = rng.next();
     }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sg.setAttribute('aS', new THREE.BufferAttribute(ss, 1));
-    Render.starU = { c: { value: new THREE.Color() }, time: { value: 0 }, amt: { value: 1 } };
+    Render.starU = { c: { value: new THREE.Color() }, time: { value: 0 }, amt: { value: 1 }, px: Render.px };
     Render.stars = new THREE.Points(sg, new THREE.ShaderMaterial({
       uniforms: Render.starU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute float aS; varying float vS; uniform float time; void main(){ vS = 0.5 + 0.5 * sin(time * (1.0 + aS * 3.0) + aS * 40.0); gl_PointSize = 1.0 + aS * 2.2; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
+      vertexShader: `attribute float aS; varying float vS; uniform float time, px; void main(){ vS = 0.5 + 0.5 * sin(time * (1.0 + aS * 3.0) + aS * 40.0); gl_PointSize = px * (1.0 + aS * 2.2); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 c; uniform float amt; varying float vS; void main(){ gl_FragColor = vec4(c * vS * amt, 1.0); }`,
     }));
     Render.stars.frustumCulled = false; Render.stars.renderOrder = -9;
@@ -967,10 +968,10 @@ const Render = {
     const M = 260, mp = new Float32Array(M * 3);
     for (let i = 0; i < M * 3; i++) mp[i] = (Math.random() - 0.5) * 60;
     const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3).setUsage(THREE.DynamicDrawUsage));
-    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 } };
+    Render.moteU = { c: { value: new THREE.Color() }, scale: { value: 300 }, size: { value: 1 }, px: Render.px };
     Render.motes = new THREE.Points(mg, new THREE.ShaderMaterial({
       uniforms: Render.moteU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float scale, size; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
+      vertexShader: `uniform float scale, size, px; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = clamp(1.0 - (-mv.z) / 30.0, 0.0, 1.0); gl_PointSize = px * clamp(0.09 * size * scale / max(-mv.z, 0.5), 1.0, 10.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 c; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; if (dot(d,d) > 0.25) discard; gl_FragColor = vec4(c * vA * 0.7, vA); }`,
     }));
     Render.motes.frustumCulled = false; Render.motesP = mp;
@@ -1255,7 +1256,7 @@ const Render = {
     r.setRenderTarget(P.main); r.render(Render.scene, Render.camera);
     if (g.bloom) {
       P.bright.uniforms.t.value = P.main.texture; Render._pass(P.bright, P.a);
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0, n = Math.min(24, Math.round(2 * Render.px.value ** 2)); i < n; i++) { // (each one widens the glow by its square root)
         P.blur.uniforms.t.value = P.a.texture; P.blur.uniforms.d.value.set(1 / P.a.width, 0); Render._pass(P.blur, P.b);
         P.blur.uniforms.t.value = P.b.texture; P.blur.uniforms.d.value.set(0, 1 / P.a.height); Render._pass(P.blur, P.a);
       }
@@ -1541,8 +1542,15 @@ const Render = {
   },
   // world point for a track-space position (absolute coords)
   worldAt(s, x, h) { return Track.world(s, x, h, [0, 0, 0]); },
-  screenshot() {
+  // the picture on the screen. sharp (a picture for the player, 2.2.0): drawn once more at the screen's full resolution, up to
+  // 3.2 million pixels. The quality settings stay well below that for speed: one saved on a phone was 624 px wide instead of 1170
+  screenshot(sharp) {
     if (Render.lost) return null; // a lost graphics context would give a blank picture (pass CU a-P4-9)
-    try { Render._render(); return Render.canvas.toDataURL('image/png'); } catch (e) { Log.err(e, 'screenshot'); return null; }
+    const r = Render.renderer, pr = r.getPixelRatio(), k = sharp ? Math.max(1, Math.min(3, Math.sqrt(3.2e6 / Math.max(1, Render.W * Render.H))) / pr) : 1;
+    const size = (k) => { Render.px.value = k; r.setPixelRatio(pr * k); if (Render._post) Render._sizePost(); };
+    try {
+      if (k > 1) size(k);
+      Render._render(); return r.getContext().isContextLost() ? null : Render.canvas.toDataURL('image/png');
+    } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1) try { size(1); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
   },
 };
