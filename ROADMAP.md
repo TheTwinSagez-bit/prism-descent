@@ -40,6 +40,7 @@
 | 2.1.10 | Fairer revives, and no run lost (review of 2.1.7) | ✅ released: public check 13/13, live check 56/56, both test accounts deleted (RELEASE_HISTORY.md) |
 | 2.1.11 | Small things that stood in the way (the owner's phone, small points from the reviews of 2.1.7) | ✅ released: public check 13 ok, live check 56 passed, the live page equals the tested build byte for byte, the update button tried against the real site with and without a service worker (RELEASE_HISTORY.md) |
 | 2.2.0 | Photo mode (Pause › Photo mode) | ✅ released: live since 20:02 UTC, the page byte for byte the tested build; public check 13 of 13, live check 56 of 56, throwaway accounts deleted; the update button of 2.1.11 brings 2.2.0 (RELEASE_HISTORY.md) · 🟡 share sheet on real phones |
+| 2.3.0 | Watch your run again (Watch replay, with the results) | ✅ released: public check 13 of 13 and live check 56 of 56 with throwaway accounts, both deleted (signing in with them is refused); the page is byte for byte the tested build (sha256 `eb3276eb558748f1…`); the update button of 2.2.0 brings it (RELEASE_HISTORY.md) · 🟡 human feel on real phones |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ✅ passes CW and CX clean, change review of 1.17.10 clean; see FINAL_REPORT.md |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

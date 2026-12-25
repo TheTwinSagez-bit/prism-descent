@@ -77,3 +77,7 @@ Release commit `a2ab5bc`. Logic tests all pass; browser 182 passed, 0 failed (fi
 ## 2.2.0 (2026-12-25)
 
 Release commit `91bd594`. Complete run on a fresh clone green: 191 browser tests, 1,070 layout checks in each of two typefaces, every logic, online, SQL, publisher, offline and deploy suite; CI green (nine jobs). Live since 20:02 UTC, the page byte for byte the tested build; public check 13 of 13, live check 56 of 56, throwaway accounts deleted; the update button of 2.1.11 brings 2.2.0. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested (the share sheet and holding a picture need a real phone).
+
+## 2.3.0 (2026-12-25)
+
+Release commit `3a862de`. Fresh clone at the release commit: every suite passed, among them 199 browser tests in five shards and 1,107 layout checks in each of two typefaces; CI on the same commit: nine of nine jobs. Public check 13 of 13 and live check 56 of 56 with throwaway accounts, both deleted (signing in with them is refused); the page is byte for byte the tested build (sha256 `eb3276eb558748f1…`); the update button of 2.2.0 brings it. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.

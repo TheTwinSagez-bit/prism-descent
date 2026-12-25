@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.3.0] — UNRELEASED — Watch your run again
+## [2.3.0] — 2026-12-25 — Watch your run again
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 

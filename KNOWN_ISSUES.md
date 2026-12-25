@@ -71,19 +71,19 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 |---|---|---|
 | 12 | Practice (including invincible runs) can unlock per-run achievements | ✅ |
 | 13 | Save sanitising: XP has no upper clamp; records and leaderboard fields of the wrong type show NaN or Invalid Date | ✅ |
-| 14 | Saves from a newer version are cut down without a backup | ⬜ |
+| 14 | Saves from a newer version are cut down without a backup | ⬜ P4 for now: the format has been number 3 since 1.1.0, so there is no newer one yet. To be done with the next change of the game logic (`save.js` counts for `SIM_REV`), before the format changes |
 | 15 | Text-size setting misses 12 px labels (version line, key hints, stat labels, kbd, table headers) | ✅ 1.4.0 |
 | 16 | Confirm and prompt dialogs don't trap focus; Esc leaves their promise unresolved | ✅ |
 | 17 | Esc needs two presses when a toggle or slider is focused (`_typing` treats them as text fields) | ✅ |
-| 18 | On Automatic graphics, the sliders show values that aren't in effect | ⬜ |
+| 18 | On Automatic graphics, the sliders show values that aren't in effect | ✅ said beside them: "Automatic starts at Medium and lowers the resolution if the frame rate drops"; the sliders show where it starts |
 | 19 | "Race seed" from a Time Trial record ignores that record's duration | ✅ |
-| 20 | Time played shows minutes only (600:00.0 for 10 h) | ⬜ |
+| 20 | Time played shows minutes only (600:00.0 for 10 h) | ✅ 1.2.0 (10:00:00) |
 | 21 | The default Prism theme fails the studio's own sphere/track contrast check (1.2:1); 4 more presets failed it too | ✅ unit "every preset passes the studio readability check" |
 | 22 | Leaderboard and record tables overflow on phones | ✅ 1.4.0 |
 | 23 | Touch targets under 40 px (small buttons, swatches, summaries) | ✅ 1.4.0 |
-| 24 | Two open tabs overwrite each other's progress | ⬜ |
+| 24 | Two open tabs overwrite each other's progress | ✅ 2.1.10: a page takes over what the other one saved (what is left of it: "Revives, wallet and ads", above) |
 | 25 | Main menu panel clips its bottom stat chips at 1280x720 | ✅ two-column nav on short screens (browser screenshot 01-menu) |
-| 26 | Tunnel roof fade uses a coarse dither that reads as noise across the screen | ⬜ |
+| 26 | Tunnel roof fade uses a coarse dither that reads as noise across the screen | ⬜ P4, by design: what is in the camera's way is drawn as a fine pattern of dots, only over the few metres around the sphere; real transparency would cost slow devices more |
 | G6 | Difficulty plateaus at about 75 s (d = 1 at 4.2 km); up to 12 hard segments in a row | ✅ 1.3 director: waves, at most 3 hard segments in a row, escalation past d = 1 (stress.js metrics) |
 | G7 | 23 % of rows are settle filler; 44.6 % featureless rows at d = 1 | 🔧 1.3: dead stretches 36.4 → 32.6 % (shard trails/arcs, off-centre carry-over). Remaining plain rows are mostly jump landing runways sized for top speed |
 | G8 | Precision ramp: hopping at 60 u/s overshoots the narrow landing (15/91) | ✅ (1.2 lip-jump sizing): re-probe 0 deaths at 60/75/90 u/s. By design, a hop that carries the sphere *over* a launch ramp skips the launch and can drop into the gap (stress.js allows only that case) |
@@ -92,10 +92,10 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 ## Open render / audio items (P2–P3)
 | # | Issue | Status |
 |---|---|---|
-| R3 | Bloom adds a full-screen pass even where its effect is small; consider half-resolution bloom on High | ⬜ |
+| R3 | Bloom adds a full-screen pass even where its effect is small; consider half-resolution bloom on High | ✅ it is blurred at a quarter of the width and height, and on from High up only |
 | R4 | The game keeps rendering every frame while paused | ✅ 1.4.0 |
-| R5 | Music keeps full volume on the pause menu (no ducking); no tunnel ambience | ⬜ |
-| R6 | The service worker has no network timeout: on a very slow connection the first load waits for the network | ⬜ |
+| R5 | Music keeps full volume on the pause menu (no ducking); no tunnel ambience | ✅ 1.17.2: quieter while paused, and a tunnel sounds enclosed |
+| R6 | The service worker has no network timeout: on a very slow connection the first load waits for the network | ✅ 1.17.3: after 3.5 s the kept copy answers (the very first visit has none) |
 
 ## Found by regression pass 1 (independent code review of 1.4–1.9)
 | # | Issue | Status |
@@ -839,12 +839,12 @@ How this was implemented:
 ## P3
 | # | Issue | Status |
 |---|---|---|
-| 27 | 844x390 studio title touches the undo button; "Live preview" tag has low contrast; studio autofocus lands on "Chase view"; hex value shown twice | ⬜ |
-| 28 | Achievement toasts aren't de-duplicated or capped | ⬜ |
-| 29 | Settings tabs aren't `role=tablist` | ⬜ |
-| 30 | Statistics are one flat list of tiles (should be grouped); some tracked stats are never shown (Time Trials finished, themes imported/shared) | ⬜ |
-| G10 | Menu demo steps are frame-rate dependent (`Math.round(dt/SIM_DT)`), cosmetic only | ⬜ |
-| 31 | Missing stats: total deaths, obstacles avoided, daily challenges completed / streak | ⬜ |
+| 27 | 844x390 studio title touches the undo button; "Live preview" tag has low contrast; studio autofocus lands on "Chase view"; hex value shown twice | ✅ title and button (tests/layout.js: no two controls touch) · ⬜ P4: "Live preview" is white on a bright track |
+| 28 | Achievement toasts aren't de-duplicated or capped | ✅ at most three, the same one only once |
+| 29 | Settings tabs aren't `role=tablist` | ✅ by design: a named group of buttons that say which one is pressed (`role="group"`, `aria-pressed`) |
+| 30 | Statistics are one flat list of tiles (should be grouped); some tracked stats are never shown (Time Trials finished, themes imported/shared) | ✅ 1.5.0: grouped, and every counter is shown |
+| G10 | Menu demo steps are frame-rate dependent (`Math.round(dt/SIM_DT)`), cosmetic only | ✅ 1.16.0 |
+| 31 | Missing stats: total deaths, obstacles avoided, daily challenges completed / streak | ✅ 1.5.0: deaths, days played, daily streaks (obstacles avoided are not counted; near misses are) |
 
 ## From the review of 2.1.4 (2026-12-22), not fixed
 
