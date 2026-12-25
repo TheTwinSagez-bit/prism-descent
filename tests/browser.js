@@ -4083,11 +4083,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         Save.data.settings.access.highContrast = true; Main.applySettings();
         Main.setTheme(Main.findTheme('whiteout'), false); out.whiteHC = look();
         Main.setTheme(Main.findTheme('prism'), false); out.prismHC = look();
+        // an accent of the player's own that cycles through the colours: the same all the way round, white where any of them is too dark (up to 2.1.10 it turned white and back twice in each cycle)
+        const time = Main.time, round = (hex2) => { const T = JSON.parse(JSON.stringify(Main.findTheme('prism'))); T.id = 'test-cycle'; T.colors.menuAccent = hex2; T.rainbow = { keys: ['menuAccent'], speed: 1 }; Main.setTheme(T, false); const all = [], own = []; for (let i = 0; i < 40; i++) { Main.time = i * 0.1; Main.refreshColors(); all.push(document.documentElement.classList.contains('dim-accent')); own.push(Color.contrast(Main.colors.menuAccent, '#000000')); } return [all.filter(Boolean).length, Math.min(...own) < 4.5, Math.max(...own) > 4.5]; };
+        out.cycle = [round('#c02040'), round('#ff9cf2')]; Main.time = time;
         Save.data.settings.access.highContrast = false; Main.applySettings();
         Main.setTheme(Main.findTheme('whiteout'), false); out.whitePlain = [document.documentElement.classList.contains('hc'), getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()];
         Main.setTheme(Main.findTheme(was), false); return out; });
       ok(r.whiteHC.dim && r.whiteHC.panel === '#000000' && r.whiteHC.cScore >= 7 && r.whiteHC.cPrimary >= 7 && r.whiteHC.cLabel >= 7, 'Whiteout in high contrast: score, Restart and its label stand out: ' + JSON.stringify(r.whiteHC));
       ok(!r.prismHC.dim && r.prismHC.cScore >= 4.5 && r.prismHC.score !== '#ffffff', 'a theme with a bright accent keeps its colour: ' + JSON.stringify(r.prismHC));
+      ok(JSON.stringify(r.cycle) === '[[40,true,true],[0,false,true]]', 'an accent that cycles keeps one look through the whole cycle (phases in white, some too dark, some not): ' + JSON.stringify(r.cycle));
       ok(/255, 255, 255/.test(r.whiteHC.edge) && /255, 255, 255/.test(r.prismHC.edge), 'buttons have a light edge on the black panel: ' + r.whiteHC.edge + ' / ' + r.prismHC.edge);
       ok(r.whitePlain[0] === false && r.whitePlain[1].toLowerCase() === '#222222', 'without high contrast Whiteout keeps its dark accent: ' + JSON.stringify(r.whitePlain));
     } finally { await ev(() => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.highContrast = false; Main.applySettings(); Main.setTheme(Main.findTheme('prism'), false); }); }

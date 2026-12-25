@@ -13,7 +13,7 @@ const UI = {
     };
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); UI.installEvt = e; });
     document.addEventListener('fullscreenchange', () => Render.resize());
-    window.addEventListener('resize', () => UI.fitLines());
+    window.addEventListener('resize', () => { UI.fitLines(); UI.toastsClear(); });
     // moving the window to a screen with another pixel density fires no resize event: watch the ratio itself (pass W)
     const watchDpr = () => {
       if (!window.matchMedia) return;
@@ -108,7 +108,7 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
-    UI.fitLines(node);
+    UI.fitLines(node); UI.toastsClear();
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
@@ -126,6 +126,15 @@ const UI = {
     const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
     UI.shown();
+  },
+  // floating notifications keep clear of the title and Back (the Studio: Done) of the open screen: where they would cover
+  // the heading they stand below it (up to 2.1.10 they covered both for 4 s, on phones on nearly every screen). Measured
+  // within the screen, which moves up a little while it fades in
+  toastsClear() {
+    const T = document.getElementById('toasts'), h = UI.root && UI.root.querySelector('.wide > .head, .studio .head'), s = h && h.closest('.screen'); if (!T) return;
+    T.style.setProperty('--headbot', '0px'); if (!s || !T.children.length) return;
+    const H = h.getBoundingClientRect(), up = s.getBoundingClientRect().top, B = T.getBoundingClientRect();
+    if (B.right > H.left && B.left < H.right && B.bottom > H.top - up && B.top < H.bottom - up) T.style.setProperty('--headbot', Math.ceil(H.bottom - up) + 6 + 'px');
   },
   // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
   // of a second on a slow device)
@@ -188,6 +197,7 @@ const UI = {
     // (the HUD is not built yet when a save write is refused while the save is being loaded: without the check the game did not start, review 2.1.6-A1)
     if (box.id === 'toasts' && UI._hud && UI._hud.pops && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
     while (box.children.length > 3) box.firstChild.remove();
+    if (box.id === 'toasts') UI.toastsClear();
   },
   toast(msg, title) {
     const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
@@ -325,9 +335,17 @@ const UI = {
     let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
     s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
     // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
-    let dim = false; try { dim = Color.contrast(c.menuAccent, '#000000') < 4.5; } catch (e) { dim = false; }
+    // An accent that cycles through the colours is white throughout where any of its colours is too dark: judged by the colour of
+    // the moment, Play, the headings and the score turned white and back twice in each cycle (up to 2.1.10)
+    let dim = false; try { dim = Color.contrast(UI._darkest(c.menuAccent), '#000000') < 4.5; } catch (e) { dim = false; }
     document.documentElement.classList.toggle('dim-accent', dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
+  },
+  // the darkest colour the theme's accent takes: the accent itself, or that of a whole turn where it cycles (as Themes.resolve)
+  _darkest(accent) {
+    const T = Main.theme, base = T && T.rainbow && T.rainbow.keys.includes('menuAccent') ? T.colors.menuAccent : null; if (!base) return accent;
+    if (UI._turn !== base) { UI._turn = base; const [, S, L] = Color.hsl(base); let low = 99; for (let h = 0; h < 360; h += 10) { const x = Color.fromHsl(h, Math.max(S, 70), clamp(L, 35, 70)), k = Color.contrast(x, '#000000'); if (k < low) { low = k; UI._turnDark = x; } } }
+    return UI._turnDark;
   },
   touchButtons() {
     // phones and tablets (touch only) play by touch alone: the sphere follows the finger, swipe up jumps, swipe down in the

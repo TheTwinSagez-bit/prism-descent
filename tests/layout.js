@@ -189,6 +189,9 @@ function audit(o) {
         while ((k = nums.exec(m[0]))) { const rg = document.createRange(); rg.setStart(t, m.index + k.index); rg.setEnd(t, m.index + k.index + k[0].length);
           const tops = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
           if (tops.size > 1 && !hit.has(k[0])) { hit.add(k[0]); probs.push(`number broken across ${tops.size} lines: "${k[0]}" in ${name(p)}`); } } } } }
+  //     And the value of a tile stays on one line with its unit (up to 2.1.10 "54,321 / m" at a large text size)
+  { const hit = new Set(); for (const e of document.querySelectorAll('#ui .kv b, #ui .res-stat b')) { if (!shown(e) || !e.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(e);
+      const n = new Set([...rg.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.bottom))).size; if (n > 1 && !hit.has(e.textContent)) { hit.add(e.textContent); probs.push(`the value of a tile on ${n} lines: "${e.textContent}"`); } } }
   // 6b2. nor is a word (2.1.7, found by an independent reviewer: "Warmi / ng Up" in the achievements on phones). The same
   //      exception for codes and links; a player's own text (names, seeds) may break anywhere.
   { const w = scope && !o.hud ? document.createTreeWalker(scope, NodeFilter.SHOW_TEXT) : null, hit = new Set();
@@ -571,6 +574,18 @@ function audit(o) {
       for (const x of r[1]) { n++; if (x.under) under++; const at = `${w} px, text ${Math.round(fs * 100)} %, "${x.title}": `;
         if (x.under && x.room >= 2) probs.push(at + `Back stands under a title that leaves ${x.room} px beside it`); if (x.px < x.text * 0.98) probs.push(at + `the title is ${x.px} px, the text ${x.text.toFixed(1)} px`); if (Math.abs(x.right) > 1) probs.push(at + `Back ends ${x.right} px before the right edge`); } }
     await ctx.close(); if (n !== 160 || !under) probs.push(`${n} of 160 headers measured, ${under} with Back under the title`); return probs;
+  });
+  // a notification that is still showing when a screen is opened leaves its title and Back (the Studio: Done) free. Up to
+  // 2.1.10 it covered both for the rest of its 4 s, on phones on nearly every screen
+  for (const [w, h, touch] of [[1280, 720, 0], [402, 874, 1], [844, 390, 1], [768, 1024, 1]]) await extra(`toasts-head-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage();
+    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(async () => { const probs = [], T = document.getElementById('toasts'); let n = 0; Save.data.settings.tutorialDone = true; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+      for (const s of ['modes', 'themes', 'achievements', 'stats', 'boards', 'online', 'account', 'settings', 'howto', 'credits', 'studio']) { UI.show('menu'); T.textContent = ''; UI._inl = null; for (const x of ['First Descent', 'Twenty runs', 'Third notice']) UI.toast(x, 'Achievement unlocked'); if (s === 'studio') Studio.open(); UI.show(s); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+        const ts = [...T.querySelectorAll('.toast')].map((e) => e.getBoundingClientRect()), hd = document.querySelector('#ui .wide > .head, #ui .studio .head'); if (!hd || ts.length !== 3) { probs.push(`${s}: ${ts.length} notifications, ${hd ? 'a' : 'no'} heading`); continue; } n++;
+        for (const e of hd.children) { const q = e.getBoundingClientRect(); if (ts.some((t) => t.left < q.right && t.right > q.left && t.top < q.bottom && t.bottom > q.top)) probs.push(`${s}: a notification covers "${e.textContent.trim()}"`); } if (ts[0].top < 11 || ts[0].top > innerHeight / 2) probs.push(`${s}: the first notification stands at ${Math.round(ts[0].top)} px`); }
+      return { probs, n }; });
+    await ctx.close(); if (r.n !== 11) r.probs.push(r.n + ' of 11 screens measured'); return r.probs;
   });
   // every text grows with the text size: the same elements at 100 and at 150 %, on every screen. (Up to 2.1.10 the captions in
   // the tiles of the results, Statistics and the online account, the names of themes and the buttons of the materials and
