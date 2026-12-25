@@ -5114,7 +5114,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // the place of the track a point in the world is at
         const place = (T, s, x) => { const q = [0, 0, 0], Q = new Float64Array(9); let h = 0; for (let k = 0; k < 8; k++) { Track.world(s, x, 0, q, Q); const d = T.map((v, i) => v - q[i]), on = (i) => d[0] * Q[i] + d[1] * Q[i + 1] + d[2] * Q[i + 2]; h = on(6); s += on(0); x += on(3); } return [s, x, h]; };
         const seen = (P) => { V.set(...P.map((v, i) => v - Render.origin[i])).project(Render.camera); return [V.x * Render.camera.aspect, V.y]; };
-        const out = { views: 0, tunnels: 0, low: 9, inside: [], hidden: [], solid: 0, veiled: 0, turned: 0, moved: 0 };
+        const out = { views: 0, tunnels: 0, low: 9, inside: [], hidden: [], solid: 0, veiled: 0, turned: 0, moved: 0, held: 0, still: [] };
         for (const [mode, seed, first, every, count] of [['classic', 'G1', 120, 70, 9], ['hardcore', 'G2', 100, 60, 9], ['rooftop', 'G2', 262, 70, 6], ['tunnels', 'X', 90, 9, 16]]) {
           const tun = mode === 'tunnels'; if (tun) Object.assign(S.practice, { segments: ['tunnel'], checkpoints: false, startSpeed: 26 });
           Main.quitToMenu(); Main.startRun(tun ? 'practice' : mode, { instant: true, skipTutorial: true, seed }); Main.run.invincible = true; Main.autopilot = mode === 'rooftop' ? 'roof' : true; const st = Main.run.st; let next = first, n = 0;
@@ -5127,8 +5127,17 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
               // the way of travel on the picture turns a little with the height of the camera, never round
               Render.camera.updateMatrixWorld(); const a = seen(ball), z = seen(ball.map((v, i) => v + [Render._b[0], 0, Render._b[2]][i] * 0.2)), g = Math.atan2(z[0] - a[0], z[1] - a[1]); if (last != null) { const d = Math.abs(g - last); out.turned = Math.max(out.turned, Math.min(d, 2 * Math.PI - d)); } last = pitch >= 0.5 ? g : null; } }
             Render.camMode = 'follow'; } }
+        // places where the camera would be in a block or a pillar if it did not keep out of them (a search with that switched off found
+        // them; the places above have none): each of them with it switched off, and then as it is
+        for (const [mode, seed, where] of [['classic', 'X', [451, 673.6, 683.5, 703.4, 993.8]], ['classic', 'G1', [244.6, 263, 929]], ['precision', 'G3', [440.7, 816.5, 834.6, 843.6]]]) {
+          Main.quitToMenu(); Main.startRun(mode, { instant: true, skipTutorial: true, seed }); Main.run.invincible = true; Main.autopilot = true; const st = Main.run.st, w = where.slice();
+          for (let i = 0; i < 5000 && w.length; i++) { Main.update(1 / 60); if (st.s < w[0]) continue; w.shift(); const t = st.t, real = Render._photoIn; Render.camMode = 'photo';
+            for (let yaw = -2.4; yaw < 2.41; yaw += 0.3) for (const pitch of [0.1, 0.3]) for (const dist of [5, 8]) for (const off of [true, false]) {
+              Render._photoIn = off ? () => false : real; const P = Object.assign(Render.photo, { yaw, pitch: Math.max(Render.photoLow(yaw), pitch), dist }); Render.frame(st, { snap: true, dt: 0, camDt: 0.02, time: 1, trackT: t });
+              const v = solid(...place([...Render.camPos], st.s - Math.cos(yaw) * P.d, st.x + Math.sin(yaw) * P.d), t); if (/block|pillar|spinner/.test(v)) { if (off) out.held++; else out.still.push([mode, Math.round(st.s), yaw.toFixed(1), pitch, dist, v].join(' ')); } }
+            Render._photoIn = real; Render.camMode = 'follow'; } }
         return out; });
-      ok(r.views > 3500 && r.tunnels > 14 && r.moved > 10, 'too few places: ' + JSON.stringify(r)); ok(!r.inside.length && r.low > 0.4, 'in something, or under the track: ' + JSON.stringify([r.low, r.inside.length, r.inside.slice(0, 5)])); ok(!r.hidden.length && r.solid > 5 * r.veiled && r.solid > 300, 'the tunnel: ' + JSON.stringify([r.hidden.length, r.hidden.slice(0, 5), r.solid, r.veiled])); ok(r.turned < 0.6, 'the picture turns over: ' + r.turned); ok(!perr.length, perr.join(' | '));
+      ok(r.held >= 12 && !r.still.length, 'kept out of blocks and pillars: ' + JSON.stringify([r.held, r.still.slice(0, 5)])); ok(r.views > 3500 && r.tunnels > 14 && r.moved > 10, 'too few places: ' + JSON.stringify(r)); ok(!r.inside.length && r.low > 0.4, 'in something, or under the track: ' + JSON.stringify([r.low, r.inside.length, r.inside.slice(0, 5)])); ok(!r.hidden.length && r.solid > 5 * r.veiled && r.solid > 300, 'the tunnel: ' + JSON.stringify([r.hidden.length, r.hidden.slice(0, 5), r.solid, r.veiled])); ok(r.turned < 0.6, 'the picture turns over: ' + r.turned); ok(!perr.length, perr.join(' | '));
     } finally { await m.close(); }
   });
 
@@ -5159,6 +5168,33 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const r = await q.evaluate(async () => { const wait = (n) => new Promise((f) => setTimeout(f, n)), n = () => [...document.querySelectorAll('#touchpad .tbtn')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility === 'visible'; }).length; Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.startRun('classic', { instant: true, seed: 'X' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); const out = [UI.touchOnly(), n() > 1]; Main.pause(); UI.show('photo'); await wait(200); out.push(n()); UI.back(); Main.resume(); await wait(100); out.push(n() > 1); return out; });
       ok(r.join() === 'false,true,0,true', 'the buttons to steer with: ' + r);
     } finally { await c.close(); }
+  });
+
+  // (second look at 2.2.0: with the least scenery and a far view, the towers behind the sphere took the places of those ahead, which
+  // vanished as photo mode opened; the ones behind were pale shapes, their fade-in stood still with the pause; deep in a fall the
+  // camera jumped out from under the track, by up to 19 m in one frame)
+  await t('2.2.0 photo mode: the towers ahead are the ones of the run, those behind are there at full strength; paused deep in a fall, the camera glides out from under the track', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      const r = await p.evaluate(() => {
+        Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.loop = () => {}; Render._render = () => {}; UI.toast = () => {}; const G = Save.data.settings.gfx, out = { towers: [], fall: [] };
+        // every tower drawn: its place, its size, how far it has faded in, how far ahead of the sphere it is
+        const towers = () => { const M = Render.mid, a = M.instanceMatrix.array, w = M.geometry.attributes.iData, O = Render.origin, S = Main.run.st, B = new Float64Array(9), c = Track.world(S.s, S.x, S.h, [0, 0, 0], B), all = new Map(); for (let k = 0; k < M.count; k++) { const o = k * 16, x = a[o + 12] + O[0], y = a[o + 13] + O[1], z = a[o + 14] + O[2]; all.set([x, y, z].map((v) => v.toFixed(1)).join(), { w: w.getW(k), size: [w.getX(k), w.getY(k), w.getZ(k)].map((v) => v.toFixed(2)).join(), far: Math.hypot(x - c[0], z - c[2]), ahead: (x - c[0]) * B[0] + (z - c[2]) * B[2] }); } return all; };
+        const start = (mode, seed) => { if (Main.run) Main.quitToMenu(); Main.startRun(mode, { instant: true, skipTutorial: true, seed }); Main.run.invincible = true; Main.autopilot = true; };
+        for (const [preset, detail, dist] of [['custom', 1, 320], ['custom', 1, 200], ['custom', 3, 320], ['high', 0, 0]]) { G.preset = preset; if (detail) Object.assign(G, { detail, dist }); Main.applySettings(); start('classic', 'X');
+          for (let i = 0; i < 900; i++) Main.update(1 / 60); Main.pause(); for (let i = 0; i < 4; i++) Main.update(1 / 60); const a = towers(); UI.show('photo'); Render.photo.yaw = 2.5; const first = (Main.update(1 / 60), towers()); for (let i = 0; i < 90; i++) Main.update(1 / 60); const b = towers();
+          const lost = [...a.keys()].filter((k) => !b.has(k) || !first.has(k)), other = [...a].filter(([k, v]) => b.has(k) && (b.get(k).size !== v.size || Math.abs(b.get(k).w - v.w) > 0.01)), back = [...first.values()].filter((v) => v.ahead < -20 && v.far < Math.min(Render.BEHIND, Render.drawDist) - 60);
+          out.towers.push({ at: [preset, detail, dist].join(' '), may: Render.midMax, view: Math.round(Render.drawDist), run: a.size, photo: b.size, lost: lost.length, other: other.length, back: back.length, pale: back.filter((v) => v.w < 0.99).length }); UI.back(); Main.resume(); }
+        G.preset = 'high'; Main.applySettings();
+        // off the side, and paused so far below the track: the camera goes on from where it was, and comes to rest above the track
+        for (const low of [-6, -10]) { start('classic', 'X'); const st = Main.run.st; for (let i = 0; i < 3000 && st.s < 165; i++) Main.update(1 / 60); Main.run.invincible = false; Main.autopilot = false; Input.steer = () => 1; for (let i = 0; i < 900 && Main.state === 'playing' && st.h > low; i++) Main.update(1 / 60); const state = Main.state; Main.pause(); for (let i = 0; i < 4; i++) Main.update(1 / 60); let c = [...Render.camPos]; const from = [Main.state, state, +st.h.toFixed(1)], steps = []; UI.show('photo'); for (let i = 0; i < 240; i++) { Main.update(1 / 60); const d = [...Render.camPos]; steps.push(Math.hypot(...d.map((v, k) => v - c[k]))); c = d; }
+          const q = [0, 0, 0], Q = new Float64Array(9); let s = st.s, x = st.x, h = 0; for (let k = 0; k < 12; k++) { Track.world(s, x, 0, q, Q); const d = c.map((v, i) => v - q[i]); h = d[0] * Q[6] + d[1] * Q[7] + d[2] * Q[8]; s += d[0] * Q[0] + d[1] * Q[1] + d[2] * Q[2]; x += d[0] * Q[3] + d[1] * Q[4] + d[2] * Q[5]; }
+          const way = steps.reduce((a, b) => a + b, 0); out.fall.push({ from: from.join(), first: +steps[0].toFixed(2), most: +Math.max(...steps).toFixed(2), way: +way.toFixed(2), share: +(Math.max(...steps) / way).toFixed(3), end: +h.toFixed(2), rest: +steps[239].toFixed(4) }); }
+        return out; });
+      for (const v of r.towers) ok(v.run > 4 && v.photo > v.run && !v.lost && !v.other && v.back > 1 && !v.pale, 'the towers: ' + JSON.stringify(v)); ok(r.towers[0].may === 24 && r.towers[0].photo > 24, 'fewer than may be drawn: ' + JSON.stringify(r.towers[0]));
+      for (const v of r.fall) ok(/^paused,playing,/.test(v.from) && v.way > 1 && v.share < 0.25 && v.end > 0.4 && v.rest < 0.001, 'out of a fall: ' + JSON.stringify(v)); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
   });
 
   await t('2.2.0 a picture shown over the results: the back gesture closes it, and the results are still there; Download says that it did something', async () => {

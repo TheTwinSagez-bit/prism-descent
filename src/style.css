@@ -117,11 +117,13 @@ p { margin: 0 0 10px; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
-/* the pause menu: two short buttons share a line; three columns on a phone held sideways, so that it need not be scrolled */
-.nav .pair { display: flex; flex-wrap: wrap; gap: 6px; } .nav .pair .btn { flex: 1 1 0; min-width: max-content; padding-right: 8px; } /* (one line each: where both do not fit beside each other, they stand below each other) */
-@media (max-width: 359px) { .nav .pair .btn { justify-content: center; padding-left: 5px; padding-right: 5px; } }
+/* the pause menu: two short buttons share a line; three or four columns on a phone held sideways, so that it need not be scrolled; wider with larger text */
+.pause-panel { width: min(calc(460px * max(1, var(--fs))), 100%); } .pause-panel .nav .btn { padding-right: 5px; }
+.nav .pair { display: flex; flex-wrap: wrap; gap: 6px; } .nav .pair .btn { flex: 1 1 0; min-width: max-content; } /* (one line each: where both do not fit beside each other, they stand below each other) */
+@media (max-width: 359px) { .nav .pair .btn { justify-content: center; padding-left: 5px; } }
 @media (max-height: 820px) and (min-width: 600px) { .nav .pair { display: contents; } }
-@media (max-height: 460px) and (min-width: 480px) { .pause-panel { width: min(640px, 100%); } .pause-panel .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(116px * var(--fs) + 26px)), 1fr)); } .nav .pair { display: contents; } }
+@media (max-height: 460px) and (min-width: 480px) { .pause-panel { width: min(640px, 100%); } .pause-panel .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(106px * var(--fs) + 26px)), 1fr)); } .nav .pair { display: contents; } .nav .btn.across { grid-column: span 2; } }
+.nav .btn.across { text-align: left; } /* (large text: on two lines, but not centred among buttons that begin at the left) */
 /* desktop menu: information column beside the menu */
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; }
 .menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }

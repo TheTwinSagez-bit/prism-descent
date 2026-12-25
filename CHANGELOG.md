@@ -9,7 +9,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 - **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded.
 - The picture is drawn at the full resolution of the screen (1170 × 1953 px on an iPhone 390 px wide, instead of 351 to 975 px across, as the quality setting has it), up to 3.2 million pixels, and looks the same otherwise.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
-- The camera can go right above the sphere and round to look back up the course. It never goes under the track nor into a block, a pillar or a ramp, and a tunnel's roof and walls turn see-through while they stand between the camera and the sphere.
+- The camera can go right above the sphere and round to look back up the course. It does not come to rest under the track nor in a block, a pillar or a ramp, and a tunnel's roof and walls turn see-through while they stand between the camera and the sphere.
 
 ### Changed: Screenshot and Share results on a phone
 - **Share results** opens the phone's own sheet with the results card and its text, to send to a friend or to keep. Until now it put a file into the downloads folder and the text on the clipboard.
@@ -17,11 +17,13 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 - Computers download the picture as before, also those with a touchscreen, whose sheet may have no place to save a file.
 
 ### Changed: the pause menu fits on a phone held sideways
-- Its buttons stand in three columns there, so that nothing has to be scrolled; before, 178 px had to be on the smallest iPhones, and about 200 px on every phone with the largest text. Upright, Screenshot and Photo mode share a line, so the menu is as short as it was.
+- Its buttons stand in three or four columns there: with normal text nothing has to be scrolled any more on phones at least 568 px wide (178 px on the smallest iPhones before; Practice, which has more buttons, still 28 px there), and with the largest text only on the smallest phones (up to 83 px instead of 254).
+- Upright, Settings and Customise share a line, and so do Screenshot and Photo mode: the menu is a line shorter than it was, with a button more. Phones up to 360 px wide with the largest text have no room for two on a line; there it is a line longer.
+- "Restart from checkpoint" (Practice) stands on one line on a phone held sideways.
 
 ### Fixed: what the review of 2.1.11 left
 - When the first of several notices ended, the next one could jump from below the heading to the top of the screen while it was being read (Account, Records on this device and other screens whose heading stands low). It moves up by the room of the one that ended, and no more.
-- After a notice on another screen, a pop-up in the next run ("Perfect landing") could stand up to 130 px too low for a second.
+- After a notice on another screen, a pop-up in the next run ("Perfect landing") could stand too low for a second.
 - A notice stays clear of the heading while the text size is being changed under it.
 - "Update to version …" on a computer, when another window of the game had saved in the meantime: the keyboard focus went to Play behind the question, so that Enter started a run. It is on Cancel, and stays on the button while the new version loads.
 

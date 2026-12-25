@@ -885,8 +885,20 @@ One reviewer, on the first candidate (`e2b1e39`, not published). No P0 or P1. Al
 | P4 | The sparks of a landing died when photo mode opened | they stay as the pause left them |
 | P4 | Looking back, the course ended in mid-air about 30 m behind the sphere | goes on as far as it can be seen |
 | P4 | Download under a shown picture gave no answer | the line above the picture says what happened |
-| P4 | The pause menu had to be scrolled on some small phones because of the new button | no more scrolling than before at normal text size, upright; none held sideways |
+| P4 | The pause menu had to be scrolled on some small phones because of the new button | at normal text size no scrolling upright from 320x568 on, nor held sideways from 568x320 on (Practice: below) |
 | P4 | Themes with changing colours went on drawing while the camera rested | at rest |
 | P4 (older) | The walls of a tunnel flickered where they meet the sides of the floor, seen from outside | no longer in one plane |
 
-By design: blocks, pillars and raised lanes between the camera and the sphere are not see-through (about 1 in 200 places around it); the player goes round them. The pause menu still has to be scrolled at 320x480 (18 px, as in 2.1.11) and with 150 % text: upright on phones up to 375 px wide by 98 to 186 px, which is a button more than in 2.1.11 (41 to 129 px), held sideways by 13 to 83 px (2.1.11: 184 to 254 px).
+By design: blocks, pillars and raised lanes between the camera and the sphere are not see-through (about 1 in 200 places around it); the player goes round them.
+
+**Second look** (2026-12-25, the same reviewer, at the finished candidate `54aca0a`): ten of the eleven confirmed gone, the eleventh (the flicker) by its geometry, not by eye; nothing at P0 to P3. The fixes themselves had left four P4 and a gap in the tests, closed before the release as well; each test fails when its fault is put back:
+
+| Severity | What was wrong | Now |
+|---|---|---|
+| P4 | Custom graphics with the least scenery and a far view: the towers behind the sphere took the places of those ahead, which vanished as photo mode opened (20 to 7) | those of the run come first, the others are drawn as well |
+| P4 | Looking back, the towers behind the sphere were pale shapes without edges: their fade-in stood still with the pause | there at full strength |
+| P4 | Paused deep in a fall, the camera jumped out from under the track in one frame (1.9 m at 6 m below it, up to 19 m) | it glides out, as it does everything else |
+| P4 | With 150 % text the pause menu was a line longer than in 2.1.11 on phones up to 390 px wide and at 480x320; "Restart from checkpoint" stood on two lines on phones held sideways | shorter than in 2.1.11 but on phones up to 360 px wide; one line |
+| Tests | With the way out of blocks and pillars switched off, the test of the camera still passed: none of its places needed it | twelve places that do |
+
+The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 px (2.1.11: 178) and in Practice with checkpoints, which has up to three buttons more, at 320x480 by 68 (118), 480x320 by 128 (278) and 568x320 by 28 px (278). With 150 % text: upright on phones up to 360 px wide by 26 to 186 px, a line more than in 2.1.11 (0 to 129 px), at 375x553 by 56 px as before; held sideways up to 640 px wide by 43 to 83 px (214 to 254); Practice upright up to 336 px (279), sideways up to 197 px (368).
