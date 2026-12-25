@@ -100,7 +100,7 @@ const Main = {
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
       else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
-       else if (Main.state === 'over' && UI.current !== 'results') { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results goes back to them (pass CP a-F1); guarded again only while the run is still over (pass CQ a-P4)
+      else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
@@ -769,7 +769,7 @@ const Main = {
     Main.frameN++;
     Input.pollPad(dt);
     const t = Main.theme;
-    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && UI.current === 'pause')) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X); the studio opened from it keeps cycling (pass Y)
+    if (t && t.rainbow && t.rainbow.keys.length && Main.time - (Main.rainbowAt || 0) >= Math.max(0.05, dt * 2.5) && !(Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo'))) { Main.rainbowAt = Main.time; Main.refreshColors(); } // every 50 ms at 60 fps and above, every third frame below that as before (passes CU a-P4-4, CV a-F6) // the pause screen freezes the frame (pass X), and photo mode with it; the studio opened from it keeps cycling (pass Y)
     const S = Save.data.settings;
     const run = Main.run;
     let st, view = { dt, time: Main.time, snap: Main._snap, dead: false, showDead: false };
@@ -868,7 +868,7 @@ const Main = {
         // shown (pass CB a-P3-1). Course generation does not depend on how far ahead it runs (replay goldens)
         Track.ensure(st.s + Math.max(Main.gfx.dist, Render.viewDist(st.vs)) + 40 + Render.midAhead());
         // keep the track behind checkpoints (practice) and behind the recovery point (non-lethal / invincible runs)
-        let keep = st.s - 30;
+        let keep = st.s - Render.BEHIND; // (photo mode looks back: with 30 m the course ended in mid-air close behind the sphere, review of 2.2.0, 7)
         if (run.checkpoints) keep = Math.min(keep, run.cps[run.cps.length - 1].s - 20);
         // (and of every run that can be revived: the revive goes back to the last safe spot as the verifier's replay does, pass 2.1)
         if (!run.lethal || run.invincible || run.reviveMax || (Main.debug && Main.dbg.invincible)) keep = Math.min(keep, st.lastSafe.s - 2 * ROW);
@@ -884,7 +884,7 @@ const Main = {
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
         if (Main.state === 'paused') {
           view.dt = 0;
-          if (UI.current !== 'pause') { view.fxDt = dt; Main._camAway = true; } // Customise / Settings: the camera may move
+          if (UI.current !== 'pause') { view[UI.current === 'photo' ? 'camDt' : 'fxDt'] = dt; Main._camAway = true; } // Customise / Settings: the camera may move (photo mode: only the camera; the sparks of a landing stay as they are)
           else if (Main._camAway) { Render.restoreCam(st); Main._camAway = false; Render.dirty = true; } // back on the pause screen: the paused picture again (pass AJ)
         }
       }

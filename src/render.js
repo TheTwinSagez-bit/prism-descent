@@ -31,7 +31,7 @@ const GFX_PRESETS = {
 const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
-  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, left: 1 },
+  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, y: 0, p: 0.3, d: 7, up: 0, look: [0, 0, 0], left: 1 }, BEHIND: 320, // BEHIND: m of course kept behind the sphere, for photo mode's look back: as far as it can be seen (Custom graphics)
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   px: { value: 1 }, // what is measured in pixels (stars, sparks, dust, the glow's width) is this much larger: more than 1 only in a sharp picture (screenshot)
   stats: { calls: 0, tris: 0, objects: 0 },
@@ -399,7 +399,7 @@ const Render = {
       const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = Render._midFreshNow ? now - 1 : now; p.lastF = Render._fn;
       // the studio's orbiting camera also looks back past the drawn range: there towers fade out before they leave it
       // behind the sphere (pass CF a-F2); the chase camera never sees that far back
-      const back = Render.camMode === 'showcase' ? clamp((p.s - sFrom) / 40, 0, 1) : 1;
+      const back = Render.camMode !== 'follow' ? clamp((p.s - sFrom) / 40, 0, 1) : 1; // (photo mode looks back as well)
       Render._attr(M, 'iData', nm, p.w, p.h, p.d, Math.min(clamp((sTo - p.s) / fadeL, 0, 1), clamp((now - p.t0) / 0.5, 0, 1), back)); nm++;
     }
     return nm;
@@ -500,7 +500,8 @@ const Render = {
           if (nwl > MAXW - 2) break;
           const base = tb[3] - PHYS.THICK, ht = tb[2] - base;
           for (let sd = -1; sd <= 1; sd += 2) {
-            Render._box(T.walls, nwl, sm, sd < 0 ? tb[0] - WT / 2 : tb[1] + WT / 2, base + ht / 2, WT, ht, ROW + ext + 0.02);
+            // (2 cm further out than the side of the floor under it: two faces in one plane flicker, seen from outside)
+            Render._box(T.walls, nwl, sm, sd < 0 ? tb[0] - WT / 2 - 0.01 : tb[1] + WT / 2 + 0.01, base + ht / 2, WT + 0.02, ht, ROW + ext + 0.02);
             Render._attr(T.walls, 'iData', nwl, WT, ht, ROW + ext, sd);
             Render._attr(T.walls, 'iData2', nwl, 0, r.tm || 0, 0, fade); nwl++;
           }
@@ -1332,12 +1333,11 @@ const Render = {
       const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
       const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
       // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
-      // (photo mode: whenever the camera is above it, wherever it stands around the sphere)
-      const ph = Render.camMode === 'photo' ? Render.photo : null, fT = cb < Infinity && st.alive && st.h + PHYS.R + (ph ? Math.sin(ph.pitch) * ph.dist : Render.camUp) > cb - 0.15 ? 0.92 : 0;
-      if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
+      // (photo mode's camera stands anywhere: _photoCam)
+      const ph = Render.camMode === 'photo', fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
+      if (view.snap) { Render.camUp = upT; if (!ph) Render.fadeA = fT; }
       Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
-      Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-(ph && view.fxDt != null ? view.fxDt : dt) * 8)); // (over a paused run only the clock of the effects goes on)
-      Render.fadeS0 = st.s - (ph ? 21 : 11); Render.fadeS1 = st.s + (ph ? 21 : 1.5); if (ph) ph.fade = Math.abs(fT - Render.fadeA);
+      if (!ph) { Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8)); Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5; }
       if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
     }
     // touch steering: partial sideways follow, eased; under a roof the camera stays inside the sphere's tube (pass BI)
@@ -1388,7 +1388,7 @@ const Render = {
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
     Render._ball = view.hideBall ? null : st; // a shattered, hidden sphere hides no decorations; a falling one still does (passes BC, BD)
-    Render.updateTrack(st.s - (Render.camMode === 'photo' ? 60 : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
+    Render.updateTrack(st.s - (Render.camMode === 'photo' ? Math.min(Render.BEHIND, Render.drawDist) : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
     const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
@@ -1442,23 +1442,85 @@ const Render = {
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
-  // photo mode begins where the camera of the paused picture is, so it only turns to the sphere (and is not in the roof of a tunnel)
+  // ---- photo mode's camera: around the sphere, as far round (yaw, from straight behind), up (pitch) and away (dist) as the
+  // player has moved it. Round is around the vertical, and up is above the horizon: measured from the track, which slopes, the
+  // way up led past the vertical above the sphere, where the picture turns upside down (review of 2.2.0, 1)
+  // It begins where the camera of the paused picture is, so it only turns to the sphere (and is not in the roof of a tunnel)
   photoStart(st) {
-    const C = Render.camPos, B = new Float64Array(9), O = Track.world(st.s, st.x, st.h + PHYS.R, [0, 0, 0], B), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], on = (k) => d[0] * B[k] + d[1] * B[k + 1] + d[2] * B[k + 2], n = Math.hypot(...d) || 1;
-    return Object.assign(Render.photo, { yaw: clamp(Math.atan2(on(3), -on(0)), -2.5, 2.5), pitch: clamp(Math.asin(clamp(on(6) / n, -1, 1)), 0.04, 1.45), dist: clamp(n, 2.4, 20), left: 1 });
+    const C = Render.camPos, L = Render.camLook, O = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], n = Math.hypot(...d) || 1;
+    const B = Render._b, m = Math.hypot(B[0], B[2]) || 1, F = B[0] / m, G = B[2] / m, y = clamp(Math.atan2(d[2] * F - d[0] * G, -d[0] * F - d[2] * G), -2.5, 2.5);
+    const p = clamp(Math.asin(clamp(d[1] / n, -1, 1)), Render.photoLow(y), 1.45), k = clamp(n, 2.4, 20);
+    return Object.assign(Render.photo, { yaw: y, pitch: p, dist: k, y, p, d: k, up: 0, look: [L[0] - O[0], L[1] - O[1], L[2] - O[2]], left: 1 }); // y, p, d, up, look: where it is on its way there
+  },
+  // the direction from the sphere to the camera
+  _photoDir(yaw, pitch, out) {
+    const B = Render._b, m = Math.hypot(B[0], B[2]) || 1, F = B[0] / m, G = B[2] / m, c = Math.cos(pitch), a = -Math.cos(yaw) * c, b = Math.sin(yaw) * c;
+    out[0] = a * F - b * G; out[1] = Math.sin(pitch); out[2] = a * G + b * F; return out;
+  },
+  // the lowest pitch there: 0.04 rad above the track, which rises behind the sphere and falls away in front of it
+  photoLow(yaw) {
+    const B = Render._b, h = Render._photoDir(yaw, 0, Render._pl || (Render._pl = [0, 0, 0])), a = h[0] * B[6] + h[2] * B[8];
+    return Math.asin(0.04 / Math.hypot(a, B[7])) - Math.atan2(a, B[7]);
+  },
+  _photoCam(st, view, bx, by, bz) {
+    const P = Render.photo, C = Render.camPos, L = Render.camLook, B = Render._b, t = view.trackT != null ? view.trackT : st.t, S = st.s, X = st.x, H = st.h + PHYS.R;
+    const dt = view.camDt != null ? view.camDt : view.dt, k = view.snap ? 1 : 1 - Math.exp(-dt * 11);
+    // the angles and the distance are eased, not the place: it cuts no corner, and goes along with a sphere that moves
+    P.y += (P.yaw - P.y) * k; P.p += (P.pitch - P.p) * k;
+    const D = Render._photoDir(P.y, Math.max(P.p, Render.photoLow(P.y)), P.dir || (P.dir = [0, 0, 0])), q = P.at || (P.at = [0, 0, 0]), Q = P.on || (P.on = new Float64Array(9)); let s, x, h, up;
+    // the place that far out: over which point of the track, and how high (never under it, as it may bend upwards: half a metre above)
+    const over = (d) => {
+      s = S + (D[0] * B[0] + D[1] * B[1] + D[2] * B[2]) * d; x = X + (D[0] * B[3] + D[1] * B[4] + D[2] * B[5]) * d;
+      for (let i = 0; i < 6; i++) { Track.world(s, x, 0, q, Q); const dx = bx + D[0] * d - q[0], dy = by + D[1] * d - q[1], dz = bz + D[2] * d - q[2]; h = dx * Q[6] + dy * Q[7] + dz * Q[8]; s += dx * Q[0] + dy * Q[1] + dz * Q[2]; x += dx * Q[3] + dy * Q[4] + dz * Q[5]; }
+      up = Math.max(0, 0.5 - h); h += up;
+    };
+    // where it would be in a block or a pillar, it stays in front of it; in a platform or a ramp, it goes up over it
+    over(P.dist); const top = h + Render._photoLift(s, x, h, t); let far = 1;
+    if (Render._photoIn(s, x, top, t)) for (let f = 0.96; f > 0.2; f -= 0.04) if (!Render._photoIn(S + (s - S) * f, X + (x - X) * f, H + (top - H) * f, t)) { far = f; break; }
+    P.d += (P.dist * far - P.d) * k; over(P.d); const lift = Render._photoLift(s, x, h, t); P.up += (lift - P.up) * k; up += P.up; h += P.up;
+    for (let i = 0; i < 3; i++) C[i] = (i ? i > 1 ? bz : by : bx) + D[i] * P.d + Q[6 + i] * up;
+    const l = view.snap ? 0 : Math.exp(-dt * 9), K = P.look; for (let i = 0; i < 3; i++) { K[i] *= l; L[i] = (i ? i > 1 ? bz : by : bx) + K[i]; }
+    // a tunnel turns see-through while its roof or a wall is between the camera and the sphere
+    const hid = Render._photoHid(S, X, H, s, x, h) ? 0.92 : 0; Render.fadeA += (hid - Render.fadeA) * (view.snap ? 1 : 1 - Math.exp(-dt * 8)); Render.fadeS0 = S - 21; Render.fadeS1 = S + 21;
+    // what is left of the way there: at rest nothing is drawn (Main.update)
+    P.left = (Math.abs(P.yaw - P.y) + Math.abs(P.pitch - P.p)) * P.dist + Math.abs(P.dist * far - P.d) + Math.abs(lift - P.up) + Math.hypot(...K) + Math.abs(hid - Render.fadeA);
+  },
+  // is that place (distance, sideways, height) in a block or a pillar, or within half a metre of one?
+  _photoIn(s, x, h, t) {
+    const q = { s, x, h: h - PHYS.R, t }, i = Math.floor(s / ROW);
+    for (let j = i - Track.obsK; j <= i + Track.obsK; j++) { const w = Track.row(j); if (w) for (const o of w.obs) if (!o.broken && Physics._obsDist(o, w.s0 + o.so, q) < 0) return true; }
+    return false;
+  },
+  // how much higher it has to be there to be out of a platform or a ramp (tunnels: see _photoHid)
+  _photoLift(s, x, h, t) {
+    const r = Track.rowAt(s); let up = 0; if (!r) return 0;
+    for (const tl of r.tiles) {
+      if (tl.roof) continue;
+      const off = tl.mv ? Track.tileX(tl, t) : 0, top = tl.h0 + (tl.h1 - tl.h0) * (s - r.s0) / ROW - (tl.fall || 0);
+      if (x > tl.x0 + off - 0.3 && x < tl.x1 + off + 0.3 && h < top + 0.3 && h > top - (tl.th || PHYS.THICK) - 0.3) up = Math.max(up, top + 0.5 - h);
+    }
+    return up;
+  },
+  // does the straight way from the sphere (S, X, H) to the camera (s, x, h) go through a tunnel's roof or wall, or end in it (or
+  // within 15 cm of it)? Row by row: from f to g of the way it is over the row i
+  _photoHid(S, X, H, s, x, h) {
+    const cut = (a, b, v) => (a - v) * (b - v) < 0 ? (v - a) / (b - a) : -1, on = (v) => Math.abs(s - S) > 1e-6 ? clamp((v - S) / (s - S), 0, 1) : v > S ? 1 : 0;
+    for (let i = Math.floor(Math.min(S, s) / ROW); i <= Math.floor(Math.max(S, s) / ROW); i++) {
+      const r = Track.row(i); if (!r || !r.tubes) continue; const u = on(i * ROW), v = on((i + 1) * ROW), f = Math.min(u, v), g = Math.max(u, v), last = i === Math.floor(s / ROW);
+      const x0 = X + (x - X) * f, x1 = X + (x - X) * g, h0 = H + (h - H) * f, h1 = H + (h - H) * g;
+      for (const tb of r.tubes) for (const w of [tb[0] + 0.15, tb[0] - TUN.WT - 0.15, tb[1] - 0.15, tb[1] + TUN.WT + 0.15]) { const c = cut(x0, x1, w), y = h0 + (h1 - h0) * c; if (c >= 0 && y > tb[3] - PHYS.THICK && y < tb[2]) return true; }
+      for (const tl of r.tiles) if (tl.roof) {
+        const top = (tl.h0 + tl.h1) / 2 + 0.15, low = top - (tl.th || PHYS.THICK) - 0.3; if (last && x > tl.x0 - 0.15 && x < tl.x1 + 0.15 && h > low && h < top) return true;
+        for (const e of [low, top]) { const c = cut(h0, h1, e), y = x0 + (x1 - x0) * c; if (c >= 0 && y > tl.x0 && y < tl.x1) return true; }
+      }
+    }
+    return false;
   },
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
-    if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
-      const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
-      tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
-      // (never under the track, which may bend upwards away from the sphere: half a metre above the place it is over)
-      const q = P.at || (P.at = [0, 0, 0]), Q = P.on || (P.on = new Float64Array(9)); let sc = st.s - c, xc = st.x + s, h = 0;
-      for (let k = 0; k < 4; k++) { Track.world(sc, xc, 0, q, Q); const dx = tx - q[0], dy = ty - q[1], dz = tz - q[2]; h = dx * Q[6] + dy * Q[7] + dz * Q[8]; sc += dx * Q[0] + dy * Q[1] + dz * Q[2]; xc += dx * Q[3] + dy * Q[4] + dz * Q[5]; }
-      if (h < 0.5) { tx += Q[6] * (0.5 - h); ty += Q[7] * (0.5 - h); tz += Q[8] * (0.5 - h); }
-      P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]) + (P.fade || 0); // what is left of the way there: at rest nothing is drawn (Main.frame)
-    } else if (Render.camMode === 'showcase') {
+    if (Render.camMode === 'photo') { Render._photoCam(st, view, bx, by, bz); return; }
+    if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;
       const rx = Render._b[3], rz = Render._b[5];
