@@ -861,6 +861,8 @@ Three reviewers, each checked by a second one, and a fourth for the last changes
 |---|---|---|
 | P4 (new) | The rule "no safe spot on a rising ramp" also leaves out the gentle return slopes after cliffs, stairs, islands and large jumps, so a catch there goes back further | Mean +0.5 to +1.1 m on the autopilot's line, +0.6 to +2.0 m over 7,235 crashes of a careless driver; worst in Zen at 10 u/s: 29.8 m instead of 5.9 m. Every such spot can be ridden |
 | P4 (new) | Play screen at 160 % HUD on small phones: the wallet goes under the score although the distance and time line stays cut | 20 of 111 states in which it moved |
+| P4 (also in 2.1.6) | The captions in the tiles of the results, Statistics and the online account, the names of themes and the warnings keep their size (11 to 14 px) when the text size is raised | numbers and all other text grow |
+| P4 (also in 2.1.7) | A long display name is cut with "…" beside the Account button on phones 360 to 390 px wide | from 17 letters at 360 px, 18 at 375, 20 (the longest allowed) at 390; not at 320, 402 or 430. The whole name stands on the Account screen |
 | P4 (new) | Rainbow accent in high contrast: Play, headings and the score turn white and back twice in each colour cycle | the accent's contrast crosses the limit; 17 % of the cycle is white |
 | P4 (new) | Results: Restart is below the first screen in extreme cases | 26 of 3,740: scores of 13 characters, or a window under 320 px wide |
 | P4 (also in 2.1.6) | Results tiles: a value with a space ("54,321 m") can still wrap before its unit at large text | the number itself stays whole |
