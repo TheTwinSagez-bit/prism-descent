@@ -484,7 +484,7 @@ const UI = {
   },
   _hudFit(H, hs, box, gap, hit) {
     const app = $('#app'), hud = UI.hudEl;
-    hud.classList.remove('stack', 'stack-t', 'wlow'); hud.style.removeProperty('--wtop'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--subfit'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
+    hud.classList.remove('stack', 'stack-t', 'wlow', 'pbwrap'); hud.style.removeProperty('--wtop'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--subfit'); hud.style.removeProperty('--pbfit'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
     if (H.left.textContent && L.right > S.left - gap) { hud.classList.add('stack'); L = box(H.lbox); }
@@ -498,17 +498,21 @@ const UI = {
       const lo = L.width ? L.right + gap : R0.left + Math.max(gap, parseFloat(getComputedStyle(H.lbox.parentNode).paddingLeft) || 0), hi = R.width ? R.left - gap : R0.right - gap;
       let avail = Math.max(60, R0.width - 2 * side);
       hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox);
-      if (S.width > avail && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
+      // (also where a line of text needs the room: "Practice — not recorded" stood on three lines beside free space, 2.1.11)
+      if ((S.width > avail || [H.sub, H.pb].some((e) => e.scrollWidth > e.clientWidth)) && hi - lo > avail) { avail = hi - lo; hud.style.setProperty('--scx', Math.round((lo + hi) / 2 - R0.left) + 'px'); hud.style.setProperty('--modew', Math.floor(avail / hs) + 'px'); S = box(H.sbox); }
       let fit = 1;
       if (S.width > avail) { fit = Math.max(0.45, 1 - (S.width - avail) / box(H.score).width); hud.style.setProperty('--scfit', String(fit.toFixed(3))); S = box(H.sbox); }
-      // (and the distance / time line whole: it is capped to the room, so the block "fitted" with the line cut short, review 2.1.6-A3)
-      return fit >= 0.8 && S.width <= avail + 0.5 && (!L.width || S.left >= L.right + gap - 0.5) && (!R.width || S.right <= R.left - gap + 0.5) && H.sub.scrollWidth <= H.sub.clientWidth;
+      // (and the distance / time line whole: it is capped to the room, so the block "fitted" with the line cut short, review 2.1.6-A3;
+      // the line below it at 80 % of its size at least, or the wallet makes room for it, too: 2.1.11)
+      return fit >= 0.8 && S.width <= avail + 0.5 && (!L.width || S.left >= L.right + gap - 0.5) && (!R.width || S.right <= R.left - gap + 0.5) && H.sub.scrollWidth <= H.sub.clientWidth && H.pb.scrollWidth * 0.8 <= H.pb.clientWidth;
     };
     // where the score does not fit beside the wallet (a small phone at a large HUD scale, a long score), the wallet goes
     // under the score block, still at the left edge, and the score has the row to itself as before 2.1.4 (pass 2.1.4-A1/B1)
     if (!fitScore() && H.wallet.textContent) { hud.classList.add('wlow'); fitScore(); }
-    // a distance / time line (or best) that is wider than the row even so gets smaller, it is not cut short (2.1.11)
-    { const cut = Math.min(...[H.sub, H.pb].map((e) => (e.scrollWidth > e.clientWidth ? e.clientWidth / e.scrollWidth : 1))); if (cut < 1) { hud.style.setProperty('--subfit', Math.max(0.6, cut * 0.99).toFixed(3)); S = box(H.sbox); } }
+    // a distance / time line that is wider than the row even so gets smaller, it is not cut short. The line below it (best,
+    // mode name, "Practice — not recorded") by itself: a little smaller, or on two lines where that is not enough (2.1.11)
+    { const room = (e) => (e.scrollWidth > e.clientWidth ? (e.clientWidth / e.scrollWidth) * 0.99 : 1), put = (e, name) => { const k = room(e); if (k < 1) hud.style.setProperty(name, Math.max(0.6, k).toFixed(3)); return k < 1; };
+      const a = put(H.sub, '--subfit'); if (room(H.pb) < 0.8) hud.classList.add('pbwrap'); if (put(H.pb, '--pbfit') || a || hud.classList.contains('pbwrap')) S = box(H.sbox); }
     // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
     // than being cut (pass BP4); the mode name after it stays one line, cut short
     hud.classList.remove('gwrap');

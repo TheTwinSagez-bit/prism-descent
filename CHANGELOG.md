@@ -13,7 +13,7 @@ Online leaderboards fits on one phone screen, and what was left on the list of t
 ### Fixed: text size and names
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
 - A value and its unit stay on one line in every tile. "54,321 m" was broken before the "m" at a large text size.
-- **Play screen with a large display scale (up to 160 %) on a small phone:** the line with distance and time gets a little smaller instead of being cut short ("12,345 m · 12:3…").
+- **Play screen with a large display scale (up to 160 %) on a small phone:** no line under the score is cut short any more ("12,345 m · 12:3…", "Practice — not rec…", "Best 12,345,…"). Where the wallet has moved below the score, the lines use the whole row up to the pause button; one that still does not fit gets a little smaller, and a long text goes onto a second line.
 - A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes.
 
 ### Fixed: notices and colours

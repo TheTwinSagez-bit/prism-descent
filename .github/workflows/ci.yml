@@ -20,16 +20,16 @@ jobs:
           git diff --exit-code -- index.html dist/PrismDescent.html sw.js server/supabase/functions/_shared/game.mjs server/supabase/functions/_shared/handler.mjs
       - name: Logic tests (Node)
         run: node tests/unit.js && node tests/reach.js 12 4000 && node tests/tunnels.js 2 1400 && node tests/stress.js && node tests/touchsim.js && node tests/fingers.js && node tests/replay.js && node tests/score.js && node tests/verify.js && node tests/online.js && node tests/onlineclient.js && node tests/onlinerace.js && node tests/supabase.js && bash tests/supabase-sql.sh
-  # the browser suite in four parts (the single job reached 55 of its 60 minutes on 42c5ae4): the long rendered
-  # simulations and pixel measurements, and everything else in three blocks (as one job it took 44 minutes, the longest
-  # of all jobs by far, 2.1.9)
+  # the browser suite in five parts (the single job reached 55 of its 60 minutes on 42c5ae4): the long rendered
+  # simulations and pixel measurements in two halves (18 minutes as one, 2.1.10), and everything else in three blocks
+  # (as one job it took 44 minutes, 2.1.9)
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [heavy, rest1, rest2, rest3]
+        shard: [heavy1, heavy2, rest1, rest2, rest3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

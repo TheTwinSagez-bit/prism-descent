@@ -255,6 +255,12 @@ function audit(o) {
 
 (async () => {
   const browser = await chromium.launch();
+  // Boxes are measured here, not the 3D picture behind them. Without a graphics card drawing it took most of the time (one
+  // screen of 1920 x 1080 had 6.5 of the 24 minutes of the CI job), so it is drawn twice a second, and every time for SHOTS.
+  // Everything else of a frame (simulation, camera, HUD) runs as in the game
+  if (!SHOTS) { const nc = browser.newContext.bind(browser);
+    browser.newContext = async (opt) => { const c = await nc(opt); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Render === 'undefined') return; const draw = Render._render; let at = -1e9;
+      Render._render = () => { const now = performance.now(); if (now - at >= 500) { at = now; draw(); } }; })); return c; }; }
   if (FONT) { // every page of this run renders in FONT (set on :root before the game's own scripts run)
     const nc = browser.newContext.bind(browser);
     browser.newContext = async (opt) => { const c = await nc(opt); await c.addInitScript((font) => {

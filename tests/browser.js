@@ -15,14 +15,16 @@ const log = (line) => { results.push(line); console.log(line); };
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // local debugging: run only matching tests (and boot)
 // the long rendered simulations and on-screen pixel measurements (minutes each on the CI runner)
 const HEAVY = /mid-ground towers|instant start shows towers|moving platforms: chevrons|warning diamonds on screen|^soak:|^bloom on High/;
+// ... and the half of them that CI runs as a job of its own (one job of all took 18 minutes there, 2.1.10)
+const HEAVY2 = /instant start shows towers|moving platforms: chevrons|^mid-ground towers \(Ultra|^mid-ground towers: same|^soak:/;
 // CI runs the suite as parallel jobs (v1.15.1's single job reached 55 of its 60 minutes): SHARD=heavy runs the tests
-// above, SHARD=rest the others; unset runs everything. "rest" alone took 44 minutes there (2.1.9), so it is divided into
+// above (heavy1 and heavy2: its halves), SHARD=rest the others; unset runs everything. "rest" alone took 44 minutes there (2.1.9), so it is divided into
 // three blocks of about equal time, in the order of this file: SHARD=rest1, rest2, rest3; block(n) below begins the next one.
 // Boot, the tutorial (it leaves the save as the later tests expect it) and the final error check run in every one of them
 const SHARD = process.env.SHARD || '';
-if (SHARD && !/^(heavy|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, rest, rest1, rest2 or rest3'); process.exit(2); }
+if (SHARD && !/^(heavy[12]?|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, heavy1, heavy2, rest, rest1, rest2 or rest3'); process.exit(2); }
 let blockNow = 1; const block = (n) => { blockNow = n; };
-const inShard = (name) => SHARD === 'heavy' ? HEAVY.test(name) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
+const inShard = (name) => /^heavy/.test(SHARD) ? HEAVY.test(name) && (SHARD === 'heavy' || (SHARD === 'heavy2') === HEAVY2.test(name)) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
 let settle = async () => {}; // (set once the suite's first page is there)
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
@@ -4053,17 +4055,26 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   await t('2.1.7 HUD on a small phone at a large HUD scale: the distance and time line is never cut (2.1.11: also with the wallet under the score, where the line gets smaller)', async () => {
-    const vp = page.viewportSize(), hs0 = await ev(() => Save.data.settings.access.hudScale), r = [];
+    const vp = page.viewportSize(), hs0 = await ev(() => Save.data.settings.access.hudScale), r = [], t2 = [], rec0 = await ev(() => { const r = JSON.stringify(Save.data.records); Save.data.records = {}; return r; });
     try { for (const size of [[320, 568], [280, 600]]) { await resizeTo(...size);
+      // the line below it, whatever it says: by itself a little smaller, or on two lines; the line above it does not pay for it
+      t2.push(...await ev(() => { Main.autoPause = () => {}; const out = [];
+        for (const hs of [1, 1.3, 1.6]) { Save.data.settings.access.hudScale = hs; Main.applySettings();
+          for (const w of [0, 4321]) { let plain = 0; for (const [mode, best, dbg] of [['classic', 0], ['classic', 9999], ['classic', 1234567], ['classic', 12345678], ['nojump', 0], ['rooftop', 0], ['practice', 0], ['classic', 0, 1]]) {
+            Save.data.wallet.shards = w; Main.startRun(mode, { instant: true }); const run = Main.run; run.debugUsed = !!dbg; if (best) Save.data.records[run.key] = { best }; else delete Save.data.records[run.key]; UI.updateHud(run, 60);
+            const sub = document.querySelector('.hud-score .sub'), pb = document.querySelector('.hud-score .pb'), px = (e) => parseFloat(getComputedStyle(e).fontSize) * hs, lines = Math.round(pb.getBoundingClientRect().height / (px(pb) * 1.2)); plain = plain || px(sub);
+            out.push({ at: [innerWidth, hs, w, pb.textContent], cut: pb.scrollWidth > pb.clientWidth || sub.scrollWidth > sub.clientWidth, sub: +(px(sub) / plain).toFixed(3), pb: +px(pb).toFixed(1), lines }); Main.quitToMenu(); } } }
+        Save.data.records = {}; return out; }));
       r.push(...await ev(() => { Main.autoPause = () => {}; const out = [];
         for (const hs of [1, 1.3, 1.6]) { Save.data.settings.access.hudScale = hs; Main.applySettings();
           for (const w of [0, 4321, 99999, 12345678]) for (const [dist, time, bonus] of [[0, 0, 0], [523, 17.4, 900], [4321, 97.3, 40000], [12345, 754.2, 900000]]) {
             Save.data.wallet.shards = w; Main.startRun('classic', { instant: true }); const run = Main.run; run.dist = dist; run.time = time; run.bonus = bonus; run.st.t = time; UI.updateHud(run, 60);
             const sub = document.querySelector('.hud-score .sub'), low = document.querySelector('#hud').classList.contains('wlow'), pb = document.querySelector('.hud-score .pb'); out.push([hs, w, dist, sub.scrollWidth > sub.clientWidth || pb.scrollWidth > pb.clientWidth, low, parseFloat(getComputedStyle(sub).fontSize) * hs]); Main.quitToMenu(); } }
         return out; })); }
+      ok(t2.length === 96 && t2.some((x) => x.lines > 1) && t2.some((x) => x.lines === 1), 'texts on one and on two lines were seen: ' + t2.length); const bad2 = t2.filter((x) => x.cut || x.sub !== 1 || x.lines > 2 || x.pb < 10); ok(!bad2.length, 'the line below the distance is cut, tiny, on three lines, or makes the distance smaller: ' + JSON.stringify(bad2));
       const bad = r.filter((x) => x[3]); ok(r.length === 96 && r.some((x) => x[4]) && r.some((x) => !x[4]), 'both places of the wallet were seen: ' + r.filter((x) => x[4]).length + ' of ' + r.length + ' under the score');
       ok(!bad.length, 'cut (HUD scale, wallet, distance): ' + JSON.stringify(bad)); ok(r.every((x) => x[5] >= 13.5), 'and still as large as at the normal scale: ' + JSON.stringify(r.filter((x) => x[5] < 13.5))); ok(r.some((x) => x[5] < 14 * x[0] - 0.1), 'nothing had to get smaller here: this proves nothing');
-    } finally { await ev((h) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.hudScale = h; Save.data.wallet.shards = 0; Main.applySettings(); }, hs0); await resizeTo(vp.width, vp.height); }
+    } finally { await ev((h) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.hudScale = h; Save.data.wallet.shards = 0; Main.applySettings(); }, hs0); await ev((r) => { Save.data.records = JSON.parse(r); }, rec0); await resizeTo(vp.width, vp.height); }
   });
 
   await t('2.1.7 high contrast on every theme: a notification in the panel, the revive score, the logo word and a switched-on switch are readable; a red button keeps its red edge', async () => {
