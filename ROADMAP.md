@@ -38,6 +38,7 @@
 | 2.1.8 | Room on the phone screens (owner's picture of Online leaderboards) | ✅ released: live since 00:18 UTC, public check 13/13, live check 56/56, both test accounts deleted (RELEASE_HISTORY.md) |
 | 2.1.9 | Room on large phones and with large text (two independent reviews of 2.1.8) | ✅ released: public check 13/13, live check 56/56, both test accounts deleted (RELEASE_HISTORY.md) |
 | 2.1.10 | Fairer revives, and no run lost (review of 2.1.7) | ✅ released: public check 13/13, live check 56/56, both test accounts deleted (RELEASE_HISTORY.md) |
+| 2.1.11 | Small things that stood in the way (the owner's phone, small points from the reviews of 2.1.7) | ✅ released: public check 13 ok, live check 56 passed, the live page equals the tested build byte for byte, the update button tried against the real site with and without a service worker (RELEASE_HISTORY.md) |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ✅ passes CW and CX clean, change review of 1.17.10 clean; see FINAL_REPORT.md |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 

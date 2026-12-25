@@ -9,7 +9,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 - **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded, as Pause › Screenshot does.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
 
-## [2.1.11] — UNRELEASED — Small things that stood in the way
+## [2.1.11] — 2026-12-25 — Small things that stood in the way
 
 The menu offers a newer version of the game, Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
