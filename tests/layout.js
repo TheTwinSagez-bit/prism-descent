@@ -572,6 +572,30 @@ function audit(o) {
         if (x.under && x.room >= 2) probs.push(at + `Back stands under a title that leaves ${x.room} px beside it`); if (x.px < x.text * 0.98) probs.push(at + `the title is ${x.px} px, the text ${x.text.toFixed(1)} px`); if (Math.abs(x.right) > 1) probs.push(at + `Back ends ${x.right} px before the right edge`); } }
     await ctx.close(); if (n !== 160 || !under) probs.push(`${n} of 160 headers measured, ${under} with Back under the title`); return probs;
   });
+  // every text grows with the text size: the same elements at 100 and at 150 %, on every screen. (Up to 2.1.10 the captions in
+  // the tiles of the results, Statistics and the online account, the names of themes and the buttons of the materials and
+  // trails kept their 10 to 14 px: large numbers over tiny words.) Left out: texts that UI.fitLines /
+  // fitWords bring down to their box, and headlines over 40 px, which the width of the window holds back
+  for (const [w, h, touch] of [[402, 874, 1], [1280, 720, 0]]) await extra(`text-grows-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch }), page = await ctx.newPage();
+    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    const r = await page.evaluate(async () => { const probs = [], two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); let n = 0, screens = 0;
+      Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+      Online.st.session = { access: 'x', refresh: 'y', exp: 9e15, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester'; Online.my = { 'u-classic': { score: 12341, rank: 4 }, classic: { score: 9000, rank: 12 } };
+      const row = (rank) => ({ rank, name: rank === 4 ? 'Tester' : 'Player ' + rank, score: 12345 - rank, dist: 2345, time: 71, me: rank === 4 }), rows = Array.from({ length: 10 }, (_, i) => row(i + 1));
+      Online.board = async () => rows; Online.standing = async () => ({ mine: { verified: true, rank: 4, score: 12341 }, would: 0, next: { gap: 1, name: 'Player 3' }, top: rows, near: [] });
+      const size = (v) => { Save.data.settings.access.textSize = v; Main.applySettings(); };
+      const run = (mode) => { Main.startRun(mode, { instant: true }); for (let i = 0; i < 90; i++) Main.update(1 / 60); };
+      const go = { pause: () => { run('practice'); Main.pause(); }, results: () => { run('classic'); Main.endRun('finish'); }, revive: () => { run('classic'); Save.data.wallet.shards = 500; Physics._die(Main.run.st, Main.ev, 'crash'); Main.die(Main.run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60); } };
+      const list = ['menu', 'modes', 'themes', 'achievements', 'stats', 'boards', 'online', 'account', 'howto', 'credits', ...['graphics', 'audio', 'controls', 'access', 'data', 'online'].map((t) => 'settings:' + t), ...['colors', 'sphere', 'trail', 'theme'].map((t) => 'studio:' + t), 'pause', 'revive', 'results'];
+      for (const s of list) { const [name, tab] = s.split(':'); size(1); if (Main.state !== 'menu') Main.quitToMenu(); if (name === 'studio') { Studio.open(); Studio.tab = tab; } if (go[name]) go[name](); else UI.show(name, tab ? { tab } : undefined); await two();
+        document.querySelectorAll('#ui details').forEach((d) => { d.open = true; }); const all = [], tw = document.createTreeWalker(document.querySelector('#ui'), NodeFilter.SHOW_TEXT);
+        while (tw.nextNode()) { const t = tw.currentNode, e = t.parentElement; if (t.data.trim() && e.getClientRects().length && !e.closest('[data-fit]')) all.push([e, parseFloat(getComputedStyle(e).fontSize), t.data.trim().slice(0, 30)]); }
+        size(1.5); await two(); const said = new Set(); if (all.length) screens++;
+        for (const [e, px, text] of all) { n++; const now = e.isConnected ? parseFloat(getComputedStyle(e).fontSize) : NaN, k = e.className || e.tagName; if (px <= 40 && !(now >= px * 1.2) && !said.has(k)) { said.add(k); probs.push(`${s}: "${text}" (${k} in .${e.parentElement.className}) stays at ${now} px, ${px} px at 100 %`); } } }
+      return { probs, n, screens, of: list.length }; });
+    await ctx.close(); if (r.screens !== r.of || r.n < 300) r.probs.push(`only ${r.n} texts on ${r.screens} of ${r.of} screens measured`); return r.probs;
+  });
   // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
   await extra('revive-640x280', async () => {
