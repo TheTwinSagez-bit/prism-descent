@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.1.10] — UNRELEASED — Fairer revives, and no run lost
+## [2.1.10] — 2026-12-25 — Fairer revives, and no run lost
 
 The findings of the regression review of 2.1.7 (nothing above P3) and what turned up while fixing them. The game logic changes (safe spots, a new `SIM_REV`); the courses do not (`COURSE_GEN` stays 1.9). Runs recorded on 2.1.0 to 2.1.9 that still wait on a device are accepted by the server.
 
