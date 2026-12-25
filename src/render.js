@@ -31,7 +31,7 @@ const GFX_PRESETS = {
 const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
-  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0,
+  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
@@ -1386,7 +1386,7 @@ const Render = {
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
     Render._ball = view.hideBall ? null : st; // a shattered, hidden sphere hides no decorations; a falling one still does (passes BC, BD)
-    Render.updateTrack(st.s - 10, st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
+    Render.updateTrack(st.s - (Render.camMode === 'photo' ? 60 : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
     const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
@@ -1443,7 +1443,10 @@ const Render = {
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
-    if (Render.camMode === 'showcase') {
+    if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
+      const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
+      tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
+    } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;
       const rx = Render._b[3], rz = Render._b[5];

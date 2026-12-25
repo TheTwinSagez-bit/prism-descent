@@ -886,8 +886,8 @@ const Main = {
       UI.updateHud(run, Main.fps);
     }
     if (Main.debug) Main.dbgFrame(st);
-    Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
-    Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.still = Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo'); // the frozen pause picture: no motion-blur blend (pass AK)
+    Render.camMode = UI.current === 'photo' ? 'photo' : (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
     Render.streakOK = Main.state === 'playing' && !!Main.run && st === Main.run.st;
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
@@ -910,9 +910,16 @@ const Main = {
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
   takeScreenshot() {
-    const url = Render.screenshot();
+    const url = Render.screenshot(), share = Main.wantShare; Main.wantShare = false;
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
-    const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    const name = `prism-descent-${localDateKey()}-${Date.now() % 100000}.png`;
+    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a folder
+    if (share && Input.isTouch() && navigator.canShare) try {
+      const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const files = [new File([u8], name, { type: 'image/png' })];
+      if (navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (e && e.name !== 'AbortError') UI.toast('The picture could not be shared here.'); }); return; }
+    } catch (e) { /* the download below */ }
+    const ok = downloadDataURL(name, url);
     if (!ok) { UI.toast('Your browser blocked the download'); return; }
     Progress.stat('screenshots');
     UI.toast('Screenshot download requested');

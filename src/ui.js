@@ -108,6 +108,7 @@ const UI = {
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
     Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
+    $('#app').classList.toggle('photo', name === 'photo');
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
@@ -1354,8 +1355,25 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode'),
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
+  },
+  // photo mode: the paused run without the HUD. A finger or the mouse turns the camera around the sphere; two fingers, the
+  // wheel or + and − move it nearer or away; the arrow keys turn it, too. Nothing of the run changes: it is paused all the time
+  photo() {
+    const P = Object.assign(Render.photo, { yaw: 0, pitch: 0.3, dist: 7 }), at = new Map(); let gap = 0;
+    const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); hint.classList.add('off'); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); };
+    const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
+    const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
+    box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+    box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
+      const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
+    box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
+    box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
+    return el('div', { id: 'photo' }, box, hint, el('div', { class: 'photo-bar' },
+      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = Main.wantShare = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {

@@ -355,6 +355,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* theater mode: no HUD during runs, except the pause button (touch players need it) */
 .theater #hud { visibility: hidden; }
 .theater #hud .hud-pause { visibility: visible; }
+/* photo mode over a paused run: only the picture, and a bar with two buttons */
+.photo #hud { visibility: hidden; }
+#photo { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
+.photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
+.photo-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */
@@ -3350,7 +3356,7 @@ const GFX_PRESETS = {
 const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
-  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0,
+  camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7 },
   camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
@@ -4705,7 +4711,7 @@ const Render = {
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
     Render._ball = view.hideBall ? null : st; // a shattered, hidden sphere hides no decorations; a falling one still does (passes BC, BD)
-    Render.updateTrack(st.s - 10, st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
+    Render.updateTrack(st.s - (Render.camMode === 'photo' ? 60 : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
     const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
@@ -4762,7 +4768,10 @@ const Render = {
   _camera(st, view, bx, by, bz, fx, fy, fz, ux, uy, uz) {
     const C = Render.camPos, L = Render.camLook, dt = view.fxDt != null ? view.fxDt : view.dt; // Customise over a paused run still moves the camera (pass AH)
     let tx, ty, tz, lx, ly, lz;
-    if (Render.camMode === 'showcase') {
+    if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
+      const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
+      tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
+    } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;
       const rx = Render._b[3], rz = Render._b[5];
@@ -6958,6 +6967,7 @@ const UI = {
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
     Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
+    $('#app').classList.toggle('photo', name === 'photo');
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
@@ -8204,8 +8214,25 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode'),
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
+  },
+  // photo mode: the paused run without the HUD. A finger or the mouse turns the camera around the sphere; two fingers, the
+  // wheel or + and − move it nearer or away; the arrow keys turn it, too. Nothing of the run changes: it is paused all the time
+  photo() {
+    const P = Object.assign(Render.photo, { yaw: 0, pitch: 0.3, dist: 7 }), at = new Map(); let gap = 0;
+    const turn = (dx, dy) => { P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); hint.classList.add('off'); }, zoom = (k) => { P.dist = clamp(P.dist * k, 2.4, 20); };
+    const hint = el('p', { class: 'photo-hint' }, Input.isTouch() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
+    const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
+    box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+    box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
+      const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
+    box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
+    box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
+    return el('div', { id: 'photo' }, box, hint, el('div', { class: 'photo-bar' },
+      el('button', { class: 'btn primary', id: 'photo-save', onclick: () => { Main.wantShot = Main.wantShare = true; } }, 'Save picture'), el('button', { class: 'btn', id: 'photo-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
   revive(d) {
@@ -9720,8 +9747,8 @@ const Main = {
       UI.updateHud(run, Main.fps);
     }
     if (Main.debug) Main.dbgFrame(st);
-    Render.still = Main.state === 'paused' && UI.current === 'pause'; // the frozen pause picture: no motion-blur blend (pass AK)
-    Render.camMode = (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.still = Main.state === 'paused' && (UI.current === 'pause' || UI.current === 'photo'); // the frozen pause picture: no motion-blur blend (pass AK)
+    Render.camMode = UI.current === 'photo' ? 'photo' : (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
     Render.streakOK = Main.state === 'playing' && !!Main.run && st === Main.run.st;
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
@@ -9744,9 +9771,16 @@ const Main = {
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
   takeScreenshot() {
-    const url = Render.screenshot();
+    const url = Render.screenshot(), share = Main.wantShare; Main.wantShare = false;
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
-    const ok = downloadDataURL(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url);
+    const name = `prism-descent-${localDateKey()}-${Date.now() % 100000}.png`;
+    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a folder
+    if (share && Input.isTouch() && navigator.canShare) try {
+      const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const files = [new File([u8], name, { type: 'image/png' })];
+      if (navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (e && e.name !== 'AbortError') UI.toast('The picture could not be shared here.'); }); return; }
+    } catch (e) { /* the download below */ }
+    const ok = downloadDataURL(name, url);
     if (!ok) { UI.toast('Your browser blocked the download'); return; }
     Progress.stat('screenshots');
     UI.toast('Screenshot download requested');

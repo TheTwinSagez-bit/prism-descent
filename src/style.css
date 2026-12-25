@@ -342,6 +342,12 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* theater mode: no HUD during runs, except the pause button (touch players need it) */
 .theater #hud { visibility: hidden; }
 .theater #hud .hud-pause { visibility: visible; }
+/* photo mode over a paused run: only the picture, and a bar with two buttons */
+.photo #hud { visibility: hidden; }
+#photo { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
+.photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
+.photo-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { .screen, .toast, .pop, .count, .newbest { animation: none !important; } }
 
 /* results: arcade layout */
