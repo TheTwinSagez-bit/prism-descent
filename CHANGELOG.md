@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.2.0] — UNRELEASED — Photo mode
+## [2.2.0] — 2026-12-25 — Photo mode
 
 ### Added: photo mode
 - **Pause › Photo mode** shows the paused run without the score and the other displays. A finger or the mouse turns the camera around the sphere, two fingers or the wheel move it nearer or away; on a keyboard the arrow keys, + and − do the same. It begins where the camera of the run is, and Done or Esc leads back to the pause screen with its own picture.
@@ -17,7 +17,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 - Computers download the picture as before, also those with a touchscreen, whose sheet may have no place to save a file.
 
 ### Changed: the pause menu fits on a phone held sideways
-- Its buttons stand in three or four columns there: with normal text nothing has to be scrolled any more on phones at least 568 px wide (178 px on the smallest iPhones before; Practice, which has more buttons, still 28 px there), and with the largest text only on the smallest phones (up to 83 px instead of 254).
+- Its buttons stand in three or four columns there: with normal text nothing has to be scrolled any more on phones at least 568 px wide (178 px on the smallest iPhones before), and with the largest text only on the smallest phones (up to 83 px instead of 254). Practice, which has two buttons more, still needs a little: 28 px on the smallest iPhones, and with the largest text up to 197 px instead of 368.
 - Upright, Settings and Customise share a line, and so do Screenshot and Photo mode: the menu is a line shorter than it was, with a button more. Phones up to 360 px wide with the largest text have no room for two on a line; there it is a line longer.
 - "Restart from checkpoint" (Practice) stands on one line on a phone held sideways.
 

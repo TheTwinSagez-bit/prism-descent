@@ -4,16 +4,15 @@ Ordered by value to players ÷ cost. Items move to a release in ROADMAP.md when 
 
 Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio · **[U]** UI/UX · **[P]** performance · **[Q]** QA/tooling · effort S/M/L.
 
-## Now (after 2.1.11, 2026-12-25)
+## Now (after 2.2.0, 2026-12-25)
 
 Ordered by value to players ÷ cost.
 
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 1 | **Owner:** choose an ad network (CrazyGames or Poki) and create the account | The ad button on the revive offer, the phone banners and the reward adapter are built and tested with stand-in providers; without an account nothing is shown | then S |
-| 2 | **Owner:** look at Online leaderboards (2.1.8 to 2.1.11), the menu, the results and a revive (2.1.10: how far back it goes, and the time to look) on the real iPhone | Phones are only emulated here | — |
-| 3 | [U] Photo mode: pause, free orbit, hide the HUD, screenshot | Themes and cosmetics are the game's identity; a screenshot today shows the chase camera's view only | M |
-| 4 | [G] Branching routes revealed by jumps | More to decide on a course; needs generator, reachability and verifier work | L |
+| 2 | **Owner:** look at Online leaderboards (2.1.8 to 2.1.11), the menu, the results and a revive (2.1.10: how far back it goes, and the time to look), saving a picture in photo mode and Share results (2.2.0) on the real iPhone | Phones are only emulated here | — |
+| 3 | [G] Branching routes revealed by jumps | More to decide on a course; needs generator, reachability and verifier work | L |
 
 ## Refinement directive (from v1.13.3) — gameplay review of an iPhone Classic run
 
