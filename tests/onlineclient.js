@@ -875,8 +875,8 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
       ok(a === '[[900],[900]]', '2.1.10: a run that ends in the millisecond it was released waits to be sent: ' + a); }
     // another page has booked the held run, and this one ends with it: it goes out now, not after the two minutes, and is not
     // called worse than itself
-    await settle(); C = start([]); await settle(); C.O.hold(run(), 900); const held = C.O.st.queue[0].retryAt > Date.now() + 100e3; C.O.submit(run(), 900);
-    ok(held && scores(C) === '[[900],[900]]' && !(C.O.st.queue[0].retryAt > Date.now() + 60e3) && C.O.results[today()].status === 'queued', '2.1.10: a held run booked by another page: ' + JSON.stringify([held, scores(C), C.O.st.queue.map((x) => x.retryAt - Date.now()), C.O.results]));
+    for (const one of [true, false]) { await settle(); C = start([]); await settle(); const real = Date.now, T = real(); let held; Date.now = one ? () => T : real; try { C.O.hold(run(), 900); held = C.O.st.queue[0].retryAt > real() + 100e3; if (!one) await new Promise((f) => setTimeout(f, 5)); C.O.submit(run(), 900); } finally { Date.now = real; } // (within one millisecond, and later)
+    ok(held && scores(C) === '[[900],[900]]' && !(C.O.st.queue[0].retryAt > Date.now() + 60e3) && C.O.results[today()].status === 'queued', '2.1.10: a held run booked by another page: ' + JSON.stringify([one, held, scores(C), C.O.st.queue.map((x) => x.retryAt - Date.now()), C.O.results])); }
     // two tabs have each queued a run of one board: a third is measured against the better of them, wherever it stands in the list
     await settle(); C = start([waiting({ clientScore: 50, at: 3 }), waiting({ clientScore: 700, at: 4, inputs: '*D3AB' })]); await settle(); C.O.submit(run(), 300);
     ok(C.O.st.queue.some((x) => x.clientScore === 700) && C.O.results[today()].status === 'kept', '2.1.10: the better of two waiting runs is not replaced: ' + JSON.stringify([scores(C), C.O.results]));
