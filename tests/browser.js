@@ -4327,7 +4327,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.cleared === true && r.auto[0] === false && r.auto[1] === true, 'drawn after the change: ' + JSON.stringify(r));
     ok(r.early === 0 && r.resized[0] === false && r.resized[1] === true, 'under a limit of 30 frames an early tick is skipped, but not after a resize: ' + JSON.stringify(r));
   });
-  await t('2.1.10 a quick double tap: the second tap does not press what the first brought under the finger (No thanks, Main menu); two different buttons and Back twice work', async () => {
+  await t('2.1.10 taps that carry over: a double tap does not press what its first tap brought under the finger (No thanks, Main menu), a finger that taps on through a crash buys no revive; two different buttons and Back twice work', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
@@ -4339,22 +4339,22 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // both taps as they reach the page from a finger: 150 ms apart by their own time, handed over at once, so that a slow
       // machine handles the second one late but does not stretch the gap
       const cdp = await m.newCDPSession(p); await p.evaluate(() => { window.__ts = []; window.addEventListener('mouseup', (e) => window.__ts.push(e.timeStamp), true); });
-      const twice = async ([x, y]) => { const T = Date.now() / 1000, go = (type, dt, clickCount) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp: T + dt });
-        await p.evaluate(() => { window.__ts = []; }); await Promise.all([go('mousePressed', 0, 1), go('mouseReleased', 0.04, 1), go('mousePressed', 0.15, 2), go('mouseReleased', 0.19, 2)]); await p.waitForTimeout(80);
-        const g = await p.evaluate(() => window.__ts); ok(g.length === 2 && Math.abs(g[1] - g[0] - 150) < 30, 'two taps, 150 ms apart: ' + JSON.stringify(g)); };
+      const twice = async ([x, y], gap = 0.15) => { const T = Date.now() / 1000, go = (type, dt, clickCount) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp: T + dt });
+        await p.evaluate(() => { window.__ts = []; }); await Promise.all([go('mousePressed', 0, 1), go('mouseReleased', 0.04, 1), go('mousePressed', gap, 2), go('mouseReleased', gap + 0.04, 2)]); await p.waitForTimeout(80);
+        const g = await p.evaluate(() => window.__ts); ok(g.length === 2 && Math.abs(g[1] - g[0] - gap * 1000) < 30, `two taps, ${gap * 1000} ms apart: ` + JSON.stringify(g)); };
       const hits = [];
-      for (const text of [1, 1.25]) { await p.evaluate((f) => { Save.data.settings.access.textSize = f; Main.applySettings(); }, text);
-        ok(await crash() === 'revive', 'the offer is open'); const no = await at('#revive-no'); await twice(no); let s = await now(); hits.push(await under(no));
-        ok(s[0] === 'over' && s[1] === 'results', 'a double tap on No thanks ends on the results: ' + JSON.stringify([s, hits]));
-        const menu = await at('#res-menu'); await p.waitForTimeout(400); await twice(menu); s = await now(); hits.push(await under(menu));
-        ok(s[0] === 'menu' && s[1] === 'menu', 'a double tap on Main menu ends on the menu: ' + JSON.stringify([s, hits])); await p.waitForTimeout(400); }
+      for (const [text, gap] of [[1, 0.15], [1.25, 0.15], [1, 0.44]]) { await p.evaluate((f) => { Save.data.settings.access.textSize = f; Main.applySettings(); }, text);
+        ok(await crash() === 'revive', 'the offer is open'); await p.waitForTimeout(560); const no = await at('#revive-no'); await twice(no, gap); let s = await now(); hits.push(await under(no));
+        ok(s[0] === 'over' && s[1] === 'results', `a double tap on No thanks ends on the results (${gap} s): ` + JSON.stringify([s, hits]));
+        const menu = await at('#res-menu'); await p.waitForTimeout(560); await twice(menu, gap); s = await now(); hits.push(await under(menu));
+        ok(s[0] === 'menu' && s[1] === 'menu', `a double tap on Main menu ends on the menu (${gap} s): ` + JSON.stringify([s, hits])); await p.waitForTimeout(560); }
       ok(hits.some((x) => x), 'there was a button under the second tap (or this test proves nothing): ' + JSON.stringify(hits));
       // a slower second tap at the same place counts, as do two quick taps on different buttons, and Back twice
       await p.evaluate(() => { Save.data.settings.access.textSize = 1; Main.applySettings(); UI.show('menu'); });
       const r = await p.evaluate(async () => { const o = {}, wait = (n) => new Promise((f) => setTimeout(f, n)), tap = (e, xy) => { const b = e.getBoundingClientRect(), [x, y] = xy || [b.left + b.width / 2, b.top + b.height / 2]; e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y, view: window })); return [x, y]; };
         const probe = () => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'probe'; let n = 0; b.onclick = () => n++; document.querySelector('#ui .screen').append(b); return [b, () => n]; };
         const go = [...document.querySelectorAll('#ui button')].find((b) => /Statistics|Settings/.test(b.textContent)); await wait(400);
-        let xy = tap(go); let [b, n] = probe(); tap(b, xy); o.quick = n(); await wait(420); tap(b, xy); o.slow = n(); // same place: ignored while quick, taken later
+        let xy = tap(go); let [b, n] = probe(); tap(b, xy); o.quick = n(); await wait(560); tap(b, xy); o.slow = n(); // same place: ignored while quick, taken later
         UI.show('menu'); await wait(400); tap([...document.querySelectorAll('#ui button')].find((x) => /Settings/.test(x.textContent)), [40, 40]); [b, n] = probe(); tap(b, [300, 700]); o.elsewhere = n();
         await wait(400); UI.show('account'); UI.ret = () => UI.show('boards'); const back = () => document.querySelector('#ui .head .btn[aria-label="Back"]'); tap(back(), [340, 60]); const mid = UI.current; tap(back(), [340, 60]); o.back = [mid, UI.current];
         UI.show('settings', { tab: 'data' }); await wait(400); const red = [...document.querySelectorAll('#ui .btn.danger')][0]; xy = tap(red); const dlg = !!UI.modal, yes = UI.modal && [...UI.modal.querySelectorAll('button')].pop(); if (yes) tap(yes, xy); o.dialog = [dlg, !!UI.modal]; UI.closeModal(); // the second tap never confirms a question it cannot have read
@@ -4362,6 +4362,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.quick === 0 && r.slow === 1 && r.elsewhere === 1, 'same place and quick: ignored; later, or elsewhere: taken: ' + JSON.stringify(r));
       ok(r.back[0] === 'boards' && r.back[1] === 'menu', 'Back twice goes two levels up: ' + JSON.stringify(r.back));
       ok(r.dialog[0] && r.dialog[1] && r.key, 'a double tap opens the question and does not answer it; the keyboard is not affected: ' + JSON.stringify([r.dialog, r.key]));
+      // a finger that taps on four times a second at one spot, from the run through the crash into the offer: nothing is bought
+      // while it goes on. After a pause, and once the offer has been up for half a second, the same spot counts; so does a
+      // finger that taps on for more than a second and a half: by then the offer has been seen
+      const mash = (msAfter) => p.evaluate(async (msAfter) => { Main.quitToMenu(); Save.data.settings.unranked = true; Save.data.wallet.shards = 300; Main.startRun('classic', { instant: true }); const run = Main.run, wait = (n) => new Promise((f) => setTimeout(f, n));
+        for (let i = 0; i < 60; i++) Main.update(1 / 60); let xy = [195, 500], taps = 0; const hit = () => { taps++; const [x, y] = xy, e = document.elementFromPoint(x, y) || document.body, o = { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }; e.dispatchEvent(new PointerEvent('pointerdown', { ...o, isPrimary: true, pointerType: 'touch' })); e.dispatchEvent(new MouseEvent('click', { ...o, detail: 1 })); };
+        // where the button will be: the offer is opened once and closed again
+        Physics._die(run.st, Main.ev, 'crash'); UI.show('revive', { run }); const b = document.querySelector('#revive-shards').getBoundingClientRect(); xy = [b.left + b.width / 2, b.top + b.height / 2]; UI.show(null); await wait(560);
+        hit(); await wait(250); hit(); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60);
+        const T = performance.now(), log = []; while (performance.now() - T < msAfter && Main.state === 'revive') { await wait(250); hit(); log.push([Math.round(performance.now() - T), Main.state]); }
+        const o = { on: Main.state, shards: Save.data.wallet.shards, taps, log }; if (Main.state === 'revive') { await wait(560); hit(); o.after = [Main.state, Save.data.wallet.shards]; } return o; }, msAfter);
+      const q = await mash(1100); ok(q.on === 'revive' && q.shards === 300 && q.taps >= 5, 'tapping on through the crash bought a revive: ' + JSON.stringify(q)); ok(q.after[0] === 'countdown' && q.after[1] === 250, 'after a pause the button works: ' + JSON.stringify(q));
+      const lng = await mash(4000); ok(lng.on === 'countdown' && lng.log[lng.log.length - 1][0] >= 1400, 'who goes on tapping for longer is taken at their word: ' + JSON.stringify(lng));
+      // the first half second of a screen that comes by itself takes no tap, wherever it lands; a mouse and a finger alike
+      const early = await p.evaluate(async () => { Main.quitToMenu(); Save.data.wallet.shards = 300; const wait = (n) => new Promise((f) => setTimeout(f, n)), o = [];
+        for (const ms of [200, 620]) { await wait(560); Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60); Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60);
+          await wait(ms); const e = document.querySelector('#revive-no'), b = e.getBoundingClientRect(), q = { bubbles: true, cancelable: true, clientX: b.left + 9, clientY: b.top + 9, view: window }; e.dispatchEvent(new PointerEvent('pointerdown', q)); e.dispatchEvent(new MouseEvent('click', { ...q, detail: 1 })); o.push(Main.state); if (Main.state === 'revive') { e.click(); o.push(Main.state); } Main.quitToMenu(); }
+        return o; });
+      ok(JSON.stringify(early) === '["revive","over","over"]', 'a tap 0.2 s after the offer came is ignored (the keyboard is not), one after 0.6 s counts: ' + JSON.stringify(early));
     } finally { await m.close(); }
   });
   await t('2.1.10 the sound the player sets while an ad that was cut off has not answered stays (Mute key, Settings, an imported save)', async () => {

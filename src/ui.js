@@ -1,7 +1,7 @@
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
 const UI = {
-  current: null, data: null, shownAt: 0, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
+  current: null, data: null, shownAt: 0, aloneAt: -1, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
   init() {
     UI.root = $('#ui'); UI.hudEl = $('#hud');
     UI.buildHud();
@@ -26,15 +26,29 @@ const UI = {
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
-    // The second tap of a quick double tap never presses what the first one brought under the finger (a double tap on
-    // "No thanks" pressed Restart, one on "Main menu" started a run, 2.1.10). It goes by the time of the taps themselves, or
-    // by when the new screen came: a slow device handles the second one late. Back after Back stays: two levels up at once
-    let last = null; const isBack = (t) => !!(t.closest && t.closest('.head .btn[aria-label="Back"]'));
+    // Taps that carry over (2.1.10). A quick series of taps at one place belongs to the screen on which it began: what a new
+    // screen brings under the finger is not pressed by it (a double tap on "No thanks" pressed Restart, one on the results'
+    // "Main menu" started a run). Quick is under half a second apart (ordinary double taps take up to 0.44 s) by the time of
+    // the taps themselves, or under 0.2 s after the new screen came: a slow device handles the second one late. After 1.5 s
+    // the screen has been seen and every tap counts. A screen that comes by itself (UI.byItself: the revive offer, the
+    // results of a crash) takes no tap in its first half second, wherever it lands: a finger still busy with the run could
+    // buy a revive. Back after Back stays: two levels up at once
+    const ser = [], isBack = (t) => !!(t.closest && t.closest('.head .btn[aria-label="Back"]'));
+    const when = (e) => { const now = performance.now(); return Math.abs(now - e.timeStamp) < 5000 ? e.timeStamp : now; };
+    const near = (s, e) => Math.hypot(e.clientX - s.x, e.clientY - s.y) < 30;
+    const press = (e) => {
+      const t = when(e), k = ser.findIndex((s, i) => near(s, e) && (t - s.t < 500 || (!i && t - UI.shownAt < 200)));
+      const s = k < 0 ? { scr: UI.current, modal: UI.modal, back: false } : ser.splice(k, 1)[0];
+      s.x = e.clientX; s.y = e.clientY; s.t = s.down = t; s.open = true; ser.unshift(s); if (ser.length > 8) ser.pop();
+      return s;
+    };
+    window.addEventListener('pointerdown', (e) => { if (!e.button) press(e); }, true); // (also in a run, where nothing is clicked)
     window.addEventListener('click', (e) => {
       if (!e.detail) return; // pressed with the keyboard, or by the game itself
-      const now = performance.now(), t = Math.abs(now - e.timeStamp) < 5000 ? e.timeStamp : now, L = last;
-      if (L && Math.hypot(e.clientX - L.x, e.clientY - L.y) < 30 && (UI.current !== L.scr || UI.modal !== L.modal) && (t - L.t < 350 || t - UI.shownAt < 200) && !(L.back && isBack(e.target))) { L.t = t; e.stopImmediatePropagation(); e.preventDefault(); return; }
-      last = { t, x: e.clientX, y: e.clientY, scr: UI.current, modal: UI.modal, back: isBack(e.target) };
+      const s = ser.find((s) => s.open && near(s, e)) || press(e); s.open = false; s.t = Math.max(s.t, when(e));
+      const other = (s.scr !== UI.current || s.modal !== UI.modal) && s.down - UI.shownAt < 1500 && !(s.back && isBack(e.target));
+      if (other || (UI.aloneAt === UI.shownAt && s.down - UI.shownAt < 500)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+      s.scr = UI.current; s.modal = UI.modal; s.back = isBack(e.target);
     }, true);
     // the developer panel: one toggle per press, never with a modifier, never when ` is bound to a game action (pass AO)
     window.addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !Input._typing(e) && !Input.actionFor(e.code)) Main.toggleDebug(); });
@@ -213,7 +227,9 @@ const UI = {
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
-  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; } },
+  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; UI.shownAt = performance.now(); } },
+  // the screen shown last came by itself, not by a press (see the taps in init)
+  byItself() { UI.aloneAt = UI.shownAt; },
   // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
   _openModal(m, cancel) {
     UI.closeModal();
@@ -231,7 +247,7 @@ const UI = {
   },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
-      const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shownAt = performance.now(); } res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
         el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
@@ -242,7 +258,7 @@ const UI = {
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
-      const close = (v) => { m.remove(); if (UI.modal === m) UI.modal = null; res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shownAt = performance.now(); } res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,

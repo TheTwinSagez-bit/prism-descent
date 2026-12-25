@@ -382,7 +382,7 @@ const Main = {
         if (Main.state === 'revive' && Main.run && UI.current === 'revive' && !UI.modal) UI.show('revive', { run: Main.run });
         return false;
       }
-      if (!ok) { UI.show('revive', { run }); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
+      if (!ok) { UI.show('revive', { run }); UI.byItself(); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
     } else return false;
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
     RunRec.revive(run); RunSim.revive(run);
@@ -728,7 +728,7 @@ const Main = {
         view.followDt = used; // advance the chase camera only as far as the ball advanced
         RunSim.clock(run);
         if (!st.alive) Ghost.end(run, st); // the ghost ends where the run ended, not at its last 0.1 s sample (pass AX)
-        if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); } // a crash in the last frame stays a crash
+        if (st.alive && Main.state === 'playing' && run.timeLimit && run.timeLimit - st.t < SIM_DT - 1e-9) { run.time = run.timeLimit; Main.acc = 0; Main.endRun('time'); UI.byItself(); } // a crash in the last frame stays a crash
         if (run.checkpoints && st.s > run.nextCp && st.grounded) {
           const r = Track.rowAt(st.s);
           if (r && st.x >= r.safe0 - 0.2 && st.x <= r.safe1 + 0.2) { run.cps.push({ s: st.s, x: (r.safe0 + r.safe1) / 2, h: st.h, vs: st.vs, t: run.time }); run.nextCp = st.s + 300; UI.pop('Checkpoint saved'); }
@@ -748,7 +748,7 @@ const Main = {
         view.dead = true; view.showDead = st.cause === 'fall';
         if (st.cause === 'fall') { st.vh -= PHYS.GRAV * dt; st.h += st.vh * dt; st.s += st.vs * dt * 0.6; st.spin += st.vs * dt * 0.6 / PHYS.R; }
         else view.hideBall = true;
-        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) { if (!Main.offerRevive(run)) Main.endRun(st.cause); }
+        if (Main.deadT > (st.cause === 'fall' ? 1.1 : 0.85)) { if (!Main.offerRevive(run)) Main.endRun(st.cause); UI.byItself(); }
       } else if (Main.state === 'over' || Main.state === 'paused' || Main.state === 'revive') {
         if (Main.state === 'over' || Main.state === 'revive') Main.afterRun(st, dt);
         view.dead = !st.alive; view.hideBall = !st.alive && st.cause !== 'fall'; view.showDead = st.cause === 'fall';
