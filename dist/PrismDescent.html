@@ -492,6 +492,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
 @media (max-width: 700px) { .board-table .opt { display: none; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
 .board-table .bwrap { display: flex; flex-wrap: wrap; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; max-width: 100%; } .board-table .btag { flex: none; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 440px) { .board-table td, .board-table th { padding: 5px max(4px, 20px - 12px * var(--fs)); } } /* large text takes its room from between the columns first: 8 px at 100 %, 4 px from about 135 % */
 @media (max-width: 400px) { .board-table { font-size: min(1em, calc(8.5vw - 10.4px)); } .board-table th { font-size: min(calc(12px * var(--fs)), .75em); } .board-table .btag { font-size: .8em; } } /* with large text the score was cut at the edge and "(not verified)" broken inside the words */
 /* room kept for the tag beside the name; where that would leave the name under eight characters the tag takes a second line and the name the whole first one */
 .board-table .bwrap.tg-you .bname { --tg: 5.5ch; } .board-table .bwrap.tg-run .bname { --tg: 12.5ch; }
