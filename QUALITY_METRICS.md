@@ -57,3 +57,7 @@ Release commit `a790cc6`, run from a fresh clone with `bash tests/run-all.sh` (D
 ## 2.1.7 (2026-12-24)
 
 Release commit `fb04c22`. Full suite from fresh clones: the 14 logic suites all pass (unit 94, replay 56, score 57, verify 66, online 65, onlineclient 132, supabase 43, SQL 65), browser 11 + 147, layout 990 in the game's font and 990 in DejaVu Sans, 11 single tests; 96 runs played in the real page with 189 revives re-played by the server's bundle to the same score. CI six jobs green on the branch and on main. Public check 13/13; live check 56/56. Forced revives on every safe spot the game can pick, nine modes, three speeds: 0 crashed again within 6 s (2.1.6: 233 of 34,748 at the speed of a first revive, 738 at that of a third). Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.
+
+## 2.1.8 (2026-12-25)
+
+Release commit `d9dbcd0`. Fresh clone of the release commit: 14 of 14 logic suites, browser suite 158/0 (heavy 11, rest 147), layout 994/0 in each of two fonts, all eleven single tests; CI green (six jobs, run 51687078273). Live since 00:18 UTC, public check 13/13, live check 56/56, both test accounts deleted. Places on the menu screens where two things stood closer than 8 px under each other (or a text closer than 4 px to a control), counted on 48 screens and states each: 402×671 132 in 2.1.7, 0 now; 360×640 124, 0; 844×390 117, 0; 1280×720 110, 0. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.

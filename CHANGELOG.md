@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.1.8] — 2026-12-24 — Room on the phone screens
+## [2.1.8] — 2026-12-25 — Room on the phone screens
 
 Owner, with a picture of Online leaderboards from the real iPhone: "This is too cramped." Rows of tabs, rows of buttons, tables and boxes had no margin of their own. On a phone, where all of it stands in one column, they stood directly on each other. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).
 
