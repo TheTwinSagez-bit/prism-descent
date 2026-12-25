@@ -525,6 +525,31 @@ function audit(o) {
     }
     await ctx.close(); return probs;
   });
+  // a board fits at every phone width, not only at the sizes above: the results' board and the online one from 320 to 440 px
+  // in steps of 5, at four text sizes, with seven-figure scores (2.1.9: between 361 and 415 px the score ran out by up to
+  // 17 px with large text, while the sizes on either side were fine)
+  await extra('board-widths', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = []; let n = 0;
+    await page.goto('file://' + FILE + '?online=local');
+    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.autoPause = () => {};
+      Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+      Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester';
+      const row = (rank, me) => ({ rank, name: me ? 'Tester' : 'Player ' + rank, score: 2234567 - rank, dist: 123456, time: 1711, me });
+      Online.standing = async () => ({ mine: { verified: true, rank: 1234, score: 1234567 }, would: 0, next: { gap: 123456, name: 'Somebody Else' }, top: Array.from({ length: 10 }, (_, i) => row(i + 1)), near: [row(1233), row(1234, true), row(1235)] });
+      Online.board = async () => Array.from({ length: 10 }, (_, i) => row(i + 1)); });
+    for (const scr of ['results', 'online']) for (const fs of [1, 1.25, 1.3, 1.5]) {
+      await page.evaluate(({ scr, fs }) => { if (Main.state !== 'menu') Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings();
+        if (scr === 'online') UI.show('online'); else { Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); Main.endRun('crash'); } }, { scr, fs });
+      await page.waitForFunction(() => document.querySelectorAll('#ui .board-table tr').length > 8, null, { timeout: 10000 });
+      const bad = [];
+      for (let w = 320; w <= 440; w += 5) { await page.setViewportSize({ width: w, height: 844 });
+        const d = await page.evaluate(async () => { await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); const t = document.querySelector('#ui .board-table'); return [innerWidth, t.scrollWidth - t.parentElement.clientWidth]; });
+        if (d[0] !== w) probs.push(`the window is ${d[0]} px wide, not ${w}`); n++; if (d[1] > 0) bad.push(`${d[1]} px at ${w}`); }
+      if (bad.length) probs.push(`${scr}, text ${fs * 100} %: the board is cut at the side by ` + bad.join(', '));
+    }
+    await ctx.close(); if (n !== 200) probs.push(`only ${n} of 200 tables were measured`); return probs;
+  });
   // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
   await extra('revive-640x280', async () => {

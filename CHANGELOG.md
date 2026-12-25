@@ -9,7 +9,7 @@ Two independent reviewers looked at 2.1.8 on phones, tablets and computers. The 
 ### Fixed: text squeezed beside a button (also in 2.1.7 and earlier)
 - **Guests on large phones** (421 to 560 px wide, for example 430 and 440): "Playing as a guest" shared its line with "Sign in / Create account" and was squeezed to a narrow column, 7 lines on the results at the normal text size; at 150 % text it was one word per line and ran under the button. The button goes under the text now wherever both do not fit.
 - **Results:** a seven-digit number under Online ranking was broken over two lines ("+5,995,34 / 9" on a 402 px phone). It stays on one line and is brought down to its tile.
-- **Boards with large text on small phones:** the score column was cut at the right edge on a 320 px phone at 150 % text ("9,876,54"), and "(not verified)" was broken inside the words. Scores are whole.
+- **Boards with large text on phones:** in the results the score column was cut at the right edge ("9,876,54") on every phone up to 390 px wide at 150 % text, by 48 px at 320 px and by 27 px at 365 px, and on the smallest ones from 125 %; "(not verified)" was broken inside the words. Scores are whole now: the space between the columns gives way first, and on small phones the letters a little.
 
 ### Changed: Online leaderboards and the other phone screens
 - The row of boards fades out at the side where more boards wait. At some widths the next one began exactly behind the edge, and nothing showed that there was more. It is centred on the chosen board again after the phone is turned.
@@ -21,7 +21,7 @@ Two independent reviewers looked at 2.1.8 on phones, tablets and computers. The 
 - The ring around a button chosen with the keyboard is whole in the row of boards, at the right edge, and at the end of a screen that scrolls.
 
 ### Tests
-- `tests/layout.js`: no text under a button and no note squeezed to single words, on every screen; boards whole at the side; a row of boards that goes on shows it; a name of 20 letters whole in its field; the numbers of the results in their tiles. New sizes for the online screens: 430×932, 360×640, 320×568 and 932×430, with Records and results as a guest and signed in at 100, 125 and 150 % text. Twelve of the thirteen online views fail on 2.1.8 (not the computer one with the boards answering).
+- `tests/layout.js`: no text under a button and no note squeezed to single words, on every screen; boards whole at the side; a row of boards that goes on shows it; a name of 20 letters whole in its field; the numbers of the results in their tiles. New sizes for the online screens: 430×932, 360×640, 320×568 and 932×430, with Records and results as a guest and signed in at 100, 125 and 150 % text. A new view measures the boards at every width from 320 to 440 px, in steps of 5 and at four text sizes: the first version of this fix held at the sizes tested one by one and failed between them. Thirteen of the fourteen online views fail on 2.1.8 (not the computer one with the boards answering).
 - Phones are emulated; how it looks on a real phone is for the owner to see.
 
 ## [2.1.8] — 2026-12-24 — Room on the phone screens
