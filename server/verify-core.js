@@ -99,7 +99,7 @@ function makeRunVerifier(G) {
     return out;
   };
 }
-// Runs played on an earlier release (2.1.8). A release that changes the game logic answers 'update' to every run still
+// Runs played on an earlier release (2.1.10). A release that changes the game logic answers 'update' to every run still
 // waiting on a device from the one before it (a guest who signs in later, a player who was offline), and those runs were
 // lost. So a run the current logic does not know is put to the earlier releases, newest first: `now` and `older` are their
 // packaged modules ({ G, verify, verifyRun }), `what` is 'verify' or 'verifyRun'. Only releases with the same courses

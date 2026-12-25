@@ -4040,7 +4040,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.1.7 high contrast on every theme: a notification in the panel, the revive score, the logo word and a switched-on switch are readable; a red button keeps its red edge', async () => {
     const vp = page.viewportSize(), was = await ev(() => Save.data.theme.current);
     try { await resizeTo(390, 844);
-      const r = await ev(() => { const out = { n: 0, bad: [], lights: 0, knobs: 0 }, hex = (c) => { const k = c.startsWith('color(') ? 255 : 1; return '#' + c.match(/[\d.]+(?:e-?\d+)?/g).slice(0, 3).map((v) => Math.round(+v * k).toString(16).padStart(2, '0')).join(''); }; // (color(srgb …) counts from 0 to 1: read as 0 to 255 every mixed colour was black, and the notification check below could not fail, 2.1.8)
+      const r = await ev(() => { const out = { n: 0, bad: [], lights: 0, knobs: 0 }, hex = (c) => { const k = c.startsWith('color(') ? 255 : 1; return '#' + c.match(/[\d.]+(?:e-?\d+)?/g).slice(0, 3).map((v) => Math.round(+v * k).toString(16).padStart(2, '0')).join(''); }; // (color(srgb …) counts from 0 to 1: read as 0 to 255 every mixed colour was black, and the notification check below could not fail, 2.1.10)
         const ends = (e) => { const m = getComputedStyle(e).backgroundImage.match(/rgba?\([^)]*\)/g); return m ? m.map(hex) : []; };
         Save.data.settings.access.highContrast = true; Main.applySettings();
         for (const T of PRESETS) { Main.setTheme(T, false); out.n++; if (Color.contrast(T.colors.panel, '#ffffff') < 3) out.lights++;
@@ -4275,9 +4275,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await ev(() => { if (window.__steer0) { Bot.steer = window.__steer0; window.__steer0 = null; } Main.autopilot = false; Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
 
-  // ---- 2.1.8 (regression review of 2.1.7)
+  // ---- 2.1.10 (regression review of 2.1.7)
   // two pages of the game in one browser: each wrote the save as it knew it, so the older page took back what the newer had stored
-  await t('2.1.8 one save for all pages: a page takes over what another one saved, on coming back, before a run starts and before its own run is booked', async () => {
+  await t('2.1.10 one save for all pages: a page takes over what another one saved, on coming back, before a run starts and before its own run is booked', async () => {
     const m = await browser.newContext({ viewport: { width: 900, height: 600 } });
     const open = async () => { const p = await m.newPage(); watch(p); await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 }); await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; }); return p; };
     // a run of `mode` with `shards` shards and `bonus` points, booked by the game's own end of a run
@@ -4312,7 +4312,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(scr.a[0] === 500 && scr.a[1] === 'settings' && scr.a[2] && /Audio/.test(scr.a[3]) && scr.b[0] === 600 && scr.b[1] === 'results' && scr.b[2], 'settings are built again on the same tab, the results are left alone: ' + JSON.stringify(scr));
     } finally { await m.close(); }
   });
-  await t('2.1.8 Automatic quality never shows an empty frame: the picture is drawn after a change of the resolution, in the same tick, also under a frame limit', async () => {
+  await t('2.1.10 Automatic quality never shows an empty frame: the picture is drawn after a change of the resolution, in the same tick, also under a frame limit', async () => {
     const r = await ev(() => { const o = {}, m0 = Main.measure, raf = window.requestAnimationFrame, g0 = Main.gfx, tick = (now) => { Main.last = now - 16; Main.loop(now); };
       try { window.requestAnimationFrame = () => 0; UI.show('menu');
         let drawn = 0; const rr = Render.renderer.render; Render.renderer.render = function () { drawn++; return rr.apply(this, arguments); };
@@ -4327,7 +4327,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(r.cleared === true && r.auto[0] === false && r.auto[1] === true, 'drawn after the change: ' + JSON.stringify(r));
     ok(r.early === 0 && r.resized[0] === false && r.resized[1] === true, 'under a limit of 30 frames an early tick is skipped, but not after a resize: ' + JSON.stringify(r));
   });
-  await t('2.1.8 a quick double tap: the second tap does not press what the first brought under the finger (No thanks, Main menu); two different buttons and Back twice work', async () => {
+  await t('2.1.10 a quick double tap: the second tap does not press what the first brought under the finger (No thanks, Main menu); two different buttons and Back twice work', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
@@ -4364,7 +4364,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.dialog[0] && r.dialog[1] && r.key, 'a double tap opens the question and does not answer it; the keyboard is not affected: ' + JSON.stringify([r.dialog, r.key]));
     } finally { await m.close(); }
   });
-  await t('2.1.8 the sound the player sets while an ad that was cut off has not answered stays (Mute key, Settings, an imported save)', async () => {
+  await t('2.1.10 the sound the player sets while an ad that was cut off has not answered stays (Mute key, Settings, an imported save)', async () => {
     const m = await browser.newContext({ viewport: { width: 900, height: 600 } }), p = await m.newPage(); watch(p);
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
@@ -4383,7 +4383,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       for (const k of ['key', 'settings', 'file']) ok(r[k][1] === true && r[k][2] === true, `muted by the player (${k}): still muted after the late answer, and saved so: ` + JSON.stringify(r[k]));
     } finally { await m.close(); }
   });
-  await t('2.1.8 the graphics are lost while an ad plays: the revived run waits on the pause screen instead of going on blind', async () => {
+  await t('2.1.10 the graphics are lost while an ad plays: the revived run waits on the pause screen instead of going on blind', async () => {
     try {
       const r = await ev(async () => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {}; let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((res) => { answer = res; }) });
         const tick = (n = 30) => new Promise((res) => setTimeout(res, n)), o = {};
@@ -4395,7 +4395,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       await toMenu();
     } finally { await ev(() => { Render.lost = false; Ads.use(null); Main.offerRevive = () => false; Main.canOffer = () => false; if (Main.state !== 'menu') Main.quitToMenu(); }); }
   });
-  await t('2.1.8 imports: after Cancel the same file can be chosen again (a save, and a theme)', async () => {
+  await t('2.1.10 imports: after Cancel the same file can be chosen again (a save, and a theme)', async () => {
     const m = await browser.newContext({ viewport: { width: 1000, height: 800 } }), p = await m.newPage(); watch(p);
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
@@ -4411,7 +4411,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       await p.setInputFiles(sel, { name: 'theme.json', mimeType: 'application/json', buffer: Buffer.from(theme) }); await p.waitForTimeout(200); ok(await held() === 0, 'the theme field neither');
     } finally { await m.close(); }
   });
-  await t('2.1.8 a day or week that comes back (the device\'s clock was on another date in between) keeps its best', async () => {
+  await t('2.1.10 a day or week that comes back (the device\'s clock was on another date in between) keeps its best', async () => {
     const r = await ev(() => { const D = Save.data, o = {}; Main.autoPause = () => {}; const ride = (mode, key, bonus) => { Main.startRun(mode, { instant: true }); const run = Main.run; for (let i = 0; i < 20; i++) Main.update(1 / 60); if (key) run[mode === 'daily' ? 'dailyKey' : 'weekKey'] = key; run.bonus = bonus; Main.endRun('crash'); Main.quitToMenu(); };
       D.daily.history = {}; D.daily.date = ''; D.daily.best = 0; D.weekly.history = {}; D.weekly.week = ''; D.weekly.best = 0;
       ride('daily', null, 9000); const d1 = Save.data.daily.best; ride('daily', '2031-01-02', 100); const d2 = Save.data.daily.best; ride('daily', null, 50); o.daily = [d1, d2, Save.data.daily.best];
@@ -4419,7 +4419,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     for (const k of ['daily', 'weekly']) ok(r[k][0] >= 9000 && r[k][1] < 1000 && r[k][2] === r[k][0], `${k}: ` + JSON.stringify(r[k]));
     await toMenu();
   });
-  await t('2.1.8 every theme: red buttons, the hints in text boxes and the cards of the menu can be read, a switched-off switch and an empty progress bar can be seen; the cards stay black in high contrast', async () => {
+  await t('2.1.10 every theme: red buttons, the hints in text boxes and the cards of the menu can be read, a switched-off switch and an empty progress bar can be seen; the cards stay black in high contrast', async () => {
     const was = await ev(() => Save.data.theme.current);
     try {
       const r = await ev(() => { const out = { n: 0, light: 0, bad: [], low: {} };
@@ -4442,7 +4442,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.hc === 'rgb(0, 0, 0)', 'high contrast: a black card: ' + r.hc);
     } finally { await ev((id) => { Save.data.settings.access.highContrast = false; Main.applySettings(); Main.setTheme(Main.findTheme(id), false); UI.show('menu'); }, was); }
   });
-  await t('2.1.8 Records on a phone: turned upright, the chosen tab is still in view; the player\'s own scrolling is not undone', async () => {
+  await t('2.1.10 Records on a phone: turned upright, the chosen tab is still in view; the player\'s own scrolling is not undone', async () => {
     const m = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });

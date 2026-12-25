@@ -792,7 +792,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     const left = G.O.st.queue.map((x) => x.board);
     ok(JSON.stringify(left) === JSON.stringify(['hardcore', 'rooftop']) && !G.O.results.classic && G.O.results.rooftop.status === 'queued', 'waiting runs are capped in size, oldest first: ' + JSON.stringify(left)); }
 
-  // ---- 2.1.8: a waiting run is kept as long as the player was told, sent also after the device's clock was wrong, and
+  // ---- 2.1.10: a waiting run is kept as long as the player was told, sent also after the device's clock was wrong, and
   // when it has to be given up the player hears why
   await (async () => {
   const dayAt = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -807,7 +807,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     let sent = 0; hook = async (u) => (u.pathname === '/functions/v1/submit-daily' ? (sent++, resp(200, { ok: true, score: 5, best: 5, rank: 1 })) : null);
     let C = start([waiting({ retryAt: Date.now() + 3 * DAY_MS })]); mem.set(C.O.LOCK, JSON.stringify({ id: 'another-page', until: Date.now() + 3 * DAY_MS }));
     await settle(); await C.O.flush(); await settle();
-    ok(sent === 1 && !C.O.st.queue.length, '2.1.8: a lock and a wait that end three days from now do not hold a run back: ' + JSON.stringify([sent, C.O.st.queue]));
+    ok(sent === 1 && !C.O.st.queue.length, '2.1.10: a lock and a wait that end three days from now do not hold a run back: ' + JSON.stringify([sent, C.O.st.queue]));
     // a real lock and a real wait still count
     sent = 0; C = start([waiting({ retryAt: Date.now() + 20 * 60e3 })]); await settle(); await C.O.flush(); await settle(); const w1 = sent;
     C = start([waiting()]); quiet(); C.O.busy = false; mem.set(C.O.LOCK, JSON.stringify({ id: 'another-page', until: Date.now() + 30e3 })); sent = 0; await C.O.flush(); await settle();
@@ -824,7 +824,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
       old(1, { clientScore: 3 }), old(2, { clientScore: 4 }), old(1, { board: 'weekly-' + weekAt(-1), mode: 'weekly', week: weekAt(-1), clientScore: 6 }), old(8, { board: 'weekly-' + weekAt(-8), mode: 'weekly', week: weekAt(-8), clientScore: 7 })],
     { globals: P.globals, timers: 'fast' }, null);
     await settle(); C.O.expire(); await told();
-    ok(JSON.stringify(C.O.st.queue.map((x) => x.clientScore)) === '[1,2,3,6]', '2.1.8: a guest\'s Classic run waits longer than a week; Daily and Weekly runs until theirs is over: ' + JSON.stringify(C.O.st.queue.map((x) => [x.clientScore, x.day, x.board])));
+    ok(JSON.stringify(C.O.st.queue.map((x) => x.clientScore)) === '[1,2,3,6]', '2.1.10: a guest\'s Classic run waits longer than a week; Daily and Weekly runs until theirs is over: ' + JSON.stringify(C.O.st.queue.map((x) => [x.clientScore, x.day, x.board])));
     ok(!P.said.length, 'a guest was told how long a Daily or Weekly run waits: no notice: ' + JSON.stringify(P.said));
     // and it is sent, 40 days later, once somebody signs in
     let got = []; hook = async (u, o) => (/submit-/.test(u.pathname) ? (got.push(JSON.parse(o.body).clientScore), resp(200, { ok: true, score: 1, best: 1, rank: 1 })) : null);
@@ -834,7 +834,7 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
   {
     // given up: said once for all of them, with the reason, short, and not over a run in progress
     let P = page(), C = start([waiting({ day: dayAt(-3) })], { globals: P.globals, timers: 'fast' }); await settle(); await told();
-    ok(!C.O.st.queue.length && P.said.length === 1 && P.said[0][1] === 'A waiting run could not be ranked: its day is over.', '2.1.8: a signed-in player\'s Daily run that waited too long: ' + JSON.stringify(P.said));
+    ok(!C.O.st.queue.length && P.said.length === 1 && P.said[0][1] === 'A waiting run could not be ranked: its day is over.', '2.1.10: a signed-in player\'s Daily run that waited too long: ' + JSON.stringify(P.said));
     P = page(); P.playing = true; C = start([waiting({ day: dayAt(-3) }), waiting({ day: dayAt(-4), at: 2 }), waiting({ day: dayAt(-4), at: 3, uid: 'someone-else' })], { globals: P.globals, timers: 'fast' }); await settle(); await told(); const during = P.said.length;
     P.playing = false; await told();
     ok(during === 0 && P.said.length === 1 && P.said[0][1] === '2 waiting runs could not be ranked: their day is over.', 'two at once, after the run in progress, and none for another account\'s run: ' + JSON.stringify([during, P.said]));

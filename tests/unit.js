@@ -1004,7 +1004,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // reviews of the 2.1.7 work (reviewer 1): the sphere was set down in the middle of the track where it fell, and a zigzag
   // had moved on by up to its own width when it landed. Every safe spot of a course of zigzags is caught; the player does
   // not steer for a quarter of a second (about the time to react), then rides on
-  // (the rule is asked twenty times a second here, its 0.4 s timer held back: since 2.1.8 few places inside a zigzag count)
+  // (the rule is asked twenty times a second here, its 0.4 s timer held back: since 2.1.10 few places inside a zigzag count)
   t('2.1.7 a catch inside a zigzag lands on the track: no steering for 0.25 s does not lose it again', () => {
     for (const [name, par] of [['narrow, fast', { segments: ['zigzag'], d0: 1, v0: 56, vmax: 90 }], ['very fast', { segments: ['zigzag'], d0: 1, v0: 80, vmax: 95 }], ['slow start', { segments: ['zigzag'], d0: 0.4 }]]) {
       G.Track.reset('ZIGCATCH', par); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = [];
@@ -1019,7 +1019,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
         if (!c.alive) lost.push(+last.toFixed(1));
       }
       ok(!lost.length, `${name}: ${lost.length} of ${spots} catches fell again, at s = ${lost.slice(0, 6).join(', ')}`);
-      // 2.1.8: ... and the sphere waits over the track. In a sharp zigzag the landing point was beside the tile it hangs
+      // 2.1.10: ... and the sphere waits over the track. In a sharp zigzag the landing point was beside the tile it hangs
       // over, so it stood over the void while the countdown ran, and who steered back to the track on screen fell
       ok(!beside, `${name}: ${beside} of ${spots} catches hang beside the track (2.1.7)`);
       ok(st.alive && spots > 20 && aside > 0.5, `${name}: the course is ridden and its zigzags are caught: ${JSON.stringify({ alive: st.alive, spots, aside })}`);
@@ -1028,7 +1028,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // regression review of 2.1.7 (second reviewer): a safe spot counted only near the middle of the course, a strip of 1.8 m
   // on a track of 6.5 m on average, which nobody can see. Whoever rode beside it passed none, and a revive (100 shards) took
   // back up to 616 m that had been ridden safely
-  t('2.1.8 safe spots do not ask for the middle of the track: a player beside it is not set back hundreds of metres', () => {
+  t('2.1.10 safe spots do not ask for the middle of the track: a player beside it is not set back hundreds of metres', () => {
     // a wide course, ridden along either edge: 1.2 m from it, held there as a finger does
     for (const side of [-1, 1]) {
       G.Track.reset('BESIDE', { segments: ['straight', 'gentle', 'steep'], d0: 0.3, obstacles: 0 }); G.Track.ensure(600); const P = G.Track.P, st = G.Physics.create(P), ev = []; let gap = 0, off = 0, n = 0;
@@ -1050,7 +1050,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // ... and they leave time to react. Set down inside a zigzag, a player has a quarter of a second before he must steer, and
   // simulated players with human delays were lost again within two seconds in four of ten cases. A spot counts where half a
   // second of course asks for no steering; inside a long zigzag only every second and a half, whatever is there
-  t('2.1.8 a safe spot leaves time: the course ahead asks for no steering for half a second, or the last such spot is 1.5 s back', () => {
+  t('2.1.10 a safe spot leaves time: the course ahead asks for no steering for half a second, or the last such spot is 1.5 s back', () => {
     const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)); let all = 0, calm = 0, late = 0, zig = 0; const lost = [];
     for (const [mode, seed] of [['hardcore', 'WN8CJKRY'], ['classic', 'DKS4LDR6'], ['hardcore', 'LTUT8JKG'], ['rooftop', '28VD6JYM']]) {
       const run = G.createRun(mode, S2, seed), st = run.st, P = run.P, ev = []; let last = st.lastSafe.s, lastVs = st.lastSafe.vs;
@@ -1067,7 +1067,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
     ok(!lost.length, `${lost.length} of ${calm} lost with nothing pressed for 0.35 s: ${lost.slice(0, 5).join(', ')}`);
     ok(calm > 200 && zig > 0 && late < all * 0.2, `most spots are calm ones: ${JSON.stringify({ all, calm, late, zig })}`);
   });
-  t('2.1.8 a catch ends the boost: neither its speed nor its display (boostT, the stripes of the speed bar) goes on', () => {
+  t('2.1.10 a catch ends the boost: neither its speed nor its display (boostT, the stripes of the speed bar) goes on', () => {
     G.Track.reset('BOOSTEND'); G.Track.ensure(400); const P = G.Track.P, st = G.Physics.create(P), ev = [];
     for (let i = 0; i < 240; i++) { G.Physics.step(st, G.Bot.steer(st, P), G.SIM_DT, P, { lethal: true }, ev); ev.length = 0; G.Track.ensure(st.s + 200); }
     st.boostAdd = 9; st.boostT = 1.2; G.Physics.recover(st); eq([st.boostAdd, st.boostT], [0, 0]);

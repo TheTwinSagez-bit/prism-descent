@@ -159,7 +159,7 @@ function record(seed, maxSteps, crash) {
     ok(JSON.stringify(seen[0]) === JSON.stringify(['signup|2026-12-20|2001:db8:1:2::/64', 'signup|2026-12-19|2001:db8:1:2::/64']), 'sign-up keys: ' + JSON.stringify(seen));
   }
 
-  // ---- 2.1.8: a run that waited on a device through an update is still accepted: what the current game logic does not know
+  // ---- 2.1.10: a run that waited on a device through an update is still accepted: what the current game logic does not know
   // goes to the earlier releases of _shared/older.ts (withOlder)
   {
     const mod = (sim, gen, VERSION) => { const v = (s) => (s.sim !== sim ? { ok: false, reason: 'update', version: VERSION } : s.bad ? { ok: false, reason: 'bad inputs' } : { ok: true, by: sim }); return { G: { COURSE_GEN: gen, SIM_REV: sim, VERSION }, verify: v, verifyRun: v }; };

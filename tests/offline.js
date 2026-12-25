@@ -51,7 +51,7 @@ const path = require('path');
       const cache = await caches.open((await caches.keys())[0]);
       return (await cache.keys()).some(req => new URL(req.url).search);
     }), false);
-    // a new release's worker keeps the page of the server for offline play, not the old one the browser may still hold (2.1.8)
+    // a new release's worker keeps the page of the server for offline play, not the old one the browser may still hold (2.1.10)
     await page.context().setOffline(false);
     const other = await (await browser.newContext()).newPage(), kept = base.replace('/play/', '/kept/');
     shell = 'Old shell'; await other.goto(kept); await other.goto(kept + 'index.html');

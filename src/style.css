@@ -40,7 +40,7 @@ a { color: var(--accent); }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
 .panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
-.wide > .body { overflow: auto; flex: 1; padding-right: 4px; }
+.wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
 .hc .panel { --text: #fff; --btn: #26263a; --field: #0006; --field-line: #ffffff99; --off: #ffffff2a; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
@@ -66,7 +66,7 @@ p { margin: 0 0 10px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h2 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long title wraps beside Back instead of running under it (pass CS b-P4-8) */
-@media (max-width: 360px) { .head { flex-wrap: wrap; } .head h2 { flex: 1 1 calc(140px * var(--fs)); } } /* with large text Back goes under the title: beside it a title was brought down below the size of the normal text (2.1.8) */
+@media (max-width: 360px) { .head { flex-wrap: wrap; } .head h2 { flex: 1 1 calc(140px * var(--fs)); } } /* with large text Back goes under the title: beside it a title was brought down below the size of the normal text (2.1.10) */
 
 /* buttons */
 .btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; }
@@ -77,7 +77,7 @@ p { margin: 0 0 10px; }
 /* high contrast: a light edge, as the button fill is close to the black panel (review 2.1.6-B8). No heavier than .btn itself,
    so that a red, hovered or featured button keeps its own edge (review of the 2.1.7 work) */
 :where(.hc .panel) .btn:where(:not(.primary)) { border-color: #ffffff99; }
-.btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.8) */
+.btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.10) */
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
@@ -107,7 +107,7 @@ p { margin: 0 0 10px; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
 .stat span { display: block; font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
-.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.8) */
+.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.10) */
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 @media (max-height: 560px) and (min-width: 600px) { .logo .word { font-size: 30px; } }
@@ -131,7 +131,7 @@ p { margin: 0 0 10px; }
 /* cards */
 .card { background: #00000033; border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 /* the menu's cards (Daily challenge, Last run, Tip) lie directly on the scene: they keep a panel's fill, without it their
-   text was about 2:1 in the first theme (2.1.8). As light as .card itself, so high contrast keeps its black */
+   text was about 2:1 in the first theme (2.1.10). As light as .card itself, so high contrast keeps its black */
 .card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); }
 .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .card h3 { margin: 0; }
@@ -149,15 +149,14 @@ label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opac
 label.f input[type=range] { grid-column: 1 / -1; }
 input[type=range] { width: 100%; margin: 0; accent-color: var(--accent); height: 28px; }
 input[type=text], input[type=number], input[type=email], input[type=password], select, textarea { font: inherit; font-size: 16px; color: var(--text); background: var(--field, #0006); border: 1px solid var(--field-line, #ffffff33); border-radius: 8px; padding: 8px 10px; min-height: 40px; }
-input::placeholder, textarea::placeholder { color: var(--text); opacity: .7; } /* (the browser's grey was 1.2 to 1.4:1 on the light themes, 2.1.8) */
+input::placeholder, textarea::placeholder { color: var(--text); opacity: .7; } /* (the browser's grey was 1.2 to 1.4:1 on the light themes, 2.1.10) */
 textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: calc(13px * var(--fs)); }
 .switch { appearance: none; width: 48px; height: 28px; border-radius: 14px; background: var(--off, #ffffff2a); position: relative; cursor: pointer; transition: background .15s; flex: none; }
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
-.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 8px; }
 .seg .btn { min-height: 36px; padding: 6px 12px; }
-.wide > .body > .seg { margin-bottom: 8px; } .wide > .body > .row + .seg { margin-top: 8px; } /* rows of tabs stood on what follows them (2.1.8) */
 @media (max-width: 380px) { .head h2 { font-size: calc(22px * var(--fs)); } }
 /* (short screens only when touch-first: a mouse cannot scroll the row, and an 800×500 embed wraps as before: pass CV b-P3-2) */
 @media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
@@ -344,7 +343,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-main .btn { flex: 1 1 110px; }
 .res-main .btn.big { flex: 2 1 180px; font-size: calc(20px * var(--fs)); padding: 14px 18px; }
 .results .res-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.res-more { gap: 6px; flex-wrap: wrap; align-items: center; }
+.res-more { gap: 8px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 560px) { .results .res-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .results .kv b { font-size: calc(16px * var(--fs)); } }
 @media (max-height: 460px) { .results .res-kv { grid-template-columns: repeat(auto-fill, minmax(min(calc(84px * var(--fs)), 100%), 1fr)); } .results .kv div { padding: 5px 7px; } } /* (six fixed columns were 63 px each beside the online board on a wide phone: the values ran into each other, review 2.1.6-B9) */
 /* narrow portrait: speedometer sits below the centred score, compact */
@@ -401,13 +400,51 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 /* ---- online (1.17): the account line, the online boards, the two-column results */
 .acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #0003; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
-.acct-chip .acct-who { display: grid; flex: 1 1 min(100%, calc(150px * var(--fs))); min-width: 0; line-height: 1.25; } /* (on wide phones with large text it was squeezed to one word per line under the button, 2.1.8) */
+/* the button stays beside the text while both have room and goes under it before the text is squeezed; the guest's longer text
+   needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
+.acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
+.acct-chip.guest .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); }
 .acct-chip .acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps (2.1.8) */
-.acct-chip .btn { flex: none; }
+.acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps */
+.acct-chip .btn { flex: 1 0 auto; max-width: 100%; } /* (fills its line when it stands alone; its label wraps when even that is too narrow) */
 .acct-chip .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8886; box-shadow: inset 0 0 0 1px #fff4; }
 .acct-chip .dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
-@media (max-width: 420px) { .acct-chip .btn { flex: 1 1 100%; } }
+#menu .acct-chip:not(.guest) > .acct-who { flex-basis: min(calc(100% - 20px), calc(110px * var(--fs))); }
+@media (max-width: 560px), (min-height: 461px) { #menu .acct-chip.guest > .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); } } /* (not on a phone held sideways: there Play has to stay on the first screen) */
+/* ---- room between the things that stand under each other on a menu screen (owner, 2.1.8) ----
+   Rows of tabs and of buttons, tables and boxes had no margin of their own. On a phone, where all of it is one column, the
+   two rows of tabs, the table, Refresh and Play stood directly on each other. tests/layout.js measures it on every screen */
+.wide > .body > :is(.row, .seg, .scroll), .wide .acct-chip { margin-top: 14px; margin-bottom: 14px; }
+.wide > .body > .online-board { margin-top: 20px; margin-bottom: 18px; }
+/* (a phone held sideways has little height: a little closer, still clearly apart) */
+@media (max-height: 460px) { .wide > .body > :is(.row, .seg, .scroll), .wide .acct-chip { margin-top: 10px; margin-bottom: 10px; } .wide > .body > .online-board { margin-top: 14px; margin-bottom: 14px; } }
+.wide > .body > :is(.row, .seg, .scroll):first-child, .wide .acct > .acct-chip:first-child { margin-top: 0; }
+.wide > .body > :is(.row, .seg, .scroll, .online-board):last-child { margin-bottom: 0; }
+.wide .f ~ .row { margin-top: 14px; }
+.wide > .body > .seg { display: flex; gap: 8px; }
+.online-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.online-board > p, .online-board > .scroll > p { margin: 0; }
+.wide .acct > .seg { display: flex; }
+/* a board's heading with its tag, beside it or under it as the width allows, and Refresh at the right */
+.board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
+.board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; }
+.foot-row > p { flex: 1 1 260px; margin: 0; }
+.name-row > input { flex: 99999 1 200px; min-width: 0; max-width: 320px; } /* (a name of 20 letters can be read whole) */
+.card .seg { gap: 8px 4px; }
+.card .row.small + p { margin-top: 8px; } /* the Daily and Weekly cards: their tags stood on the text */
+table + p { margin-top: 12px; }
+details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
+@media (max-width: 560px) { .wide .row > .btn, .res-more > .btn { flex: 1 1 auto; } } /* buttons fill their lines: no ragged column */
+@media (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
+/* the row of boards that scrolls sideways fades out where more boards wait: at some widths the next one began exactly behind the
+   edge, and nothing showed that there was more (classes from SCREENS.tabStrip) */
+.tabstrip { scroll-padding: 0 20px; }
+/* (with room for the focus ring, which the scrolling row cut off at the top and the left) */
+@media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .wide > .body > .seg.tabstrip { max-width: none; padding: 5px; margin-top: -5px; margin-left: -5px; margin-right: -5px; } }
+.tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .nav .btn.feature { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
@@ -434,7 +471,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .res-online { background: #0003; border-radius: 14px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
 .res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
 .res-stat { background: #0004; border-radius: 10px; padding: 8px 10px; min-width: 0; }
-.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; } /* one line, brought down to its tile by UI.fitLines ("123,45 / 6" on phones with large text, 2.1.8) */
+.res-stat b { display: block; font-size: calc(22px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; } /* one line, brought down to its tile by UI.fitLines ("+5,995,34 / 9" on a 402 px phone, 2.1.8) */
 .res-stat span { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
 .res-stat.hl b { color: var(--accent); }
 .res-board { max-height: 340px; overflow: auto; }
@@ -442,6 +479,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 900px) { .results.with-online { grid-template-columns: 1fr; width: min(600px, 100%); gap: 14px; } .res-board { max-height: none; } }
 @media (max-width: 700px) { .board-table .opt { display: none; } } /* 568×320 too; by width only, so a short desktop window keeps its columns (passes CU, CV b-P3-2) */
 .board-table .bwrap { display: flex; flex-wrap: wrap; min-width: 0; align-items: baseline; } .board-table .bwrap .bname { flex: 0 1 auto; min-width: 0; max-width: 100%; } .board-table .btag { flex: none; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .board-table { font-size: min(1em, calc(8.5vw - 10.4px)); } .board-table th { font-size: min(calc(12px * var(--fs)), .75em); } .board-table .btag { font-size: .8em; } } /* with large text the score was cut at the edge and "(not verified)" broken inside the words */
 /* room kept for the tag beside the name; where that would leave the name under eight characters the tag takes a second line and the name the whole first one */
 .board-table .bwrap.tg-you .bname { --tg: 5.5ch; } .board-table .bwrap.tg-run .bname { --tg: 12.5ch; }
 .board-table .bwrap[class*="tg-"] .bname { max-width: max(100% - var(--tg), min(100%, (8ch + var(--tg) - 100%) * 9999)); }
@@ -487,7 +525,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: 48px; } } /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2) */
+/* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
+   (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 35px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -520,7 +560,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* (its text grows with the text size only as far as the height allows, and is not under its normal size (a little with an ad button, which is one row more): at 125 % and more "No thanks" and
    Restart were below the first screen, and with too few shards they are the only buttons that work. Its buttons were 38 px
    high, less than a finger needs. Review of the 2.1.7 work) */
-/* (two columns come with the 820 px rule of .nav: "No thanks — see / results" stood on two centred lines beside a left-aligned Restart, 2.1.8. The longer text gets the wider button: with equal ones a slightly wider font broke it again) */
+/* (two columns come with the 820 px rule of .nav: "No thanks — see / results" stood on two centred lines beside a left-aligned Restart, 2.1.10. The longer text gets the wider button: with equal ones a slightly wider font broke it again) */
 @media (min-height: 501px) and (max-height: 820px) and (min-width: 600px) { .revive-panel .nav { grid-template-columns: 3fr 2fr; } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; font-size: calc(15px * var(--fs)); padding-left: 10px; padding-right: 10px; } }
 @media (max-height: 500px) { .revive-panel { --rv-lo: min(1, var(--fs)); font-size: clamp(calc(16px * var(--rv-lo)), 5vh, calc(16px * var(--fs))); } .revive-panel.with-ad { --rv-lo: calc(.85 * min(1, var(--fs))); } .revive-panel .small { font-size: clamp(calc(13px * var(--rv-lo)), 4.1vh, calc(13px * var(--fs))); } .revive-panel .tag { font-size: clamp(calc(12px * var(--rv-lo)), 3.8vh, calc(12px * var(--fs))); } .revive-panel h2 { font-size: clamp(calc(20px * var(--rv-lo)), 6.2vh, calc(20px * var(--fs))); } .rv-score b { font-size: min(12.5vw, clamp(calc(28px * var(--rv-lo)), 8.5vh, calc(28px * var(--fs)))); } .revive-panel .nav .btn { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } #revive-how { margin: 6px 0 0; } .revive-panel .nav { grid-template-columns: 3fr 2fr; } .revive-panel .nav .btn { font-size: clamp(calc(15px * var(--rv-lo)), 4.7vh, calc(15px * var(--fs))); } .revive-panel .nav .btn:not(.rv-buy):not(#revive-ad) { justify-content: center; padding-left: 10px; padding-right: 10px; } .rv-head h2 { flex: 0 1 auto; } .rv-score { display: inline-flex; margin-right: 12px; } .rv-left { display: inline-flex; } .rv-head { flex-wrap: nowrap; } .rv-tip { display: none; } }
 /* results: the gain since the revive never leaves its tile (pass 2.1.4-B6) */

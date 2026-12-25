@@ -1,4 +1,4 @@
-// The earlier releases whose waiting runs are still accepted, newest first (2.1.8; see withOlder in server/verify-core.js):
+// The earlier releases whose waiting runs are still accepted, newest first (2.1.10; see withOlder in server/verify-core.js):
 // their packaged game logic, from the release commits on GitHub, so nothing old is kept in this folder. A release that
 // changes the game logic (SIM_REV) puts the one before it on top. Leave a release out if a run could score in it in a
 // way the current rules do not allow; drop the last ones when their runs are no longer worth the size.

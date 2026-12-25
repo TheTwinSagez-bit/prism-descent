@@ -195,7 +195,7 @@ const Progress = {
     }
     if (run.mode === 'daily' && !run.unranked) {
       const dk = run.dailyKey || localDateKey(); // the day whose course was raced (a run can end after midnight)
-      if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = D.daily.history[dk] || 0; D.daily.attempts = 0; } // (a day that comes back, after a run with the device's clock on another date, keeps its best, 2.1.8)
+      if (D.daily.date !== dk) { D.daily.date = dk; D.daily.best = D.daily.history[dk] || 0; D.daily.attempts = 0; } // (a day that comes back, after a run with the device's clock on another date, keeps its best, 2.1.10)
       D.daily.attempts++;
       if (score > D.daily.best) { D.daily.best = score; if (typeof Ghost !== 'undefined' && !run.debugUsed) Ghost.save(run, score); } // today's best is today's ghost
       D.daily.history[dk] = Math.max(D.daily.history[dk] || 0, score);
@@ -272,7 +272,7 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
     if (back(raw, copy, d)) { if (Save.data === d) Save.write(); else Store.set(WALLET_KEY, d.wallet); }
     return d;
   };
-  // the same for a save another page wrote meanwhile (2.1.8)
+  // the same for a save another page wrote meanwhile (2.1.10)
   Save.sync = function () {
     const copy = Store.get(WALLET_KEY), ok = sync.apply(Save, arguments);
     if (ok && back(Save.seen, copy, Save.data)) Save.write();

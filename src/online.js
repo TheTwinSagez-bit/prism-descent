@@ -161,7 +161,7 @@ const Online = {
   // one tab at a time sends the queue (two open tabs sent the same run twice: BW F2): a short lease in localStorage
   LOCK: 'prism-descent-online-lock',
   // whether a wait set for time t is still on. One that ends later than the longest possible wait from now was set while the
-  // device's clock was ahead: it is over, or nothing was sent until that later time, days or weeks away (2.1.8)
+  // device's clock was ahead: it is over, or nothing was sent until that later time, days or weeks away (2.1.10)
   ahead(t, longest) { const d = Number(t) - Date.now(); return d > 0 && d <= longest; },
   waits(x) { return Online.ahead(x.retryAt, 1800e3); },
   lease() {
@@ -520,7 +520,7 @@ const Online = {
   recent(day) { const y = new Date(); y.setDate(y.getDate() - 1); return day >= localDateKey(y); }, // older days are closed on the server
   // a queued run still worth sending: a Daily run of today or yesterday, a Weekly run of this week or yesterday's (their
   // boards close on the server). Any other run waits as long as it takes: a guest is told that it is kept until they sign
-  // in, and it was gone after a week (2.1.8)
+  // in, and it was gone after a week (2.1.10)
   fresh(x) {
     if (!x.board || Online.isDay(Online.base(x.board))) return Online.recent(x.day);
     if (!/^weekly-/.test(Online.base(x.board))) return true;
@@ -534,7 +534,7 @@ const Online = {
     for (const x of old) if (x.uid || x.sid) Online.gaveUp(x, /^weekly-/.test(Online.base(Online.kOf(x))) ? 'week' : 'day');
   },
   // A waiting run that will never be ranked: the player is told why (day, week, old, check, no), once for all runs given up at the same time, and not
-  // over a run in progress. Not for the run on the results screen, which says so itself. (2.1.8: it went without a word)
+  // over a run in progress. Not for the run on the results screen, which says so itself. (2.1.10: it went without a word)
   gaveUp(x, why) {
     if (typeof UI === 'undefined' || !UI.toast || !Online.mine(x)) return;
     const run = Main.run; if (UI.current === 'results' && run && Online.boardOf(run) === Online.kOf(x) && Main.lastSummary && Main.lastSummary.score === x.clientScore) return;

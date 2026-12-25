@@ -197,7 +197,7 @@ const RunSim = {
     Physics.recover(st); st.cause = '';
     run.revives++;
     run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; run.shardChain = 0; run.shardAt = null;
-    RunSim.clock(run); // the distance and score of the place it goes on from, already in the countdown: they were the crash's until "Go" (2.1.8)
+    RunSim.clock(run); // the distance and score of the place it goes on from, already in the countdown: they were the crash's until "Go" (2.1.10)
     return true;
   },
   // rooftops: distance there scores double; touching anything else ends a rooftop chain

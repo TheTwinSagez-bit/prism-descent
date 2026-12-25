@@ -4,7 +4,7 @@ function loadGame(window, document, localStorage, sessionStorage, navigator, loc
 /* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.1.7';
+const VERSION = '2.1.10';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -791,7 +791,7 @@ const Save = {
   // Another page of the game in this browser may have saved since this one last read or wrote: a second tab, or the page
   // the player went on to, when Back brings this one out of the browser's memory with everything as it was. That save is
   // taken over, or this page's next write would put the older one in its place: shards, records and levels were lost that
-  // way (2.1.8). Not while a change of this page waits to be written, or a mute is held for an ad. True when taken over.
+  // way (2.1.10). Not while a change of this page waits to be written, or a mute is held for an ad. True when taken over.
   seen: null, // the stored text as this page last read or wrote it
   sync() {
     if (!Store.ok || !Save.data || Save._timer || Save.heldMute) return false;
@@ -825,7 +825,7 @@ const Save = {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
     if (!o || o.format !== 'prism-descent-save' || typeof o.save !== 'object' || !o.save || Array.isArray(o.save)) throw new Error('That file is not a Prism Descent save export');
-    Save.data = Save.validate(o.save); Save.heldMute = false; // (its mute is the player's own, also while an ad that was cut off has not answered yet, 2.1.8)
+    Save.data = Save.validate(o.save); Save.heldMute = false; // (its mute is the player's own, also while an ad that was cut off has not answered yet, 2.1.10)
     Save.write();
     return Save.data;
   },
@@ -2375,7 +2375,7 @@ const Physics = {
     Physics._dv = Math.max(vs * 0.85, Track.speedWindow(s)[0] * 0.85, 8);
     Physics._dx = r ? Physics._mid(s + Physics._dv * Math.sqrt(1.2 / PHYS.GRAV), r) : x0;
   },
-  // Is the sphere at a good place to go on from? (2.1.8) It need not ride the middle: whoever rode beside the course's
+  // Is the sphere at a good place to go on from? (2.1.10) It need not ride the middle: whoever rode beside the course's
   // middle strip, 1.8 m of a track of 6.5, passed no safe spot for hundreds of metres, and a revive took all that back.
   // What counts is where a catch sets it down:
   // - on the surface it rides on now. In a sharp zigzag that was up to 0.94 m beside the track: the sphere hung over the void
@@ -2652,7 +2652,7 @@ const RunSim = {
     Physics.recover(st); st.cause = '';
     run.revives++;
     run.combo = 0; run.comboT = 0; run.mult = 1; run.roofChain = 0; run.onRoof = false; run.shardChain = 0; run.shardAt = null;
-    RunSim.clock(run); // the distance and score of the place it goes on from, already in the countdown: they were the crash's until "Go" (2.1.8)
+    RunSim.clock(run); // the distance and score of the place it goes on from, already in the countdown: they were the crash's until "Go" (2.1.10)
     return true;
   },
   // rooftops: distance there scores double; touching anything else ends a rooftop chain
@@ -2856,7 +2856,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = 'aec57903459391d0';
+;const SIM_REV = '49c6a7fc232b29e4';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
@@ -2962,7 +2962,7 @@ function makeRunVerifier(G) {
     return out;
   };
 }
-// Runs played on an earlier release (2.1.8). A release that changes the game logic answers 'update' to every run still
+// Runs played on an earlier release (2.1.10). A release that changes the game logic answers 'update' to every run still
 // waiting on a device from the one before it (a guest who signs in later, a player who was offline), and those runs were
 // lost. So a run the current logic does not know is put to the earlier releases, newest first: `now` and `older` are their
 // packaged modules ({ G, verify, verifyRun }), `what` is 'verify' or 'verifyRun'. Only releases with the same courses

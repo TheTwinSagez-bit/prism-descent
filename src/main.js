@@ -40,7 +40,7 @@ const Main = {
     // ignored, as the offer is over. Review 2.1.6-A5)
     document.addEventListener('visibilitychange', () => Main.armHidden());
     window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
-    window.addEventListener('blur', () => { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); }); // (a change still waiting to be stored is stored now: another window of the game reads the save when it is chosen, 2.1.8)
+    window.addEventListener('blur', () => { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); }); // (a change still waiting to be stored is stored now: another window of the game reads the save when it is chosen, 2.1.10)
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
     // the page before the reload can still arrive, so two backs left the page (pass BT). The cost: after such a reload, the
@@ -394,7 +394,7 @@ const Main = {
     Sound.play('recover');
     UI.hud(true);
     Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count');
-    if (Render.lost) Main.pause(); // the browser took the graphics away while the ad played: never go on blind (2.1.8)
+    if (Render.lost) Main.pause(); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
     return true;
   },
 
@@ -543,7 +543,7 @@ const Main = {
       Main.lastLimit = lim;
       // slack of up to 2 ms: browsers that report whole-millisecond timestamps land just short of a fractional deadline,
       // and half a millisecond skipped that whole refresh (60 Hz capped at 60 drew 523 of 600 frames: pass CT a-F1)
-      // (not after a resize: it cleared the canvas, and until the next frame the browser would show it black, 2.1.8)
+      // (not after a resize: it cleared the canvas, and until the next frame the browser would show it black, 2.1.10)
       if (now + Math.min(2, interval * 0.2) < Main.nextRender && !Render.dirty) return;
       Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
     } else Main.lastLimit = 0;
@@ -551,7 +551,7 @@ const Main = {
     Main.frameNo = (Main.frameNo || 0) + 1;
     dt = Math.min(dt, 0.1); // clamp long stalls
     // before the frame is drawn, not after: Automatic quality changes the resolution there, which clears the canvas, and
-    // the browser showed that frame black (2.1.8)
+    // the browser showed that frame black (2.1.10)
     Main.measure(dt);
     const w0 = performance.now();
     try { Main.update(dt); Main.crashCount = 0; } catch (e) { if (Main.state !== 'error') Log.err(e, 'update'); Main.crashCount = (Main.crashCount || 0) + 1; if (Main.crashCount > 30 && Main.state !== 'error') { UI.show('error', { msg: String(e && e.stack || e) }); Main.state = 'error'; } } // shown once: rebuilt every frame, its buttons could not be clicked with a mouse (pass CS a-F2)

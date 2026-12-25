@@ -295,7 +295,7 @@ const Physics = {
     Physics._dv = Math.max(vs * 0.85, Track.speedWindow(s)[0] * 0.85, 8);
     Physics._dx = r ? Physics._mid(s + Physics._dv * Math.sqrt(1.2 / PHYS.GRAV), r) : x0;
   },
-  // Is the sphere at a good place to go on from? (2.1.8) It need not ride the middle: whoever rode beside the course's
+  // Is the sphere at a good place to go on from? (2.1.10) It need not ride the middle: whoever rode beside the course's
   // middle strip, 1.8 m of a track of 6.5, passed no safe spot for hundreds of metres, and a revive took all that back.
   // What counts is where a catch sets it down:
   // - on the surface it rides on now. In a sharp zigzag that was up to 0.94 m beside the track: the sphere hung over the void
