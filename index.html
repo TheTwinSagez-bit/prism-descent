@@ -6129,6 +6129,7 @@ const Online = {
     if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
     else if (run.unranked) { e.board = Online.boardOf(run); e.mode = 'daily'; } // an unranked Daily run goes to the every-mode endpoint (2.1)
     if (run.unranked) e.unranked = true;
+    while ((Online.st.done || []).includes(Online.gone(e))) e.at++; // (a parked run taken out and ended for good in the same millisecond is not the one that was taken out)
     const K = Online.kOf(e);
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
@@ -6136,11 +6137,13 @@ const Online = {
     // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
     const same = Online.slot(e);
     Online.expire();
-    const q = Online.st.queue, old = q.find(same);
+    const q = Online.st.queue, old = Online.best(q.filter(same)); // (two tabs may each have queued one)
     const res = Online.results[K];
     // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
     // may be refused by an updated server, and the new one would be lost with it (pass CH b-F1)
-    if (old && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[K] = Object.assign({}, res, { status: 'kept', run: score }); }
+    // (when it is this very run, parked and then booked by another page, it takes its own place, and need not wait any longer)
+    const again = old && old.inputs === e.inputs && old.clientScore === e.clientScore && old.seed === e.seed;
+    if (old && !again && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[K] = Object.assign({}, res, { status: 'kept', run: score }); }
     else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
        Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
     else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online._just = { e, t: Date.now() }; Online.results[K] = { status: 'queued', run: score }; }
@@ -6151,6 +6154,7 @@ const Online = {
     Online.save(); Online.emit(); Online.flush();
     return true;
   },
+  best(list) { return list.reduce((a, x) => (!a || x.clientScore > a.clientScore ? x : a), undefined); },
   slot(e) { const K = Online.kOf(e); return (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen; },
   // Two tabs that store their runs within the same few milliseconds do not know of each other's yet, and the later write has
   // the last word: this tab's newest run, gone from the list right after it was queued although nobody took it out, is put
@@ -6158,22 +6162,24 @@ const Online = {
   justNow() { const j = Online._just; return j && Math.abs(Date.now() - j.t) <= 1000 && !(Online.st.done || []).includes(Online.gone(j.e)) ? j.e : null; },
   putBack() {
     const e = Online.justNow(); if (!e || Online.st.queue.some((x) => Online.qid(x) === Online.qid(e))) return;
-    const same = Online.slot(e), o = Online.st.queue.find(same); if (o && o.clientScore >= e.clientScore) return;
+    const same = Online.slot(e), o = Online.best(Online.st.queue.filter(same)); if (o && o.clientScore >= e.clientScore) return;
     Online.st.queue = Online.st.queue.filter((x) => !same(x)).concat([e]); Online.save();
   },
   // A crashed run that may still go on, stored in case the phone throws its hidden page away (Main.park): queued as if it
   // had ended there, but not sent for two minutes. `release` takes it out again, and puts back what it had replaced (2.1.10)
   hold(run, score) {
     if (!Online.eligible(run)) return null;
-    Online.ownResults(); const was = Online.st.queue, K = Online.boardOf(run), line = Online.results[K], sign = Online.resKey(), id = Online.qid;
-    Online.submit(run, score, Date.now() + 120e3);
-    const now = new Set(Online.st.queue.map(id)), had = new Set(was.map(id));
-    return { K, line, sign, added: Online.st.queue.filter((x) => !had.has(id(x))), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
+    Online.ownResults(); const was = Online.st.queue, K = Online.boardOf(run), line = Online.results[K], sign = Online.resKey(), id = Online.qid, until = Date.now() + 120e3, inputs = run.rec.inputs.join('');
+    Online.submit(run, score, until);
+    const now = new Set(Online.st.queue.map(id));
+    // (runs another page has queued, unknown here until now, come into the list with the same step: they are not taken out with this one)
+    return { K, line, sign, own: Online.results[K], added: Online.st.queue.filter((x) => x.retryAt === until && x.clientScore === score && x.inputs === inputs), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
   },
   release(h) {
     if (!h) return; h.added.forEach(Online.takeOut);
     const out = h.added.map(Online.qid); Online.st.queue = Online.st.queue.filter((x) => !out.includes(Online.qid(x))).concat(h.gone);
-    if (h.sign === Online.resKey()) { if (h.line) Online.results[h.K] = h.line; else delete Online.results[h.K]; } // (someone else may have signed in meanwhile, in another tab)
+    // the line about this board as it was before; not when someone else has signed in meanwhile, in another tab, nor over a newer answer
+    if (h.sign === Online.resKey() && (!Online.results[h.K] || Online.results[h.K] === h.own)) { if (h.line) Online.results[h.K] = h.line; else delete Online.results[h.K]; }
     Online.save(); Online.emit(); Online.flush();
   },
   async flush() {
@@ -6185,8 +6191,10 @@ const Online = {
       // a run is sent only by the account it was played under (or by whoever signs in, for a run played signed out)
       const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
-      // ... by day and time played: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2)
-      const drop = (e) => { const is = (x) => x.day === e.day && x.at === e.at && Online.kOf(x) === Online.kOf(e); Online.st.queue = Online.st.queue.filter((x) => !is(x)); Online.takeOut(e); }; // (and board: two runs queued in the same millisecond, 2.1)
+      // ... by time played, score and board: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2), and
+      // two runs may have been queued in the same millisecond (the better one was dropped with the one that had been sent, 2.1.10)
+      const is = (e) => { const g = Online.gone(e); return (x) => Online.gone(x) === g; };
+      const drop = (e) => { const it = is(e); Online.st.queue = Online.st.queue.filter((x) => !it(x)); Online.takeOut(e); };
       for (;;) {
         if (!Online.signedIn()) break;
         Online.expire();
@@ -6210,7 +6218,7 @@ const Online = {
         // counted on the entry as it is now: another tab's write may have reloaded the queue during the request (BW F3)
         // ... or, if a better run of the same day replaced it meanwhile, on that one: a wait set only on the replaced run left
         // the new one with no timer (pass CG b7)
-        const cur = Online.st.queue.find((x) => x.day === e.day && x.at === e.at && Online.kOf(x) === K)
+        const cur = Online.st.queue.find(is(e))
           || Online.st.queue.find((x) => Online.kOf(x) === K && (x.uid || '') === (e.uid || '') && (e.uid || (x.sid || '') === (e.sid || '')) && (x.sim || '') === (e.sim || '') && x.gen === e.gen) || e;
         // only the function's own failure on this run counts toward giving it up: its JSON error (500) without retry, or the
         // platform's resource-limit answer (546). An outage never does: the function's retry: true (pass CD b-L2), and any
@@ -6881,7 +6889,10 @@ const UI = {
       s.x = e.clientX; s.y = e.clientY; s.t = s.down = t; s.open = true; ser.unshift(s); if (ser.length > 8) ser.pop();
       return s;
     };
-    window.addEventListener('pointerdown', (e) => { if (!e.button) press(e); }, true); // (also in a run, where nothing is clicked)
+    // (also in a run, where nothing is clicked. Only the newest press is open: a touch that steered or scrolled never becomes a
+    // click, and the second click that a tap on a switch's text sends to the switch was taken for it, and swallowed)
+    window.addEventListener('pointerdown', (e) => { if (!e.button) { for (const s of ser) s.open = false; press(e); } }, true);
+    window.addEventListener('pointercancel', () => { for (const s of ser) s.open = false; }, true);
     window.addEventListener('click', (e) => {
       if (!e.detail || (e.target.closest && e.target.closest('#hud'))) return; // pressed with the keyboard, or by the game itself; or the run's own Pause (held across "Go!" the click belonged to the countdown)
       const s = ser.find((s) => s.open && near(s, e)) || press(e); s.open = false; s.t = Math.max(s.t, when(e));
@@ -8829,7 +8840,7 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); if (Main.unpark() && !Main.reviveBusy) Main.endRun(Main.run.st.cause); Main.comeBack(); }
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); Main.comeBack(); }
     });
     window.addEventListener('focus', () => Main.comeBack());
     window.addEventListener('pageshow', (e) => { if (e.persisted) Main.comeBack(); });
@@ -8873,8 +8884,9 @@ const Main = {
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
-    // the page was thrown away with a crashed run waiting (Main.park): said once; the dot marks it as told
-    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { D.parked += '.'; Save.write(); if (L && MODES[L.mode]) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. The game was closed while the run waited for your answer.`, 'Your last run is saved'); } }
+    // the page was thrown away with a crashed run waiting (Main.park): said once; the dot marks it as told. (Not when another
+    // run has been played since. The mark begins with the time the run was parked)
+    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { const at = parseInt(D.parked.split(' ').pop().slice(0, -6), 36); D.parked += '.'; Save.write(); if (L && MODES[L.mode] && Math.abs(L.date - at) < 1000) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. Its results had not been shown yet.`, 'Your last run is saved'); } }
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
@@ -8904,13 +8916,15 @@ const Main = {
     return true;
   },
   comeBack() {
+    // back at a crashed run that was stored: it goes on, or ends here when another page has booked it (whichever of the browser's events comes first)
+    if (!document.hidden && Main.unpark() && !Main.reviveBusy) { Main.endRun(Main.run.st.cause); return; }
     Main.syncSave();
     if (document.hidden || !Main._stale) return; // (a hidden page takes the save over, and shows it when it is seen again)
     if (!Main.reviveBusy && Main.booked()) { Main.endRun(Main.run.st.cause); return; }
     // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
     const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
-    UI.show(scr, UI.data);
+    const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
   registerSW() {
     // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
@@ -9175,18 +9189,29 @@ const Main = {
   park() {
     const run = Main.run; if (!Store.ok || Main._parked || !run || run.over || !(Main.state === 'dying' || Main.state === 'revive')) return;
     Main.syncSave(); if (Main.booked()) return; // (the page the player goes to may have taken its own parked run back a moment ago)
-    const own = Save.data, keep = Object.assign({}, Session), { onUnlock, onLevel } = Progress, { result, shardDebt, xpGiven } = run, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    let sum = null, online = null;
+    const own = Save.data, keep = Object.assign({}, Session), { onUnlock, onLevel } = Progress, { result, shardDebt, xpGiven } = run, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+    let sum = null, online = null, xp = 0;
     try {
       Save.data = deepClone(own); Save.data.parked = `${own.parked} ${id}`.trim().slice(-195); Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
-      sum = Progress.finishRun(run);
+      sum = Progress.finishRun(run); xp = run.xpGiven;
     } catch (e) { Log.err(e, 'park'); }
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
     if (!sum) return;
     try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
-    run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum };
-    Main._parked = { online, text: Store.raw(SAVE_KEY) };
+    run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum, xp };
+    Main._parked = { online, text: Store.raw(SAVE_KEY), own };
   },
+  // the stored save is still the parked one, so the run can go on: at most the marks differ. A page of the game opened since has
+  // told the player of the run (the dot), or another crashed run has ended (its mark is gone); this page's save takes that on
+  _untouched(p) {
+    const raw = Store.raw(SAVE_KEY); if (raw === p.text) return true;
+    try {
+      const read = (t) => { const d = Save.validate(JSON.parse(t)), marks = d.parked; d.parked = ''; return [JSON.stringify(d), marks]; }, [now, marks] = read(raw), ids = Main.run.parks.ids;
+      if (now !== read(p.text)[0] || !ids.some((id) => marks.includes(id))) return false;
+      p.own.parked = Main._without(marks, ids); return true;
+    } catch (e) { return false; }
+  },
+  _without(marks, ids) { return marks.split(' ').filter((x) => !ids.includes(x.replace(/\.$/, ''))).join(' '); },
   // hidden and parked, and another page has stored a save without this run (hidden at the same moment, a tab of an older
   // release, an import): it is stored once more, on top of that one
   parkAgain() {
@@ -9197,7 +9222,7 @@ const Main = {
   // when another page of the game went on from the parked one the run has been booked: true, and it ends where it crashed
   unpark() {
     const p = Main._parked; if (!p) return Main.booked(); Main._parked = null;
-    if (Store.raw(SAVE_KEY) === p.text) Save.write(); else Main.syncSave();
+    if (Main._untouched(p)) { if (Save.data !== p.own) { Save.data = p.own; Main._stale = true; } Save.write(); } else Main.syncSave();
     if (Main.booked()) return true;
     try { Online.release(p.online); } catch (e) { Log.err(e, 'unpark online'); }
     return false;
@@ -9208,9 +9233,13 @@ const Main = {
   // a finished run goes into the save, once
   book(run, result) {
     Main.unpark(); Main.syncSave();
-    const had = Main.booked() ? run.parks.sum : null; run.parks = null;
+    const P = Main.booked() ? run.parks : null; run.parks = null;
     run.over = true; run.result = result;
-    return had || Progress.finishRun(run);
+    if (!P) return Progress.finishRun(run);
+    // booked by another page: this one has seen it end, so the next start of the game has nothing to say about it; and a
+    // practice run that goes on from its checkpoint has had these points of experience
+    run.xpGiven = P.xp; Save.data.parked = Main._without(Save.data.parked, P.ids); Save.write();
+    return P.sum;
   },
   // hidden for 30 s with such a run (a phone may discard a hidden page): the same. Asked again when an ad fails while hidden
   armHidden() {

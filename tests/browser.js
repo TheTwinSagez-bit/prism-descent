@@ -43,8 +43,15 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   // the revive offer (2.1) would stand between a crash and the results in the many tests written before it: it is off in
-  // every page of this suite (the page's own Main.offerRevive kept as window.__offerRevive) and the revive tests put it back
-  { const nc = browser.newContext.bind(browser); browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; window.__canOffer = Main.canOffer; Main.canOffer = () => false; } })); return c; }; }
+  // every page of this suite (the page's own Main.offerRevive kept as window.__offerRevive) and the revive tests put it back.
+  // Without a graphics card drawing is the processor's work, and every page of the game draws at full speed: with two to four of
+  // them open a page took over 30 s to load on the CI runner (e69f1ae). So the suite's first page draws twice a second while a
+  // test has pages of its own open, and pages that only share a save (overHttp) draw ten times a second (window.__rest, in ms)
+  const resting = (ms) => { window.__rest = ms; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => window.__rest ? setTimeout(() => raf(f), window.__rest) : raf(f); };
+  { const nc = browser.newContext.bind(browser); let first = null, others = 0; const rest = (ms) => Promise.all(first.pages().map((p) => p.evaluate((ms) => { window.__rest = ms; }, ms).catch(() => {})));
+    browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; window.__canOffer = Main.canOffer; Main.canOffer = () => false; } }));
+      if (!first) { first = c; await c.addInitScript(resting, 0); return c; }
+      c.on('close', () => { if (--others === 0) rest(0); }); if (++others === 1) await rest(500); return c; }; }
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   const errors = [];
@@ -57,7 +64,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   // The same page over http, for tests in which pages share their storage or are started again: from file://, with a second
   // context open, this browser (158) loses the storage of any page, a plain one too, in one of three starts
   const overHttp = async () => { const s = require('http').createServer((q, r) => { const main = q.url.split('?')[0] === '/'; r.writeHead(200, { 'content-type': main ? 'text/html' : /json|manifest/.test(q.url) ? 'application/json' : 'text/plain' }); r.end(main ? fs.readFileSync(FILE) : /json|manifest/.test(q.url) ? '{}' : ''); });
-    await new Promise((f) => s.listen(0, '127.0.0.1', f)); return { url: `http://localhost:${s.address().port}/`, close: () => s.close(), ctx: async (o) => { const c = await browser.newContext(o); await c.addInitScript(() => { delete Navigator.prototype.serviceWorker; }); return c; } }; };
+    await new Promise((f) => s.listen(0, '127.0.0.1', f)); return { url: `http://localhost:${s.address().port}/`, close: () => s.close(), ctx: async (o) => { const c = await browser.newContext(o); c.setDefaultNavigationTimeout(90000); await c.addInitScript(() => { delete Navigator.prototype.serviceWorker; }); await c.addInitScript(resting, 100); return c; } }; };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const wait = (ms) => page.waitForTimeout(ms);
   const screen = () => ev(() => UI.current);
@@ -4403,6 +4410,25 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(JSON.stringify(early) === '["revive","over","over"]', 'a tap 0.2 s after the offer came is ignored (the keyboard is not), one after 0.6 s counts: ' + JSON.stringify(early));
     } finally { await m.close(); }
   });
+  await t('2.1.10 a tap on the text of a switch in the settings switches it, also where a finger has scrolled the menu or steered a run before', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 });
+      await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__up = 0; for (const x of ['pointerup', 'pointercancel']) window.addEventListener(x, () => window.__up++, true); window.__sw = () => [...document.querySelectorAll('#ui label.f')].filter((x) => x.querySelector('input.switch'))[1]; });
+      const cdp = await m.newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+      // the tap on the label's text; the browser sends a second click to the switch itself
+      const place = () => p.evaluate(() => { UI.show('settings', { tab: 'access' }); const l = __sw().querySelector('.lab'), r = l.getBoundingClientRect(); return [r.x + Math.min(40, r.width / 2), r.y + r.height / 2]; }), on = () => p.evaluate(() => __sw().querySelector('input').checked);
+      const drag = async ([x, y], dx, dy) => { const n = await p.evaluate(() => window.__up); await touch('touchStart', [[x, y]]); for (let k = 1; k <= 8; k++) { await touch('touchMove', [[x + dx * k / 8, y + dy * k / 8]]); await p.waitForTimeout(16); } await touch('touchEnd', []); await p.waitForFunction((n) => window.__up > n, n, { timeout: 20000 }); };
+      const [x, y] = await place(), got = {};
+      for (const how of ['nothing before', 'scrolled', 'steered']) {
+        await p.evaluate(() => UI.show('menu')); await p.waitForTimeout(600);
+        if (how === 'scrolled') await drag([x + 6, y + 5], 4, -120);
+        if (how === 'steered') { await p.evaluate(() => Main.startRun('zen', { instant: true })); await p.waitForTimeout(400); await drag([x + 10, y + 8], 60, 6); await p.evaluate(() => Main.quitToMenu()); }
+        await place(); await p.waitForTimeout(700); const a = await on(); await p.touchscreen.tap(x, y); await p.waitForTimeout(300); const b = await on(); await p.waitForTimeout(600); await p.touchscreen.tap(x, y); await p.waitForTimeout(300); got[how] = [a !== b, a === await on()];
+      }
+      ok(JSON.stringify(got) === JSON.stringify({ 'nothing before': [true, true], scrolled: [true, true], steered: [true, true] }), 'the first tap switches, the second one back: ' + JSON.stringify(got));
+    } finally { await m.close(); }
+  });
   await t('2.1.10 a slow device: a tap made before the next screen could be seen presses nothing on it (a button elsewhere, the revive offer), quick taps on one screen count; the run\'s own Pause, held across "Go!", pauses', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await m.newPage(); watch(p);
     try {
@@ -4425,8 +4451,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // the offer takes 0.7 s to come; a tap of the run lands on its first button
       const b = await p.evaluate(() => { Save.data.settings.unranked = true; Save.data.wallet.shards = 300; window.__crash = () => { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 60; i++) Main.update(1 / 60); Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state === 'dying'; i++) Main.update(1 / 60); return Math.round(performance.now()); };
         __crash(); const r = document.querySelector('#revive-shards').getBoundingClientRect(); Main.declineRevive(); Main.quitToMenu(); window.__undo = __slow('revive', 700); return [r.left + r.width / 2, r.top + r.height / 2]; });
-      for (let i = 0, dt = 0.6; i < 6; i++) { await p.waitForTimeout(560); await taps([[b, dt]], () => __crash()); s = await st(); const off = s.taps.length ? s.shown - 350 - s.taps[0][0] : 0; if (s.taps.length && Math.abs(off) < 300 && s.taps[0][1] >= s.shown) break; dt += off / 1000; await p.evaluate(() => Main.quitToMenu()); } // (until the tap falls into the time the offer is built)
-      ok(s.taps[0][0] < s.shown && s.taps[0][1] >= s.shown, 'the tap was made while the offer was built (or this proves nothing): ' + JSON.stringify(s)); ok(s.state === 'revive' && s.shards >= 300, 'a tap made before the offer could be seen bought a revive: ' + JSON.stringify(s)); await p.evaluate(() => { __undo(); Main.quitToMenu(); });
+      // (until the tap falls into the time the offer is built; one of a try that came after the offer could be seen may buy, so each try is judged by its own wallet)
+      const tries = []; let hit = false; for (let i = 0, dt = 0.6; i < 8 && !hit; i++) { await p.waitForTimeout(560); const had = await p.evaluate(() => { Main.quitToMenu(); return (Save.data.wallet.shards = 300); }); await taps([[b, dt]], () => __crash()); s = await st(); if (!s.taps.length) continue;
+        const early = s.taps[0][0] < s.shown, off = s.shown - 350 - s.taps[0][0]; tries.push([Math.round(dt * 1000), ...s.taps[0], s.shown, s.state, s.shards]); if (early) ok(s.state === 'revive' && s.shards >= had, 'a tap made before the offer could be seen bought a revive: ' + JSON.stringify([s, tries])); hit = early && Math.abs(off) < 300 && s.taps[0][1] >= s.shown; dt += off / 1000; }
+      ok(hit, 'the tap was made while the offer was built (or this proves nothing): ' + JSON.stringify(tries)); await p.evaluate(() => { __undo(); Main.quitToMenu(); });
       const z = await p.evaluate(() => { Main.startRun('classic', {}); const b = document.querySelector('.hud-pause'), r = b.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 9, clientY: r.top + 9, view: window }; for (let i = 0; i < 50; i++) Main.update(1 / 60); const a = Main.state;
         b.dispatchEvent(new PointerEvent('pointerdown', { ...o, isPrimary: true, pointerType: 'mouse' })); for (let i = 0; i < 400 && Main.state === 'countdown'; i++) Main.update(1 / 60); const c = Main.state; b.dispatchEvent(new MouseEvent('click', { ...o, detail: 1 })); return [a, c, Main.state, UI.current]; });
       ok(JSON.stringify(z) === '["countdown","playing","paused","pause"]', 'Pause, pressed in the countdown and let go in the run: ' + JSON.stringify(z));
@@ -4480,13 +4508,24 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const say = () => g.evaluate(() => ({ s: [Save.data.stats.runs, Save.data.wallet.shards, (Save.data.boards['u-classic'] || []).length], t: [...document.querySelectorAll('.toast')].map((e) => e.textContent).filter((x) => /last run/i.test(x)) }));
       const g1 = await say(); E(g1.s, [1, 107, 1], 'the next start has the run'); ok(g1.t.length === 1 && g1.t[0].includes('Classic') && g1.t[0].includes(r.score.toLocaleString('en-US')), 'it says so: ' + JSON.stringify([g1, r.score]));
       await g.waitForTimeout(500); await open(g); const g2 = await say(); E(g2.s, [1, 107, 1], 'the second start'); ok(g2.t.length === 0, 'said once: ' + JSON.stringify(g2));
+      // the game is opened in a second tab and only looked at: back in the first one, whichever event the browser sends first, the
+      // offer goes on. (The start of the second one marks the run as told, which ended the offer: third review of 2.1.10)
+      const said = (p) => p.evaluate(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent).filter((x) => /last run/i.test(x)));
+      await m.evaluate(() => { __T.crash(10, true); }); n = await c.newPage(); watch(n);
+      for (const first of ['focus', 'visibilitychange']) {
+        await m.evaluate(() => __T.hide(true)); await open(n); const n0 = [await n.evaluate(() => [Save.data.stats.runs, Save.data.wallet.shards]), await said(n)];
+        E(n0[0], [4, 69], 'the new tab has the run'); ok(n0[1].length === 1 && !/closed/.test(n0[1][0]), 'and tells of it, without claiming that the game was closed: ' + JSON.stringify(n0));
+        await m.waitForFunction(() => /\.$/.test(JSON.parse(localStorage.getItem('prism-descent-save')).parked), null, { timeout: 30000 });
+        const y = await m.evaluate((first) => { if (first === 'focus') { Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); window.dispatchEvent(new Event('focus')); } __T.hide(false); if (first !== 'focus') window.dispatchEvent(new Event('focus')); return [Main.state, UI.current, ...__T.sum(Save.data), ...__T.sum(__T.stored()), __T.stored().parked]; }, first);
+        E(y, ['revive', 'revive', 3, 59, 3, 3, 3, 59, 3, 3, ''], `back (${first} first): the offer goes on, the run is not counted yet`);
+      }
       // a second page of the game goes on from the stored save while the first is hidden: the run ends where it crashed, once
-      await m.evaluate(() => { __T.crash(10, true); __T.hide(true); }); n = await c.newPage(); watch(n); await open(n);
+      await m.evaluate(() => __T.hide(true)); await open(n);
       const n1 = await n.evaluate(() => { const D = Save.data, w = [D.stats.runs, D.wallet.shards]; D.wallet.shards += 3; Save.write(); return w; }); E(n1, [4, 69], 'the second page has the run');
-      const sees = (p, runs, shards) => p.waitForFunction(([r, w]) => { const D = JSON.parse(localStorage.getItem('prism-descent-save')); return D.stats.runs === r && D.wallet.shards === w; }, [runs, shards], { timeout: 15000 }); // (what one page stores reaches the other a moment later)
+      const sees = (p, runs, shards) => p.waitForFunction(([r, w]) => { const D = JSON.parse(localStorage.getItem('prism-descent-save')); return D.stats.runs === r && D.wallet.shards === w; }, [runs, shards], { timeout: 30000 }); // (what one page stores reaches the other a moment later)
       await sees(m, 4, 72);
-      const z = await m.evaluate(() => { const sc = Scoring.score(Main.run); __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), Main.lastSummary.score === sc, Save.data.parked.length > 5]; });
-      E(z, ['over', 'results', 4, 72, 4, 4, true, true], 'the first page shows its results and books nothing twice');
+      const z = await m.evaluate(() => { const sc = Scoring.score(Main.run); __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), Main.lastSummary.score === sc, Save.data.parked, __T.stored().parked]; });
+      E(z, ['over', 'results', 4, 72, 4, 4, true, '', ''], 'the first page shows its results and books nothing twice');
       // both pages wait with a crashed run of their own: each counts once, whichever comes back first
       await m.evaluate(() => { __T.crash(10, true); __T.hide(true); }); await sees(n, 5, 82);
       const w1 = await n.evaluate(() => { Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; Main.autoPause = () => {};
@@ -4495,8 +4534,11 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         __hide(true); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [Main.state, Save.data.stats.runs, D.stats.runs, D.wallet.shards]; });
       E(w1, ['revive', 5, 6, 102], 'the second page waits too'); await sees(m, 6, 102);
       const w2 = await m.evaluate(() => { __T.hide(false); return [Main.state, UI.current, ...__T.sum(Save.data), ...__T.sum(__T.stored())]; }); E(w2, ['over', 'results', 6, 102, 6, 6, 6, 102, 6, 6], 'the first page back: its run has been counted');
+      { const text = () => localStorage.getItem('prism-descent-save'); let a = 1, b = 2; for (let i = 0; i < 300 && a !== b; i++) { a = await m.evaluate(text); b = await n.evaluate(text); if (a !== b) await n.waitForTimeout(100); } ok(a === b, 'the two pages never hold the same save'); } // (nobody changes tabs faster than that)
       const w3 = await n.evaluate(() => { __hide(false); const x = [Main.state, Save.data.stats.runs, Save.data.wallet.shards]; Main.declineRevive(); const D = JSON.parse(localStorage.getItem('prism-descent-save')); return [...x, Main.state, D.stats.runs, D.wallet.shards]; });
       E(w3, ['revive', 5, 82, 'over', 6, 102], 'the second page back: its offer goes on, and its run counts once');
+      // the results of all of them have been seen: the next start has nothing to say (it named the last run as one that had been waiting)
+      await open(n); const n3 = await said(n); ok(n3.length === 0, 'the next start announces a run whose results were shown: ' + JSON.stringify(n3));
     } finally { await c.close(); if (k) await k.close(); web.close(); }
   });
   // (a random test of 100s of such sequences found every sixth one wrong before; these are its shortest)
@@ -4511,18 +4553,21 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
           window.__T = { come() { window.dispatchEvent(new Event('focus')); hid = false; document.dispatchEvent(new Event('visibilitychange')); }, go() { window.dispatchEvent(new Event('blur')); hid = true; document.dispatchEvent(new Event('visibilitychange')); },
             mine: () => sum(Save.data), stored: () => sum(JSON.parse(text())),
             crash(shards) { Main.startRun('classic', { instant: true }); const run = Main.run; for (let i = 0; i < 90; i++) Main.update(1 / 60); run.shards = shards; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 300 && Main.state !== 'revive'; i++) Main.update(1 / 60); return Main.state; } }; }); }
-      const [m, n] = P, go = async (from, to) => { await to.evaluate(() => __T.come()); await from.evaluate(() => __T.go()); }, st = (p) => p.evaluate(() => [Main.state, UI.current, ...__T.mine()]);
-      const has = (p, v) => p.waitForFunction((x) => JSON.stringify(__T.mine()) === x, JSON.stringify(v), { timeout: 15000 }); // (what one page stores reaches the other a moment later)
+      const [m, n] = P;
+      const has = (p, v) => p.waitForFunction((x) => JSON.stringify(__T.mine()) === x, JSON.stringify(v), { timeout: 30000 }); // (what one page stores reaches the other a moment later, on a busy machine after more than a second)
+      const text = () => localStorage.getItem('prism-descent-save'), same = async () => { for (let i = 0; i < 300; i++) { if (await m.evaluate(text) === await n.evaluate(text)) return; await n.waitForTimeout(100); } throw new Error('the two pages never hold the same save'); }; // (both read anew each time: a page may store again a moment after a change)
+      // the player goes from one tab to the other; returned is what the second one shows at that moment (what the first stores on being left changes it again)
+      const go = async (from, to) => { await same(); const s = await to.evaluate(() => { __T.come(); return [Main.state, UI.current, ...__T.mine()]; }); await same(); await from.evaluate(() => __T.go()); return s; };
       await n.evaluate(() => __T.go()); await m.evaluate(() => __T.come());
       // a crashed run waits in the first tab; the other one has it without being touched, and nothing it stores then drops it
       E(await m.evaluate(() => __T.crash(5)), 'revive', 'the offer'); await go(m, n); await has(n, [1, 5, 1]);
       E(await n.evaluate(() => { Save.data.settings.audio.music = 0.31; Save.touch(); Save.flush(); return [...__T.stored(), JSON.parse(localStorage.getItem('prism-descent-save')).settings.audio.music]; }), [1, 5, 1, 0.31], 'a setting changed in the other tab keeps the run');
-      await go(n, m); E(await st(m), ['over', 'results', 1, 5, 1], 'back: the run has been counted, and ends where it crashed');
+      E(await go(n, m), ['over', 'results', 1, 5, 1], 'back: the run has been counted, and ends where it crashed');
       // both wait with a run of their own, and nothing else was stored: both offers go on, each run counts once
-      await m.evaluate(() => { Main.quitToMenu(); __T.crash(10); }); await go(m, n); await has(n, [2, 15, 2]); await n.evaluate(() => __T.crash(20)); await go(n, m);
-      E(await st(m), ['revive', 'revive', 1, 5, 1], 'the first tab: its offer goes on'); await has(m, [2, 25, 2]);
+      await m.evaluate(() => { Main.quitToMenu(); __T.crash(10); }); await go(m, n); await has(n, [2, 15, 2]); await n.evaluate(() => __T.crash(20));
+      E(await go(n, m), ['revive', 'revive', 1, 5, 1], 'the first tab: its offer goes on'); await has(m, [2, 25, 2]);
       await m.evaluate(() => Main.declineRevive()); E(await m.evaluate(() => [...__T.mine(), ...__T.stored()]), [3, 35, 3, 3, 35, 3], 'its run counts once');
-      await go(m, n); E(await st(n), ['over', 'results', 3, 35, 3], 'the second tab: its run has been counted, once'); await has(m, [3, 35, 3]);
+      E(await go(m, n), ['over', 'results', 3, 35, 3], 'the second tab: its run has been counted, once'); await has(m, [3, 35, 3]);
       // a page that takes a save over stores nothing itself, whatever screen is open: two tabs would keep waking each other
       const scr = ['menu', 'modes', 'themes', 'settings', 'stats', 'boards', 'achievements', 'howto', 'studio'], many = await n.evaluate(async (scr) => { Main.quitToMenu(); const bc = [], put = Storage.prototype.setItem; let own = 0; Storage.prototype.setItem = function (k, v) { if (k === 'prism-descent-save') own++; return put.call(this, k, v); };
         for (const x of scr) { if (x === 'studio') Studio.open(); UI.show(x); await new Promise((r) => setTimeout(r, 450)); Save.flush(); own = 0; const D = JSON.parse(localStorage.getItem('prism-descent-save')); D.wallet.shards++; put.call(localStorage, 'prism-descent-save', JSON.stringify(D)); window.dispatchEvent(new StorageEvent('storage', { key: 'prism-descent-save' })); const took = Save.data.wallet.shards === D.wallet.shards && UI.current === x; await new Promise((r) => setTimeout(r, 450)); if (own || !took) bc.push([x, own, took]); }
@@ -4547,11 +4592,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         // an ad plays; hidden, another page goes on from the save with the run in it; the ad is watched to its end after that
         let answer; Ads.use({ name: 'test', rewardReady: () => true, rewarded: () => new Promise((f) => { answer = f; }) }); Save.data.settings.audio.muted = false; Save.heldMute = false;
         crash(5); const going = Main.revive('ad'); await tick(); hide(true); s = get(); s.wallet.shards += 7; put(s); o.during = [Main.state, Save.data.settings.audio.muted, get().settings.audio.muted]; hide(false); o.shown = Main.state; answer(true); o.ad = [await going, Main.state, ...sum(Save.data), ...sum(get()), Save.data.settings.audio.muted, Save.heldMute];
+        // a practice run that another page booked while it waited, and that goes on from its checkpoint: its experience counts once
+        Save.data.settings.practice.checkpoints = true; Save.data.settings.practice.invincible = false; Main.quitToMenu(); Main.startRun('practice', { instant: true }); { const run = Main.run; Main.autopilot = true; for (let i = 0; i < 240; i++) Main.update(1 / 60); Main.autopilot = false; run.cps.push({ s: run.st.s, x: 0, h: 0, vs: 20, t: 0 }); Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); Main.update(1 / 60); }
+        const xp0 = Save.data.progress.xp; o.dying = Main.state; hide(true); s = get(); const got = s.progress.xp - xp0; s.wallet.shards++; put(s); hide(false); const xp1 = Save.data.progress.xp; o.practice = [got > 0, Main.state, xp1 - xp0 === got]; Main.restartCheckpoint(); Main.endRun('crash'); o.practice.push(Main.state, Save.data.progress.xp - xp1);
         Save.data.parked = 'abc'; o.exp = JSON.parse(Save.exportText()).save.parked; Save.data.parked = ''; return o;
       } finally { Ads.use(null); delete document.hidden; Main.offerRevive = () => false; Main.canOffer = () => false; Save.heldMute = false; Save.data.settings.audio.muted = false; Save.write(); } });
     const E = (k, v) => ok(JSON.stringify(r[k]) === JSON.stringify(v), k + ': ' + JSON.stringify(r[k]) + ', expected ' + JSON.stringify(v));
     E('older', [30, 350, 30, 350, 4000]); E('further', [31, 350, 4100]); E('crash', 'revive'); E('parked', [32, 360]); E('again', [32, 363, 'revive']); E('back', ['revive', 31, 353, 31, 353]); E('end', [32, 363]);
-    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 33, 375, 33, 375, false, false]); E('exp', ''); await toMenu();
+    E('during', ['revive', true, false]); E('shown', 'revive'); E('ad', [false, 'over', 33, 375, 33, 375, false, false]); E('dying', 'dying'); E('practice', [true, 'over', true, 'over', 0]); E('exp', ''); await toMenu();
   });
   await t('2.1.10 the revive offer names the way back from where the run ended, after a fall as after a crash', async () => {
     const r = await ev(async () => { Main.autoPause = () => {}; Main.offerRevive = window.__offerRevive; Main.canOffer = window.__canOffer; const o = [];

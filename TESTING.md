@@ -48,6 +48,8 @@ Screenshots from the browser suite are written to `.shots/` (ignored by git).
 
 Tests in which two pages share one storage, or in which a page is closed and started again, load the game over http (`overHttp` in `tests/browser.js`), not from `file://`. With a second browser context open, Chromium 158 lost the storage of a `file://` page in about one of three starts, that of a plain page without any script of ours, too (21 of 60; over http 0 of 60).
 
+On a machine without a graphics card every open page of the game takes a processor core for its pictures, seen or not. The suite therefore lets its first page draw only twice a second while a test has pages of its own open, and `overHttp` pages ten times a second (`window.__rest`). What one page stores reaches another one a moment later, on a busy machine after more than a second: compare both pages anew until they agree, never after a fixed wait. To see how a test does on a slow machine, confine it to one core: `ONLY='<name>|tutorial shows' taskset -c 0 node tests/browser.js`.
+
 ## Balance / debugging helpers
 
 - In-game developer tools (\` key, non-competitive modes): route/collision view, invincibility, slow motion, autopilot, speed ±10, spawn a chosen segment next.

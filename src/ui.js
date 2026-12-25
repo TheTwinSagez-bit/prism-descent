@@ -44,7 +44,10 @@ const UI = {
       s.x = e.clientX; s.y = e.clientY; s.t = s.down = t; s.open = true; ser.unshift(s); if (ser.length > 8) ser.pop();
       return s;
     };
-    window.addEventListener('pointerdown', (e) => { if (!e.button) press(e); }, true); // (also in a run, where nothing is clicked)
+    // (also in a run, where nothing is clicked. Only the newest press is open: a touch that steered or scrolled never becomes a
+    // click, and the second click that a tap on a switch's text sends to the switch was taken for it, and swallowed)
+    window.addEventListener('pointerdown', (e) => { if (!e.button) { for (const s of ser) s.open = false; press(e); } }, true);
+    window.addEventListener('pointercancel', () => { for (const s of ser) s.open = false; }, true);
     window.addEventListener('click', (e) => {
       if (!e.detail || (e.target.closest && e.target.closest('#hud'))) return; // pressed with the keyboard, or by the game itself; or the run's own Pause (held across "Go!" the click belonged to the countdown)
       const s = ser.find((s) => s.open && near(s, e)) || press(e); s.open = false; s.t = Math.max(s.t, when(e));

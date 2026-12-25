@@ -869,6 +869,27 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     C = start([]); await settle(); C.O.results = { [today()]: line }; let h = C.O.hold(run(), 60000); C.O.release(h); ok(C.O.results[today()] === line && !C.O.st.queue.length, 'the same player: the line is back: ' + JSON.stringify(C.O.results));
     h = C.O.hold(run(), 60000); mem.set(KEY, JSON.stringify({ session: Object.assign({}, session, { access: 'acc2', refresh: 'ref2', uid: 'u2', sid: 's2' }), name: 'ben', pending: 0, queue: JSON.parse(mem.get(KEY)).queue })); for (const f of C.listeners.storage) f({ key: KEY }); C.O.release(h);
     C.O.submit(run(), 1012); ok((C.O.results[today()] || {}).status === 'queued' && C.O.st.queue.some((x) => x.uid === 'u2' && x.clientScore === 1012), '2.1.10: another player\'s best does not keep this one\'s run back: ' + JSON.stringify([C.O.results, C.O.st.queue.map((x) => [x.uid, x.clientScore])]));
+    // hidden and closed at once: the held run is taken out and ends for good within the same millisecond. The final one was
+    // mistaken for the one taken out, and never sent (third review of 2.1.10)
+    { await settle(); C = start([]); await settle(); const real = Date.now, T = real(); let a; Date.now = () => T; try { C.O.release(C.O.hold(run(), 900)); C.O.submit(run(), 900); a = scores(C); } finally { Date.now = real; }
+      ok(a === '[[900],[900]]', '2.1.10: a run that ends in the millisecond it was released waits to be sent: ' + a); }
+    // another page has booked the held run, and this one ends with it: it goes out now, not after the two minutes, and is not
+    // called worse than itself
+    await settle(); C = start([]); await settle(); C.O.hold(run(), 900); const held = C.O.st.queue[0].retryAt > Date.now() + 100e3; C.O.submit(run(), 900);
+    ok(held && scores(C) === '[[900],[900]]' && !(C.O.st.queue[0].retryAt > Date.now() + 60e3) && C.O.results[today()].status === 'queued', '2.1.10: a held run booked by another page: ' + JSON.stringify([held, scores(C), C.O.st.queue.map((x) => x.retryAt - Date.now()), C.O.results]));
+    // two tabs have each queued a run of one board: a third is measured against the better of them, wherever it stands in the list
+    await settle(); C = start([waiting({ clientScore: 50, at: 3 }), waiting({ clientScore: 700, at: 4, inputs: '*D3AB' })]); await settle(); C.O.submit(run(), 300);
+    ok(C.O.st.queue.some((x) => x.clientScore === 700) && C.O.results[today()].status === 'kept', '2.1.10: the better of two waiting runs is not replaced: ' + JSON.stringify([scores(C), C.O.results]));
+    // an earlier run of the board is answered while the page is hidden: that answer stays when the held run goes on
+    await settle(); C = start([]); await settle(); C.O.results = { [today()]: { status: 'queued', run: 5 } }; h = C.O.hold(run(), 900); const news = { status: 'sent', run: 5, score: 5, best: 5, rank: 3 }; C.O.results[today()] = news; C.O.release(h);
+    ok(C.O.results[today()] === news, '2.1.10: a newer answer about the board is not put back: ' + JSON.stringify(C.O.results));
+    // another page has queued a run this one has not heard of (it was asleep): it stays when the run held here goes on
+    hook = async (u) => (/submit-/.test(u.pathname) ? resp(503, 'busy') : null); await settle(); C = start([]); await settle();
+    { const d = JSON.parse(mem.get(KEY)); d.queue.push(waiting({ board: 'hardcore', mode: 'hardcore', seed: 'ABCDEFGH', clientScore: 2741, at: 9 })); mem.set(KEY, JSON.stringify(d)); C.O.release(C.O.hold(run(), 900)); ok(scores(C) === '[[2741],[2741]]', '2.1.10: another page\'s waiting run is not taken out with the held one: ' + scores(C)); }
+    // a better run of the board is queued in the very millisecond of the one that is being sent: the answer takes only that one out
+    { let posts = []; hook = async (u, o) => { if (!/submit-/.test(u.pathname)) return null; const x = JSON.parse(o.body); posts.push(x.clientScore); await new Promise((f) => setTimeout(f, 20)); return resp(200, { ok: true, score: x.clientScore, best: x.clientScore, rank: 1 }); };
+      await settle(); C = start([]); await settle(); const real = Date.now, T = real(); Date.now = () => T; try { C.O.submit(run(), 900); C.O.submit(run(), 950); } finally { Date.now = real; } for (let i = 0; i < 40 && posts.length < 2; i++) await settle(); await settle();
+      ok(JSON.stringify(posts) === '[900,950]' && scores(C) === '[[],[]]', '2.1.10: two runs of one board queued in the same millisecond are both sent: ' + JSON.stringify([posts, scores(C)])); }
     hook = null; for (const t of tabs) t.listeners = {};
   }
   })();
