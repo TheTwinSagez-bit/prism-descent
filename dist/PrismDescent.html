@@ -8294,16 +8294,15 @@ const SCREENS = {
     const W = Replay.on, all = fmtTime(W.of.time);
     const view = el('button', { class: 'btn sm replay-view', id: 'replay-view', hidden: !W.cam, onclick: () => { W.cam = false; view.hidden = true; pad.focus({ preventScroll: true }); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; } }, 'Camera behind');
     const play = el('button', { class: 'btn primary', id: 'replay-play', onclick: () => Replay.toggle() }), time = el('span', { class: 'replay-time' });
-    const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', 'aria-label': 'Speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; speed.textContent = pace(); } }, pace());
+    const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; rate(); } });
+    const rate = () => { speed.textContent = pace(); speed.setAttribute('aria-label', 'Speed ' + pace()); }; rate();
     const place = el('input', { type: 'range', id: 'replay-place', min: 0, max: W.n, step: 12, 'aria-label': 'Place in the run', oninput: () => { W.drag = true; W.to = Number(place.value); W.at = performance.now(); show(); }, onchange: () => { W.drag = false; } });
     for (const t of ['pointerup', 'pointercancel', 'blur']) place.addEventListener(t, () => { W.drag = false; });
     const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
     const show = () => { if (!W.drag) place.value = W.k; const now = fmtTime(W.to == null ? W.run.time : W.to * SIM_DT); set(time, `${now} / ${all}`); place.setAttribute('aria-valuetext', now); set(play, W.end ? 'Again' : W.still ? 'Play' : 'Pause'); };
     W.ui = show; show();
-    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }); if (W.cam) hint.classList.add('off');
-    // Space holds it and lets it go on, unless it is there to press a button (P: Main.onAction)
-    const keys = (e) => { if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('button')) return; e.preventDefault(); Replay.toggle(); };
-    return el('div', { id: 'replay', onkeydown: keys }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
+    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }, () => Replay.toggle()); if (W.cam) hint.classList.add('off');
+    return el('div', { id: 'replay' }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
       el('button', { class: 'btn', id: 'replay-save', onclick: () => { W.still = !W.end; Main.wantShot = true; show(); } }, 'Save picture'), el('button', { class: 'btn', id: 'replay-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
@@ -8479,17 +8478,18 @@ const SCREENS = {
 };
 
 // the finger or mouse that turns the camera around the sphere, with its hint (photo mode, and a replay: begin() is called before
-// every move)
-function cameraPad(begin) {
-  const P = Render.photo, at = new Map(); let gap = 0;
+// every move; tap() on a tap or click that turned nothing, and for a gamepad's A)
+function cameraPad(begin, tap) {
+  const P = Render.photo, at = new Map(); let gap = 0, used = false;
   const moved = () => { P.left = 1; hint.classList.add('off'); }, start = () => { if (begin) begin(); };
   const turn = (dx, dy) => { start(); P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { start(); P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
   const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
   const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
-  box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
-  box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
+  box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } used = at.size > 0; at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; if (!used && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 6) return; /* a tap is never quite still */ used = true; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
     const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
+  box.addEventListener('click', (e) => { if (tap && !(used && e.detail)) tap(); });
   box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
   box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
   return [box, hint];
@@ -9203,7 +9203,7 @@ const Main = {
 
   // ------------------------------------------------------------ demo (menu background)
   startDemo() {
-    Replay.on = null;
+    Replay.leave();
     const P = { v0: 30, vmax: 30, accel: 0, fixedSpeed: true, obstacles: 0.8, lethal: false };
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
@@ -9235,7 +9235,7 @@ const Main = {
   skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
-    Replay.on = null;
+    Replay.leave();
     Main.syncSave();
     Sound.init(); Render.resetView(); Input.clearTouch(); UI.clearPops(); // a new run starts with no touch steering held and no pop-ups
     Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
@@ -9540,6 +9540,7 @@ const Main = {
       // (only when a revive can be paid for: with an empty wallet Space restarts at once, as before, pass 2.1.2-A3)
       if (st === 'dying' && Main.run && Main.canOffer(Main.run) && (Progress.canAfford(Main.run) || Ads.canReward())) return true;
       if (st === 'revive') return true; // on the offer Space / Enter do nothing unless a button was chosen with Tab (pass 2.1.2-A4)
+      if (st === 'replay') { if (scr !== 'replay' || UI.modal) return false; return Replay.toggle(); } // hold it, or let it go on
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();
@@ -9964,11 +9965,12 @@ const Replay = {
   },
   close() {
     const W = Replay.on, gen = Track.gen; if (!W) return;
-    Replay.on = null; if (W.lock) W.lock.release().catch(() => {}); Object.assign(Track, W.track); Track.gen = gen + 1;
+    Replay.leave(); Object.assign(Track, W.track); Track.gen = gen + 1;
     Main.run = W.of; Main.state = 'over'; Replay.fresh(); Main._snap = false; Main.deadClock = W.dead;
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
   toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
   start() { // at its first step
     const W = Replay.on, o = W.of, run = createRun(o.mode, Save.data.settings, o.dailyKey || o.weekKey ? null : o.seed, { unranked: o.unranked, day: o.dailyKey, week: o.weekKey });
@@ -9977,13 +9979,13 @@ const Replay = {
     Main.run = run; Replay.fresh();
   },
   // after a jump to another place: nothing of the one before is left in the picture
-  fresh() { Render.resetView(); Render.resetTrail(); Render.clearParticles(); UI.clearPops(); Render.touchCam = false; Render.camK = 1; Render.dirty = true; Main._snap = true; Main.acc = Main.deadT = Main.deadClock = Main.pauseDrawn = 0; },
+  fresh(trail) { Render.resetView(); if (!trail) Render.resetTrail(); Render.clearParticles(); UI.clearPops(); Render.touchCam = false; Render.camK = 1; Render.dirty = true; Main._snap = true; Main.acc = Main.deadT = Main.deadClock = Main.pauseDrawn = 0; },
   // one recorded step, after the settings and the revive before it; false when there is none
   step(quiet) {
     const W = Replay.on, run = W.run, st = run.st; let e;
     for (; (e = W.I[W.i]) !== undefined; W.i++) {
       if (e[0] === '*') { const f = e.charCodeAt(2) - 0x30; W.opts.sens = (e.charCodeAt(1) - 0x30) / 20; if (!run.P.forceNoJump) run.P.jump = !!(f & 1); run.P.fastFall = !!(f & 2); }
-      else if (e === '!') RunSim.revive(run);
+      else if (e === '!') { RunSim.revive(run); Render.resetTrail(); }
       else break;
     }
     if (e === undefined || !st.alive) return false;
@@ -10003,9 +10005,14 @@ const Replay = {
     const t0 = performance.now(), k = clamp(Math.round(W.to), 0, W.n); if (W.drag && k < W.k && W.cost * k / W.n > 60 && t0 - W.at < 180) return;
     const from = k < W.k ? 0 : W.k; W.to = null;
     if (k < W.k) Replay.start();
-    while (W.k < k && Replay.step(true)) { const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW)); }
+    // quietly, but the trail of the last second is laid: a sphere that is held there would have none
+    const lay = k - 96, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
+    while (W.k < k && Replay.step(true)) {
+      const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW));
+      if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
+    }
     if (k - from > 600) W.cost = (performance.now() - t0) * W.n / (k - from); // ms for the whole run
-    W.end = W.k >= W.n; Replay.fresh();
+    W.end = W.k >= W.n; Replay.fresh(true);
   },
   tick(dt, view) {
     const W = Replay.on, run = W.run, st = run.st, held = Replay.held(); view.dt = held ? 0 : dt * W.speed; if (W.cam) view.camDt = dt; // the camera turns at its own pace, also while time stands still

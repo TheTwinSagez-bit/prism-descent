@@ -234,7 +234,7 @@ const Main = {
 
   // ------------------------------------------------------------ demo (menu background)
   startDemo() {
-    Replay.on = null;
+    Replay.leave();
     const P = { v0: 30, vmax: 30, accel: 0, fixedSpeed: true, obstacles: 0.8, lethal: false };
     Track.reset('DEMO-' + Math.floor(Math.random() * 1e6), P);
     Main.demo = { st: Physics.create(Track.P), P: Track.P };
@@ -266,7 +266,7 @@ const Main = {
   skipping() { return !!Main._bkSkip; },
   startRun(mode, opts = {}) {
     if (Main.graphicsLost()) return;
-    Replay.on = null;
+    Replay.leave();
     Main.syncSave();
     Sound.init(); Render.resetView(); Input.clearTouch(); UI.clearPops(); // a new run starts with no touch steering held and no pop-ups
     Render.touchCam = false; Render.camK = 1; // and with the full follow camera until a finger steers (pass BJ)
@@ -571,6 +571,7 @@ const Main = {
       // (only when a revive can be paid for: with an empty wallet Space restarts at once, as before, pass 2.1.2-A3)
       if (st === 'dying' && Main.run && Main.canOffer(Main.run) && (Progress.canAfford(Main.run) || Ads.canReward())) return true;
       if (st === 'revive') return true; // on the offer Space / Enter do nothing unless a button was chosen with Tab (pass 2.1.2-A4)
+      if (st === 'replay') { if (scr !== 'replay' || UI.modal) return false; return Replay.toggle(); } // hold it, or let it go on
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();
@@ -995,11 +996,12 @@ const Replay = {
   },
   close() {
     const W = Replay.on, gen = Track.gen; if (!W) return;
-    Replay.on = null; if (W.lock) W.lock.release().catch(() => {}); Object.assign(Track, W.track); Track.gen = gen + 1;
+    Replay.leave(); Object.assign(Track, W.track); Track.gen = gen + 1;
     Main.run = W.of; Main.state = 'over'; Replay.fresh(); Main._snap = false; Main.deadClock = W.dead;
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
   toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
   start() { // at its first step
     const W = Replay.on, o = W.of, run = createRun(o.mode, Save.data.settings, o.dailyKey || o.weekKey ? null : o.seed, { unranked: o.unranked, day: o.dailyKey, week: o.weekKey });
@@ -1008,13 +1010,13 @@ const Replay = {
     Main.run = run; Replay.fresh();
   },
   // after a jump to another place: nothing of the one before is left in the picture
-  fresh() { Render.resetView(); Render.resetTrail(); Render.clearParticles(); UI.clearPops(); Render.touchCam = false; Render.camK = 1; Render.dirty = true; Main._snap = true; Main.acc = Main.deadT = Main.deadClock = Main.pauseDrawn = 0; },
+  fresh(trail) { Render.resetView(); if (!trail) Render.resetTrail(); Render.clearParticles(); UI.clearPops(); Render.touchCam = false; Render.camK = 1; Render.dirty = true; Main._snap = true; Main.acc = Main.deadT = Main.deadClock = Main.pauseDrawn = 0; },
   // one recorded step, after the settings and the revive before it; false when there is none
   step(quiet) {
     const W = Replay.on, run = W.run, st = run.st; let e;
     for (; (e = W.I[W.i]) !== undefined; W.i++) {
       if (e[0] === '*') { const f = e.charCodeAt(2) - 0x30; W.opts.sens = (e.charCodeAt(1) - 0x30) / 20; if (!run.P.forceNoJump) run.P.jump = !!(f & 1); run.P.fastFall = !!(f & 2); }
-      else if (e === '!') RunSim.revive(run);
+      else if (e === '!') { RunSim.revive(run); Render.resetTrail(); }
       else break;
     }
     if (e === undefined || !st.alive) return false;
@@ -1034,9 +1036,14 @@ const Replay = {
     const t0 = performance.now(), k = clamp(Math.round(W.to), 0, W.n); if (W.drag && k < W.k && W.cost * k / W.n > 60 && t0 - W.at < 180) return;
     const from = k < W.k ? 0 : W.k; W.to = null;
     if (k < W.k) Replay.start();
-    while (W.k < k && Replay.step(true)) { const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW)); }
+    // quietly, but the trail of the last second is laid: a sphere that is held there would have none
+    const lay = k - 96, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
+    while (W.k < k && Replay.step(true)) {
+      const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - 80, st.lastSafe.s - 2 * ROW));
+      if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
+    }
     if (k - from > 600) W.cost = (performance.now() - t0) * W.n / (k - from); // ms for the whole run
-    W.end = W.k >= W.n; Replay.fresh();
+    W.end = W.k >= W.n; Replay.fresh(true);
   },
   tick(dt, view) {
     const W = Replay.on, run = W.run, st = run.st, held = Replay.held(); view.dt = held ? 0 : dt * W.speed; if (W.cam) view.camDt = dt; // the camera turns at its own pace, also while time stands still

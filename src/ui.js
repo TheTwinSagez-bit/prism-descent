@@ -1395,16 +1395,15 @@ const SCREENS = {
     const W = Replay.on, all = fmtTime(W.of.time);
     const view = el('button', { class: 'btn sm replay-view', id: 'replay-view', hidden: !W.cam, onclick: () => { W.cam = false; view.hidden = true; pad.focus({ preventScroll: true }); Main._snap = true; Main.pauseDrawn = 0; Render.dirty = true; } }, 'Camera behind');
     const play = el('button', { class: 'btn primary', id: 'replay-play', onclick: () => Replay.toggle() }), time = el('span', { class: 'replay-time' });
-    const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', 'aria-label': 'Speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; speed.textContent = pace(); } }, pace());
+    const pace = () => (W.speed === 0.5 ? '½' : W.speed) + '×', speed = el('button', { class: 'btn', id: 'replay-speed', onclick: () => { W.speed = Replay.SPEEDS[(Replay.SPEEDS.indexOf(W.speed) + 1) % Replay.SPEEDS.length]; rate(); } });
+    const rate = () => { speed.textContent = pace(); speed.setAttribute('aria-label', 'Speed ' + pace()); }; rate();
     const place = el('input', { type: 'range', id: 'replay-place', min: 0, max: W.n, step: 12, 'aria-label': 'Place in the run', oninput: () => { W.drag = true; W.to = Number(place.value); W.at = performance.now(); show(); }, onchange: () => { W.drag = false; } });
     for (const t of ['pointerup', 'pointercancel', 'blur']) place.addEventListener(t, () => { W.drag = false; });
     const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
     const show = () => { if (!W.drag) place.value = W.k; const now = fmtTime(W.to == null ? W.run.time : W.to * SIM_DT); set(time, `${now} / ${all}`); place.setAttribute('aria-valuetext', now); set(play, W.end ? 'Again' : W.still ? 'Play' : 'Pause'); };
     W.ui = show; show();
-    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }); if (W.cam) hint.classList.add('off');
-    // Space holds it and lets it go on, unless it is there to press a button (P: Main.onAction)
-    const keys = (e) => { if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('button')) return; e.preventDefault(); Replay.toggle(); };
-    return el('div', { id: 'replay', onkeydown: keys }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
+    const [pad, hint] = cameraPad(() => { if (!W.cam) { W.cam = true; Render.photoStart(Main.run.st); view.hidden = false; } }, () => Replay.toggle()); if (W.cam) hint.classList.add('off');
+    return el('div', { id: 'replay' }, pad, hint, view, Render.barEl = el('div', { class: 'photo-bar' }, el('div', { class: 'replay-line' }, place, time), play, speed,
       el('button', { class: 'btn', id: 'replay-save', onclick: () => { W.still = !W.end; Main.wantShot = true; show(); } }, 'Save picture'), el('button', { class: 'btn', id: 'replay-done', onclick: () => UI.back() }, 'Done')));
   },
   // the revive offer (2.1): after a crash, while the run can still be revived (Main.offerRevive)
@@ -1580,17 +1579,18 @@ const SCREENS = {
 };
 
 // the finger or mouse that turns the camera around the sphere, with its hint (photo mode, and a replay: begin() is called before
-// every move)
-function cameraPad(begin) {
-  const P = Render.photo, at = new Map(); let gap = 0;
+// every move; tap() on a tap or click that turned nothing, and for a gamepad's A)
+function cameraPad(begin, tap) {
+  const P = Render.photo, at = new Map(); let gap = 0, used = false;
   const moved = () => { P.left = 1; hint.classList.add('off'); }, start = () => { if (begin) begin(); };
   const turn = (dx, dy) => { start(); P.yaw = clamp(P.yaw - dx * 0.007, -2.5, 2.5); P.pitch = clamp(P.pitch + dy * 0.005, 0.04, 1.45); moved(); }, zoom = (k) => { start(); P.dist = clamp(P.dist * k, 2.4, 20); moved(); };
   const hint = el('p', { class: 'photo-hint' }, UI.touchOnly() ? 'Drag to turn · pinch to zoom' : 'Drag to turn · scroll to zoom');
   const box = el('div', { class: 'photo-view', role: 'application', tabindex: '0', 'data-autofocus': '', 'aria-label': 'Camera: arrow keys turn it, plus and minus move it nearer or away' });
-  box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
-  box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
+  box.addEventListener('pointerdown', (e) => { try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } used = at.size > 0; at.set(e.pointerId, [e.clientX, e.clientY]); gap = 0; });
+  box.addEventListener('pointermove', (e) => { const p = at.get(e.pointerId); if (!p) return; if (!used && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 6) return; /* a tap is never quite still */ used = true; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (at.size === 1) return turn(dx, dy);
     const [a, b] = [...at.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap > 0 && d > 0) zoom(gap / d); gap = d; });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(t, (e) => { at.delete(e.pointerId); gap = 0; });
+  box.addEventListener('click', (e) => { if (tap && !(used && e.detail)) tap(); });
   box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -200, 200) * 0.0015)); }, { passive: false });
   box.addEventListener('keydown', (e) => { const k = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 18], ArrowDown: [0, -18] }[e.key]; if (k) turn(...k); else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else return; e.preventDefault(); e.stopPropagation(); });
   return [box, hint];
