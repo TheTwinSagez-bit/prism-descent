@@ -572,18 +572,23 @@ function audit(o) {
     await ctx.close(); return probs;
   });
   // photo mode gave the pause menu a button more: on a phone it still needs no scrolling, upright or held sideways (there up to
-  // 178 px had to be scrolled before), and the two buttons that share a line keep to one line each
+  // 178 px had to be scrolled before), and the two buttons that share a line keep to one line each. So it is with the three
+  // buttons more that Practice has, and with the largest text on phones as large as the owner's
   await extra('pause-fits', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
     await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
-    await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = UI.toast; UI.toast = () => {}; Main.startRun('classic', { instant: true, seed: 'PAUSE' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.pause(); });
-    for (const note of [false, true]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430]]) {
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = UI.toast; UI.toast = () => {}; Object.assign(Save.data.settings.practice, { checkpoints: true, invincible: true });
+      window.__paused = (mode, fs) => { if (Main.run) Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Main.startRun(mode, { instant: true, skipTutorial: true, seed: 'PAUSE' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.pause(); }; });
+    for (const [mode, fs, note] of [['classic', 1, false], ['classic', 1, true], ['practice', 1, false], ['classic', 1.5, false], ['practice', 1.5, false]]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430]]) {
+      if (w === 320 && h === 568) await page.evaluate(([mode, fs]) => __paused(mode, fs), [mode, fs]);
       if (note && Math.min(w, h) === 320) continue; // (a notice that came during the run: a phone shows it in this menu for a few seconds; every button is still in view, but on the smallest phones)
       await page.setViewportSize({ width: w, height: h }); await page.evaluate((note) => { UI.show('settings'); document.querySelectorAll('.toast').forEach((t) => t.remove()); if (note) __toast.call(UI, 'New in the Studio: Neon', 'Level 2'); UI.show('pause'); }, note); await fades(page);
       const r = await page.evaluate(() => { const bs = [...document.querySelectorAll('#ui .nav .btn')], last = bs[bs.length - 1]; let e = last.parentElement; const over = []; while (e && e !== document.body) { if (/auto|scroll/.test(getComputedStyle(e).overflowY)) over.push(e.scrollHeight - e.clientHeight); e = e.parentElement; }
-        const lines = (b) => { const q = document.createRange(); q.selectNodeContents(b); return new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size; }; return { note: document.querySelectorAll('#ui .inline-toasts .toast').length, n: bs.length, over: Math.max(0, ...over), out: Math.round(last.getBoundingClientRect().bottom - innerHeight), low: Math.min(...bs.map((b) => b.getBoundingClientRect().height)), two: bs.filter((b) => lines(b) > 1).map((b) => b.textContent) }; });
-      if (r.note !== +note || r.n < 7 || !note && r.over > 0 || r.out > 0 || r.low < 43.5 || r.two.length) probs.push(`${w}x${h}: ` + JSON.stringify(r));
-      if (SHOTS) await page.screenshot({ path: path.join(OUT, `pause-fits-${w}x${h}${note ? '-notice' : ''}.png`) });
+        const lines = (b) => { const q = document.createRange(); q.selectNodeContents(b); return new Set([...q.getClientRects()].map((x) => Math.round(x.top))).size; }; return { note: document.querySelectorAll('#ui .inline-toasts .toast').length, n: bs.length, full: UI.canFullscreen(), over: Math.max(0, ...over), out: Math.round(last.getBoundingClientRect().bottom - innerHeight), low: Math.min(...bs.map((b) => b.getBoundingClientRect().height)), two: bs.filter((b) => lines(b) > 1).map((b) => b.textContent) }; });
+      // (large text: a phone as large as the owner's needs no scrolling upright; Practice on the lowest screen is 28 px too long, with large text more)
+      const whole = mode === 'classic' ? fs === 1 || h > 600 : fs === 1 && w !== 568 && !(w === 320 && process.env.FONT), prac = mode === 'practice';
+      if (r.note !== +note || r.n !== (prac ? 10 : 8) - (r.full ? 0 : 1) || whole && (!note && r.over > 0 || r.out > 0) || r.low < 43.5 || r.two.some((x) => !(prac && (fs > 1 || w === 320) && w < 480 && x === 'Restart from checkpoint'))) probs.push(`${mode} ${w}x${h} text ${fs}: ` + JSON.stringify(r));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `pause-fits-${mode}-${w}x${h}-${fs}${note ? '-notice' : ''}.png`) });
     }
     await ctx.close(); return probs;
   });
@@ -637,7 +642,7 @@ function audit(o) {
   // controls (2.3.0). The texts as wide as they get: a run of half an hour, a six-digit score
   for (const [w, h, touch] of [[390, 651, 1], [320, 568, 1], [360, 640, 1], [568, 320, 1], [844, 390, 1], [768, 1024, 1], [1280, 720, 0]]) await extra(`replay-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage(), probs = [];
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 30000 }); // (the loading screen lies over the menu for a moment more)
     await page.evaluate(() => { Render._render = () => {}; Main.loop = () => {}; Main.autoPause = () => {}; UI.toast = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('quit'); Main.run.time = 1799.9; });
     for (const fs of [1, 1.25, 1.5]) for (const hs of [0.75, 1, 1.5]) for (const turned of [0, 1]) {
       await page.evaluate(([fs, hs, turned]) => { const A = Save.data.settings.access; A.textSize = fs; A.hudScale = hs; Main.applySettings(); Replay.open(Main.run, Main.lastSummary); const W = Replay.on; for (let i = 0; i < 20; i++) Main.update(1 / 60); W.still = true; Main.run.bonus = 654321; W.ui = null; if (turned) { W.cam = true; UI.show('replay'); W.ui = null; }

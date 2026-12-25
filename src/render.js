@@ -396,7 +396,7 @@ const Render = {
       // instead of popping in near the camera (pass CD a-P3-1)
       // ... and again whenever it was not drawn on the previous frame (hidden near the sphere, a preset change to Ultra Low
       // and back), so it never comes back at full strength (pass CE a-1)
-      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = Render._midFreshNow ? now - 1 : now; p.lastF = Render._fn;
+      const now = Render._clk || 0; if (p.lastF !== Render._fn - 1 || now < p.t0) p.t0 = Render._midFreshNow || Render._midStill ? now - 1 : now; p.lastF = Render._fn; // (photo mode: the clock stands still, and the towers behind the sphere are drawn for the first time)
       // the studio's orbiting camera also looks back past the drawn range: there towers fade out before they leave it
       // behind the sphere (pass CF a-F2); the chase camera never sees that far back
       const back = Render.camMode !== 'follow' ? clamp((p.s - sFrom) / 40, 0, 1) : 1; // (photo mode looks back as well)
@@ -433,10 +433,12 @@ const Render = {
     Render._midBudget = 160; // rows of tower clearance checks per frame for towers not yet drawn (pass CE a-2)
     // the first frame of a run (or a restored checkpoint, the menu demo) is a new picture: every tower in range is checked
     // and shown at once, as the track is; they used to fade in 30 m away over the first 0.6 s of an instant restart (CG a-F1)
-    Render._midFreshNow = !!Render._midFresh; Render._midFresh = false; if (Render._midFreshNow) Render._midBudget = 1e9;
+    Render._midFreshNow = !!Render._midFresh; Render._midFresh = false; if (Render._midFreshNow || Render._midStill) Render._midBudget = 1e9;
     const MAXT = T.tiles.instanceMatrix.count, MAXW = T.walls.instanceMatrix.count, WT = TUN.WT;
     const i0 = Math.max(Track.base, Math.floor(sFrom / ROW)), i1 = Math.min(Track.base + Track.rows.length - 1, Math.floor(sTo / ROW));
     const debug = T.corr.visible && Render.routeOn !== false;
+    // (photo mode looks back as well: the towers ahead come first, or those behind would take their places where many are drawn)
+    const sA = Render.camMode === 'photo' ? sTo - Render.drawDist - 10 : sFrom, iA = Math.max(i0, Math.floor(sA / ROW)), fadeL = Math.max(1, Math.min(60, (sTo - sA) * 0.35)); // (from there on it is the picture of the run)
     for (let i = i0; i <= i1; i++) {
       const r = Track.row(i); if (!r) continue;
       const sm = r.s0 + ROW / 2;
@@ -456,7 +458,7 @@ const Render = {
         Render._attr(T.tiles, 'iData2', nt, i & 1, tl.mouth || 0, clamp((tl.fall || 0) / 3, 0, 1), tl.roof ? fade : 0);
         nt++;
       }
-      if (MAXM && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, Math.max(1, Math.min(60, (sTo - sFrom) * 0.35)), sFrom);
+      if (MAXM && i >= iA && i % Render.MID_EVERY === 0 && nm < MAXM) nm = Render._midRow(i, r, nm, MAXM, sTo, fadeL, sFrom);
       for (const o of r.obs) {
         if (o.broken) continue;
         const os = r.s0 + o.so;
@@ -528,6 +530,7 @@ const Render = {
     const fin = (m, n, attrs) => { m.count = n; up(m.instanceMatrix, n); for (const a of attrs) up(m.geometry.attributes[a], n); };
     fin(T.tiles, nt, ['iData', 'iData2']); fin(T.boxes, nb, ['iData']); fin(T.pillars, np, ['iData']); fin(T.warns, nw, ['iData']);
     fin(T.shards, ns, ['iData']); fin(T.pads, npad, ['iData']); fin(T.walls, nwl, ['iData', 'iData2']); fin(T.ribs, nrib, ['iData']); fin(T.corr, nc, ['iData']);
+    if (MAXM) for (let i = iA - 1; i >= i0; i--) { const r = i % Render.MID_EVERY === 0 ? Track.row(i) : null; if (r) nm = Render._midRow(i, r, nm, Render.mid.instanceMatrix.count, sTo, fadeL, sFrom); }
     if (Render.mid) fin(Render.mid, nm, ['iData']);
     Render.stats.objects = nt + nb + np + nw + ns + npad + nwl + nrib;
   },
@@ -1388,6 +1391,7 @@ const Render = {
     if (Math.abs(next - (Render._fogAt || 0)) > 2) { Render.drawDist = next; Render._applyFog(); Render._fogAt = next; } else Render.drawDist = next;
     // moving tiles, spinners and sliders use the physics clock, so what is drawn is exactly what collides (pass Z)
     Render._ball = view.hideBall ? null : st; // a shattered, hidden sphere hides no decorations; a falling one still does (passes BC, BD)
+    Render._midStill = Render.camMode === 'photo' && dt === 0;
     Render.updateTrack(st.s - (Render.camMode === 'photo' ? Math.min(Render.BEHIND, Render.drawDist) : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
     Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
@@ -1453,7 +1457,7 @@ const Render = {
     const C = Render.camPos, L = Render.camLook, O = Track.world(st.s, st.x, st.h + PHYS.R, Render._p, Render._b), d = [C[0] - O[0], C[1] - O[1], C[2] - O[2]], n = Math.hypot(...d) || 1;
     const B = Render._b, m = Math.hypot(B[0], B[2]) || 1, F = Render.photo.f = B[0] / m, G = Render.photo.g = B[2] / m, y = clamp(Math.atan2(d[2] * F - d[0] * G, -d[0] * F - d[2] * G), -2.5, 2.5);
     const p = clamp(Math.asin(clamp(d[1] / n, -1, 1)), Render.photoLow(y), 1.45), k = clamp(n, 2.4, 20);
-    return Object.assign(Render.photo, { yaw: y, pitch: p, dist: k, y, p, d: k, up: 0, lo: Render.photoLow(y), look: [L[0] - O[0], L[1] - O[1], L[2] - O[2]], left: 1 }); // y, p, d, up, lo, look: where it is on its way there; f, g: the way ahead that yaw is measured from
+    return Object.assign(Render.photo, { yaw: y, pitch: p, dist: k, y, p, d: k, up: 0, out: false, lo: Render.photoLow(y), look: [L[0] - O[0], L[1] - O[1], L[2] - O[2]], left: 1 }); // y, p, d, up, lo, look: where it is on its way there; f, g: the way ahead that yaw is measured from
   },
   // the direction from the sphere to the camera
   _photoDir(yaw, pitch, out) {
@@ -1487,7 +1491,8 @@ const Render = {
     // where it would be in a block or a pillar, it stays in front of it; in a platform or a ramp, it goes up over it
     over(P.dist); const top = h + up + Render._photoLift(s, x, h + up, t); let far = 1;
     if (!going && Render._photoIn(s, x, top, t)) for (let f = 0.96; f > 0.2; f -= 0.04) if (!Render._photoIn(S + (s - S) * f, X + (x - X) * f, H + (top - H) * f, t)) { far = f; break; }
-    P.d += (P.dist * far - P.d) * k; over(P.d); const lift = up + Render._photoLift(s, x, h + up, t); P.up += (lift - P.up) * k; up = Math.max(P.up, 0.15 - h); h += up;
+    // (paused deep in a fall it comes out from under the track as smoothly as it turns; once out, it does not go under it again)
+    P.d += (P.dist * far - P.d) * k; over(P.d); const lift = up + Render._photoLift(s, x, h + up, t); P.up += (lift - P.up) * k; up = P.out ? Math.max(P.up, 0.15 - h) : P.up; h += up; P.out = P.out || h > 0.15;
     for (let i = 0; i < 3; i++) C[i] = (i ? i > 1 ? bz : by : bx) + D[i] * P.d + Q[6 + i] * up;
     const l = view.snap ? 0 : Math.exp(-dt * 9), K = P.look; for (let i = 0; i < 3; i++) { K[i] *= l; L[i] = (i ? i > 1 ? bz : by : bx) + K[i]; }
     // a tunnel turns see-through while its roof or a wall is between the camera and the sphere
