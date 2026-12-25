@@ -791,12 +791,16 @@ const Save = {
   // Another page of the game in this browser may have saved since this one last read or wrote: a second tab, or the page
   // the player went on to, when Back brings this one out of the browser's memory with everything as it was. That save is
   // taken over, or this page's next write would put the older one in its place: shards, records and levels were lost that
-  // way (2.1.10). Not while a change of this page waits to be written, or a mute is held for an ad. True when taken over.
+  // way (2.1.10). Not while a change of this page waits to be written. A mute held for an ad goes on in it. True when taken over.
+  // A tab of a release before 2.1.10 (its saves have no `parked`) that was open all the time writes the save it was opened
+  // with, whatever has been played here since: one with less XP than this page has is not taken over, this page's is put back.
   seen: null, // the stored text as this page last read or wrote it
   sync() {
-    if (!Store.ok || !Save.data || Save._timer || Save.heldMute) return false;
+    if (!Store.ok || !Save.data || Save._timer) return false;
     const raw = Store.raw(SAVE_KEY); if (raw == null || raw === Save.seen) return false;
-    let d; try { const o = JSON.parse(raw); if (!o || typeof o !== 'object' || Array.isArray(o)) return false; d = Save.validate(o); } catch (e) { return false; }
+    let d, old; try { const o = JSON.parse(raw); if (!o || typeof o !== 'object' || Array.isArray(o)) return false; old = !('parked' in o); d = Save.validate(o); } catch (e) { return false; }
+    if (old && d.progress.xp < Save.data.progress.xp) { Save.write(); return false; }
+    if (Save.heldMute) { if (d.settings.audio.muted) Save.heldMute = false; else d.settings.audio.muted = true; } // (muted over there: the player's own choice)
     Save.data = d; Save.seen = raw; return true;
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
@@ -820,7 +824,7 @@ const Save = {
   flush() { if (Save._timer) Save.write(); },
   // debounced save
   touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
-  exportText() { return Save._asStored(() => JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data })); },
+  exportText() { return Save._asStored(() => JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Object.assign({}, Save.data, { parked: '' }) })); }, // (a mark belongs to the pages open now)
   importText(text) {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }
@@ -2382,12 +2386,22 @@ const Physics = {
   //   through the 3-2-1, and a player who steered back to the track he saw fell.
   // - with 0.6 s of course ahead that asks for no steering: straight on stays in the middle strip, or the track there is free
   //   and level to both sides. Set down inside a zigzag he had a quarter of a second, and four in ten (simulated players with
-  //   human delays) were dead again within two. Where the last such place is more than a second and a half back, any will do.
+  //   human delays) were dead again within two. Where the last such place is more than a second and a half back, 0.4 s will
+  //   do, and after two and a half any place.
+  // - clear of the blocks on a tunnel's roof: the corridor, which no obstacle reaches, is that of the tunnel's floor
   _goodSpot(st, r) {
     Physics._setDown(st.s, st.vs, r, st.x);
-    const x = Physics._dx, h = st.h, t = st.t, end = st.s + Physics._dv * 0.6;
+    const x = Physics._dx, h = st.h, t = st.t, far = st.s - st.lastSafe.s, any = far > st.vs * 2.5;
+    const end = st.s + Physics._dv * (any ? Math.sqrt(1.2 / PHYS.GRAV) : far > st.vs * 1.5 ? 0.4 : 0.6);
     for (let k = -1; k < 2; k++) if (!Physics._level(st.s, x + k * 0.3, t, r, h, 0.05, h + 0.1)) return false;
-    if (st.s - st.lastSafe.s > st.vs * 1.5) return true;
+    for (let i = r.i - 1; i * ROW < end + 1; i++) {
+      const q = Track.row(i); if (!q) continue;
+      for (const o of q.obs) {
+        const os = q.s0 + o.so; // (static ones only: a tunnel's roof has nothing that moves)
+        if (o.roof && Math.abs(o.hb - h) < 1 && Math.abs(o.x - x) < o.w / 2 + PHYS.R && os + o.d / 2 + PHYS.R > st.s && os - o.d / 2 - PHYS.R < end) return false;
+      }
+    }
+    if (any) return true;
     for (let i = r.i; i * ROW < end; i++) {
       const q = Track.row(i); if (!q || (x >= q.safe0 - 0.3 && x <= q.safe1 + 0.3)) continue;
       if (q.obs.length || !Physics._level(q.s0 + 1, x - 0.8, t, q, h, 0.3) || !Physics._level(q.s0 + 1, x + 0.8, t, q, h, 0.3)) return false;
@@ -2856,7 +2870,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '00f8ef7764165c4f';
+;const SIM_REV = 'd874a47c41facaa5';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;
@@ -2967,15 +2981,25 @@ function makeRunVerifier(G) {
 // lost. So a run the current logic does not know is put to the earlier releases, newest first: `now` and `older` are their
 // packaged modules ({ G, verify, verifyRun }), `what` is 'verify' or 'verifyRun'. Only releases with the same courses
 // (COURSE_GEN) count, so no run of an old course lands on a current board. If none knows it, the current one's answer stands.
+// An older release set a revived run back to its last safe spot however far behind that was, and landings and roofs on the
+// way count again: a rider who kept off the narrow safe strip on purpose could ride kilometres twice. So an older run may
+// be revived only where the way back is at most MAX_BACK metres (the longest of about 2,900 simulated ordinary crashes: 579).
+const MAX_BACK = 600;
+function limitBack(G) {
+  if (G.limitedBack || !G.createRun) return; G.limitedBack = true;
+  const make = G.createRun;
+  G.createRun = (...a) => { const run = make(...a), n = run.reviveMax; Object.defineProperty(run, 'reviveMax', { get: () => (run.st.s - run.st.lastSafe.s <= MAX_BACK ? n : 0) }); return run; };
+}
 function withOlder(now, older, what) {
-  const list = [now, ...older.filter((m) => m.G.COURSE_GEN === now.G.COURSE_GEN)].map((m) => m[what]);
+  const same = older.filter((m) => m.G.COURSE_GEN === now.G.COURSE_GEN), list = [now, ...same].map((m) => m[what]);
+  for (const m of same) limitBack(m.G);
   return (sub, t) => {
     let first = null;
     for (const v of list) { const r = v(sub, t); if (r.ok || r.reason !== 'update') return r; first = first || r; }
     return first;
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, withOlder, BOARD_MODES };
+if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, withOlder, MAX_BACK, BOARD_MODES };
 
 /* handler.js */
 // Leaderboard request handlers (phase 4), shared word for word by the Supabase Edge Functions (packaged into
@@ -3098,4 +3122,4 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { createHa
 export const G = loadGame();
 export const verify = makeVerifier(G);
 export const verifyRun = makeRunVerifier(G);
-export { openDays, withOlder, createHandlers, LB_LIMITS, loginEmail };
+export { openDays, withOlder, MAX_BACK, createHandlers, LB_LIMITS, loginEmail };

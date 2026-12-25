@@ -551,6 +551,27 @@ function audit(o) {
     }
     await ctx.close(); if (n !== 200) probs.push(`only ${n} of 200 tables were measured`); return probs;
   });
+  // a screen's header on the smallest phones: Back stands beside its title wherever both fit on one line, else under it, and
+  // the title is never smaller than the text below it (2.1.10: with large text Back went under short titles, too). The studio's
+  // title is whole beside its three buttons (up to 2.1.9 "Customisa…" at 320 px)
+  await extra('headers-small', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = []; let n = 0, under = 0;
+    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {}; });
+    for (const w of [320, 344, 360, 375]) for (const fs of [1, 1.15, 1.25, 1.5]) { await page.setViewportSize({ width: w, height: 640 });
+      const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); const o = [], pen = document.createElement('canvas').getContext('2d');
+        for (const scr of ['modes', 'themes', 'achievements', 'stats', 'boards', 'settings', 'howto', 'credits', 'online', 'account']) { UI.show(scr); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+          const h = document.querySelector('#ui .wide > .head'), t = h.querySelector('h2'), b = h.lastElementChild, T = t.getBoundingClientRect(), B = b.getBoundingClientRect(), is = parseFloat(getComputedStyle(t).fontSize);
+          const own = t.style.fontSize; t.style.fontSize = ''; pen.font = getComputedStyle(t).font; const full = pen.measureText(t.textContent).width; t.style.fontSize = own;
+          o.push({ title: t.textContent, room: Math.round(h.clientWidth - full - B.width - parseFloat(getComputedStyle(h).columnGap)), under: B.top > T.bottom - 4, right: Math.round(h.getBoundingClientRect().right - B.right), px: is, text: 15 * fs }); }
+        Studio.open(); UI.show('studio'); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); const t = document.querySelector('.studio .head h2');
+        return [innerWidth, o, t.scrollWidth - t.clientWidth, parseFloat(getComputedStyle(t).fontSize)]; }, fs);
+      if (r[2] > 0 || r[3] < 11) probs.push(`${w} px, text ${Math.round(fs * 100)} %, the studio's title: ${r[2]} px cut off, ${r[3]} px high`);
+      if (r[0] !== w || r[1].length !== 10) probs.push(`${w}: measured at ${r[0]}, ${r[1].length} screens`);
+      for (const x of r[1]) { n++; if (x.under) under++; const at = `${w} px, text ${Math.round(fs * 100)} %, "${x.title}": `;
+        if (x.under && x.room >= 2) probs.push(at + `Back stands under a title that leaves ${x.room} px beside it`); if (x.px < x.text * 0.98) probs.push(at + `the title is ${x.px} px, the text ${x.text.toFixed(1)} px`); if (Math.abs(x.right) > 1) probs.push(at + `Back ends ${x.right} px before the right edge`); } }
+    await ctx.close(); if (n !== 160 || !under) probs.push(`${n} of 160 headers measured, ${under} with Back under the title`); return probs;
+  });
   // the revive offer on a small phone held sideways with the browser's bars (about 280 px left): every button on the first
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
   await extra('revive-640x280', async () => {

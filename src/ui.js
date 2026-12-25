@@ -1,7 +1,7 @@
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
 const UI = {
-  current: null, data: null, shownAt: 0, aloneAt: -1, root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
+  current: null, data: null, shownAt: 0, aloneAt: -1, trail: [], root: null, hudEl: null, ready: false, studioCam: true, dbgEl: null, _hud: {}, modal: null,
   init() {
     UI.root = $('#ui'); UI.hudEl = $('#hud');
     UI.buildHud();
@@ -36,15 +36,17 @@ const UI = {
     const ser = [], isBack = (t) => !!(t.closest && t.closest('.head .btn[aria-label="Back"]'));
     const when = (e) => { const now = performance.now(); return Math.abs(now - e.timeStamp) < 5000 ? e.timeStamp : now; };
     const near = (s, e) => Math.hypot(e.clientX - s.x, e.clientY - s.y) < 30;
+    // (a tap belongs to what was on the screen when it was made: a slow device handles it after the next screen has come)
+    const seenAt = (t) => { const T = UI.trail; let i = T.length - 1; while (i > 0 && T[i].at > t) i--; return T[i] || { scr: UI.current, modal: UI.modal }; };
     const press = (e) => {
-      const t = when(e), k = ser.findIndex((s, i) => near(s, e) && (t - s.t < 500 || (!i && t - UI.shownAt < 200)));
-      const s = k < 0 ? { scr: UI.current, modal: UI.modal, back: false } : ser.splice(k, 1)[0];
+      const t = when(e), k = ser.findIndex((s, i) => near(s, e) && (t - s.t < 500 || (!i && t - UI.shownAt < 200))), v = seenAt(t);
+      const s = k < 0 ? { scr: v.scr, modal: v.modal, back: false } : ser.splice(k, 1)[0];
       s.x = e.clientX; s.y = e.clientY; s.t = s.down = t; s.open = true; ser.unshift(s); if (ser.length > 8) ser.pop();
       return s;
     };
     window.addEventListener('pointerdown', (e) => { if (!e.button) press(e); }, true); // (also in a run, where nothing is clicked)
     window.addEventListener('click', (e) => {
-      if (!e.detail) return; // pressed with the keyboard, or by the game itself
+      if (!e.detail || (e.target.closest && e.target.closest('#hud'))) return; // pressed with the keyboard, or by the game itself; or the run's own Pause (held across "Go!" the click belonged to the countdown)
       const s = ser.find((s) => s.open && near(s, e)) || press(e); s.open = false; s.t = Math.max(s.t, when(e));
       const other = (s.scr !== UI.current || s.modal !== UI.modal) && s.down - UI.shownAt < 1500 && !(s.back && isBack(e.target));
       if (other || (UI.aloneAt === UI.shownAt && s.down - UI.shownAt < 500)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -96,13 +98,11 @@ const UI = {
     const carry = UI._inl && UI._inl.isConnected && UI.current === name ? [...UI._inl.children] : [];
     UI.root.textContent = '';
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
-    UI.current = name; UI.data = data; UI.shownAt = performance.now(); UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
+    Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
     { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
-    if (!name) return;
-    const build = SCREENS[name];
-    if (!build) return;
+    const build = SCREENS[name]; if (!build) { UI.shown(); return; }
     let node;
     try { node = build(data || {}); } catch (e) { Log.err(e, 'screen ' + name); node = SCREENS.error({ msg: `The ${name} screen failed to open: ${e.message}` }); }
     node.classList.add('screen');
@@ -125,7 +125,11 @@ const UI = {
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
     const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
     if (f && !Input.isTouch()) setTimeout(() => UI.focus(f), 30);
+    UI.shown();
   },
+  // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
+  // of a second on a slow device)
+  shown() { UI.shownAt = performance.now(); UI.trail.push({ at: UI.shownAt, scr: UI.current, modal: UI.modal }); if (UI.trail.length > 12) UI.trail.shift(); },
   // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
   onDayChange(node, fill, key, tick) {
     let k = key();
@@ -227,7 +231,7 @@ const UI = {
     Sound.play('achieve');
   },
   // dismiss the open dialog as if cancelled (its promise always settles)
-  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; UI.shownAt = performance.now(); } },
+  closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; UI.shown(); } },
   // the screen shown last came by itself, not by a press (see the taps in init)
   byItself() { UI.aloneAt = UI.shownAt; },
   // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
@@ -243,11 +247,11 @@ const UI = {
       const i = f.indexOf(document.activeElement);
       if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
     });
-    UI.modal = m; UI.shownAt = performance.now(); UI.root.append(m);
+    UI.modal = m; UI.root.append(m); UI.shown();
   },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shownAt = performance.now(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
         el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
@@ -258,7 +262,7 @@ const UI = {
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shownAt = performance.now(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
@@ -630,7 +634,7 @@ const W = {
     // (a control that wraps its group, as the segment picker, is named on the group inside: pass CT b-P4-11)
     const grp = ctl.getAttribute('role') === 'group' ? ctl : ctl.querySelector('[role="group"]');
     if (grp) grp.setAttribute('aria-label', label);
-    return el('div', { class: 'f', style: { display: 'grid', gap: '6px', padding: '8px 0', borderBottom: '1px solid #ffffff12' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
+    return el('div', { class: 'f', style: { display: 'grid', gap: '6px' } }, el('span', { class: 'lab', text: label, style: { fontWeight: 600 } }), ctl);
   },
   tabs(names, cur, onPick, label) { const t = W.seg(names, cur, onPick); if (label) t.setAttribute('aria-label', label); return t; },
   segPicker(list, onChange) {
@@ -1341,7 +1345,7 @@ const SCREENS = {
         el('button', { class: 'btn', id: 'revive-no', disabled: busy, onclick: () => Main.declineRevive() }, 'No thanks — see results'),
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
-      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.st.s - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
+      el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.dist + 4 - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
       Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },

@@ -1032,6 +1032,7 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   // regression review of 2.1.7 (second reviewer): a safe spot counted only near the middle of the course, a strip of 1.8 m
   // on a track of 6.5 m on average, which nobody can see. Whoever rode beside it passed none, and a revive (100 shards) took
   // back up to 616 m that had been ridden safely
+  const clampAim = (x, tl) => Math.max(tl.x0 + 0.6, Math.min(tl.x1 - 0.6, x));
   t('2.1.10 safe spots do not ask for the middle of the track: a player beside it is not set back hundreds of metres', () => {
     // a wide course, ridden along either edge: 1.2 m from it, held there as a finger does
     for (const side of [-1, 1]) {
@@ -1053,7 +1054,8 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
   });
   // ... and they leave time to react. Set down inside a zigzag, a player has a quarter of a second before he must steer, and
   // simulated players with human delays were lost again within two seconds in four of ten cases. A spot counts where half a
-  // second of course asks for no steering; inside a long zigzag only every second and a half, whatever is there
+  // second of course asks for no steering; inside a long zigzag, after a second and a half, where 0.4 s do, and only after two
+  // and a half whatever is there
   t('2.1.10 a safe spot leaves time: the course ahead asks for no steering for half a second, or the last such spot is 1.5 s back', () => {
     const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)); let all = 0, calm = 0, late = 0, zig = 0; const lost = [];
     for (const [mode, seed] of [['hardcore', 'WN8CJKRY'], ['classic', 'DKS4LDR6'], ['hardcore', 'LTUT8JKG'], ['rooftop', '28VD6JYM']]) {
@@ -1070,6 +1072,23 @@ t('touch aim controller (pass BN): low touch sensitivities keep a quick response
     }
     ok(!lost.length, `${lost.length} of ${calm} lost with nothing pressed for 0.35 s: ${lost.slice(0, 5).join(', ')}`);
     ok(calm > 200 && zig > 0 && late < all * 0.2, `most spots are calm ones: ${JSON.stringify({ all, calm, late, zig })}`);
+  });
+  // second review of 2.1.10: the corridor that no obstacle reaches is the tunnel floor's. On the roof above it a block could
+  // stand where the sphere was set down (week 2026-W12, 1,443 m; 1 of 40 spots in Practice with Rooftop obstacles)
+  t('2.1.10 a safe spot on a tunnel\'s roof is never in a block of that roof, nor right in front of one', () => {
+    const S2 = JSON.parse(JSON.stringify(G.DEFAULT_SAVE.settings)), f = G.MODES.rooftop.params; let spots = 0, roof = 0, blocks = 0; const bad = [];
+    for (const v0 of [26, 40]) for (let sd = 0; sd < 6; sd++) {
+      G.MODES.rooftop.params = () => ({ v0, vmax: 74, accel: 1, bias: { tunnel: 6, air: 1.5 }, tunnelVariant: 'roofobs', segments: ['tunnel'], d0: 0.6 });
+      const run = G.createRun('rooftop', S2, 'RO' + sd); G.MODES.rooftop.params = f; const st = run.st, P = run.P, ev = []; let last = st.lastSafe.s;
+      while (st.alive && st.t < 14) { // on the roofs, from side to side: the blocks stand beside the route
+        const tl = st.tile, aim = tl && tl.roof ? clampAim((tl.x0 + tl.x1) / 2 + Math.sin(st.t * 2) * 0.8, tl) : 0; if (G.Bot.wantJump(st, P)) G.Physics.requestJump(st);
+        G.Physics.step(st, tl && tl.roof ? G.Physics.aimSteer(st, P, aim, 1, 1) : G.Bot.steer(st, P, true), G.SIM_DT, P, { lethal: true, invincible: true }, ev); ev.length = 0; G.Track.ensure(st.s + 420); G.Track.trim(Math.min(st.s - 30, st.lastSafe.s - 2 * G.ROW));
+        const L = st.lastSafe; if (L.s === last) continue; last = L.s; spots++; if (L.h < 1) continue; roof++;
+        const c = Object.assign({}, st, { lastSafe: Object.assign({}, L) }); G.Physics.recover(c); const i0 = Math.floor(L.s / G.ROW), land = L.s + c.vs * Math.sqrt(1.2 / G.PHYS.GRAV);
+        for (let i = i0 - 2; i * G.ROW < land + 1; i++) { const q = G.Track.row(i); if (q) for (const o of q.obs) if (o.roof) { blocks++; const os = q.s0 + o.so; for (const s of [L.s, Math.min(land, Math.max(L.s, os))]) if (G.Physics._obsDist(o, os, Object.assign({}, c, { s, h: L.h })) < 0) bad.push(`RO${sd} ${v0}: ${L.s.toFixed(1)} m`); } }
+      }
+    }
+    ok(!bad.length, `${bad.length} of ${roof} in a block: ${bad.slice(0, 5).join(', ')}`); ok(roof > 60 && blocks > 20, `roofs are ridden, and blocks are near: ${JSON.stringify({ spots, roof, blocks })}`);
   });
   t('2.1.10 a catch ends the boost: neither its speed nor its display (boostT, the stripes of the speed bar) goes on', () => {
     G.Track.reset('BOOSTEND'); G.Track.ensure(400); const P = G.Track.P, st = G.Physics.create(P), ev = [];

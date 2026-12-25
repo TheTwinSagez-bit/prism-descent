@@ -199,12 +199,16 @@ const Save = {
   // Another page of the game in this browser may have saved since this one last read or wrote: a second tab, or the page
   // the player went on to, when Back brings this one out of the browser's memory with everything as it was. That save is
   // taken over, or this page's next write would put the older one in its place: shards, records and levels were lost that
-  // way (2.1.10). Not while a change of this page waits to be written, or a mute is held for an ad. True when taken over.
+  // way (2.1.10). Not while a change of this page waits to be written. A mute held for an ad goes on in it. True when taken over.
+  // A tab of a release before 2.1.10 (its saves have no `parked`) that was open all the time writes the save it was opened
+  // with, whatever has been played here since: one with less XP than this page has is not taken over, this page's is put back.
   seen: null, // the stored text as this page last read or wrote it
   sync() {
-    if (!Store.ok || !Save.data || Save._timer || Save.heldMute) return false;
+    if (!Store.ok || !Save.data || Save._timer) return false;
     const raw = Store.raw(SAVE_KEY); if (raw == null || raw === Save.seen) return false;
-    let d; try { const o = JSON.parse(raw); if (!o || typeof o !== 'object' || Array.isArray(o)) return false; d = Save.validate(o); } catch (e) { return false; }
+    let d, old; try { const o = JSON.parse(raw); if (!o || typeof o !== 'object' || Array.isArray(o)) return false; old = !('parked' in o); d = Save.validate(o); } catch (e) { return false; }
+    if (old && d.progress.xp < Save.data.progress.xp) { Save.write(); return false; }
+    if (Save.heldMute) { if (d.settings.audio.muted) Save.heldMute = false; else d.settings.audio.muted = true; } // (muted over there: the player's own choice)
     Save.data = d; Save.seen = raw; return true;
   },
   // returns false when the browser refused the write (storage blocked or full); tells the player once
@@ -228,7 +232,7 @@ const Save = {
   flush() { if (Save._timer) Save.write(); },
   // debounced save
   touch() { clearTimeout(Save._timer); Save._timer = setTimeout(Save.write, 400); },
-  exportText() { return Save._asStored(() => JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Save.data })); },
+  exportText() { return Save._asStored(() => JSON.stringify({ format: 'prism-descent-save', game: VERSION, save: Object.assign({}, Save.data, { parked: '' }) })); }, // (a mark belongs to the pages open now)
   importText(text) {
     let o;
     try { o = JSON.parse(text); } catch (e) { throw new Error('That is not valid JSON'); }

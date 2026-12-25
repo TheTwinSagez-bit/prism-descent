@@ -851,6 +851,26 @@ const run = (day = today()) => ({ mode: 'daily', dailyKey: day, rec: { inputs: [
     ok(!C.O.st.queue.length && !P.said.length && /did not accept/.test(C.O.statusText(today())), 'the run on the results screen: no second notice: ' + JSON.stringify([P.said, C.O.statusText(today())]));
     hook = null; for (const t of tabs) t.listeners = {};
   }
+  {
+    // two tabs that store within the same few milliseconds: the later write is made without the other tab's newest run. It
+    // is put back, unless it has been taken out of the list; and what this tab took out does not come back that way
+    const KEY = 'prism-descent-online', older = (C, queue, more) => { mem.set(KEY, JSON.stringify(Object.assign({ session, name: 'x', pending: 0, queue }, more))); for (const f of C.listeners.storage || []) f({ key: KEY }); };
+    const scores = (C) => JSON.stringify([C.O.st.queue.map((x) => x.clientScore), JSON.parse(mem.get(KEY)).queue.map((x) => x.clientScore)]);
+    hook = async (u) => (/submit-/.test(u.pathname) ? resp(503, 'busy') : null); let C = start([waiting()]); await settle(); C.O.submit(run(), 9); await settle(); const s0 = scores(C);
+    older(C, [waiting()]); const s1 = scores(C); ok(s0 === '[[9],[9]]' && s1 === '[[9],[9]]', '2.1.10: the newest run, gone from the other tab\'s copy: ' + JSON.stringify([s0, s1]));
+    const e = C.O.st.queue[0]; older(C, [], { done: [C.O.gone(e)] }); ok(scores(C) === '[[],[]]', '2.1.10: sent by the other tab, it is not put back: ' + scores(C));
+    C = start([]); await settle(); C.O.submit(run(), 9); await settle(); C.O._just.t -= 5000; older(C, []); ok(scores(C) === '[[],[]]', 'nor when it was queued a while ago (a release without that record sent it): ' + scores(C));
+    C = start([]); await settle(); C.O.submit(run(), 9); await settle(); older(C, [waiting({ clientScore: 12, at: 7 })]); ok(scores(C) === '[[12],[12]]', 'a better one of the same board stays: ' + scores(C));
+    let sent = 0; hook = async (u) => (/submit-/.test(u.pathname) ? (sent++, resp(200, { ok: true, score: 9, best: 9, rank: 1 })) : null); C = start([]); await settle(); C.O.submit(run(), 9); const q = JSON.parse(mem.get(KEY)).queue; await settle();
+    ok(sent === 1 && q.length === 1 && !C.O.st.queue.length, 'sent: ' + JSON.stringify([sent, q.length])); older(C, q); C.O.save(); await C.O.flush(); await settle(); ok(sent === 1 && scores(C) === '[[],[]]', '2.1.10: a run this tab has sent does not come back from an older copy: ' + JSON.stringify([sent, scores(C)]));
+    // a crashed run is held for the online board while its page is hidden; someone else signs in in another tab; the run goes on:
+    // the line of the results screen that comes back is not the other player's
+    hook = async (u) => (/submit-/.test(u.pathname) ? resp(503, 'busy') : null); const line = { status: 'sent', run: 50000, score: 50000, best: 50000, rank: 1 };
+    C = start([]); await settle(); C.O.results = { [today()]: line }; let h = C.O.hold(run(), 60000); C.O.release(h); ok(C.O.results[today()] === line && !C.O.st.queue.length, 'the same player: the line is back: ' + JSON.stringify(C.O.results));
+    h = C.O.hold(run(), 60000); mem.set(KEY, JSON.stringify({ session: Object.assign({}, session, { access: 'acc2', refresh: 'ref2', uid: 'u2', sid: 's2' }), name: 'ben', pending: 0, queue: JSON.parse(mem.get(KEY)).queue })); for (const f of C.listeners.storage) f({ key: KEY }); C.O.release(h);
+    C.O.submit(run(), 1012); ok((C.O.results[today()] || {}).status === 'queued' && C.O.st.queue.some((x) => x.uid === 'u2' && x.clientScore === 1012), '2.1.10: another player\'s best does not keep this one\'s run back: ' + JSON.stringify([C.O.results, C.O.st.queue.map((x) => [x.uid, x.clientScore])]));
+    hook = null; for (const t of tabs) t.listeners = {};
+  }
   })();
   finished = true;
   console.log(`onlineclient: ${pass} passed, ${fail} failed`);

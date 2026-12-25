@@ -46,6 +46,8 @@ CI (`.github/workflows/ci.yml`) runs eight jobs on pushes and pull requests: log
 
 Screenshots from the browser suite are written to `.shots/` (ignored by git).
 
+Tests in which two pages share one storage, or in which a page is closed and started again, load the game over http (`overHttp` in `tests/browser.js`), not from `file://`. With a second browser context open, Chromium 158 lost the storage of a `file://` page in about one of three starts, that of a plain page without any script of ours, too (21 of 60; over http 0 of 60).
+
 ## Balance / debugging helpers
 
 - In-game developer tools (\` key, non-competitive modes): route/collision view, invincibility, slow motion, autopilot, speed ±10, spawn a chosen segment next.

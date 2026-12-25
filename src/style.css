@@ -66,7 +66,8 @@ p { margin: 0 0 10px; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h2 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long title wraps beside Back instead of running under it (pass CS b-P4-8) */
-@media (max-width: 360px) { .head { flex-wrap: wrap; } .head h2 { flex: 1 1 calc(140px * var(--fs)); } } /* with large text Back goes under the title: beside it a title was brought down below the size of the normal text (2.1.10) */
+/* with large text Back goes under a long title: beside it the title was brought down below the size of the normal text (2.1.10) */
+@media (max-width: 360px) { .wide > .head { flex-wrap: wrap; } .wide > .head h2 { flex: 1 1 calc(140px * var(--fs)); max-width: max-content; } .wide > .head > :last-child { margin-left: auto; } }
 
 /* buttons */
 .btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; }
@@ -143,7 +144,8 @@ p { margin: 0 0 10px; }
 .tabs .btn { min-height: 38px; padding: 6px 14px; }
 
 /* form controls */
-label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
+.f { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
+label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
 label.f input[type=range] { grid-column: 1 / -1; }
@@ -356,9 +358,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .hud-score .mode .g, .hl-text .g { flex: none; white-space: nowrap; } #hud.gwrap .hud-score .mode { flex-wrap: wrap; } #hud.gwrap .hud-score .mode .g { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: center; } #hud.gwrap .hud-score .mode .m { flex-basis: 100%; text-align: center; } .hud-score .mode .m, .hl-text .m { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the pause button keeps a 44 px touch target at small HUD scales */
 @media (pointer: coarse) { .hud-right { transform: scale(max(var(--hs), 1)); } } #app.touchui .hud-right { transform: scale(max(var(--hs), 1)); }
-/* studio header: the title never runs into the undo / redo / done buttons */
-.studio .head { gap: 8px; flex-wrap: nowrap; } /* (on the smallest phones too: Done under the title took a quarter of the editor's height) */
-.studio .head h2 { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
+/* studio header: the title stays whole beside the undo / redo / done buttons (brought down to its room, UI.fitWords) */
+.studio .head { gap: 8px; }
+.studio .head h2 { flex: 1 1 auto; min-width: 0; white-space: nowrap; font-size: clamp(18px, 5.2vw, 26px); }
 
 /* practice / custom segment picker: grouped, scrollable */
 .segpick { display: block; max-height: 300px; overflow-y: auto; padding-right: 4px; }

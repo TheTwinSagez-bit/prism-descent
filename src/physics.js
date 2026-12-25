@@ -302,12 +302,22 @@ const Physics = {
   //   through the 3-2-1, and a player who steered back to the track he saw fell.
   // - with 0.6 s of course ahead that asks for no steering: straight on stays in the middle strip, or the track there is free
   //   and level to both sides. Set down inside a zigzag he had a quarter of a second, and four in ten (simulated players with
-  //   human delays) were dead again within two. Where the last such place is more than a second and a half back, any will do.
+  //   human delays) were dead again within two. Where the last such place is more than a second and a half back, 0.4 s will
+  //   do, and after two and a half any place.
+  // - clear of the blocks on a tunnel's roof: the corridor, which no obstacle reaches, is that of the tunnel's floor
   _goodSpot(st, r) {
     Physics._setDown(st.s, st.vs, r, st.x);
-    const x = Physics._dx, h = st.h, t = st.t, end = st.s + Physics._dv * 0.6;
+    const x = Physics._dx, h = st.h, t = st.t, far = st.s - st.lastSafe.s, any = far > st.vs * 2.5;
+    const end = st.s + Physics._dv * (any ? Math.sqrt(1.2 / PHYS.GRAV) : far > st.vs * 1.5 ? 0.4 : 0.6);
     for (let k = -1; k < 2; k++) if (!Physics._level(st.s, x + k * 0.3, t, r, h, 0.05, h + 0.1)) return false;
-    if (st.s - st.lastSafe.s > st.vs * 1.5) return true;
+    for (let i = r.i - 1; i * ROW < end + 1; i++) {
+      const q = Track.row(i); if (!q) continue;
+      for (const o of q.obs) {
+        const os = q.s0 + o.so; // (static ones only: a tunnel's roof has nothing that moves)
+        if (o.roof && Math.abs(o.hb - h) < 1 && Math.abs(o.x - x) < o.w / 2 + PHYS.R && os + o.d / 2 + PHYS.R > st.s && os - o.d / 2 - PHYS.R < end) return false;
+      }
+    }
+    if (any) return true;
     for (let i = r.i; i * ROW < end; i++) {
       const q = Track.row(i); if (!q || (x >= q.safe0 - 0.3 && x <= q.safe1 + 0.3)) continue;
       if (q.obs.length || !Physics._level(q.s0 + 1, x - 0.8, t, q, h, 0.3) || !Physics._level(q.s0 + 1, x + 0.8, t, q, h, 0.3)) return false;

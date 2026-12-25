@@ -152,7 +152,7 @@ const Studio = {
       el('div', { class: 'studio' },
         (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' })))),
         el('div', { class: 'side panel' },
-          el('div', { class: 'head' }, el('h2', { text: 'Customisation' }),
+          el('div', { class: 'head' }, el('h2', { 'data-fit': 'word', text: 'Customisation' }),
             el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
             el('button', { class: 'btn sm', id: 'st-redo', 'aria-label': 'Redo', onclick: () => Studio.doRedo() }, '↷'),
             el('button', { class: 'btn sm', onclick: () => UI.back() }, 'Done')),

@@ -7,9 +7,9 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 The findings of the regression review of 2.1.7 (nothing above P3) and what turned up while fixing them. The game logic changes (safe spots, a new `SIM_REV`); the courses do not (`COURSE_GEN` stays 1.9). Runs recorded on 2.1.0 to 2.1.9 that still wait on a device are accepted by the server.
 
 ### Changed: where a revive goes on (also a catch in Zen)
-- **You are not set back hundreds of metres any more.** Only the middle 1.8 m of the 6.5 m wide track counted as a safe spot, so a player who rode beside it passed none for a long time; in simulations the way back was up to 579 m. Now any firm, level place counts. In 2,349 simulated revives in four modes the way back was 60 m on average, nine in ten under about 115 m, the longest 208 m.
-- **You have time to look before you must steer.** A safe spot needs 0.6 s of course ahead that asks for no steering; only if the last one is more than a second and a half back does any firm place do. Before, a revive inside a zigzag left a quarter of a second.
-- You are never set down beside the track. In a sharp zigzag that was up to 0.94 m off its edge, hanging over the void through the 3-2-1.
+- **You are set back far less.** Only the middle 1.8 m of the 6.5 m wide track counted as a safe spot, so a player who rode beside it passed none for a long time; in simulations the way back was up to 579 m. Now any firm, level place counts. In 2,349 simulated revives in four modes with the keyboard the way back was 64 m on average, nine in ten under about 116 m, the longest 231 m; in 361 with touch 78 m on average, the longest 302 m.
+- **You have time to look before you must steer.** A safe spot needs 0.6 s of course ahead that asks for no steering, 0.4 s if the last one is more than a second and a half back; only after two and a half seconds without one does any firm place do. Before, a revive inside a zigzag left a quarter of a second.
+- You are never set down beside the track. In a sharp zigzag that was up to 0.94 m off its edge, hanging over the void through the 3-2-1. Nor inside a block on the roof of a tunnel, or right in front of one.
 - The offer says how far back you go ("57 m back"), and the distance and score on the display are those of that place already during the 3-2-1.
 - A catch ends a boost completely: the speed bar went on showing it.
 
@@ -24,12 +24,13 @@ The findings of the regression review of 2.1.7 (nothing above P3) and what turne
 ### Fixed: taps
 - A double tap on "No thanks" pressed Restart, and one on "Main menu" in the results started a new run: the second tap landed on what the first one had brought up. A quick series of taps belongs to the screen on which it began.
 - A finger still tapping when a run ends no longer buys a revive: "Keep going?" and the results after a crash take no tap in their first half second.
+- On a slow device a tap made before the next screen could be seen pressed whatever came up under the finger. It presses nothing now.
 
 ### Fixed: light themes and other screens
 - On the light themes a switched-off switch, an empty progress bar, the lines between settings and the hints in text boxes could hardly be seen; red buttons had near-black text on dark red.
 - The cards on the main menu (Daily challenge, Last run, Tip) keep a panel behind their text.
 - "Keep going?" on tablets and small windows: "No thanks — see results" stays on one line beside Restart.
-- With large text on the smallest phones Back goes under a long title, instead of the title getting smaller than the text below it.
+- With large text on the smallest phones Back goes under a long title, instead of the title getting smaller than the text below it. The title of Customisation is whole there ("Customisa…").
 - Online account: your rank stands beside each verified best. After a long name it dropped alone onto a second line ("· #2").
 - Records on a phone: after turning it, the chosen tab is still in view.
 - Automatic quality showed one black frame when it changed the resolution.
@@ -38,7 +39,7 @@ The findings of the regression review of 2.1.7 (nothing above P3) and what turne
 - The offline copy of the game is fetched from the server after an update, not from the browser's own older copy.
 
 ### For developers
-- `server/supabase/functions/_shared/older.ts` lists the earlier releases whose runs are still accepted; `withOlder` in `server/verify-core.js`.
+- `server/supabase/functions/_shared/older.ts` lists the earlier releases whose runs are still accepted; `withOlder` in `server/verify-core.js`. A run of an earlier release may be revived at most 600 m back (`MAX_BACK`): their safe spots could lie any distance back, and what is on the way counts again.
 - The golden recordings changed in two cases, the two Zen runs with catches (`REPLAY-zen-3`, `-4`).
 
 ## [2.1.9] — 2026-12-25 — Room on large phones and with large text

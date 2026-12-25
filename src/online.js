@@ -63,7 +63,7 @@ const Online = {
     window.addEventListener('storage', (e) => {
       if (e.key !== Online.KEY && e.key !== null) return;
       const key = (x) => x.day + '|' + x.at + '|' + (x.uid || ''), had = new Set(Online.st.queue.map(key)), was = Online.seen;
-      Online.load();
+      Online.load(); Online.putBack();
       // another tab signed in, out or as someone else: this tab's results, boards and verified bests were the old sign-in's
       // (pass CU b-P2-1); the new account's are read at once
       const k0 = Online._resK; Online.ownResults();
@@ -87,13 +87,17 @@ const Online = {
     const d = Store.get(Online.KEY, null) || {};
     const s = d.session && typeof d.session === 'object' && typeof d.session.access === 'string' ? d.session : null;
     if (s && !s.sid) s.sid = 'r' + (hashStr(String(s.refresh || s.access)) >>> 0).toString(36); // saved before 1.15: the same in every tab (pass CC b-P4)
-    const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string') : [];
+    // the last runs taken out of the list (sent, refused, or going on after all): not taken back from another tab's older copy (2.1.10)
+    const done = Array.isArray(d.done) ? d.done.filter((x) => typeof x === 'string').slice(-20) : [];
+    const q = Array.isArray(d.queue) ? d.queue.filter((e) => e && typeof e.day === 'string' && typeof e.inputs === 'string' && !done.includes(Online.gone(e))) : [];
     // sign-ins that ended on this device (signed out, or refused by the server): [sid, uid known then] (pass CN b-P3)
     const retired = Array.isArray(d.retired) ? d.retired.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [x[0], typeof x[1] === 'string' ? x[1] : '']).slice(-20) : [];
-    return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0, retired };
+    return { session: s, name: typeof d.name === 'string' ? d.name.slice(0, 40) : '', queue: q, pending: Number(d.pending) || 0, retired, done };
   },
   load() {
-    Online.st = Online.read(); Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid);
+    const out = (Online.st && Online.st.done) || []; Online.st = Online.read(); // (another tab's older copy may lack what this one took out last)
+    if (out.length) { Online.st.done = [...new Set([...Online.st.done, ...out])].slice(-20); Online.st.queue = Online.st.queue.filter((x) => !Online.st.done.includes(Online.gone(x))); }
+    Online.seen = JSON.stringify(Online.st.session); Online.seenPending = Online.st.pending; Online.seenQ = Online.st.queue.map(Online.qid);
     // runs this tab could not store (storage full) live only in its memory: another tab's write must not erase them; they
     // stay out of seenQ, so the next save keeps them and stores them once there is room (pass CN b-P3)
     if (Online._unsaved && Online._unsaved.length) { const have = new Set(Online.seenQ); for (const x of Online._unsaved) if (!have.has(Online.qid(x))) Online.st.queue.push(x); }
@@ -107,6 +111,8 @@ const Online = {
     Online.st.queue = Online.st.queue.map((x) => Online.orphan(x, R)).filter(Boolean);
   },
   qid(e) { return e.day + '|' + e.at + '|' + e.clientScore; }, // a queued run's identity (its uid may be filled in later)
+  gone(e) { return Online.qid(e) + '|' + Online.kOf(e); }, // the same for `done`: with the board (two runs queued in the same millisecond)
+  takeOut(e) { Online.st.done = (Online.st.done || []).concat(Online.gone(e)).slice(-20); },
   // writes this tab's state; a session another tab stored since this tab last looked wins over this tab's unchanged one
   // (a tab left open must not sign out the tab that just signed in: pass BV2)
   save() {
@@ -129,14 +135,16 @@ const Online = {
     // handled yet) stays, and a run this tab knew of and no longer has (sent, replaced, deleted) goes (pass CK b-P3)
     const seenQ = new Set(Online.seenQ || []), ownQ = new Set(Online.st.queue.map(Online.qid)), theirQ = new Set(d.queue.map(Online.qid));
     const stored = new Map(d.queue.map((x) => [Online.qid(x), x]));
-    Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)))
+    Online.st.done = [...new Set([...(d.done || []), ...(Online.st.done || [])])].slice(-20);
+    const just = Online.justNow(); // (gone from the stored list right after this tab queued it, but not taken out: see putBack)
+    Online.st.queue = Online.st.queue.filter((x) => theirQ.has(Online.qid(x)) || !seenQ.has(Online.qid(x)) || (just && Online.qid(x) === Online.qid(just)))
       .map((x) => { // a run both tabs hold: the further-on counters and the account, whichever tab set them (pass CL b-P4)
         const o = stored.get(Online.qid(x)); if (!o) return x;
         const m = Object.assign({}, x, { fails: Math.max(Number(x.fails) || 0, Number(o.fails) || 0), uid: x.uid || o.uid || '' });
         if (o.tries != null || x.tries != null) m.tries = Math.max(Number(x.tries) || 0, Number(o.tries) || 0);
         if (o.retryAt != null || x.retryAt != null) m.retryAt = Math.max(0, ...[x, o].filter(Online.waits).map((e) => Number(e.retryAt)));
         return m; })
-      .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x))));
+      .concat(d.queue.filter((x) => !ownQ.has(Online.qid(x)) && !seenQ.has(Online.qid(x)))).filter((x) => !Online.st.done.includes(Online.gone(x)));
     const R = (Online.st.retired || []).slice(); for (const e of d.retired || []) if (!R.some((r) => r[0] === e[0])) R.push(e);
     Online.st.retired = R.slice(-20); Online.st.queue = Online.st.queue.map((x) => Online.orphan(x, Online.st.retired)).filter(Boolean);
     // what this tab has seen moves on only once it is stored: after a failed write (storage full) a run this tab queued
@@ -578,7 +586,7 @@ const Online = {
     // sign-in replaced each other: pass CC b-6)
     // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
     // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
-    const same = (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen;
+    const same = Online.slot(e);
     Online.expire();
     const q = Online.st.queue, old = q.find(same);
     const res = Online.results[K];
@@ -587,7 +595,7 @@ const Online = {
     if (old && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[K] = Object.assign({}, res, { status: 'kept', run: score }); }
     else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
        Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
-    else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online.results[K] = { status: 'queued', run: score }; }
+    else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online._just = { e, t: Date.now() }; Online.results[K] = { status: 'queued', run: score }; }
     // waiting runs share this site's storage with the save: together they keep under about 1.5 million characters. The
     // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
     { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
@@ -595,18 +603,29 @@ const Online = {
     Online.save(); Online.emit(); Online.flush();
     return true;
   },
+  slot(e) { const K = Online.kOf(e); return (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen; },
+  // Two tabs that store their runs within the same few milliseconds do not know of each other's yet, and the later write has
+  // the last word: this tab's newest run, gone from the list right after it was queued although nobody took it out, is put
+  // back (2.1.10)
+  justNow() { const j = Online._just; return j && Math.abs(Date.now() - j.t) <= 1000 && !(Online.st.done || []).includes(Online.gone(j.e)) ? j.e : null; },
+  putBack() {
+    const e = Online.justNow(); if (!e || Online.st.queue.some((x) => Online.qid(x) === Online.qid(e))) return;
+    const same = Online.slot(e), o = Online.st.queue.find(same); if (o && o.clientScore >= e.clientScore) return;
+    Online.st.queue = Online.st.queue.filter((x) => !same(x)).concat([e]); Online.save();
+  },
   // A crashed run that may still go on, stored in case the phone throws its hidden page away (Main.park): queued as if it
   // had ended there, but not sent for two minutes. `release` takes it out again, and puts back what it had replaced (2.1.10)
   hold(run, score) {
     if (!Online.eligible(run)) return null;
-    const was = Online.st.queue, results = Object.assign({}, Online.results), id = Online.qid;
+    Online.ownResults(); const was = Online.st.queue, K = Online.boardOf(run), line = Online.results[K], sign = Online.resKey(), id = Online.qid;
     Online.submit(run, score, Date.now() + 120e3);
     const now = new Set(Online.st.queue.map(id)), had = new Set(was.map(id));
-    return { results, added: Online.st.queue.filter((x) => !had.has(id(x))).map(id), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
+    return { K, line, sign, added: Online.st.queue.filter((x) => !had.has(id(x))), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
   },
   release(h) {
-    if (!h) return;
-    Online.st.queue = Online.st.queue.filter((x) => !h.added.includes(Online.qid(x))).concat(h.gone); Online.results = h.results;
+    if (!h) return; h.added.forEach(Online.takeOut);
+    const out = h.added.map(Online.qid); Online.st.queue = Online.st.queue.filter((x) => !out.includes(Online.qid(x))).concat(h.gone);
+    if (h.sign === Online.resKey()) { if (h.line) Online.results[h.K] = h.line; else delete Online.results[h.K]; } // (someone else may have signed in meanwhile, in another tab)
     Online.save(); Online.emit(); Online.flush();
   },
   async flush() {
@@ -619,7 +638,7 @@ const Online = {
       const mine = Online.mine;
       // entries are removed by identity, not position: another tab may reload the queue while a request is out
       // ... by day and time played: another tab's account look-up may fill in the run's uid meanwhile (pass CK b-P4-2)
-      const drop = (e) => { Online.st.queue = Online.st.queue.filter((x) => !(x.day === e.day && x.at === e.at && Online.kOf(x) === Online.kOf(e))); }; // (and board: two runs queued in the same millisecond, 2.1)
+      const drop = (e) => { const is = (x) => x.day === e.day && x.at === e.at && Online.kOf(x) === Online.kOf(e); Online.st.queue = Online.st.queue.filter((x) => !is(x)); Online.takeOut(e); }; // (and board: two runs queued in the same millisecond, 2.1)
       for (;;) {
         if (!Online.signedIn()) break;
         Online.expire();

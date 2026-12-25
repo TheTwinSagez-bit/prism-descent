@@ -29,10 +29,14 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); if (Main.unpark()) Main.endRun(Main.run.st.cause); Main.comeBack(); }
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); if (Main.unpark() && !Main.reviveBusy) Main.endRun(Main.run.st.cause); Main.comeBack(); }
     });
     window.addEventListener('focus', () => Main.comeBack());
     window.addEventListener('pageshow', (e) => { if (e.persisted) Main.comeBack(); });
+    // another page of the game has saved: taken over at once, not only when the player comes back. Changing tabs, the browser
+    // tells the one they go to first, and only then does the one they leave store its save: at 'focus' it was not there yet.
+    // Not during a run (pause and endRun do it)
+    window.addEventListener('storage', (e) => { if (e.key !== SAVE_KEY || Main.playing()) return; if (typeof Studio !== 'undefined') Studio.flushPending(); Main.comeBack(); Main.parkAgain(); });
     // a run waiting on the revive offer is not finished yet: when the page goes away (closed, reloaded, or hidden for 30 s,
     // after which a phone may discard it) it goes on to its results, so the run is recorded (pass 2.1.2-B1)
     // (2.1.7: the second of the crash animation counts as well. A page closed right at the crash lost the run, its record
@@ -96,10 +100,13 @@ const Main = {
   syncSave() {
     if (Main.state === 'boot' || Main.state === 'error' || !Save.sync()) return false;
     Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
+    Main._stale = true; // the open screen, until another one is shown (UI.show)
     return true;
   },
   comeBack() {
-    if (!Main.syncSave()) return;
+    Main.syncSave();
+    if (document.hidden || !Main._stale) return; // (a hidden page takes the save over, and shows it when it is seen again)
+    if (!Main.reviveBusy && Main.booked()) { Main.endRun(Main.run.st.cause); return; }
     // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
     const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
@@ -243,8 +250,7 @@ const Main = {
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
-      const run = Main.run; Main.unpark(); run.over = true; run.result = run.st.cause;
-      Main.syncSave(); const sum = run.booked || Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
+      const run = Main.run, sum = Main.book(run, run.st.cause); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -281,7 +287,7 @@ const Main = {
     Main.prevState = Main.state; Main.state = 'paused';
     Input.clearTouch(); // no finger, drag or swipe carries through a pause
     Render.dropCam(); Main._camSave = true; Main._camAway = false; // saved once the first paused frame is drawn (passes AJ, AL)
-    UI.show('pause'); Sound.update(0, false, false, null, true);
+    Main.syncSave(); UI.show('pause'); Sound.update(0, false, false, null, true);
   },
   // while the browser has taken the graphics context away, no run starts or resumes: it would be played blind (pass AN)
   graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
@@ -324,9 +330,8 @@ const Main = {
   },
   endRun(result) {
     const run = Main.run; if (!run || run.over) return;
-    Main.unpark(); run.over = true; run.result = result;
+    const sum = Main.book(run, result);
     Main.state = 'over';
-    Main.syncSave(); const sum = run.booked || Progress.finishRun(run); run.booked = null; // (a Practice run can go on from its checkpoint)
     Main.lastSummary = sum;
     try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
@@ -369,25 +374,43 @@ const Main = {
   // goes on or is offered its revive (2.1.10)
   park() {
     const run = Main.run; if (!Store.ok || Main._parked || !run || run.over || !(Main.state === 'dying' || Main.state === 'revive')) return;
+    Main.syncSave(); if (Main.booked()) return; // (the page the player goes to may have taken its own parked run back a moment ago)
     const own = Save.data, keep = Object.assign({}, Session), { onUnlock, onLevel } = Progress, { result, shardDebt, xpGiven } = run, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     let sum = null, online = null;
     try {
-      Save.data = deepClone(own); Save.data.parked = `${own.parked} ${id}`.trim().slice(-60); Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
+      Save.data = deepClone(own); Save.data.parked = `${own.parked} ${id}`.trim().slice(-195); Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
       sum = Progress.finishRun(run);
     } catch (e) { Log.err(e, 'park'); }
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
     if (!sum) return;
     try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
-    Main._parked = { id, run, sum, online, text: Store.raw(SAVE_KEY) };
+    run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum };
+    Main._parked = { online, text: Store.raw(SAVE_KEY) };
+  },
+  // hidden and parked, and another page has stored a save without this run (hidden at the same moment, a tab of an older
+  // release, an import): it is stored once more, on top of that one
+  parkAgain() {
+    const p = Main._parked; if (!p || !document.hidden || Store.raw(SAVE_KEY) === p.text || Main.booked()) return;
+    Main._parked = null; try { Online.release(p.online); } catch (e) { Log.err(e, 'park again'); } Main.park();
   },
   // The player is back, or the run goes on or ends while the page is hidden: the stored save is this page's own again. Only
-  // when another page of the game went on from the parked one (its mark is in that save, maybe with that page's own marks
-  // after it) the run has been booked: true, and it ends where it crashed, with nothing booked twice
+  // when another page of the game went on from the parked one the run has been booked: true, and it ends where it crashed
   unpark() {
-    const p = Main._parked; if (!p) return false; Main._parked = null;
-    if (Store.raw(SAVE_KEY) !== p.text) { Main.syncSave(); if (Save.data.parked.includes(p.id)) { p.run.booked = p.sum; p.run.noRevive = true; return true; } } else Save.write();
+    const p = Main._parked; if (!p) return Main.booked(); Main._parked = null;
+    if (Store.raw(SAVE_KEY) === p.text) Save.write(); else Main.syncSave();
+    if (Main.booked()) return true;
     try { Online.release(p.online); } catch (e) { Log.err(e, 'unpark online'); }
     return false;
+  },
+  // whether the save as it is now holds this page's crashed run already: parked, and another page went on from that save (the
+  // mark is in it, maybe with that page's own marks after it)
+  booked() { const run = Main.run; return !!(run && !run.over && run.parks && run.parks.ids.some((id) => Save.data.parked.includes(id))); },
+  // a finished run goes into the save, once
+  book(run, result) {
+    Main.unpark(); Main.syncSave();
+    const had = Main.booked() ? run.parks.sum : null; run.parks = null;
+    run.over = true; run.result = result;
+    return had || Progress.finishRun(run);
   },
   // hidden for 30 s with such a run (a phone may discard a hidden page): the same. Asked again when an ad fails while hidden
   armHidden() {
@@ -398,7 +421,8 @@ const Main = {
   async revive(how) {
     const run = Main.run; if (Main.state !== 'revive' || !run || Main.reviveBusy || !RunSim.canRevive(run)) return false;
     if (Main.graphicsLost()) return false;
-    if (how === 'shards') { Main.syncSave(); if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); return false; } }
+    const held = () => { Main.syncSave(); if (!Main.unpark()) return false; Main.endRun(run.st.cause); return true; }; // (the save holds the run already, taken on by another page)
+    if (how === 'shards') { if (held()) return false; if (!Progress.spendShards(Progress.reviveCost(run), run)) { UI.toast('Not enough shards for a revive.'); Main.comeBack(); return false; } }
     else if (how === 'ad') {
       // one ad at a time: an ad that has not answered yet (its run was ended when the page was hidden, and the page came
       // back) would, with its late answer, unlock the offer under a second ad and switch the sound back on during it
@@ -410,9 +434,10 @@ const Main = {
         if (Main.state === 'revive' && Main.run && UI.current === 'revive' && !UI.modal) UI.show('revive', { run: Main.run });
         return false;
       }
-      if (!ok) { UI.show('revive', { run }); UI.byItself(); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
+      if (!ok) { if (Main.booked()) { Main.endRun(run.st.cause); return false; } UI.show('revive', { run }); UI.byItself(); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
     } else return false;
-    if (Main.unpark()) { Main.endRun(run.st.cause); return false; } // (an ad may answer while the page is hidden)
+    if (held()) return false; // (an ad may answer while the page is hidden)
+    run.parks = null;
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
     RunRec.revive(run); RunSim.revive(run);
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
@@ -572,9 +597,11 @@ const Main = {
       Main.lastLimit = lim;
       // slack of up to 2 ms: browsers that report whole-millisecond timestamps land just short of a fractional deadline,
       // and half a millisecond skipped that whole refresh (60 Hz capped at 60 drew 523 of 600 frames: pass CT a-F1)
-      // (not after a resize: it cleared the canvas, and until the next frame the browser would show it black, 2.1.10)
-      if (now + Math.min(2, interval * 0.2) < Main.nextRender && !Render.dirty) return;
-      Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
+      // (not after a resize: it cleared the canvas, and until the next frame the browser would show it black, 2.1.10. Such a
+      // frame comes between two of the cadence and moves no deadline: dragging a colour for 2 s, one at every refresh, put
+      // the deadline 2 s ahead, and the game stood still until then)
+      const early = now + Math.min(2, interval * 0.2) < Main.nextRender; if (early && !Render.dirty) return;
+      if (!early) Main.nextRender = now - Main.nextRender >= interval ? now + interval : Main.nextRender + interval;
     } else Main.lastLimit = 0;
     Main.last = Main.lastRender = now;
     Main.frameNo = (Main.frameNo || 0) + 1;

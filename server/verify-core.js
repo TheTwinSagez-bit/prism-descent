@@ -104,12 +104,22 @@ function makeRunVerifier(G) {
 // lost. So a run the current logic does not know is put to the earlier releases, newest first: `now` and `older` are their
 // packaged modules ({ G, verify, verifyRun }), `what` is 'verify' or 'verifyRun'. Only releases with the same courses
 // (COURSE_GEN) count, so no run of an old course lands on a current board. If none knows it, the current one's answer stands.
+// An older release set a revived run back to its last safe spot however far behind that was, and landings and roofs on the
+// way count again: a rider who kept off the narrow safe strip on purpose could ride kilometres twice. So an older run may
+// be revived only where the way back is at most MAX_BACK metres (the longest of about 2,900 simulated ordinary crashes: 579).
+const MAX_BACK = 600;
+function limitBack(G) {
+  if (G.limitedBack || !G.createRun) return; G.limitedBack = true;
+  const make = G.createRun;
+  G.createRun = (...a) => { const run = make(...a), n = run.reviveMax; Object.defineProperty(run, 'reviveMax', { get: () => (run.st.s - run.st.lastSafe.s <= MAX_BACK ? n : 0) }); return run; };
+}
 function withOlder(now, older, what) {
-  const list = [now, ...older.filter((m) => m.G.COURSE_GEN === now.G.COURSE_GEN)].map((m) => m[what]);
+  const same = older.filter((m) => m.G.COURSE_GEN === now.G.COURSE_GEN), list = [now, ...same].map((m) => m[what]);
+  for (const m of same) limitBack(m.G);
   return (sub, t) => {
     let first = null;
     for (const v of list) { const r = v(sub, t); if (r.ok || r.reason !== 'update') return r; first = first || r; }
     return first;
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, withOlder, BOARD_MODES };
+if (typeof module !== 'undefined' && module.exports) module.exports = { STATS, openDays, openWeeks, makeVerifier, makeRunVerifier, withOlder, MAX_BACK, BOARD_MODES };
