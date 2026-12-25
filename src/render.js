@@ -1331,11 +1331,12 @@ const Render = {
       const c0 = Math.min(cb, Track.ceiling(st.s - 3, st.x, hb), Track.ceiling(st.s - 6, st.x, hb));
       const upT = c0 < Infinity ? clamp(c0 - (st.h + PHYS.R) - 0.4, 0.6, 2.5) : 2.5;
       // only while the camera is still above that roof's underside (entering): once it has dropped below, nothing occludes
-      const fT = cb < Infinity && st.alive && st.h + PHYS.R + Render.camUp > cb - 0.15 ? 0.92 : 0;
+      // (photo mode: whenever the camera is above it, wherever it stands around the sphere)
+      const ph = Render.camMode === 'photo' ? Render.photo : null, fT = cb < Infinity && st.alive && st.h + PHYS.R + (ph ? Math.sin(ph.pitch) * ph.dist : Render.camUp) > cb - 0.15 ? 0.92 : 0;
       if (view.snap) { Render.camUp = upT; Render.fadeA = fT; }
       Render.camUp += (upT - Render.camUp) * (1 - Math.exp(-dt * 5));
       Render.fadeA += (fT - Render.fadeA) * (1 - Math.exp(-dt * 8));
-      Render.fadeS0 = st.s - 11; Render.fadeS1 = st.s + 1.5;
+      Render.fadeS0 = st.s - (ph ? 21 : 11); Render.fadeS1 = st.s + (ph ? 21 : 1.5); if (ph) ph.fade = Math.abs(fT - Render.fadeA);
       if (st.grounded || view.snap) Render.lookH += (st.h - Render.lookH) * (view.snap ? 1 : 1 - Math.exp(-dt * 3));
     }
     // touch steering: partial sideways follow, eased; under a roof the camera stays inside the sphere's tube (pass BI)
@@ -1451,7 +1452,9 @@ const Render = {
     if (Render.camMode === 'photo') { // a paused run in photo mode: around the sphere, as far round, up and away as the player has moved it
       const P = Render.photo, B = Render._b, out = Math.cos(P.pitch) * P.dist, up = Math.sin(P.pitch) * P.dist, c = Math.cos(P.yaw) * out, s = Math.sin(P.yaw) * out;
       tx = bx - fx * c + B[3] * s + ux * up; ty = by - fy * c + B[4] * s + uy * up; tz = bz - fz * c + B[5] * s + uz * up; lx = bx; ly = by; lz = bz;
-      P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]); // what is left of the way there: at rest nothing is drawn (Main.frame)
+      // (never under the track: where it bends upwards away from the sphere, the camera stands half a metre above it)
+      const q = Track.world(st.s - c, st.x + s, 0.5, P.at || (P.at = [0, 0, 0])), low = (q[0] - tx) * ux + (q[1] - ty) * uy + (q[2] - tz) * uz; if (low > 0) { tx += ux * low; ty += uy * low; tz += uz * low; }
+      P.left = Math.hypot(tx - C[0], ty - C[1], tz - C[2]) + Math.hypot(lx - L[0], ly - L[1], lz - L[2]) + (P.fade || 0); // what is left of the way there: at rest nothing is drawn (Main.frame)
     } else if (Render.camMode === 'showcase') {
       Render.orbitA += dt * 0.35;
       const a = Render.orbitA, d = 4.2;

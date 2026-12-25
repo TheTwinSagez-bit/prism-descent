@@ -1365,7 +1365,7 @@ const SCREENS = {
         el('button', { class: 'btn', onclick: () => UI.show('settings') }, 'Settings'),
         el('button', { class: 'btn', onclick: () => UI.show('studio') }, 'Customise'),
         el('button', { class: 'btn', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
-        el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode'),
+        run ? el('button', { class: 'btn', id: 'pause-photo', onclick: () => UI.show('photo') }, 'Photo mode') : null,
         UI.canFullscreen() ? el('button', { class: 'btn', onclick: () => UI.fullscreen() }, 'Fullscreen') : null,
         el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Quit this run and return to the main menu? It will not be recorded.', 'Quit run')) Main.quitToMenu(); } }, 'Main menu'))));
   },
