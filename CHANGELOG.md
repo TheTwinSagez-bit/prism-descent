@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.1.11] — UNRELEASED — Small things that stood in the way
+## [2.1.11] — 2026-12-25 — Small things that stood in the way
 
 The menu offers a newer version of the game, Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
