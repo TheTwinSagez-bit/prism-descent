@@ -73,9 +73,7 @@ const Main = {
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
-    // the page was thrown away with a crashed run waiting (Main.park): said once; the dot marks it as told. (Not when another
-    // run has been played since. The mark begins with the time the run was parked)
-    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { const at = parseInt(D.parked.split(' ').pop().slice(0, -6), 36); D.parked += '.'; Save.write(); if (L && MODES[L.mode] && Math.abs(L.date - at) < 1000) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. Its results had not been shown yet.`, 'Your last run is saved'); } }
+    if (document.hidden) document.addEventListener('visibilitychange', Main.tellParked, { once: true }); else Main.tellParked(); // (a tab opened in the background: when it is looked at)
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
@@ -96,13 +94,26 @@ const Main = {
     requestAnimationFrame(Main.loop);
     Main.registerSW();
   },
+  // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
+  // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
+  // is only opened writes nothing into the save, or it would write over the page whose run waits
+  tellParked() {
+    Main.comeBack(); const D = Save.data, L = D.lastRun, id = D.parked.split(' ').pop(), KEY = SAVE_KEY + '-told'; if (!id || Store.get(KEY) === id) return;
+    Store.set(KEY, id); if (L && MODES[L.mode] && Math.abs(L.date - parseInt(id.slice(0, -6), 36)) < 1000) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. Its results had not been shown yet.`, 'Your last run is saved');
+  },
   // what another page of the game saved meanwhile is taken over (Save.sync): before a run, before a run or a revive is
-  // booked, and whenever the player comes back to this page
+  // booked, and whenever the player comes back to this page. Not while a crashed run of this page waits (Main.park) and the
+  // stored save is still the one it was parked in: then this page's own save is the one in use, all the time
   syncSave() {
-    if (Main.state === 'boot' || Main.state === 'error' || !Save.sync()) return false;
+    if (Main.state === 'boot' || Main.state === 'error') return false;
+    const p = Main._parked; if (p && Main._untouched(p)) { if (Save.data !== p.own) { Save.data = p.own; Main.useSave(); } return false; }
+    if (!Save.sync()) return false;
+    Main.useSave(); return true;
+  },
+  // another save object is in use now: everything that points into it is set anew
+  useSave() {
     Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
     Main._stale = true; // the open screen, until another one is shown (UI.show)
-    return true;
   },
   comeBack() {
     // back at a crashed run that was stored: it goes on, or ends here when another page has booked it (whichever of the browser's events comes first)
@@ -387,38 +398,39 @@ const Main = {
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
     if (!sum) return;
     try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
-    run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum, xp };
+    run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum, xp, online };
     Main._parked = { online, text: Store.raw(SAVE_KEY), own };
   },
-  // the stored save is still the parked one, so the run can go on: at most the marks differ. A page of the game opened since has
-  // told the player of the run (the dot), or another crashed run has ended (its mark is gone); this page's save takes that on
+  // the stored save is still the parked one, so the run can go on: at most the marks differ. Another crashed run has ended (its
+  // mark is gone); this page's save takes that on
   _untouched(p) {
     const raw = Store.raw(SAVE_KEY); if (raw === p.text) return true;
     try {
       const read = (t) => { const d = Save.validate(JSON.parse(t)), marks = d.parked; d.parked = ''; return [JSON.stringify(d), marks]; }, [now, marks] = read(raw), ids = Main.run.parks.ids;
-      if (now !== read(p.text)[0] || !ids.some((id) => marks.includes(id))) return false;
+      if (now !== read(p.text)[0] || !Main._marked(marks, ids)) return false;
       p.own.parked = Main._without(marks, ids); return true;
     } catch (e) { return false; }
   },
-  _without(marks, ids) { return marks.split(' ').filter((x) => !ids.includes(x.replace(/\.$/, ''))).join(' '); },
+  _marked(marks, ids) { return marks.split(' ').some((x) => ids.includes(x)); },
+  _without(marks, ids) { return marks.split(' ').filter((x) => !ids.includes(x)).join(' '); },
   // hidden and parked, and another page has stored a save without this run (hidden at the same moment, a tab of an older
   // release, an import): it is stored once more, on top of that one
   parkAgain() {
-    const p = Main._parked; if (!p || !document.hidden || Store.raw(SAVE_KEY) === p.text || Main.booked()) return;
+    const p = Main._parked; if (!p || !document.hidden || Main._untouched(p) || Main.booked()) return;
     Main._parked = null; try { Online.release(p.online); } catch (e) { Log.err(e, 'park again'); } Main.park();
   },
   // The player is back, or the run goes on or ends while the page is hidden: the stored save is this page's own again. Only
   // when another page of the game went on from the parked one the run has been booked: true, and it ends where it crashed
   unpark() {
-    const p = Main._parked; if (!p) return Main.booked(); Main._parked = null;
-    if (Main._untouched(p)) { if (Save.data !== p.own) { Save.data = p.own; Main._stale = true; } Save.write(); } else Main.syncSave();
+    const p = Main._parked; if (!p) return Main.booked();
+    const mine = Main._untouched(p); Main.syncSave(); Main._parked = null; if (mine) Save.write();
     if (Main.booked()) return true;
     try { Online.release(p.online); } catch (e) { Log.err(e, 'unpark online'); }
     return false;
   },
   // whether the save as it is now holds this page's crashed run already: parked, and another page went on from that save (the
   // mark is in it, maybe with that page's own marks after it)
-  booked() { const run = Main.run; return !!(run && !run.over && run.parks && run.parks.ids.some((id) => Save.data.parked.includes(id))); },
+  booked() { const run = Main.run; return !!(run && !run.over && run.parks && Main._marked(Save.data.parked, run.parks.ids)); },
   // a finished run goes into the save, once
   book(run, result) {
     Main.unpark(); Main.syncSave();
@@ -426,8 +438,10 @@ const Main = {
     run.over = true; run.result = result;
     if (!P) return Progress.finishRun(run);
     // booked by another page: this one has seen it end, so the next start of the game has nothing to say about it; and a
-    // practice run that goes on from its checkpoint has had these points of experience
+    // practice run that goes on from its checkpoint has had these points of experience. For the online board it is queued
+    // anew when it ends (Main.endRun), for whoever is signed in then, as every run: not for the player it was held for as well
     run.xpGiven = P.xp; Save.data.parked = Main._without(Save.data.parked, P.ids); Save.write();
+    try { Online.release(P.online); } catch (e) { Log.err(e, 'book online'); }
     return P.sum;
   },
   // hidden for 30 s with such a run (a phone may discard a hidden page): the same. Asked again when an ad fails while hidden
