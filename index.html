@@ -354,6 +354,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 
 /* dialogs */
 .dialog { width: min(440px, 100%); }
+.dialog .keep { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto 14px; border-radius: 10px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; } /* (held with a finger: Save image) */
 .err { width: min(560px, 100%); }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
 kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid #fff5; border-bottom-width: 2px; border-radius: 5px; background: #0005; }
@@ -7165,6 +7166,14 @@ const UI = {
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
+  // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
+  picture(url, load) {
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } };
+    const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
+      el('div', { class: 'panel dialog' }, el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg' }), el('img', { class: 'keep', src: url, alt: 'Your picture' }),
+        el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: load }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));
+    UI._openModal(m, close); setTimeout(() => UI.focus(m.querySelector('.btn.primary')), 20);
+  },
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
@@ -9811,13 +9820,16 @@ const Main = {
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     const name = `prism-descent-${localDateKey()}-${Date.now() % 100000}.png`;
     const load = () => { if (!downloadDataURL(name, url)) { UI.toast('Your browser blocked the download'); return; } Progress.stat('screenshots'); UI.toast('Screenshot download requested'); };
-    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a folder
-    if (share && Input.isTouch() && navigator.canShare) try {
+    if (!share || !Input.isTouch()) return load();
+    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a
+    // folder, and in an app's own browser, which may have no such sheet either, nowhere: there the picture is shown, to be held
+    const hold = () => { if (UI.current !== 'photo') return load(); Progress.stat('screenshots'); UI.picture(url, () => downloadDataURL(name, url)); };
+    try {
       const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const files = [new File([u8], name, { type: 'image/png' })];
-      if (navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (!e || e.name !== 'AbortError') load(); }); return; } // (closed by the player: nothing more. Refused: the download)
-    } catch (e) { /* the download */ }
-    load();
+      if (navigator.canShare && navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (!e || e.name !== 'AbortError') hold(); }); return; } // (closed by the player: nothing more)
+    } catch (e) { /* no sheet for files */ }
+    hold();
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {

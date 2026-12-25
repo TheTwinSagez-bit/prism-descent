@@ -6,7 +6,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ### Added: photo mode
 - **Pause › Photo mode** shows the paused run without the score and the other displays. A finger or the mouse turns the camera around the sphere, two fingers or the wheel move it nearer or away; on a keyboard the arrow keys, + and − do the same. It begins where the camera of the run is, and Done or Esc leads back to the pause screen with its own picture.
-- **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos; where there is none it is downloaded, as Pause › Screenshot does.
+- **Save picture** opens the phone's own sheet, where "Save Image" puts it among the photos. Where there is none (some apps' own browsers) the picture is shown: press and hold it to save it, or download it. On a computer it is downloaded, as Pause › Screenshot does.
 - The run is paused all the time: nothing of it changes, ranked or not. While the camera is at rest nothing is drawn, so the phone stays cool.
 
 ## [2.1.11] — UNRELEASED — Small things that stood in the way

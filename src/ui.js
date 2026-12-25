@@ -289,6 +289,14 @@ const UI = {
       setTimeout(() => UI.focus(m.querySelector('.btn')), 20);
     });
   },
+  // a picture for the player to keep, on a phone without a sheet to pass it to: held with a finger, the browser offers to save it
+  picture(url, load) {
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } };
+    const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
+      el('div', { class: 'panel dialog' }, el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg' }), el('img', { class: 'keep', src: url, alt: 'Your picture' }),
+        el('div', { class: 'row end' }, el('button', { class: 'btn', id: 'picture-load', onclick: load }, 'Download'), el('button', { class: 'btn primary', onclick: close }, 'Done'))));
+    UI._openModal(m, close); setTimeout(() => UI.focus(m.querySelector('.btn.primary')), 20);
+  },
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });

@@ -923,13 +923,16 @@ const Main = {
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     const name = `prism-descent-${localDateKey()}-${Date.now() % 100000}.png`;
     const load = () => { if (!downloadDataURL(name, url)) { UI.toast('Your browser blocked the download'); return; } Progress.stat('screenshots'); UI.toast('Screenshot download requested'); };
-    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a folder
-    if (share && Input.isTouch() && navigator.canShare) try {
+    if (!share || !Input.isTouch()) return load();
+    // on a phone the system's own sheet puts a picture among the photos ("Save image") or sends it on; a download ends in a
+    // folder, and in an app's own browser, which may have no such sheet either, nowhere: there the picture is shown, to be held
+    const hold = () => { if (UI.current !== 'photo') return load(); Progress.stat('screenshots'); UI.picture(url, () => downloadDataURL(name, url)); };
+    try {
       const bin = atob(url.slice(22)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const files = [new File([u8], name, { type: 'image/png' })];
-      if (navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (!e || e.name !== 'AbortError') load(); }); return; } // (closed by the player: nothing more. Refused: the download)
-    } catch (e) { /* the download */ }
-    load();
+      if (navigator.canShare && navigator.canShare({ files })) { navigator.share({ files }).then(() => Progress.stat('screenshots'), (e) => { if (!e || e.name !== 'AbortError') hold(); }); return; } // (closed by the player: nothing more)
+    } catch (e) { /* no sheet for files */ }
+    hold();
   },
   // where the ghost of the best run on this seed is now (on the physics clock), or null when none is shown
   ghostPos() {
