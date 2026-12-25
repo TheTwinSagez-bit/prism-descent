@@ -922,12 +922,24 @@ One reviewer, on the first candidate (`50b9579`, not published). No P0 or P1: in
 | P3 | Settings applied again during a replay (another tab saves, Automatic quality takes a step) wrote today's Manual jump and Fast fall switches into it: it became another run, with another end | it keeps the switches of its recording |
 | P3 | The slider stopped up to 11 steps (0.09 s) before the end of most runs | reaches the last step |
 | P3 | "Camera behind" was hard to read in 10 of the 50 themes | white on dark in all of them |
-| P3 | After the slider the camera stood 7 m behind the sphere, where the run had 10 to 14 m at speed | where it stood in the run (measured: within 1 cm) |
+| P3 | After the slider the camera stood 7 m behind the sphere, where the run had 10 to 14 m at speed | where it stood in the run |
 | P3 | The same after "Camera behind" in a held replay | the same |
 | P3 | The phone's screen was kept on also while the replay was held and after its end | only while it plays |
 | P4 | Held, it went on being drawn in the themes that change their colours | at rest |
 | P4 | Start on a gamepad left the replay | holds it and lets it go on, as P does; B leaves |
 | P4 | 150 % text and score display on the smallest phones held sideways (568x320): the line under the score lay on the sphere | on low screens the score of a replay stands at the top left |
 | Tests | Seven more faults, put into the candidate on purpose, passed: the recorded switches not read; the camera not placed anew after a revive; sparks, pop-ups and the obstacle that was hit left as they were after the slider; a replay opened while the graphics are lost; its screen built anew when another tab saves. And the numbers at the end of a replay were not compared with the results | each fails a test |
+
+**Second look** (2026-12-25, the same reviewer, at `9768fea`): all ten confirmed gone, with 48 runs, 576 moves of the slider and about 1,900 places of the camera, which stands within 4 cm of where it stood in the run; nothing above P4. Closed before the release as well, each with a test that fails when the fault is put back:
+
+| Severity | What was wrong | Now |
+|---|---|---|
+| P4 | Practice, crashed, Manual jump or Fast fall switched off in a second window, "Restart from checkpoint": the run went on with the old switches (from the fixes; not in 2.2.0) | with today's |
+| P4 | Online leaderboards: the player's own row counted as seen when it was among the first five, also where it is below the first screen (small phones, 150 % text) | "Your verified best here" is shown wherever the own row is not on the first screen |
+| P4 | Online leaderboards as a guest on a phone 390 px wide: the last buttons were cut off from two players on | up to three players fit |
+| P4 | A replay whose slider is moved, or whose camera is turned, before its first picture (by script only): the camera came from where the run had ended | it is placed first |
+| Tests | Three faults passed: the unseen camera of the run too slow at four times the speed; the slider moved a little while the player's camera shows; an answer about the screen lock that comes after Pause | each fails a test |
+
+By design: the replay of a run steered by touch has its camera up to 2.3 m beside the one of the run, because it follows the sphere all the way to the side (a finger on the screen needs a camera that does so only in part). In the first tenth of a second after the start and after a revive, the camera the slider lays is up to 0.5 m off.
 
 Left as it is (P4): "Camera behind" is 36 px high on computers with a mouse, as the other small buttons there (44 px on touchscreens). Not checked on a real phone: TESTING.md, "Not covered by automation".

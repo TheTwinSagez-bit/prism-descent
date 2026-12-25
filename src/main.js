@@ -183,6 +183,8 @@ const Main = {
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
   resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; Main.autoGap = 0; Main.autoCeil = 0; Main.autoCeilN = 0; Main.autoCeilT = 0; Main.autoFast = 0; Main.perfAcc = Main.perfN = Main.perfT = 0; Main.perfD = []; },
+  // the switches of Settings > Controls, into a run
+  switches(run) { const C = Save.data.settings.controls; if (!run.P.forceNoJump) run.P.jump = C.manualJump !== false; run.P.fastFall = C.fastFall !== false; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -205,7 +207,7 @@ const Main = {
     $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
     // a live run follows Restore defaults / Import too (the Controls toggles already update it)
-    if (Main.run && !Main.run.over) { /* (not the one of a replay: it has the switches it was played with) */ if (!Main.run.P.forceNoJump) Main.run.P.jump = S.controls.manualJump !== false; Main.run.P.fastFall = S.controls.fastFall !== false; }
+    if (Main.run && !Main.run.over) Main.switches(Main.run); // (not the one of a replay: it has the switches it was played with)
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
   },
@@ -320,7 +322,7 @@ const Main = {
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     Main.guardBack();
-    if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
+    if (run.over) { run.over = false; run.result = ''; UI.hud(true); Main.switches(run); } // reopen a crashed Practice run at its checkpoint (with today's switches: another tab may have changed them)
     Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
@@ -1007,7 +1009,7 @@ const Replay = {
   },
   leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
-  turn() { const W = Replay.on; if (W.cam) return; W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
+  turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
   runCam() { const A = Replay.on.chase; if (A) { Render.camPos.set(A.pos); Render.camLook.set(A.look); Render.fadeA = A.fadeA; } else Main._snap = true; },
   toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
@@ -1047,7 +1049,7 @@ const Replay = {
     // quietly, but the trail of the last second is laid, and the camera goes the way of the last two: a sphere that is held there
     // would have no trail, and the camera would stand as near as behind one that rests
     const lay = k - 96, way = k - 240, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
-    let due = 0, snap = back || W.k < way; if (!snap && W.cam) Replay.runCam();
+    let due = 0, snap = back || Main._snap || W.k < way; if (!snap && W.cam) Replay.runCam();
     while (W.k < k && Replay.step(true)) {
       const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - Render.BEHIND, st.lastSafe.s - 2 * ROW));
       if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }

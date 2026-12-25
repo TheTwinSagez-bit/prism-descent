@@ -439,6 +439,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
    needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
 .acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
 .acct-chip.guest .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); }
+@media (max-width: 560px) { .wide .acct-chip.guest { row-gap: 8px; } } /* (three players on the board of a guest's phone 390 px wide, 2.3.0) */
 .acct-chip .acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps */
 .acct-chip .btn { flex: 1 0 auto; max-width: 100%; } /* (fills its line when it stands alone; its label wraps when even that is too narrow) */
@@ -476,8 +477,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 table + p { margin-top: 12px; }
 details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
 @media (max-width: 560px) { .wide .row > .btn, .res-more > .btn { flex: 1 1 auto; } } /* buttons fill their lines: no ragged column */
-@media (max-width: 560px) { .online-intro.known { display: none; } }
-@media (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
+@media (max-width: 560px), (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
 /* the row of boards that scrolls sideways fades out where more boards wait: at some widths the next one began exactly behind the
    edge, and nothing showed that there was more (classes from SCREENS.tabStrip) */
 .tabstrip { scroll-padding: 0 20px; }

@@ -1135,8 +1135,9 @@ const SCREENS = {
     const mine = el('p', { class: 'small' });
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     let at = null; // where the own row stands in the list shown (null: not there yet, -1: not on it)
-    // among the first five the marked row says it all: the line above the table would only repeat it, and take a player's room on a phone (2.3.0)
-    const say = () => { mine.hidden = !mine.textContent || at === null || (at >= 0 && at < 5); };
+    // where the marked row is on the first screen it says it all: the line above the table would only repeat it, and take a player's room on a phone (2.3.0)
+    const seen = () => { const r = at >= 0 && list.querySelector('tr.me'), p = r && r.closest('.body'); return !!p && r.getBoundingClientRect().bottom - p.getBoundingClientRect().top + p.scrollTop <= p.clientHeight; };
+    const say = () => { mine.hidden = true; mine.hidden = !mine.textContent || at === null || seen(); };
     const load = async (force) => {
       try {
         const rows = await Online.board(day, force); at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
@@ -1159,9 +1160,9 @@ const SCREENS = {
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
     const page = UI.wide('Online leaderboards',
-      // (on a phone a signed-in player's screen goes without it: with it the last button was cut off at the lower edge, 2.1.11)
-      el('p', { class: 'small muted online-intro' + (Online.signedIn() ? ' known' : ''), text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
-      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
+      // (on a phone the screen goes without it: with it the last button was cut off at the lower edge, 2.1.11; guests: 2.3.0)
+      el('p', { class: 'small muted online-intro', text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
+      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }), why: 'Sign in to be listed (optional).' }),
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),

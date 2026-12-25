@@ -452,6 +452,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
    needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
 .acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
 .acct-chip.guest .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); }
+@media (max-width: 560px) { .wide .acct-chip.guest { row-gap: 8px; } } /* (three players on the board of a guest's phone 390 px wide, 2.3.0) */
 .acct-chip .acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-chip .acct-who b:not(.bname) { white-space: normal; } /* only a player's name is cut short; "Playing as a guest" wraps */
 .acct-chip .btn { flex: 1 0 auto; max-width: 100%; } /* (fills its line when it stands alone; its label wraps when even that is too narrow) */
@@ -489,8 +490,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 table + p { margin-top: 12px; }
 details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 10px; } /* (the studio: Clear stood on the colours under it) */
 @media (max-width: 560px) { .wide .row > .btn, .res-more > .btn { flex: 1 1 auto; } } /* buttons fill their lines: no ragged column */
-@media (max-width: 560px) { .online-intro.known { display: none; } }
-@media (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
+@media (max-width: 560px), (max-height: 460px) { .online-intro { display: none; } } /* (held sideways the board itself starts on the first screen; its tag says the same) */
 /* the row of boards that scrolls sideways fades out where more boards wait: at some widths the next one began exactly behind the
    edge, and nothing showed that there was more (classes from SCREENS.tabStrip) */
 .tabstrip { scroll-padding: 0 20px; }
@@ -8131,8 +8131,9 @@ const SCREENS = {
     const mine = el('p', { class: 'small' });
     const list = el('div', { class: 'scroll' }, el('p', { class: 'small muted', text: 'Loading the online board…' }));
     let at = null; // where the own row stands in the list shown (null: not there yet, -1: not on it)
-    // among the first five the marked row says it all: the line above the table would only repeat it, and take a player's room on a phone (2.3.0)
-    const say = () => { mine.hidden = !mine.textContent || at === null || (at >= 0 && at < 5); };
+    // where the marked row is on the first screen it says it all: the line above the table would only repeat it, and take a player's room on a phone (2.3.0)
+    const seen = () => { const r = at >= 0 && list.querySelector('tr.me'), p = r && r.closest('.body'); return !!p && r.getBoundingClientRect().bottom - p.getBoundingClientRect().top + p.scrollTop <= p.clientHeight; };
+    const say = () => { mine.hidden = true; mine.hidden = !mine.textContent || at === null || seen(); };
     const load = async (force) => {
       try {
         const rows = await Online.board(day, force); at = Online.mineAt(rows, day); // the row of the verified best, not any row with the name (pass CS b-P3-1)
@@ -8155,9 +8156,9 @@ const SCREENS = {
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
     const page = UI.wide('Online leaderboards',
-      // (on a phone a signed-in player's screen goes without it: with it the last button was cut off at the lower edge, 2.1.11)
-      el('p', { class: 'small muted online-intro' + (Online.signedIn() ? ' known' : ''), text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
-      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }) }),
+      // (on a phone the screen goes without it: with it the last button was cut off at the lower edge, 2.1.11; guests: 2.3.0)
+      el('p', { class: 'small muted online-intro', text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
+      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }), why: 'Sign in to be listed (optional).' }),
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
@@ -9256,6 +9257,8 @@ const Main = {
   // ------------------------------------------------------------ settings / theme
   // Automatic quality starts again from its first tier (new settings: Restore defaults, Import; pass BB)
   resetAutoTier() { Main.autoTier = null; Render.autoScale = 1; Main.autoTry = null; Main.autoHold = 0; Main.autoWait = 0; Main.autoBack = 0; Main.autoLoad = false; Main.autoSkip = 0; Main.autoPrev = 0; Main.autoSlow = 0; Main.autoGap = 0; Main.autoCeil = 0; Main.autoCeilN = 0; Main.autoCeilT = 0; Main.autoFast = 0; Main.perfAcc = Main.perfN = Main.perfT = 0; Main.perfD = []; },
+  // the switches of Settings > Controls, into a run
+  switches(run) { const C = Save.data.settings.controls; if (!run.P.forceNoJump) run.P.jump = C.manualJump !== false; run.P.fastFall = C.fastFall !== false; },
   applySettings() {
     const S = Save.data.settings, root = document.documentElement;
     // Automatic = a tier ladder: medium → medium without AA → low → ultra low (see Main.measure)
@@ -9278,7 +9281,7 @@ const Main = {
     $('#app').classList.toggle('theater', !!S.theater); // also after Restore defaults / Import
     Input.cfg = S.controls;
     // a live run follows Restore defaults / Import too (the Controls toggles already update it)
-    if (Main.run && !Main.run.over) { /* (not the one of a replay: it has the switches it was played with) */ if (!Main.run.P.forceNoJump) Main.run.P.jump = S.controls.manualJump !== false; Main.run.P.fastFall = S.controls.fastFall !== false; }
+    if (Main.run && !Main.run.over) Main.switches(Main.run); // (not the one of a replay: it has the switches it was played with)
     UI.touchButtons();
     if (Main.theme) Main.refreshColors();
   },
@@ -9393,7 +9396,7 @@ const Main = {
   restartCheckpoint() {
     const run = Main.run; if (!Main.canCheckpoint() || Main.graphicsLost()) return;
     Main.guardBack();
-    if (run.over) { run.over = false; run.result = ''; UI.hud(true); } // reopen a crashed Practice run at its checkpoint
+    if (run.over) { run.over = false; run.result = ''; UI.hud(true); Main.switches(run); } // reopen a crashed Practice run at its checkpoint (with today's switches: another tab may have changed them)
     Main.acc = 0; // the crash frame's unsimulated time is not replayed after the restore (pass AW)
     const cp = run.cps[run.cps.length - 1];
     const st = run.st;
@@ -10080,7 +10083,7 @@ const Replay = {
   },
   leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
-  turn() { const W = Replay.on; if (W.cam) return; W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
+  turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
   runCam() { const A = Replay.on.chase; if (A) { Render.camPos.set(A.pos); Render.camLook.set(A.look); Render.fadeA = A.fadeA; } else Main._snap = true; },
   toggle() { const W = Replay.on; if (W.end) { W.to = 0; W.still = false; } else W.still = !W.still; W.ui(); }, // Play, Pause or Again
@@ -10120,7 +10123,7 @@ const Replay = {
     // quietly, but the trail of the last second is laid, and the camera goes the way of the last two: a sphere that is held there
     // would have no trail, and the camera would stand as near as behind one that rests
     const lay = k - 96, way = k - 240, B = new Float64Array(9), p = [0, 0, 0]; if (W.k < lay) Render.resetTrail();
-    let due = 0, snap = back || W.k < way; if (!snap && W.cam) Replay.runCam();
+    let due = 0, snap = back || Main._snap || W.k < way; if (!snap && W.cam) Replay.runCam();
     while (W.k < k && Replay.step(true)) {
       const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - Render.BEHIND, st.lastSafe.s - 2 * ROW));
       if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }

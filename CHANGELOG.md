@@ -15,9 +15,9 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - Zen, Practice and Custom runs are not recorded, so they have no replay.
 
 ### Changed: more room on Online leaderboards on a phone (found on the size of the owner's iPhone)
-- 2.1.11 had put the whole screen on an iPhone 390 px wide with **one** player on the board. Every further player pushed its last button 34 px off the lower edge, and the live Classic board has two. Now up to **four** players fit there (390 × 651 px), five at 430 × 740, two at 360 × 640.
-- The heading stands on one line, and "Play Daily" and "My records" stand side by side ("on this device" and "(unranked)" are left out on a phone: the tab above says which side is shown).
-- "Your verified best here" is shown when the board does not show it itself: not among the first five, not on the board, or no connection. Above the player's own marked row it only said the same again.
+- 2.1.11 had put the whole screen on an iPhone 390 px wide with **one** player on the board. Every further player pushed its last button 34 px off the lower edge, and the live Classic board has two. Now up to **four** players fit there (390 × 651 px), five at 430 × 740, two at 360 × 640. For a guest, whose screen has the box to sign in, it is three, five and two.
+- The heading stands on one line, and "Play Daily" and "My records" stand side by side ("on this device" and "(unranked)" are left out on a phone: the tab above says which side is shown). A guest's screen goes without the introduction there too, as a signed-in player's has since 2.1.11.
+- "Your verified best here" is shown when the player's own row is not on the first screen: further down, not on the board, or no connection. Above that marked row it only said the same again.
 
 ## [2.2.0] — 2026-12-25 — Photo mode
 

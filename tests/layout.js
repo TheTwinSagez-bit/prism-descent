@@ -558,20 +558,20 @@ function audit(o) {
     await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
     const wide = await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); c.font = '600 16px ' + getComputedStyle(document.body).fontFamily; return c.measureText('Online leaderboards · verified').width; }) > 235;
     if (wide && /inter/i.test(FONT)) probs.push('Inter is wider than it was: this check has to be adjusted');
-    // (four players on the board of the owner's phone; every further one had pushed the last button 34 px off the screen, 2.3.0)
-    for (const [w, h, n] of [[390, 651, 1], [390, 651, 2], [390, 651, 4], [360, 640, 2], [430, 740, 5]]) for (const unr of [false, true]) {
+    // (four players on the board of the owner's phone, three for a guest; every further one had pushed the last button 34 px off the screen, 2.3.0)
+    for (const [w, h, n, guest] of [[390, 651, 1], [390, 651, 2], [390, 651, 4], [360, 640, 2], [430, 740, 5], [390, 651, 3, true], [360, 640, 2, true], [430, 740, 5, true]]) for (const unr of [false, true]) {
       await page.setViewportSize({ width: w, height: h });
-      await page.evaluate(([unr, n]) => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; UI.show('menu'); Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
-        Online.board = async () => ['Admin', 'doubleB', 'ThirdPlayer', 'Fourth', 'Fifth_one'].slice(0, n).map((name, i) => ({ name, score: 13930 - i * 2400, dist: 9120 - i * 900, time: 171 - i * 9 })); Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Admin'; Online.ownResults();
-        Online.my = Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 13930, rank: 1 }])); Online.myAt = Date.now(); UI.show('online', { unr }); }, [unr, n]);
-      await page.waitForFunction((n) => document.querySelectorAll('#ui .online-board tbody tr').length === n && document.querySelector('#ui .online-board tbody tr.me'), n); await fades(page);
+      await page.evaluate(([unr, n, guest]) => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; UI.show('menu'); Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
+        Online.board = async () => ['Admin', 'doubleB', 'ThirdPlayer', 'Fourth', 'Fifth_one'].slice(0, n).map((name, i) => ({ name, score: 13930 - i * 2400, dist: 9120 - i * 900, time: 171 - i * 9 })); Online.st.session = guest ? null : { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = guest ? null : 'Admin'; Online.ownResults();
+        Online.my = guest ? {} : Object.fromEntries(SCREENS.onlineKeys().concat(SCREENS.onlineKeys(true)).map((k) => [k, { score: 13930, rank: 1 }])); Online.myAt = Date.now(); UI.show('online', { unr }); }, [unr, n, !!guest]);
+      await page.waitForFunction(([n, guest]) => document.querySelectorAll('#ui .online-board tbody tr').length === n && !!document.querySelector('#ui .online-board tbody tr.me') === !guest && !!document.querySelector('#ui .acct-chip.guest') === guest, [n, !!guest]); await fades(page);
       const r = await page.evaluate(() => { const B = (e) => e.getBoundingClientRect(), last = document.querySelector('#ui .foot-row .btn:last-child'); let s = last; while (s && !/auto|scroll/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
         const rows = ['.head', '.acct-chip', '.rank-tabs', '.tabstrip', '.board-head', '.online-board > p.small', '.online-board table', '.foot-row'].map((q) => [q, document.querySelector('#ui ' + q)]).filter((x) => x[1] && x[1].offsetParent).map(([q, e]) => [q, B(e).top, B(e).bottom]);
         const f = [...document.querySelectorAll('#ui .foot-row .btn')].map((e) => Math.round(B(e).top)), H = document.querySelector('#ui .head h2'), hl = Math.round(B(H).height / parseFloat(getComputedStyle(H).lineHeight) || B(H).height / parseFloat(getComputedStyle(H).fontSize) / 1.4);
         return { apart: f[0] !== f[1], hl, over: s.scrollHeight - s.clientHeight, cut: Math.round(B(last).bottom - B(s).bottom), rows, close: rows.slice(1).map((x, i) => [rows[i][0] + ' / ' + x[0], Math.round(x[1] - rows[i][2])]).filter((x) => x[1] < 8) }; });
-      const at = `${w}x${h}, ${n} player${n > 1 ? 's' : ''}, ${unr ? 'unranked' : 'ranked'}: `;
+      const at = `${w}x${h}, ${n} player${n > 1 ? 's' : ''}, ${unr ? 'unranked' : 'ranked'}${guest ? ', a guest' : ''}: `;
       if (!wide && (r.over > 0 || r.cut > 0)) probs.push(at + `${r.over} px do not fit, the last button is cut by ${r.cut} px`); if (!wide && (r.apart || r.hl !== 1)) probs.push(at + `the buttons are ${r.apart ? 'not ' : ''}side by side, the heading has ${r.hl} line(s)`); if (r.close.length) probs.push('closer than 8 px: ' + JSON.stringify(r.close)); if (r.rows.length < 7) probs.push('rows not found: ' + JSON.stringify(r.rows.map((x) => x[0])));
-      if (SHOTS) await page.screenshot({ path: path.join(OUT, `owner-online-${w}x${h}-${n}-${unr ? 'unranked' : 'ranked'}.png`) });
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `owner-online-${w}x${h}-${n}-${unr ? 'unranked' : 'ranked'}${guest ? '-guest' : ''}.png`) });
     }
     await ctx.close(); return probs;
   });
