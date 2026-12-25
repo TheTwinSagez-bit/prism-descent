@@ -175,10 +175,9 @@ function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } 
 function dailyStreaks(history, today = new Date()) {
   const days = Object.keys(history || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
   const num = (k) => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
-  let best = 0, run = 0, prev = null;
-  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
-  const t = num(localDateKey(today));
-  const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
+  // (days after today, played while the device's clock was ahead, count for the best but do not end the current streak, 2.1.10)
+  const t = num(localDateKey(today)); let best = 0, run = 0, prev = null, current = 0;
+  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; if (n === t || n === t - 1) current = run; }
   return { current, best, days: days.length };
 }
 // ISO-8601 week of the local date, e.g. '2026-W51' (weeks start on Monday; week 1 holds the year's first Thursday)
@@ -631,6 +630,7 @@ const DEFAULT_SAVE = {
   daily: { date: '', best: 0, attempts: 0, history: {} },
   weekly: { week: '', best: 0, attempts: 0, history: {} }, // ISO week 'YYYY-Www' -> best score
   lastRun: null,
+  parked: '', // the crashed run this save was stored with while its page was hidden (Main.park)
   ghosts: {}, // record key -> best run's position samples (see Ghost in modes.js)
   courseBests: {}, // CourseCode.key(custom rules) -> {best, dist, name, date}
   wallet: { shards: 0, earned: 0, spent: 0 }, // shards to spend on revives (2.1): earned by collecting them in runs
@@ -2856,7 +2856,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;const SIM_REV = '49c6a7fc232b29e4';
+;const SIM_REV = 'bfb115dc154f0178';
 return { VERSION, COURSE_GEN, SIM_REV, DEFAULT_SAVE, createRun, Scoring, RunRec, isoWeekKey };
 }
 const module = undefined;

@@ -565,10 +565,11 @@ const Online = {
   // the default names' forms, also with other separators or none ("Player.ABCDEF12" beside "Player-ABCDEF12": pass CU b-P4-6)
   defaultForm(n) { return /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(String(n).toLowerCase().replace(/[ ._-]/g, '')); },
   resKey() { const s = Online.st && Online.st.session; return s ? String(s.sid || '') : ''; },
-  submit(run, score) {
+  // (`until`: not sent before that time, see hold)
+  submit(run, score, until) {
     if (!Online.eligible(run)) return false;
     Online.ownResults();
-    const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
+    const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 }; if (until) e.retryAt = until;
     if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
     else if (run.unranked) { e.board = Online.boardOf(run); e.mode = 'daily'; } // an unranked Daily run goes to the every-mode endpoint (2.1)
     if (run.unranked) e.unranked = true;
@@ -593,6 +594,20 @@ const Online = {
       while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => (Number(!!Online.mine(a)) - Number(!!Online.mine(b))) || a.at - b.at)[0]; if (!old) break; if (Online.mine(old) && typeof UI !== 'undefined' && UI.toast) UI.toast('An older run waiting to be sent was dropped to make room on this device.', 'Online'); /* other accounts' runs go first, and the player is told (pass CU b-P4-2) */ Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
     Online.save(); Online.emit(); Online.flush();
     return true;
+  },
+  // A crashed run that may still go on, stored in case the phone throws its hidden page away (Main.park): queued as if it
+  // had ended there, but not sent for two minutes. `release` takes it out again, and puts back what it had replaced (2.1.10)
+  hold(run, score) {
+    if (!Online.eligible(run)) return null;
+    const was = Online.st.queue, results = Object.assign({}, Online.results), id = Online.qid;
+    Online.submit(run, score, Date.now() + 120e3);
+    const now = new Set(Online.st.queue.map(id)), had = new Set(was.map(id));
+    return { results, added: Online.st.queue.filter((x) => !had.has(id(x))).map(id), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
+  },
+  release(h) {
+    if (!h) return;
+    Online.st.queue = Online.st.queue.filter((x) => !h.added.includes(Online.qid(x))).concat(h.gone); Online.results = h.results;
+    Online.save(); Online.emit(); Online.flush();
   },
   async flush() {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;

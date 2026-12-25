@@ -133,8 +133,9 @@ const Progress = {
   completion() { const n = Object.keys(Save.data.progress.achievements).filter((k) => ACH.some((a) => a[0] === k)).length; return { n, total: ACH.length, pct: n / ACH.length }; },
   markTheme(id) { const s = Save.data.progress.seenThemes; if (!s.includes(id)) { s.push(id); Save.touch(); Progress.check(); } },
   // today's Daily best (0 when the stored day is another one)
-  weeklyBest(wk) { const w = Save.data.weekly; return w && w.week === (wk || isoWeekKey()) ? w.best || 0 : 0; },
-  dailyBest(dk) { const d = Save.data.daily; return d && d.date === (dk || localDateKey()) ? d.best || 0 : 0; },
+  // (another day's or week's from the history: after a run with the device's clock on another date the stored day is not today's, 2.1.10)
+  weeklyBest(wk) { const w = Save.data.weekly, k = wk || isoWeekKey(); return !w ? 0 : w.week === k ? w.best || 0 : (w.history || {})[k] || 0; },
+  dailyBest(dk) { const d = Save.data.daily, k = dk || localDateKey(); return !d ? 0 : d.date === k ? d.best || 0 : (d.history || {})[k] || 0; },
   markMode(m) { const s = Save.data.progress.seenModes; if (!s.includes(m)) { s.push(m); Save.touch(); } },
   stat(k, n = 1) { Save.data.stats[k] = (Save.data.stats[k] || 0) + n; Save.touch(); Progress.check(); },
   // finalize a run: stats, records, boards, xp. Returns a summary for the results screen.

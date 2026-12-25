@@ -171,10 +171,9 @@ function popcount(n) { let c = 0; n >>>= 0; while (n) { c += n & 1; n >>>= 1; } 
 function dailyStreaks(history, today = new Date()) {
   const days = Object.keys(history || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
   const num = (k) => Math.round(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
-  let best = 0, run = 0, prev = null;
-  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; }
-  const t = num(localDateKey(today));
-  const current = prev !== null && (prev === t || prev === t - 1) ? run : 0;
+  // (days after today, played while the device's clock was ahead, count for the best but do not end the current streak, 2.1.10)
+  const t = num(localDateKey(today)); let best = 0, run = 0, prev = null, current = 0;
+  for (const k of days) { const n = num(k); run = prev !== null && n === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = n; if (n === t || n === t - 1) current = run; }
   return { current, best, days: days.length };
 }
 // ISO-8601 week of the local date, e.g. '2026-W51' (weeks start on Monday; week 1 holds the year's first Thursday)

@@ -627,6 +627,10 @@ t('daily streaks and trail shape', () => {
   eq(ds({ '2026-12-13': 5, '2026-12-14': 9 }, today), { current: 2, best: 2, days: 2 }, 'today not played yet keeps the streak');
   eq(ds({ '2026-12-01': 1, '2026-12-02': 1, '2026-12-03': 1, '2026-12-10': 1 }, today), { current: 0, best: 3, days: 4 }, 'broken streak');
   eq(ds({ '2026-02-28': 1, '2026-03-01': 1, junk: 3 }, new Date(2026, 2, 1)), { current: 2, best: 2, days: 2 }, 'month boundary, junk keys ignored');
+  // 2.1.10: a day played while the device's clock was ahead does not end the streak of the days before it
+  eq(ds({ '2026-12-13': 5, '2026-12-14': 9, '2026-12-15': 1, '2027-01-20': 4 }, today), { current: 3, best: 3, days: 4 }, 'a day after today');
+  eq(ds({ '2026-12-14': 9, '2026-12-16': 1 }, today), { current: 1, best: 1, days: 2 }, 'yesterday, and a day after today');
+  eq(ds({ '2026-12-14': 9, '2026-12-15': 1, '2026-12-16': 1 }, today), { current: 2, best: 3, days: 3 }, 'tomorrow already played');
   eq(G.popcount(0b101101), 4);
   const c = G.Cosmetics.sanitize({ trailShape: { width: 99, length: -1, taper: 'x', opacity: 0.5 } });
   eq(c.trailShape.width, 2.5); eq(c.trailShape.length, 0.2); eq(c.trailShape.taper, G.TRAIL_SHAPE_DEFAULT.taper); eq(c.trailShape.opacity, 0.5); eq(c.trailShape.sparkle, 0);

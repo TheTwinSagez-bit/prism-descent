@@ -29,7 +29,7 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); Main.comeBack(); }
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); if (Main.unpark()) Main.endRun(Main.run.st.cause); Main.comeBack(); }
     });
     window.addEventListener('focus', () => Main.comeBack());
     window.addEventListener('pageshow', (e) => { if (e.persisted) Main.comeBack(); });
@@ -39,7 +39,7 @@ const Main = {
     // and its shards. And while a rewarded ad is playing: its answer will not come any more; one that does come later is
     // ignored, as the offer is over. Review 2.1.6-A5)
     document.addEventListener('visibilitychange', () => Main.armHidden());
-    window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); });
+    window.addEventListener('pagehide', () => { Main.finishDead(true); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); try { Online.unlease(); } catch (e) { /* no online side */ } }); // (what was being sent is cut off with the page: the next one need not wait for this one's lock, 2.1.10)
     window.addEventListener('blur', () => { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); }); // (a change still waiting to be stored is stored now: another window of the game reads the save when it is chosen, 2.1.10)
     // a reload mid-run keeps the run's history entry: no run now, so it is marked as an ordinary entry (pass BR2). Not taken
     // back with history.back() as before: a traversal asked for while the page loads can be dropped, and one asked for by
@@ -69,6 +69,8 @@ const Main = {
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
+    // the page was thrown away with a crashed run waiting (Main.park): said once; the dot marks it as told
+    { const D = Save.data, L = D.lastRun; if (D.parked && !D.parked.endsWith('.')) { D.parked += '.'; Save.touch(); if (L && MODES[L.mode]) UI.toast(`${MODES[L.mode].name}: ${fmtNum(L.score)} points. The game was closed while the run waited for your answer.`, 'Your last run is saved'); } }
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
@@ -241,8 +243,8 @@ const Main = {
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
-      const run = Main.run; run.over = true; run.result = run.st.cause;
-      Main.syncSave(); const sum = Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
+      const run = Main.run; Main.unpark(); run.over = true; run.result = run.st.cause;
+      Main.syncSave(); const sum = run.booked || Progress.finishRun(run); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
@@ -322,9 +324,9 @@ const Main = {
   },
   endRun(result) {
     const run = Main.run; if (!run || run.over) return;
-    run.over = true; run.result = result;
+    Main.unpark(); run.over = true; run.result = result;
     Main.state = 'over';
-    Main.syncSave(); const sum = Progress.finishRun(run);
+    Main.syncSave(); const sum = run.booked || Progress.finishRun(run); run.booked = null; // (a Practice run can go on from its checkpoint)
     Main.lastSummary = sum;
     try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
     if (sum.newBest) Sound.play('record');
@@ -361,6 +363,32 @@ const Main = {
     if (Main.state === 'dying') { run.noRevive = true; Main.endRun(run.st.cause); }
     else if (Main.state === 'revive') { if (closing) Main.reviveBusy = false; Main.declineRevive(); }
   },
+  // Hidden with such a run: a phone may throw the page away without a word, and an iPhone stops its timers, so the 30 s
+  // below never end there. The save as it would be if the run ended here is stored at once, and the run waits for the online
+  // board. The page itself keeps everything as it was: when the player is back, its own save is stored again and the run
+  // goes on or is offered its revive (2.1.10)
+  park() {
+    const run = Main.run; if (!Store.ok || Main._parked || !run || run.over || !(Main.state === 'dying' || Main.state === 'revive')) return;
+    const own = Save.data, keep = Object.assign({}, Session), { onUnlock, onLevel } = Progress, { result, shardDebt, xpGiven } = run, id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    let sum = null, online = null;
+    try {
+      Save.data = deepClone(own); Save.data.parked = id; Progress.onUnlock = Progress.onLevel = null; run.over = true; run.result = run.st.cause;
+      sum = Progress.finishRun(run);
+    } catch (e) { Log.err(e, 'park'); }
+    finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
+    if (!sum) return;
+    try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
+    Main._parked = { id, run, sum, online, text: Store.raw(SAVE_KEY) };
+  },
+  // The player is back, or the run goes on or ends while the page is hidden: the stored save is this page's own again. Only
+  // when another page of the game went on from the parked one (its mark is in that save) the run has been booked: true, and
+  // it ends where it crashed, with nothing booked twice
+  unpark() {
+    const p = Main._parked; if (!p) return false; Main._parked = null;
+    if (Store.raw(SAVE_KEY) !== p.text) { Main.syncSave(); if (String(Save.data.parked).replace('.', '') === p.id) { p.run.booked = p.sum; p.run.noRevive = true; return true; } } else Save.write();
+    try { Online.release(p.online); } catch (e) { Log.err(e, 'unpark online'); }
+    return false;
+  },
   // hidden for 30 s with such a run (a phone may discard a hidden page): the same. Asked again when an ad fails while hidden
   armHidden() {
     clearTimeout(Main._hideT); Main._hideT = null;
@@ -384,6 +412,7 @@ const Main = {
       }
       if (!ok) { UI.show('revive', { run }); UI.byItself(); UI.toast('The ad did not finish, so there is no revive this time.'); Main.armHidden(); return false; }
     } else return false;
+    if (Main.unpark()) { Main.endRun(run.st.cause); return false; } // (an ad may answer while the page is hidden)
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
     RunRec.revive(run); RunSim.revive(run);
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
@@ -393,8 +422,8 @@ const Main = {
     run.lastInput = run.time;
     Sound.play('recover');
     UI.hud(true);
-    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count');
-    if (Render.lost) Main.pause(); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
+    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 });
+    if (Render.lost) Main.pause(); else Sound.play('count'); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
     return true;
   },
 
