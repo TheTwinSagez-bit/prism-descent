@@ -6129,7 +6129,8 @@ const Online = {
     if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
     else if (run.unranked) { e.board = Online.boardOf(run); e.mode = 'daily'; } // an unranked Daily run goes to the every-mode endpoint (2.1)
     if (run.unranked) e.unranked = true;
-    while ((Online.st.done || []).includes(Online.gone(e))) e.at++; // (a parked run taken out and ended for good in the same millisecond is not the one that was taken out)
+    // an identity of its own, also when a parked run ends for good in the very millisecond in which it was queued or taken out
+    { const taken = new Set((Online.st.done || []).concat(Online.st.queue.map(Online.gone))); while (taken.has(Online.gone(e))) e.at++; }
     const K = Online.kOf(e);
     // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
     // sign-in replaced each other: pass CC b-6)
