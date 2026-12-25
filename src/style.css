@@ -101,7 +101,7 @@ p { margin: 0 0 10px; }
    comes. The finger has 44 px (the gaps above and below the line), the eye a small pill */
 .ver-slot.offer .ver { visibility: hidden; }
 #menu-update { position: absolute; left: 0; top: 50%; translate: 0 -50%; min-width: 0; min-height: 0; padding: 5px 12px; border-radius: 99px; font-size: calc(13px * var(--fs)); line-height: 1.2; white-space: nowrap; }
-#menu-update::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; }
+#menu-update::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; } .ver-slot.offer ~ .btn { position: relative; z-index: 1; } /* (44 px for a finger; where the line stands above Fullscreen they end at that button's edge) */
 .logo > * { min-width: 0; }
 .nav { display: grid; gap: 6px; }
 .nav .btn { min-height: 42px; padding-top: 6px; padding-bottom: 6px; }

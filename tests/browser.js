@@ -25,7 +25,7 @@ const SHARD = process.env.SHARD || '';
 if (SHARD && !/^(heavy[12]?|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, heavy1, heavy2, rest, rest1, rest2 or rest3'); process.exit(2); }
 let blockNow = 1; const block = (n) => { blockNow = n; };
 const inShard = (name) => /^heavy/.test(SHARD) ? HEAVY.test(name) && (SHARD === 'heavy' || (SHARD === 'heavy2') === HEAVY2.test(name)) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
-let settle = async () => {}; // (set once the suite's first page is there)
+let settle = async () => {}, where = async () => ''; // (set once the suite's first page is there)
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
   // boot and the final console-error check run in every shard (each shard is its own browser: pass CK a-P3)
@@ -35,7 +35,7 @@ async function t(name, fn) {
   // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
   const lim = HEAVY.test(name) ? Math.max(LIMIT, 600000) : LIMIT; // the diamonds' pixel test also passed 150 s there (CI on 42c5ae4)
   let timer;
-  const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`timed out after ${lim} ms`)), lim); });
+  const to = new Promise((_, rej) => { timer = setTimeout(async () => rej(new Error(`timed out after ${lim} ms${await where()}`)), lim); });
   try { await Promise.race([fn(), to]); pass++; log(`ok   ${name} (${Date.now() - t0} ms)`); }
   catch (e) { fail++; log(`FAIL ${name}: ${e.message.split('\n')[0]}`); }
   finally { clearTimeout(timer); }
@@ -49,10 +49,12 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   // the revive offer (2.1) would stand between a crash and the results in the many tests written before it: it is off in
   // every page of this suite (the page's own Main.offerRevive kept as window.__offerRevive) and the revive tests put it back.
   // Without a graphics card drawing is the processor's work, and every page of the game draws at full speed: with two to four of
-  // them open a page took over 30 s to load on the CI runner (e69f1ae). So the suite's first page draws twice a second while a
-  // test has pages of its own open, and pages that only share a save (overHttp) draw ten times a second (window.__rest, in ms)
+  // them open a page took over 30 s to load on the CI runner (e69f1ae). So while a test has pages of its own open the suite's
+  // first page runs on at two steps a second and draws nothing, and pages that only share a save (overHttp) draw ten times a
+  // second (window.__rest, in ms). Two frames a second were too many (2.1.11): left at High by the test before, the first page
+  // made the next one load for 36 s, at Ultra for 52 s, and for 2.5 s when it drew nothing (four cores, Chromium 131)
   const resting = (ms) => { window.__rest = ms; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (f) => window.__rest ? setTimeout(() => raf(f), window.__rest) : raf(f); };
-  { const nc = browser.newContext.bind(browser); let first = null, others = 0; const rest = (ms) => Promise.all(first.pages().map((p) => p.evaluate((ms) => { window.__rest = ms; }, ms).catch(() => {})));
+  { const nc = browser.newContext.bind(browser); let first = null, others = 0; const rest = (ms) => Promise.all(first.pages().map((p) => p.evaluate((ms) => { window.__rest = ms; if (typeof Render === 'undefined') return; if (ms && !window.__draws) { window.__draws = Render._render; Render._render = () => {}; } else if (!ms && window.__draws) { Render._render = window.__draws; window.__draws = null; Render.dirty = true; } }, ms).catch(() => {})));
     browser.newContext = async (o) => { const c = await nc(o); await c.addInitScript(() => window.addEventListener('load', () => { if (typeof Main !== 'undefined') { window.__offerRevive = Main.offerRevive; Main.offerRevive = () => false; window.__canOffer = Main.canOffer; Main.canOffer = () => false; } }));
       if (!first) { first = c; await c.addInitScript(resting, 0); return c; }
       c.on('close', () => { if (--others === 0) rest(0); }); if (++others === 1) await rest(500); return c; }; }
@@ -71,6 +73,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   settle = () => { let timer; return Promise.race([page.evaluate(() => { const r = typeof Render !== 'undefined' && Render.renderer, g = r && r.getContext(); if (!g || g.isContextLost()) return;
       const at = g.getParameter(g.FRAMEBUFFER_BINDING); if (at) g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); if (at) g.bindFramebuffer(g.FRAMEBUFFER, at); }).catch(() => {}),
     new Promise((f) => { timer = setTimeout(f, 240000); })]).then(() => clearTimeout(timer)); };
+  // A test that does not end says what it waits for and where every open page is. One that gives no answer is stuck in a script
+  // of its own, or behind the graphics (one save for all pages, once on CI, 2.1.11: the log said "timed out" and nothing else)
+  { const open = new Set(), say = (a) => String(a == null ? '' : a).replace(/\s+/g, ' ').slice(0, 110);
+    for (const [o, names] of [[page, ['goto', 'reload', 'evaluate', 'waitForFunction', 'waitForSelector', 'waitForEvent', 'waitForTimeout', 'click', 'tap', 'screenshot', 'close']], [ctx, ['newPage', 'newCDPSession', 'close']]]) { const P = Object.getPrototypeOf(o);
+      for (const k of names) { const f = P[k]; if (typeof f === 'function') P[k] = function (...a) { const c = { k, a: say(a[0]), at: Date.now() }, r = f.apply(this, a); open.add(c); const end = () => open.delete(c); Promise.resolve(r).then(end, end); return r; }; } }
+    where = async () => { const left = [...open].sort((a, b) => a.at - b.at).slice(-4).map((c) => `${c.k} ${c.a} (for ${Math.round((Date.now() - c.at) / 1000)} s)`);
+      const pages = await Promise.all(browser.contexts().flatMap((c) => c.pages()).map((p) => Promise.race([p.mainFrame().evaluate(() => [document.readyState, typeof Main !== 'undefined' ? Main.state : 'no game', typeof UI !== 'undefined' ? UI.current : '', Math.round(performance.now() / 1000) + ' s old'].join(' ')).catch(() => 'closed'), new Promise((f) => setTimeout(() => f('no answer'), 5000))])));
+      return `; it waits for: ${left.join(' | ') || 'nothing of the browser'}; pages: ${pages.join(' | ')}`; }; }
   const url = 'file://' + FILE;
   // The same page over http, for tests in which pages share their storage or are started again: from file://, with a second
   // context open, this browser (158) loses the storage of any page, a plain one too, in one of three starts
