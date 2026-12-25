@@ -24,7 +24,7 @@ Two independent reviewers looked at 2.1.8 on phones, tablets and computers. The 
 - `tests/layout.js`: no text under a button and no note squeezed to single words, on every screen; boards whole at the side; a row of boards that goes on shows it; a name of 20 letters whole in its field; the numbers of the results in their tiles. New sizes for the online screens: 430×932, 360×640, 320×568 and 932×430, with Records and results as a guest and signed in at 100, 125 and 150 % text. A new view measures the boards at every width from 320 to 440 px, in steps of 5 and at four text sizes: the first version of this fix held at the sizes tested one by one and failed between them. Thirteen of the fourteen online views fail on 2.1.8 (not the computer one with the boards answering).
 - Phones are emulated; how it looks on a real phone is for the owner to see.
 
-## [2.1.8] — 2026-12-24 — Room on the phone screens
+## [2.1.8] — 2026-12-25 — Room on the phone screens
 
 Owner, with a picture of Online leaderboards from the real iPhone: "This is too cramped." Rows of tabs, rows of buttons, tables and boxes had no margin of their own. On a phone, where all of it stands in one column, they stood directly on each other. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays `d0c39f4f92d3ebb0`).
 

@@ -35,6 +35,7 @@
 | 1.17.0 | Online for every ranked mode: menu account bar, Daily and Online buttons, username accounts, per-mode verified boards, ranked results screen, cross-device sync | ✅ live checks 39/39 · ✅ the owner's cross-device check (2026-12-21: the owner signed in on two devices and saw the same verified scores) |
 | 2.1.0 | Revives (1 ranked, 3 unranked) paid with a shard wallet; Ranked / Unranked switch with separate online boards; ads adapter ready with no provider | ✅ released: CI 4/4, public check 13/13, live check 56/56 (RELEASE_HISTORY.md) |
 | 2.1.7 | A revive at a jump can be survived; large numbers stay whole; high contrast on light themes; revive offer on short screens | ✅ released: CI six jobs green on the branch and on main, public check 13/13, live check 56/56 (RELEASE_HISTORY.md) |
+| 2.1.8 | Room on the phone screens (owner's picture of Online leaderboards) | ✅ released: live since 00:18 UTC, public check 13/13, live check 56/56, both test accounts deleted (RELEASE_HISTORY.md) |
 | 2.0.0 | Consolidation release: every required feature (including the verified cross-device leaderboard) implemented and tested, then two consecutive clean passes (no P0–P2); FINAL_REPORT.md | ✅ passes CW and CX clean, change review of 1.17.10 clean; see FINAL_REPORT.md |
 | 1.9.0 | Course Codes: shareable `PC1.` codes and `?course=` links for Custom rules, per-course bests | ✅ (unit + reach + tunnels + stress + browser + deploy) |
 
