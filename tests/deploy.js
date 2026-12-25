@@ -241,6 +241,38 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     await c.close();
   });
 
+  // 2.1.11: a page that stays open keeps its version for days (an app's browser on a phone). Its menu asks the site which one
+  // is published, offers a newer one, and starts again only when that one has arrived
+  await t('2.1.11 a page that stayed open offers the newer published version in its menu; updating keeps the save; without a connection the game goes on; the offline versions never ask', async () => {
+    const page0 = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), sw0 = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), V = /const VERSION = '([\d.]+)'/.exec(page0)[1], NEW = '99.0.0'; let live = V, down = false, slow = 0; const asked = [];
+    const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; asked.push(u); if (down) return r.destroy();
+      if (u === '/sw.js') { r.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=600' }); return r.end(sw0.replace('prism-descent-' + V, 'prism-descent-' + live)); }
+      if (u === '/' || u === '/index.html') { const s = page0.replace(`VERSION = '${V}'`, `VERSION = '${live}'`); return setTimeout(() => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'max-age=600' }); r.end(s); }, slow); }
+      const f = path.join(SITE, u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f));
+    const c = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await c.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      const up = () => p.waitForFunction(ready, null, { timeout: 30000 }), st = () => p.evaluate(() => { const b = document.querySelector('#menu-update'), v = document.querySelector('#menu .ver'); return { v: VERSION, shown: !b.hidden && b.getBoundingClientRect().height > 30, text: b.textContent, busy: Newer.busy || b.getAttribute('aria-busy') === 'true', ver: !v.hidden, mark: window.__mark || 0 }; });
+      const look = () => p.evaluate(() => { Newer.next = 0; return Newer.look(); }), n = () => asked.filter((u) => u === '/sw.js').length;
+      await p.goto(`http://127.0.0.1:${srv.address().port}/`); await up(); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f)))));
+      await p.evaluate(() => { window.__mark = 1; Save.data.settings.tutorialDone = true; Save.data.wallet.shards = 77; Save.write(); });
+      await look(); let s = await st(); ok(!s.shown && s.ver, 'the same version: nothing is offered ' + JSON.stringify(s));
+      live = '1.0.0'; await look(); s = await st(); ok(!s.shown, 'an older one (a copy of the site that is still to be renewed): nothing ' + JSON.stringify(s));
+      live = NEW; let a = n(); await p.evaluate(() => Newer.look()); s = await st(); ok(!s.shown && n() === a, 'asked again within ten minutes');
+      await p.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); }); a = n(); await look(); ok(n() === a, 'asked during a run'); await p.evaluate(() => Main.quitToMenu());
+      await p.waitForFunction(() => !document.querySelector('#menu-update').hidden, null, { timeout: 10000 }); s = await st(); ok(s.shown && !s.ver && s.text === 'Update to version ' + NEW && s.mark === 1, 'offered when the menu opens: ' + JSON.stringify(s));
+      await p.evaluate(() => { UI.show('settings'); UI.show('menu'); }); s = await st(); ok(s.shown, 'and still there after another screen');
+      await p.evaluate(() => { Main.pendingSeed = 5; UI.show('menu'); }); s = await st(); ok(!s.shown, 'not while a shared seed waits for Play'); await p.evaluate(() => { Main.pendingSeed = null; UI.show('menu'); });
+      // no connection: the copy kept for offline play answers, which is the old version. The game stays, and says so
+      down = true; await p.click('#menu-update'); await p.waitForFunction(() => !Newer.busy && /could not be loaded/.test(document.body.textContent), null, { timeout: 30000 }); s = await st(); ok(s.shown && !s.busy && s.text === 'Update to version ' + NEW && s.v === V && s.mark === 1, 'the game goes on without a connection ' + JSON.stringify(s));
+      // a slow one: the kept copy answers after 3.5 s, and is the new one as soon as that has arrived
+      down = false; slow = 4500; await Promise.all([p.waitForNavigation({ timeout: 40000 }), p.click('#menu-update')]); await up(); s = await st(); const w = await p.evaluate(() => Save.data.wallet.shards);
+      ok(s.v === NEW && !s.shown && s.mark === 0 && w === 77, 'updated, with the save: ' + JSON.stringify(s) + ' ' + w); ok(!perr.length, perr.join(' | '));
+      // the offline version for children and the downloaded file ask nobody
+      for (const u of [SITE_URL + 'guide/play/', 'file://' + path.join(SITE, 'dist', 'PrismDescent.html')]) { const q = await c.newPage(); await q.goto(u); await q.waitForFunction(ready, null, { timeout: 30000 }); const x = await q.evaluate(async () => { UI.show('menu'); await Newer.look(); return [Newer.next, document.querySelector('#menu-update').hidden]; }); ok(x[0] === 0 && x[1], u + ' asked ' + JSON.stringify(x)); await q.close(); }
+    } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
   await t('no console errors in any context', async () => { ok(!errs.length, errs.slice(0, 4).join(' | ')); });
 
   await browser.close(); site.close(); host.close();

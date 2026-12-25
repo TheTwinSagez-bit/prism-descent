@@ -4,7 +4,13 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [2.1.11] — UNRELEASED — Small things that stood in the way
 
-Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. Looks only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+The menu offers a newer version of the game, Online leaderboards fits on one phone screen, and what was left on the list of the reviews of 2.1.7. No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Added: "Update to version …" in the menu
+- A page that stays open keeps its version, for days in an app's browser on a phone, and nothing said so: a fix that was live looked as if it had not been made. While the menu is open the game now asks its own site which version is published (at most every ten minutes, and again when the player comes back to the page) and offers a newer one in the place of the version line, so Play stays where it is.
+- The page starts again only when the new version has arrived. Without a connection the game stays as it is and says so. Save, records and runs that wait to be sent are kept.
+- Nothing about the player is sent. The downloaded file and the offline version never ask; nor does a page during a run, without a connection, or with a shared seed waiting for Play.
+- Pages of 2.1.10 and earlier that are still open cannot offer this yet: load them again once.
 
 ### Changed: Online leaderboards on a phone
 - **Signed in, everything is on one screen** of an iPhone 390 px wide in an in-app browser (390 × 651 px for the game), with one player on the board: from the heading to "My records on this device", which was cut off at the lower edge by 33 px, and by 51 px on the unranked side. The introduction is for guests now; signed-in players know what the boards are.
@@ -14,7 +20,7 @@ Online leaderboards fits on one phone screen, and what was left on the list of t
 - **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
 - A value and its unit stay on one line in every tile. "54,321 m" was broken before the "m" at a large text size.
 - **Play screen with a large display scale (up to 160 %) on a small phone:** no line under the score is cut short any more ("12,345 m · 12:3…", "Practice — not rec…", "Best 12,345,…"). Where the wallet has moved below the score, the lines use the whole row up to the pause button; one that still does not fit gets a little smaller, and a long text goes onto a second line.
-- A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes.
+- A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes. In a wide typeface it has the line to itself, and the button is below it.
 
 ### Fixed: notices and colours
 - A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen.

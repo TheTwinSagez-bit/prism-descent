@@ -64,8 +64,8 @@ const UI = {
   fitLines(root) {
     UI.fitWords(root);
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
-    for (const n of ns) n.style.fontSize = ''; // every box at its own width first: one line's fit never moves another's room
-    for (const n of ns) {
+    for (const n of ns) { n.style.fontSize = ''; const c = n.closest('.acct-chip'); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
+    const fit = (n) => {
       let box = n.parentElement, cs = getComputedStyle(box);
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
       const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
@@ -74,6 +74,11 @@ const UI = {
         const w = rg.getBoundingClientRect().width; if (w <= room + 0.5) break;
         n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
       }
+    };
+    for (const n of ns) {
+      fit(n); const chip = n.style.fontSize && n.closest('.acct-chip'), px = parseFloat(n.style.fontSize); if (!chip) continue;
+      // (a player's name that would get much smaller beside the Account button has the line to itself, and the button goes below it: 20 letters in a wide font, 2.1.11)
+      n.style.fontSize = ''; if (px < parseFloat(getComputedStyle(n).fontSize) * 0.72) chip.classList.add('long'); fit(n);
     }
   },
   // a text marked data-fit="word" may wrap, but not inside a word: it is brought down as far as its longest word needs
@@ -111,6 +116,7 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
+    if (name === 'menu') { Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
     UI.fitLines(node); UI.toastsClear();
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
@@ -512,7 +518,10 @@ const UI = {
     // a distance / time line that is wider than the row even so gets smaller, it is not cut short. The line below it (best,
     // mode name, "Practice — not recorded") by itself: a little smaller, or on two lines where that is not enough (2.1.11)
     { const room = (e) => (e.scrollWidth > e.clientWidth ? (e.clientWidth / e.scrollWidth) * 0.99 : 1), put = (e, name) => { const k = room(e); if (k < 1) hud.style.setProperty(name, Math.max(0.6, k).toFixed(3)); return k < 1; };
-      const a = put(H.sub, '--subfit'); if (room(H.pb) < 0.8) hud.classList.add('pbwrap'); if (put(H.pb, '--pbfit') || a || hud.classList.contains('pbwrap')) S = box(H.sbox); }
+      const a = put(H.sub, '--subfit'), two = room(H.pb) < 0.8; if (two) hud.classList.add('pbwrap'); const b = put(H.pb, '--pbfit');
+      // (two lines at most: in a wide font "Developer tools — not recorded" took three on the smallest phones)
+      for (let k = parseFloat(hud.style.getPropertyValue('--pbfit')) || 1; two && k > 0.6 && H.pb.clientHeight > parseFloat(getComputedStyle(H.pb).fontSize) * 2.6;) hud.style.setProperty('--pbfit', (k -= 0.1).toFixed(2));
+      if (a || b || two) S = box(H.sbox); }
     // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
     // than being cut (pass BP4); the mode name after it stays one line, cut short
     hud.classList.remove('gwrap');
@@ -754,6 +763,7 @@ const SCREENS = {
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver', style: { flex: 1 } }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`),
+            Newer.button(),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },

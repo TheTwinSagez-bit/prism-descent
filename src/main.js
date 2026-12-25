@@ -1,5 +1,40 @@
 // main.js — boot, state machine, fixed-timestep loop, run events → score / FX / audio.
 'use strict';
+// A page that stays open (an app's browser on a phone, a tab on a Chromebook) keeps its version for days, and nothing said so.
+// While the menu is open the game asks its own site which version is published, at most every ten minutes, and offers a newer
+// one there (2.1.11). Nothing about the player is sent. A file on disk, the offline and the family edition never ask, nor
+// does a page without a connection or in a frame that may not read its own site (either would only fill the console)
+const Newer = {
+  next: 0, version: '', busy: false,
+  after(a, b) { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; },
+  async get(url, mode) { // the text at this address, or '' (no connection, an error, nothing within 20 s)
+    const cut = new AbortController(), timer = setTimeout(() => cut.abort(), 20e3);
+    try { const r = await fetch(url, { cache: mode, signal: cut.signal }); return r.ok ? await r.text() : ''; } catch (e) { return ''; } finally { clearTimeout(timer); }
+  },
+  async look() {
+    if (window.PD_STANDALONE || window.PD_FAMILY || !/^https?:$/.test(location.protocol) || window.origin === 'null' || navigator.onLine === false || document.hidden || UI.current !== 'menu' || Date.now() < Newer.next) return;
+    Newer.next = Date.now() + 600e3;
+    const v = /'prism-descent-(\d+\.\d+\.\d+)'/.exec(await Newer.get('sw.js', 'no-cache'));
+    if (v && Newer.after(v[1], VERSION)) { Newer.version = v[1]; Newer.show(); }
+  },
+  // in the place of the version line, so that Play stays on the first screen of a phone held sideways
+  button() { return el('button', { class: 'btn sm', id: 'menu-update', hidden: true, onclick: Newer.load }); },
+  show() { // (not while a shared seed waits for Play: starting the page again would lose it)
+    const b = $('#menu-update'); if (!b) return;
+    b.hidden = !Newer.version || !!Main.pendingSeed; b.previousElementSibling.hidden = !b.hidden; b.setAttribute('aria-busy', String(Newer.busy)); b.textContent = (Newer.busy ? 'Loading version ' : 'Update to version ') + Newer.version + (Newer.busy ? '…' : '');
+  },
+  async load() {
+    if (Newer.busy) return;
+    Newer.busy = true; Newer.show();
+    // The page starts again only when the new one has arrived: a bad connection leaves the player with the game, not with an
+    // error page. (On a slow one the copy kept for offline play answers first, and the new page takes its place meanwhile)
+    let got = false;
+    for (let i = 0; i < 4 && !got; i++) { const t = await Newer.get(location.pathname, 'reload'), v = /VERSION = '(\d+\.\d+\.\d+)'/.exec(t); if (!t) break; got = !!v && Newer.after(v[1], VERSION); }
+    Newer.busy = false; Newer.show();
+    if (!got) UI.toast('The new version could not be loaded. Please try again in a few minutes.');
+    else if (UI.current === 'menu' && !UI.modal) { Save.flush(); location.reload(); } // (a player who has gone on meanwhile is offered it again)
+  },
+};
 const Main = {
   state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
   deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
@@ -29,7 +64,7 @@ const Main = {
     // hidden tab: pause, save, and silence the audio clock (throttled timers would otherwise play note bursts)
     document.addEventListener('visibilitychange', () => {
       Sound.hidden = document.hidden;
-      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); Main.comeBack(); }
+      if (document.hidden) { Main.autoPause(); if (typeof Studio !== 'undefined') Studio.flushPending(); Save.flush(); Main.park(); if (Sound.ctx) Sound.ctx.suspend().catch(() => {}); } else { if (Sound.ctx) Sound.ctx.resume().catch(() => {}); Main.comeBack(); Newer.look(); }
     });
     window.addEventListener('focus', () => Main.comeBack());
     window.addEventListener('pageshow', (e) => { if (e.persisted) Main.comeBack(); });
@@ -92,7 +127,7 @@ const Main = {
     }
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW();
+    Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that

@@ -48,11 +48,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # in Inter, whose letters are about as wide as those of the phones' typefaces: without it the machine's own font is
+      # used, which is the wide one of layout-wide by now, and the usual look was tested nowhere (2.1.11)
       - name: Layout and deployment tests (Chromium)
         run: |
+          sudo apt-get update && sudo apt-get install -y fonts-inter
           npm install --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
-          node tests/layout.js
+          FONT='"Inter"' node tests/layout.js
           node tests/deploy.js
   # the reader pages with the offline version, and the opt-in reward adapter (no live ads, no network). With a newer
   # Playwright than the other jobs: the page policy of the offline version forbids eval, which 1.49.1 uses in
