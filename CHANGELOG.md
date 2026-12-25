@@ -2,6 +2,22 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.1.11] — UNRELEASED — Small things that stood in the way
+
+What was left on the list of the reviews of 2.1.7. Looks and the list of waiting runs only: no game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Fixed: text size and names
+- **Text size (Settings › Accessibility):** the captions in the tiles of the results, Statistics and the online account, the names of themes, materials and trails, and the warnings kept their 10 to 14 px when everything around them grew. They grow with it now.
+- A value and its unit stay on one line in every tile. "54,321 m" was broken before the "m" at a large text size.
+- A player's name of 17 to 20 letters is whole beside the Account button. On phones 360 to 390 px wide it ended in "…", at 150 % text on more sizes.
+
+### Fixed: notices and colours
+- A notice that is still showing when another screen opens stands below its heading. It covered the heading and Back for up to four seconds, on phones on nearly every screen.
+- High contrast with an accent that cycles through the colours (Rainbow): Play, the headings and the score turned white and back twice in each cycle. They keep one look.
+
+### Fixed: runs waiting for the online board
+- Two tabs that both waited at "Keep going?" on the same board: when the run with the lower score ended for good, it was not queued, because the better one was waiting. If that one went on and ended lower, was left, or ended under another account, neither reached the board.
+
 ## [2.1.10] — UNRELEASED — Fairer revives, and no run lost
 
 The findings of the regression review of 2.1.7 (nothing above P3) and what turned up while fixing them. The game logic changes (safe spots, a new `SIM_REV`); the courses do not (`COURSE_GEN` stays 1.9). Runs recorded on 2.1.0 to 2.1.9 that still wait on a device are accepted by the server.

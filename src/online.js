@@ -573,40 +573,48 @@ const Online = {
   defaultForm(n) { return /^(player[0-9a-f]{8}|p[0-9a-f]{16})$/i.test(String(n).toLowerCase().replace(/[ ._-]/g, '')); },
   resKey() { const s = Online.st && Online.st.session; return s ? String(s.sid || '') : ''; },
   // (`until`: not sent before that time, see hold)
-  submit(run, score, until) {
+  submit(run, score) {
     if (!Online.eligible(run)) return false;
-    Online.ownResults();
-    const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 }; if (until) e.retryAt = until;
+    Online.ownResults(); Online.expire();
+    const e = Online.entry(run, score), K = Online.kOf(e), res = Online.results[K], q = Online.place(e);
+    if (!q) Online.results[K] = Object.assign({}, res, { status: 'kept', run: score });
+    else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
+       Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
+    else { Online.st.queue = q; Online._just = { e, t: Date.now() }; Online.results[K] = { status: 'queued', run: score }; }
+    Online.room(e); Online.save(); Online.emit(); Online.flush();
+    return true;
+  },
+  // a finished run as it waits in the list
+  entry(run, score) {
+    const e = { day: run.mode === 'daily' ? run.dailyKey : run.day, gen: COURSE_GEN, sim: typeof SIM_REV === 'string' ? SIM_REV : '', version: VERSION, inputs: run.rec.inputs.join(''), clientScore: score, at: Date.now(), uid: Online.uid(), sid: Online.signedIn() && !Online.uid() ? Online.st.session.sid || '' : '', fails: 0 };
     if (run.mode !== 'daily') { e.board = Online.boardOf(run); e.mode = run.mode; if (run.mode === 'weekly') e.week = run.weekKey; else e.seed = run.seed; if (run.mode === 'timetrial') e.tt = run.timeLimit; }
     else if (run.unranked) { e.board = Online.boardOf(run); e.mode = 'daily'; } // an unranked Daily run goes to the every-mode endpoint (2.1)
     if (run.unranked) e.unranked = true;
     // an identity of its own, also when a parked run ends for good in the very millisecond in which it was queued or taken out
-    { const taken = new Set((Online.st.done || []).concat(Online.st.queue.map(Online.qid))); while (taken.has(Online.qid(e))) e.at++; }
+    const taken = new Set((Online.st.done || []).concat(Online.st.queue.map(Online.qid))); while (taken.has(Online.qid(e))) e.at++;
+    return e;
+  },
+  // Where a run goes: the list with it in, or null when a better one of the same slot waits (Online.slot). One waits per
+  // board, player and game logic, and a better one takes its place. Runs that are held (Online.hold) may go on yet: they
+  // stand beside the others, take nobody's place, and keep none away. A better one that was only held kept the best run
+  // that had really ended from being sent (2.1.10, two pages that both waited)
+  place(e) {
+    const q = Online.st.queue, same = Online.slot(e); if (Online.held(e)) return q.concat([e]);
+    const old = Online.best(q.filter((x) => same(x) && !Online.held(x))); if (old && old.clientScore >= e.clientScore) return null; // (two tabs may each have queued one)
+    return q.filter((x) => !same(x) || (Online.held(x) && x.clientScore > e.clientScore)).concat([e]);
+  },
+  room(e) {
     const K = Online.kOf(e);
-    // the same day and player: the account, or before it is known the sign-in (a signed-out run and a waiting run of a
-    // sign-in replaced each other: pass CC b-6)
-    // one waiting run per game logic too: a better run of an older version must not be replaced by a lower one of this
-    // version (if the server is still on the older logic, the older run is the one it accepts: pass CJ b-F2)
-    const same = Online.slot(e);
-    Online.expire();
-    const q = Online.st.queue, old = Online.best(q.filter(same)); // (two tabs may each have queued one)
-    const res = Online.results[K];
-    // a waiting run is kept over a lower new one only if both were played on the same game logic: an older version's run
-    // may be refused by an updated server, and the new one would be lost with it (pass CH b-F1)
-    // (when it is this very run, parked and then booked by another page, it takes its own place, and need not wait any longer)
-    const again = old && old.inputs === e.inputs && old.clientScore === e.clientScore && old.seed === e.seed;
-    if (old && !again && old.clientScore >= e.clientScore && (old.sim || '') === (e.sim || '') && old.gen === e.gen) { Online.results[K] = Object.assign({}, res, { status: 'kept', run: score }); }
-    else if (res && Number.isFinite(res.best) && res.best >= score) { // whatever the last answer said (pass CG b8)
-       Online.results[K] = Object.assign({}, res, { status: 'below', run: score }); }
-    else { Online.st.queue = q.filter((x) => !same(x)).concat([e]); Online._just = { e, t: Date.now() }; Online.results[K] = { status: 'queued', run: score }; }
     // waiting runs share this site's storage with the save: together they keep under about 1.5 million characters. The
     // oldest waiting run goes first, never the one just made (pass CS b-P4-10)
     { const Q = Online.st.queue, size = () => Q.reduce((n, x) => n + String(x.inputs || '').length, 0);
       while (Q.length > 1 && size() > Online.QUEUE_CHARS) { const old = Q.filter((x) => x !== e).sort((a, b) => (Number(!!Online.mine(a)) - Number(!!Online.mine(b))) || a.at - b.at)[0]; if (!old) break; if (Online.mine(old) && typeof UI !== 'undefined' && UI.toast) UI.toast('An older run waiting to be sent was dropped to make room on this device.', 'Online'); /* other accounts' runs go first, and the player is told (pass CU b-P4-2) */ Q.splice(Q.indexOf(old), 1); const k = Online.kOf(old); if (Online.results[k] && Online.results[k].status === 'queued' && k !== K) delete Online.results[k]; } }
-    Online.save(); Online.emit(); Online.flush();
-    return true;
   },
   best(list) { return list.reduce((a, x) => (!a || x.clientScore > a.clientScore ? x : a), undefined); },
+  // the same board and day, and the same player: the account, or before it is known the sign-in (a signed-out run and a waiting
+  // run of a sign-in replaced each other: pass CC b-6). And the same game logic: an older version's run may be refused by an
+  // updated server and the new one would be lost with it (pass CH b-F1), or, on a server still on the older logic, be the
+  // one that is accepted (pass CJ b-F2)
   slot(e) { const K = Online.kOf(e); return (x) => Online.kOf(x) === K && (x.uid || '') === e.uid && (e.uid || (x.sid || '') === e.sid) && (x.sim || '') === e.sim && x.gen === e.gen; },
   // Two tabs that store their runs within the same few milliseconds do not know of each other's yet, and the later write has
   // the last word: this tab's newest run, gone from the list right after it was queued although nobody took it out, is put
@@ -614,25 +622,20 @@ const Online = {
   justNow() { const j = Online._just; return j && Math.abs(Date.now() - j.t) <= 1000 && !(Online.st.done || []).includes(Online.qid(j.e)) ? j.e : null; },
   putBack() {
     const e = Online.justNow(); if (!e || Online.st.queue.some((x) => Online.qid(x) === Online.qid(e))) return;
-    const same = Online.slot(e), o = Online.best(Online.st.queue.filter(same)); if (o && o.clientScore >= e.clientScore) return;
-    Online.st.queue = Online.st.queue.filter((x) => !same(x)).concat([e]); Online.save();
+    const q = Online.place(e); if (q) { Online.st.queue = q; Online.save(); }
   },
-  // A crashed run that may still go on, stored in case the phone throws its hidden page away (Main.park): queued as if it
-  // had ended there, but not sent for two minutes. `release` takes it out again, and puts back what it had replaced (2.1.10)
+  // A crashed run that may still go on, stored in case the phone throws its hidden page away (Main.park): it waits as if it had
+  // ended there, but is not sent for two minutes. `release` takes it out again, once (2.1.10)
   hold(run, score) {
     if (!Online.eligible(run)) return null;
-    Online.ownResults(); const was = Online.st.queue, K = Online.boardOf(run), line = Online.results[K], sign = Online.resKey(), id = Online.qid, until = Date.now() + 120e3, inputs = run.rec.inputs.join('');
-    Online.submit(run, score, until);
-    const now = new Set(Online.st.queue.map(id));
-    // (runs another page has queued, unknown here until now, come into the list with the same step: they are not taken out with this one)
-    return { K, line, sign, own: Online.results[K], added: Online.st.queue.filter((x) => x.retryAt === until && x.clientScore === score && x.inputs === inputs), gone: was.filter((x) => !now.has(id(x)) && Online.fresh(x)) };
+    Online.ownResults(); const e = Online.entry(run, score), res = Online.results[Online.kOf(e)];
+    if (!Online.place(e) || (res && Number.isFinite(res.best) && res.best >= score)) return null; // (no better than one that waits or was sent: nothing to keep)
+    e.held = e.retryAt = Date.now() + 120e3; Online.st.queue = Online.place(e); Online._just = { e, t: Date.now() }; Online.room(e); Online.save(); Online.emit(); return e;
   },
-  release(h) {
-    if (!h || h.out) return; h.out = true; h.added.forEach(Online.takeOut); // (once: what it had replaced is not put back twice)
-    const out = h.added.map(Online.qid); Online.st.queue = Online.st.queue.filter((x) => !out.includes(Online.qid(x))).concat(h.gone);
-    // the line about this board as it was before; not when someone else has signed in meanwhile, in another tab, nor over a newer answer
-    if (h.sign === Online.resKey() && (!Online.results[h.K] || Online.results[h.K] === h.own)) { if (h.line) Online.results[h.K] = h.line; else delete Online.results[h.K]; }
-    Online.save(); Online.emit(); Online.flush();
+  held(x) { return Online.ahead(x.held, 120e3); },
+  release(e) {
+    if (!e || e.out) return; const id = Online.qid(e); Online.takeOut(e); Online.st.queue = Online.st.queue.filter((x) => Online.qid(x) !== id);
+    Online.save(); Object.defineProperty(e, 'out', { value: true }); Online.emit(); Online.flush();
   },
   async flush() {
     if (!Online.enabled() || Online.busy || !Online.signedIn() || !Online.st.queue.length) return;
