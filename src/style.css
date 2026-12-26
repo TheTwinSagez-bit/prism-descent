@@ -432,6 +432,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   /* (flex takes the browser's own triangle away: the sections looked like plain text, up to 2.3.0) */
   summary::before { content: ''; flex: none; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin: 0 10px 0 2px; transition: transform .15s; } details[open] > summary::before { transform: rotate(90deg); }
+  summary::-webkit-details-marker { display: none; } /* (Safari, as far as it still draws its own) */
   textarea { font-size: 16px; } /* (an iPhone zooms the page in on a field with smaller letters) */
   .palette button, button.chip { width: 44px; height: 44px; } .hue { height: 44px; border-radius: 22px; } input[type=range] { min-height: 44px; } /* studio colour targets (pass BY b-4) */
   .switch { width: 52px; height: 32px; border-radius: 16px; }

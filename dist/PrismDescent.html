@@ -445,6 +445,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   /* (flex takes the browser's own triangle away: the sections looked like plain text, up to 2.3.0) */
   summary::before { content: ''; flex: none; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin: 0 10px 0 2px; transition: transform .15s; } details[open] > summary::before { transform: rotate(90deg); }
+  summary::-webkit-details-marker { display: none; } /* (Safari, as far as it still draws its own) */
   textarea { font-size: 16px; } /* (an iPhone zooms the page in on a field with smaller letters) */
   .palette button, button.chip { width: 44px; height: 44px; } .hue { height: 44px; border-radius: 22px; } input[type=range] { min-height: 44px; } /* studio colour targets (pass BY b-4) */
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -7221,8 +7222,8 @@ const UI = {
     // room than when they were measured above. Review of the 2.1.7 work)
     if (UI._inl && UI._inl.children.length) UI.fitLines(node);
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
-    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || (data && data.focusAt >= 0 && node.querySelectorAll(UI.CONTROLS)[data.focusAt]) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
-    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) { UI.focus(f); if (!(data && data.focusAt >= 0)) UI.into(f); } }, 30); // (a dialog that has opened since has the focus)
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || (data && data.focusAt >= 0 && node.querySelectorAll(UI.CONTROLS)[data.focusAt]) || node.querySelector('[data-autofocus]') || [...node.querySelectorAll('.btn.primary')].find((b) => !b.closest('[hidden]')) || node.querySelector('.btn');
+    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) { UI.focus(f); if (!(data && (data.stay || data.focusAt >= 0))) UI.into(f); } }, 30); // (a dialog that has opened since has the focus)
     UI.shown();
   },
   CONTROLS: 'button, input, select, textarea, summary, a, [tabindex="0"]',
@@ -7231,7 +7232,7 @@ const UI = {
   again() {
     const old = UI.root.querySelector('.screen'), body = () => UI.root.querySelector('.wide > .body'), top = (body() || {}).scrollTop || 0;
     const at = old ? [...old.querySelectorAll(UI.CONTROLS)].indexOf(document.activeElement) : -1, open = [...UI.root.querySelectorAll('details')].map((d) => d.open);
-    UI.show(UI.current, Object.assign({}, UI.data, { focusAt: at, focusSel: null, focusTab: false }));
+    UI.show(UI.current, Object.assign({}, UI.data, { stay: true, focusAt: at, focusSel: null, focusTab: false }));
     UI.root.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
     if (body()) body().scrollTop = top;
   },
@@ -7287,11 +7288,11 @@ const UI = {
   // over then (pointercancel). The slider goes back to where it was: a scroll turned the sound down or the picture coarse
   // without a word (up to 2.3.0). So does the quality preset, which any change in Graphics turns to Custom
   keepSliders() {
-    let held = null; const G = () => Save.data.settings.gfx;
-    document.addEventListener('pointerdown', (e) => { const r = e.target; held = r && r.type === 'range' && e.pointerType !== 'mouse' ? [r, r.value, G().preset, Render.autoScale] : null; }, true);
+    let held = null; const G = () => Save.data.settings.gfx, beside = (r) => [...(r.closest('details, .body') || r).querySelectorAll('input[type=range]')].filter((x) => x !== r).map((x) => [x, x.value]); // (the starting speed pushes the maximum speed up)
+    document.addEventListener('pointerdown', (e) => { const r = e.target; held = r && r.type === 'range' && e.pointerType !== 'mouse' ? [r, r.value, G().preset, Render.autoScale, beside(r)] : null; }, true);
     document.addEventListener('pointercancel', () => {
       const h = held; held = null; if (!h || !h[0].isConnected || h[0].value === h[1]) return;
-      h[0].value = h[1]; h[0].dispatchEvent(new Event('input', { bubbles: true })); h[0].dispatchEvent(new Event('change', { bubbles: true }));
+      for (const [x, v] of [h, ...h[4]]) if (x.value !== v) { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); }
       if (G().preset !== h[2]) { G().preset = h[2]; Render.autoScale = h[3]; Save.touch(); Main.applySettings(); UI.markPreset(); }
     }, true);
   },
@@ -7347,8 +7348,9 @@ const UI = {
   // a short answer on the button that was pressed, for two seconds. (A notice stood out of view on a phone, and pushed the
   // buttons down under the finger, up to 2.3.0)
   said(b, text) {
-    if (b._was == null) { b._was = b.textContent; b.style.minWidth = getComputedStyle(b).width; /* (exactly: a part of a pixel more moved the buttons beside it) */ b.setAttribute('aria-live', 'polite'); }
-    clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; b.style.minWidth = ''; b._was = null; }, 2000);
+    const hold = (w, pad) => Object.assign(b.style, { minWidth: w, maxWidth: w, paddingLeft: pad, paddingRight: pad });
+    if (b._was == null) { b._was = b.textContent; hold(getComputedStyle(b).width, '2px'); /* (exactly: a part of a pixel more moved the buttons beside it, and a longer word the board below) */ b.setAttribute('aria-live', 'polite'); }
+    clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; hold('', ''); b._was = null; }, 2000);
   },
   // the kind of a run in words: the mode, the length of a Time Trial, unranked (and, with its results, the revives)
   // (up to 2.3.0 only the results said Unranked: the play screen, the pause menu and the last run did not)
@@ -7399,11 +7401,12 @@ const UI = {
   closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; UI.shown(); } },
   // the screen shown last came by itself, not by a press (see the taps in init)
   byItself() { UI.aloneAt = UI.shownAt; },
-  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
+  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was (after a button of the dialog as well: a list
+  // built again afterwards went to its top, up to 2.3.0)
   _openModal(m, cancel) {
     UI.closeModal();
     const back = document.activeElement;
-    m._cancel = () => { cancel(); if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } };
+    m._back = () => { if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }; m._cancel = () => { cancel(); m._back(); };
     m.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); UI.closeModal(); return; }
       if (e.key !== 'Tab') return;
@@ -7416,7 +7419,7 @@ const UI = {
   },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
         el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
@@ -7426,7 +7429,7 @@ const UI = {
   },
   // a picture for the player to keep, on a phone without a sheet to pass it to (UI.give): held with a finger, the browser offers to save it
   picture(url, load, closed) {
-    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); closed(); };
     const msg = el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg', role: 'status' }); // (Download answers here: in an app's own browser it may end nowhere)
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
       el('div', { class: 'panel dialog' }, msg, el('img', { class: 'keep', src: url, alt: 'Your picture' }),
@@ -7436,7 +7439,7 @@ const UI = {
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
@@ -7487,51 +7490,50 @@ const UI = {
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
   },
   applyColors(c, r) {
-    const s = document.documentElement.style;
-    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', UI.onSky(c, 'hudAccent')); s.setProperty('--btn', c.button);
-    s.setProperty('--score', c.score); s.setProperty('--speedo', UI.onDark(c, 'speedo')); s.setProperty('--combo', UI.onDark(c, 'hudAccent')); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
+    const s = document.documentElement.style, G = UI.grounds(c), light = G.light, day = G.day;
+    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', G.hud ? c.score : c.hudAccent); s.setProperty('--btn', c.button);
+    s.setProperty('--score', c.score); s.setProperty('--speedo', G.speedo ? '#ffffff' : c.speedo); s.setProperty('--combo', G.combo ? '#ffffff' : c.hudAccent); s.setProperty('--text', G.text || c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
     // text boxes: darker than the panel, as always; a theme with dark text gets a light box instead (2.1.10)
-    let light = false; try { light = Color.contrast(c.text, '#000000') < Color.contrast(c.text, '#ffffff'); } catch (e) { light = false; }
     s.setProperty('--field', light ? '#ffffffa6' : '#0006'); s.setProperty('--field-line', light ? '#00000059' : '#ffffff33');
     s.setProperty('--tile', light ? '#0000000f' : '#0003'); s.setProperty('--tile2', light ? '#0000001a' : '#0004'); // boxes inside a panel: dirty grey on the ten light themes, up to 2.3.0
     // over a light sky (the score is dark there): the wallet's gold needs a darker ground, dark letters a light glow (2.0:1 and 1.0:1, up to 2.3.0)
-    let day = false; try { day = Color.contrast(c.score, '#000000') < Color.contrast(c.score, '#ffffff'); } catch (e) { day = false; }
     s.setProperty('--pill', day ? '#000a' : '#0006'); s.setProperty('--shade', day ? '#fffa' : '#000a');
     s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.10)
-    // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
-    let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
-    s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
-    // the label of a button: the theme's text colour, or white or nearly black where that cannot be read on the button colour (own
-    // colours, above all "Randomise everything": white on white in every menu, up to 2.3.0)
-    let on = c.text; try { if (Color.contrast(c.text, c.button) < 3) on = Color.contrast('#ffffff', c.button) >= Color.contrast('#0b0816', c.button) ? '#ffffff' : '#0b0816'; } catch (e) { on = c.text; }
-    s.setProperty('--on-btn', on);
-    // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
-    // An accent that cycles through the colours is white throughout where any of its colours is too dark: judged by the colour of
-    // the moment, Play, the headings and the score turned white and back twice in each cycle (up to 2.1.10)
-    let dim = false; try { dim = Color.contrast(UI._darkest(c.menuAccent), '#000000') < 4.5; } catch (e) { dim = false; }
-    document.documentElement.classList.toggle('dim-accent', dim);
+    s.setProperty('--on-accent', G.accent); s.setProperty('--on-btn', G.btn || G.text || c.text);
+    document.documentElement.classList.toggle('dim-accent', G.dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
-  // a colour of the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own where it can be read there, else the
-  // colour of the score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the
-  // horizon behind them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles stays as it is.
-  onSky(c, k) {
-    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
-    try { if (Math.min(Color.contrast(c[k], c.horizon), Color.contrast(c[k], Color.mix(c.sky, c.horizon, 0.5))) < 3.2) return c.score; } catch (e) { /* (an own colour that cannot be read as one) */ }
-    return c[k];
-  },
-  // the speed and the combo lie on the course, often in the same colour (green on green: 1.3:1, up to 2.3.0): they stand on a dark
-  // ground, as the wallet does, in the theme's own colour where that can be read on it, else white
-  onDark(c, k) {
-    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
-    try { return Math.min(...['trackPrimary', 'trackSecondary', 'boost'].map((x) => Color.contrast(c[k], Color.mix(c[x], '#000000', 0.53)))) < 2.6 ? '#ffffff' : c[k]; } catch (e) { return c[k]; }
-  },
-  // the darkest colour the theme's accent takes: the accent itself, or that of a whole turn where it cycles (as Themes.resolve)
-  _darkest(accent) {
-    const T = Main.theme, base = T && T.rainbow && T.rainbow.keys.includes('menuAccent') ? T.colors.menuAccent : null; if (!base) return accent;
-    if (UI._turn !== base) { UI._turn = base; const [, S, L] = Color.hsl(base); let low = 99; for (let h = 0; h < 360; h += 10) { const x = Color.fromHsl(h, Math.max(S, 70), clamp(L, 35, 70)), k = Color.contrast(x, '#000000'); if (k < low) { low = k; UI._turnDark = x; } } }
-    return UI._turnDark;
+  // Which colour the letters take on their grounds. In a theme whose colours cycle that is judged once, for the whole turn: by the
+  // colour of the moment letters turned from one colour to another and back in every turn (Play and the headings up to 2.1.10)
+  grounds(c) {
+    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P]) : '';
+    if (sig && UI._grounds && UI._grounds.sig === sig) return UI._grounds;
+    const all = (protect) => Array.from({ length: 24 }, (_, i) => Themes.resolve(T, i / 6 / (T.rainbow.speed || 0.6), protect)), turn = sig ? all(P) : [c];
+    const k = Color.contrast, low = (f) => Math.min(...turn.map(f)), dark = (key) => low((x) => k(x[key], '#000000')) < low((x) => k(x[key], '#ffffff')); // (letters that dark stand on a light ground)
+    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, hud: false, speedo: false, combo: false };
+    try {
+      // where contrast protection would have to change the text for a part of the turn: one colour for all of it (white, black and back)
+      if (P && (K.includes('panel') || K.includes('text')) && Math.min(...all(false).map((x) => k(x.text, x.panel))) < 5) G.text = low((x) => k('#ffffff', x.panel)) >= low((x) => k('#0b0816', x.panel)) ? '#ffffff' : '#0b0816';
+      G.light = G.text ? G.text !== '#ffffff' : dark('text');
+      G.day = dark('score');
+      // on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
+      if (low((x) => k('#0b0816', x.menuAccent)) < low((x) => k('#ffffff', x.menuAccent))) G.accent = '#ffffff';
+      // the label of a button: the theme's text colour, or white or nearly black where that cannot be read on the button colour (own
+      // colours, above all "Randomise everything": white on white in every menu, up to 2.3.0)
+      if (low((x) => k(G.text || x.text, x.button)) < 3) G.btn = low((x) => k('#ffffff', x.button)) >= low((x) => k('#0b0816', x.button)) ? '#ffffff' : '#0b0816';
+      // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
+      G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
+      // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
+      // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
+      // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
+      G.hud = !K.includes('hudAccent') && low((x) => Math.min(k(x.hudAccent, x.horizon), k(x.hudAccent, Color.mix(x.sky, x.horizon, 0.5)))) < 3.2;
+      // the speed and the combo lie on the course, often in the same colour (green on green: 1.3:1, up to 2.3.0): they stand on a dark
+      // ground, as the wallet does, in the theme's own colour where that can be read on it, else white
+      const dull = (key) => !K.includes(key) && low((x) => Math.min(...['trackPrimary', 'trackSecondary', 'boost'].map((g) => k(x[key], Color.mix(x[g], '#000000', 0.53))))) < 2.6;
+      G.speedo = dull('speedo'); G.combo = dull('hudAccent');
+    } catch (e) { /* (an own colour that cannot be read as one) */ }
+    return (UI._grounds = G);
   },
   touchButtons() {
     // phones and tablets (touch only) play by touch alone: the sphere follows the finger, swipe up jumps, swipe down in the
@@ -8080,16 +8082,17 @@ const SCREENS = {
   themes() {
     const D = Save.data; if (typeof Studio !== 'undefined') Studio.flushPending(); // (the last change made in Customisation is stored: the list shows it)
     // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
-    const apply = (t) => { const own = Main.theme.id === 'draft' && t.id !== 'draft'; Main.setTheme(t); UI.again(); UI.toast(`${t.name} applied.` + (own ? ' Your own colours are kept under Your themes.' : '')); };
+    const plain = D.theme.draft && Studio.plain(D.theme.draft), draft = plain ? null : D.theme.draft, at = Main.theme.id === 'draft' && plain ? D.theme.draft.base : Main.theme.id; // (changed and changed back: it is the built-in theme itself)
+    const apply = (t) => { const own = at === 'draft' && t.id !== 'draft'; Main.setTheme(t); UI.again(); UI.toast(`${t.name} applied.` + (own ? ' Your own colours are kept under Your themes.' : '')); };
     const presetGrid = el('div', { class: 'grid themes-grid' },
-      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
+      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (at === t.id ? ' sel' : ''), 'data-autofocus': at === t.id, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
-    const customs = D.theme.custom, draft = D.theme.draft;
-    const own = (t, ...kids) => el('div', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-own': t.id },
+    const customs = D.theme.custom;
+    const own = (t, ...kids) => el('div', { class: 'card theme-card' + (at === t.id ? ' sel' : ''), 'data-own': t.id },
         el('button', { class: 'btn ghost', style: { padding: 0, border: 0, display: 'block' }, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` }, Themes.thumb(t)),
         el('span', { class: 'nm', text: t.name }), t === draft ? el('span', { class: 'tag' }, 'Not saved yet') : null,
         el('div', { class: 'row' },
-          el('button', { class: 'btn sm primary', 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t) }, 'Apply'),
+          el('button', { class: 'btn sm primary', 'data-autofocus': at === t.id, onclick: () => apply(t) }, 'Apply'),
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'), ...kids));
     // colours changed in Customisation and not saved as a theme: they were nowhere to be found once another theme was chosen (up to 2.3.0)
     const unsaved = draft && own(draft,
@@ -8331,7 +8334,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; say(); });
-    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: async (e) => { const b = e.currentTarget; if (b.disabled) return; b.disabled = true; const ok = await load(true); b.disabled = false; if (ok) UI.said(b, 'Updated'); } }, 'Refresh')), mine, list); // (it gave no sign that anything had happened, up to 2.3.0)
+    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: async (e) => { const b = e.currentTarget, had = document.activeElement === b; if (b.disabled) return; b.disabled = true; const ok = await load(true); b.disabled = false; if (had && document.activeElement === document.body) UI.focus(b); if (ok) UI.said(b, 'Updated'); } }, 'Refresh')), mine, list); // (it gave no sign that anything had happened, up to 2.3.0)
     load(false);
     return box;
   },
@@ -8666,7 +8669,7 @@ const SCREENS = {
       else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
       else if (S.would === 1) st.push(big('1st', 'Would top this board'));
       stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
-      SCREENS.resRank(box, S.mine && S.mine.verified && S.mine.rank);
+      SCREENS.resRank(box, !why && S.mine && S.mine.verified && S.mine.score === sum.score && S.mine.rank); // (after a run below the best that would be the rank of another run)
       UI.fitLines(stand);
       // the top 10, then (when the player's place is further down) a gap and the rows around it
       const rows = S.top.slice();
@@ -8910,11 +8913,12 @@ const Studio = {
   // theme of their own instead (they were gone without a word, up to 2.3.0)
   keepOld() {
     const D = Save.data, o = D.theme.draft; if (!Studio.fresh) return; Studio.fresh = false;
-    const same = (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]);
-    if (!o || D.theme.custom.length >= MAX_THEMES || same(o, PRESET_BY_ID[o.base] || PRESETS[0]) || D.theme.custom.some((x) => same(o, x))) return;
+    if (!o || D.theme.custom.length >= MAX_THEMES || Studio.plain(o) || D.theme.custom.some((x) => Studio.same(o, x))) return;
     const c = Themes.sanitize(o, o); c.id = 'custom-' + Date.now().toString(36); c.name = o.name; c.base = o.base; D.theme.custom.push(c);
     UI.toast(`They are kept as “${c.name}” in Themes, under Your themes.`, 'Your earlier colours');
   },
+  same: (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]),
+  plain: (t) => Studio.same(t, PRESET_BY_ID[t.base] || PRESETS[0]), // a working copy with the colours of its theme (changed and changed back)
   // the colours as a theme of the player's own, under a name they choose (null: cancelled, or no room)
   async saveAs(t) {
     const D = Save.data, n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
@@ -9116,7 +9120,8 @@ const Studio = {
     const drag = (node, fn) => {
       // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
       const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
-      node.addEventListener('pointerdown', (e) => { node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      // (a field with the focus keeps what is typed in it: after a tap on a colour that was HEX, which stood still while the square was dragged)
+      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
       // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
       const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };
@@ -9354,7 +9359,7 @@ const Newer = {
 const Main = {
   state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
   deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
-  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [], fxq: [],
+  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, cdStill: false, ev: [], fxq: [],
   params: new URLSearchParams(location.search),
 
   boot() {
@@ -9610,7 +9615,7 @@ const Main = {
     UI.hud(true);
     Music.set(mode === 'zen' ? 'zen' : 'run');
     if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
-    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count'); }
+    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = false; UI.show('countdown', { n: 3 }); Sound.play('count'); }
     if (Main.debug) UI.debugPanel(!MODES[mode].competitive);
     if (Render.T && Render.T.corr) Render.T.corr.visible = !!(debugOn && Main.dbg.corridor);
   },
@@ -9670,7 +9675,7 @@ const Main = {
     Main.state = Main.prevState === 'countdown' || UI.touchOnly() ? 'countdown' : 'playing';
     Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
-    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; if (Main.prevState === 'playing') Main.cdStill = true; UI.show('countdown', { n: 3 }); Sound.play('count'); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main._camSave = false;
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
@@ -9850,7 +9855,7 @@ const Main = {
     run.lastInput = run.time;
     Sound.play('recover');
     UI.hud(true);
-    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 });
+    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = false; UI.show('countdown', { n: 3 });
     if (Render.lost) Main.pause(); else Sound.play('count'); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
     return true;
   },
@@ -10123,8 +10128,9 @@ const Main = {
     } else {
       st = run.st;
       if (Main.state === 'countdown') {
+        if (Main.cdStill) view.followDt = 0; // (going on after a pause: the camera stays as far behind as it was; it ran up to the sphere and fell back again at Go)
         Main.cdT += dt;
-        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
+        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; Main.cdStill = false; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
         const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
         // developer tools switched on mid-run (unranked modes only) mark the run so it never counts

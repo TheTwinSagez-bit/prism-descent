@@ -44,11 +44,12 @@ const Studio = {
   // theme of their own instead (they were gone without a word, up to 2.3.0)
   keepOld() {
     const D = Save.data, o = D.theme.draft; if (!Studio.fresh) return; Studio.fresh = false;
-    const same = (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]);
-    if (!o || D.theme.custom.length >= MAX_THEMES || same(o, PRESET_BY_ID[o.base] || PRESETS[0]) || D.theme.custom.some((x) => same(o, x))) return;
+    if (!o || D.theme.custom.length >= MAX_THEMES || Studio.plain(o) || D.theme.custom.some((x) => Studio.same(o, x))) return;
     const c = Themes.sanitize(o, o); c.id = 'custom-' + Date.now().toString(36); c.name = o.name; c.base = o.base; D.theme.custom.push(c);
     UI.toast(`They are kept as “${c.name}” in Themes, under Your themes.`, 'Your earlier colours');
   },
+  same: (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]),
+  plain: (t) => Studio.same(t, PRESET_BY_ID[t.base] || PRESETS[0]), // a working copy with the colours of its theme (changed and changed back)
   // the colours as a theme of the player's own, under a name they choose (null: cancelled, or no room)
   async saveAs(t) {
     const D = Save.data, n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
@@ -250,7 +251,8 @@ const Studio = {
     const drag = (node, fn) => {
       // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
       const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
-      node.addEventListener('pointerdown', (e) => { node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      // (a field with the focus keeps what is typed in it: after a tap on a colour that was HEX, which stood still while the square was dragged)
+      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
       // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
       const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };

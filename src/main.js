@@ -45,7 +45,7 @@ const Newer = {
 const Main = {
   state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
   deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
-  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [], fxq: [],
+  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, cdStill: false, ev: [], fxq: [],
   params: new URLSearchParams(location.search),
 
   boot() {
@@ -301,7 +301,7 @@ const Main = {
     UI.hud(true);
     Music.set(mode === 'zen' ? 'zen' : 'run');
     if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
-    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count'); }
+    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = false; UI.show('countdown', { n: 3 }); Sound.play('count'); }
     if (Main.debug) UI.debugPanel(!MODES[mode].competitive);
     if (Render.T && Render.T.corr) Render.T.corr.visible = !!(debugOn && Main.dbg.corridor);
   },
@@ -361,7 +361,7 @@ const Main = {
     Main.state = Main.prevState === 'countdown' || UI.touchOnly() ? 'countdown' : 'playing';
     Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
-    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; if (Main.prevState === 'playing') Main.cdStill = true; UI.show('countdown', { n: 3 }); Sound.play('count'); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main._camSave = false;
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
@@ -541,7 +541,7 @@ const Main = {
     run.lastInput = run.time;
     Sound.play('recover');
     UI.hud(true);
-    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 });
+    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = false; UI.show('countdown', { n: 3 });
     if (Render.lost) Main.pause(); else Sound.play('count'); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
     return true;
   },
@@ -814,8 +814,9 @@ const Main = {
     } else {
       st = run.st;
       if (Main.state === 'countdown') {
+        if (Main.cdStill) view.followDt = 0; // (going on after a pause: the camera stays as far behind as it was; it ran up to the sphere and fell back again at Go)
         Main.cdT += dt;
-        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
+        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; Main.cdStill = false; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
         const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
         // developer tools switched on mid-run (unranked modes only) mark the run so it never counts
