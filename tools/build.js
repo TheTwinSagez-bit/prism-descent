@@ -12,6 +12,13 @@ const ORDER = [
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
+// What a link to the game looks like in a message (Messages, WhatsApp, Discord …): its picture has to be a full address. There is
+// no og:url on purpose: some services put that address in the place of the link that was sent, and its course would be lost.
+const SITE = 'https://thetwinsagez-bit.github.io/prism-descent/';
+const PREVIEW = '<meta property="og:type" content="website"><meta property="og:site_name" content="Prism Descent"><meta property="og:title" content="Prism Descent">' +
+  '<meta property="og:description" content="Roll down an endless neon course and race a friend\u2019s ghost. Free, right in the browser, no account needed.">' +
+  `<meta property="og:image" content="${SITE}guide/images/skyline.jpg"><meta property="og:image:width" content="1440"><meta property="og:image:height" content="900">` +
+  '<meta property="og:image:alt" content="A glowing sphere rolling down a neon track between towers"><meta name="twitter:card" content="summary_large_image">';
 
 function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
@@ -49,7 +56,7 @@ function edition(family = false) {
     .replace('{{HEADLINKS}}', standalone ? '' : '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-192.png">' +
       // iPhone / iPad home-screen app: full screen, dark translucent status bar (the layout already pads the safe areas)
       '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">' +
-      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="' + appName + '">')
+      '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="' + appName + '">' + (family ? '' : PREVIEW))
     .replace('{{THREE}}', () => `<script>/* three.js r149 (MIT)\n${license}*/\n${three}\n;PD_LOAD(30,'three.js');</script>`)
     .replace('{{SCRIPTS}}', () => parts.join('\n'));
   return { make, version, title, appName };

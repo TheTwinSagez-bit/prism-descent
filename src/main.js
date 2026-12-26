@@ -363,6 +363,9 @@ const Main = {
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now(); Main.nextRender = null;
   },
+  // where the sphere was in the last three seconds, step by step (time, distance, sideways, height, on the track or not): the
+  // picture on the results card is of a moment before the end (Render.moment). After a revive it begins again
+  trace(run, st) { const T = run.tail || (run.tail = { N: 360, n: 0, a: new Float64Array(1800) }), i = (T.n++ % T.N) * 5, a = T.a; a[i] = st.t; a[i + 1] = st.s; a[i + 2] = st.x; a[i + 3] = st.h; a[i + 4] = st.grounded ? 1 : 0; },
   // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
   // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
   // Only after a crash: a run that ends with the sphere alive (Time Trial time-out, Finish run) keeps a still picture,
@@ -526,7 +529,7 @@ const Main = {
     if (held()) return false; // (an ad may answer while the page is hidden)
     run.parks = null;
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
-    RunRec.revive(run); RunSim.revive(run);
+    RunRec.revive(run); RunSim.revive(run); if (run.tail) run.tail.n = 0;
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
     Main.guardBack();
     Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops(); run.steerS = 0; // (the ramped key steering of the crash does not go on after the countdown)
@@ -861,7 +864,7 @@ const Main = {
           Main.acc -= SIM_DT;
           for (const it of Main.fxq) Main.present(run, it);
           Main.fxq.length = 0;
-          if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
+          if (st.alive) { Ghost.sample(run, st); Main.trace(run, st); } // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
           // a swipe's fast fall ends on the step the sphere lands, not at the next frame: landing and rolling off an edge
           // within one frame carried it into the next flight (pass CL a-P3), and so did landing and leaving within one

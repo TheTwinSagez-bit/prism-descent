@@ -62,7 +62,8 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     const refs = [...html.matchAll(/(?:href|src)="([^"#][^"]*)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:'));
     ok(refs.every((u) => !/^(https?:)?\/\//.test(u) && !u.startsWith('/')), 'absolute reference: ' + refs.filter((u) => /^(https?:)?\/\//.test(u) || u.startsWith('/')).join(', '));
     for (const u of refs) ok(fs.existsSync(path.join(SITE, u)), 'missing ' + u);
-    ok(!/https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\//i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/xmlns(:\w+)?="[^"]*"/g, '').match(/<head[\s\S]*?<\/head>/)[0]), 'external URL in <head>');
+    // (the picture of the link preview has to be a whole address; it is the site's own, and the game loads nothing from it: see 2.4.0 below)
+    ok(!/https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\//i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<meta property="og:image" content="https:\/\/thetwinsagez-bit\.github\.io\/prism-descent\/[a-z0-9./-]+">/, '').replace(/xmlns(:\w+)?="[^"]*"/g, '').match(/<head[\s\S]*?<\/head>/)[0]), 'external URL in <head>');
   });
 
   let ctx, page;
@@ -285,6 +286,17 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
       // the offline version for children and the downloaded file ask nobody
       for (const u of [SITE_URL + 'guide/play/', 'file://' + path.join(SITE, 'dist', 'PrismDescent.html')]) { const q = await c.newPage(); await q.goto(u); await q.waitForFunction(ready, null, { timeout: 30000 }); const x = await q.evaluate(async () => { UI.show('menu'); await Newer.look(); return [Newer.next, document.querySelector('#menu-update').hidden]; }); ok(x[0] === 0 && x[1], u + ' asked ' + JSON.stringify(x)); await q.close(); }
     } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
+  // A link to the game showed no more than its address where it was sent to: no title, no text, no picture
+  await t('2.4.0 a link to the game has a title, a text and a picture where it is sent to; the versions without a network have none of it', async () => {
+    const page = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), of = (html) => Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[a-z_:]+)" content="([^"]*)">/g)].map((m) => [m[1], m[2]])), o = of(page), j = JSON.stringify(o);
+    ok(o['og:type'] === 'website' && o['og:site_name'] && o['og:title'] && o['og:description'].length > 40 && o['og:description'].length < 160 && o['twitter:card'] === 'summary_large_image' && o['og:image:alt'], 'the tags: ' + j);
+    ok(page.indexOf('og:title') < 4096, 'near the top, for those that read no further: ' + page.indexOf('og:title')); ok(!('og:url' in o) && !/rel="canonical"/.test(page), 'no address in it: some would send that one instead of the link with the course: ' + j);
+    const base = 'https://thetwinsagez-bit.github.io/prism-descent/'; ok(o['og:image'].startsWith(base), 'a whole address: ' + j); const f = path.join(SITE, o['og:image'].slice(base.length)); ok(fs.existsSync(f), 'the picture is on the site: ' + f);
+    const d = fs.readFileSync(f); let size = ''; for (let i = 2; i < d.length - 9 && d[0] === 0xff && d[1] === 0xd8;) { if (d[i] !== 0xff) break; const k = d[i + 1]; if (k >= 0xc0 && k <= 0xc3) { size = d.readUInt16BE(i + 7) + 'x' + d.readUInt16BE(i + 5); break; } i += 2 + d.readUInt16BE(i + 2); }
+    ok(size === o['og:image:width'] + 'x' + o['og:image:height'] && d.length < 6e5, 'its size: ' + size + ' ' + d.length + ' ' + j);
+    for (const u of ['dist/PrismDescent.html', 'guide/play/index.html']) ok(!/(og|twitter):/.test(fs.readFileSync(path.join(SITE, u), 'utf8').slice(0, 20000)), u);
   });
 
   await t('no console errors in any context', async () => { ok(!errs.length, errs.slice(0, 4).join(' | ')); });

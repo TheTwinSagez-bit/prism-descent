@@ -5446,6 +5446,63 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     } finally { await m.close(); }
   });
 
+  // The card of Share results had a track drawn by hand, the same for every run
+  await t('2.4.0 the card of Share results shows the run itself, a moment before its end; the picture on the screen stays as it is, to the pixel', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
+      const r = await p.evaluate(async () => {
+        const S = Save.data.settings, out = {}, frame = Render.frame, draw = Render._render, cards = [], seen = []; S.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; Main.canOffer = () => false; Main.loop = () => {}; window.copyText = async () => true; UI.give = (n, u) => { cards.push(u); };
+        const go = (n) => { for (let i = 0; i < n; i++) Main.update(1 / 60); }, over = () => { for (let i = 0; i < 6000 && Main.state !== 'over'; i++) go(1); };
+        const play = (q, seed, sec, end) => { Object.assign(S.gfx, GFX_PRESETS[q], { preset: q }); Main.applySettings(); Render._render = () => {}; Main.quitToMenu(); Main.startRun('classic', { instant: true, seed }); Main.autopilot = true; for (let i = 0; i < sec * 60 && Main.state === 'playing'; i++) go(1); Main.autopilot = false;
+          if (end === 'quit') { Main.pause(); Main.endRun('quit'); } else { const steer = Input.steer; if (end === 'fall') Input.steer = () => 1; over(); Input.steer = steer; } Render._render = draw; };
+        // the screen's picture of one and the same moment (all: with the far towers that would come in one after the other)
+        const grab = (all) => { if (all) Render._midFresh = true; const g = Render.renderer.getContext(), st = Main.run.st, fall = st.cause === 'fall', w = g.drawingBufferWidth, h = g.drawingBufferHeight, px = new Uint8Array(w * h * 4); for (let i = 0; i < 2; i++) frame.call(Render, st, { dt: 0, time: 5, trackT: st.t + (Main.deadClock || 0), dead: !st.alive, hideBall: !st.alive && !fall, showDead: fall }); g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px); return px; };
+        const same = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+        // the moment that is drawn, and where the ghost (recorded on its own) was at that time; a run that was ended is drawn at its end
+        const card = () => { const run = Main.run, st = run.st, G = run.ghostRec, a = grab(true); seen.length = 0; const broken = st.hitObs ? st.hitObs.broken : null;
+          Render.frame = (s2, view, d) => { const g = [0, 0, 0]; Ghost.at({ pts: G.pts, n: G.pts.length / 3, endT: G.endT }, s2.t, g); seen.push({ back: +(st.t - s2.t).toFixed(2), off: st.alive ? Math.abs(st.s - s2.s) : Math.max(Math.abs(g[0] - s2.s), Math.abs(g[1] - s2.x), Math.abs(g[2] - s2.h)), h: s2.h, ground: s2.grounded, alive: s2.alive, whole: st.hitObs ? !st.hitObs.broken : null, beside: !!d }); return frame.call(Render, s2, view, d); };
+          // while it is drawn: nothing that flies about after the crash, and a trail without a jump in it
+          const inIt = {}; Render._render = (o) => { if (o) { const R = Render.R; inIt.debris = [Render.P.points, Render.F.mesh, Render.streaks.mesh, ...Render.rings.map((q) => q.mesh)].filter((q) => q.visible).length; inIt.trail = R.n; inIt.jump = 0; for (let i = 1; i < R.n; i++) inIt.jump = Math.max(inIt.jump, Math.hypot(...[0, 1, 2].map((q) => R.pts[i * 3 + q] - R.pts[i * 3 - 3 + q]))); } return draw.call(Render, o); };
+          try { cards.length = 0; UI.shareCard(run, Main.lastSummary); } finally { Render.frame = frame; Render._render = draw; } const b = grab();
+          return { cause: st.cause, frames: seen.length, ...seen[0], ...inIt, after: st.hitObs ? st.hitObs.broken === broken : null, changed: same(a, b), cards: cards.length }; };
+        play('low', 'CARD', 12, 'crash'); out.first = card();
+        play('high', 'S2', 20, 'crash'); out.high = card();
+        // the sphere is there, right of the middle, and its trail behind it
+        const T = Main.theme, was = { ...T.colors }, prot = S.access.contrastProtect; S.access.contrastProtect = false; Object.assign(T.colors, { ballPrimary: '#00ff00', ballSecondary: '#00ff00', ballOutline: '#00ff00', ballGrid: '#00ff00', ballGlow: '#00ff00' }); Main.refreshColors();
+        const pic = Render.moment(Main.run, 1200, 630), g = pic.getContext('2d'), green = (x, y) => { const d = g.getImageData(x - 20, y - 20, 40, 40).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 1.4 * d[i] && d[i + 1] > 1.4 * d[i + 2]) n++; return Math.round(n / 16); }; out.sphere = [pic.width, pic.height, green(840, 300), green(360, 300)];
+        T.colors = was; S.access.contrastProtect = prot; Main.refreshColors();
+        play('medium', 'CARD', 12, 'fall'); out.fall = card(); out.fall.end = Main.run.st.h; play('medium', 'S3', 9, 'quit'); out.quit = card();
+        // after a revive: nothing from before the crash
+        Main.canOffer = () => true; Main.offerRevive = window.__offerRevive; Save.data.wallet.shards = 1000; Save.write(); Render._render = () => {}; Main.quitToMenu(); Main.startRun('classic', { instant: true, seed: 'S2' }); Main.autopilot = true; go(600); Main.autopilot = false; for (let i = 0; i < 6000 && Main.state !== 'revive'; i++) go(1); const t0 = Main.run.st.t; out.revived = [Main.state, await Main.revive('shards'), Main.state]; Main.canOffer = () => false; for (let i = 0; i < 600 && Main.state !== 'playing'; i++) go(1); go(12); Main.pause(); Main.endRun('quit'); Render._render = draw;
+        out.revive = card(); out.revive.since = Main.run.st.t - out.revive.back >= t0 - 0.02;
+        // nothing to draw with: a card all the same
+        const tail = Main.run.tail; Main.run.tail = null; cards.length = 0; UI.shareCard(Main.run, Main.lastSummary); Main.run.tail = tail; Render.lost = true; UI.shareCard(Main.run, Main.lastSummary); Render.lost = false; const size = await Promise.all(cards.map((u) => new Promise((f) => { const i = new Image(); i.onload = () => f(i.naturalWidth + 'x' + i.naturalHeight); i.src = u; }))); out.without = size;
+        out.errors = Log.errors.slice(-2); return out; });
+      const j = JSON.stringify(r); for (const k of ['first', 'high', 'fall', 'quit', 'revive']) { const x = r[k]; ok(x.frames === 1 && x.beside && x.alive && x.cards === 1 && x.off < 0.4, k + ': the moment: ' + j); ok(x.changed === 0, k + ': the screen changed: ' + j); ok(x.debris === 0 && x.trail > 5 && x.jump < 4, k + ': what is in the picture: ' + j); }
+      ok(r.high.cause === 'crash' && r.high.whole === true && r.high.after === true && r.high.back >= 0.44 && r.high.back <= 0.47, 'before the crash: ' + j); ok(r.fall.cause === 'fall' && r.fall.ground && r.fall.h > r.fall.end + 2, 'before the fall: ' + j); ok(r.quit.back <= 0.01 && r.revive.back <= 0.01 && r.revived.join() === 'revive,true,countdown' && r.revive.since, 'a run that was ended: ' + j);
+      ok(r.sphere[0] === 1200 && r.sphere[1] === 630 && r.sphere[2] > 80 && r.sphere[3] < 5, 'the sphere: ' + j); ok(r.without.join() === '1200x630,1200x630', 'without a picture: ' + j); ok(!r.errors.length && !perr.length, perr.join(' | ') + j);
+    } finally { await m.close(); }
+  });
+
+  // light themes: the score in the accent colour had a contrast of 1.9 against the panel
+  await t('2.4.0 every text on the card of Share results can be read, in every theme', async () => {
+    const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
+      const r = await p.evaluate(() => {
+        const S = Save.data.settings, draw = Render._render, FT = CanvasRenderingContext2D.prototype.fillText, low = []; S.tutorialDone = true; Object.assign(S.gfx, GFX_PRESETS.low, { preset: 'low' }); Main.applySettings(); Main.autoPause = () => {}; UI.toast = () => {}; Main.canOffer = () => false; Main.loop = () => {}; window.copyText = async () => true; UI.give = () => {}; Render._render = () => {};
+        Main.startRun('classic', { instant: true, seed: 'CON' }); Main.autopilot = true; for (let i = 0; i < 840 && Main.state === 'playing'; i++) Main.update(1 / 60); Main.autopilot = false; for (let i = 0; i < 6000 && Main.state !== 'over'; i++) Main.update(1 / 60); Render._render = draw;
+        const lum = (q) => q.reduce((n, v, i) => { v /= 255; return n + [0.2126, 0.7152, 0.0722][i] * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0), themes = PRESETS.filter((P, i) => i % 10 === 0 || Color.contrast(P.colors.menuAccent, P.colors.panel) < 4.6 || /sea-glass|tropical-sunset/.test(P.id)); let n = 0;
+        for (const P of themes) { Main.setTheme(P, false); const lines = []; let g = null; CanvasRenderingContext2D.prototype.fillText = function (t, x, y) { g = this; lines.push([String(t), x, y, this.measureText(t).width, +/(\d+)px/.exec(this.font)[1], this.fillStyle, this.globalAlpha]); };
+          try { UI.shareCard(Main.run, Main.lastSummary); } finally { CanvasRenderingContext2D.prototype.fillText = FT; }
+          for (const [t, x, y, w, px, color, a] of lines) { n++; const im = g.getImageData(Math.floor(x), Math.floor(y - px * 0.72), Math.ceil(w), Math.ceil(px * 0.72)).data, C = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)), k = []; for (let i = 0; i < im.length; i += 16) { const bg = [im[i], im[i + 1], im[i + 2]], A = lum(C.map((v, q) => v * a + bg[q] * (1 - a))), B = lum(bg); k.push((Math.max(A, B) + 0.05) / (Math.min(A, B) + 0.05)); } k.sort((q, z) => q - z);
+            const c = k[Math.floor(k.length * 0.05)]; if (c < (px >= 28 ? 4 : 4.5)) low.push(P.id + ' "' + t + '" ' + c.toFixed(1)); } }
+        return { themes: themes.length, n, low }; });
+      ok(r.themes >= 12 && r.n >= r.themes * 11, 'looked at: ' + JSON.stringify(r)); ok(!r.low.length, 'hard to read: ' + r.low.join(', ')); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); }
+  });
+
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 
   await browser.close();

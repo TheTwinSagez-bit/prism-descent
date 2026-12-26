@@ -4589,9 +4589,9 @@ const Render = {
     Render._post = { mk, quad, cam, sc, bright, blur, comp, copy };
     Render._sizePost();
   },
-  _sizePost() {
+  _sizePost(at) {
     const P = Render._post, r = Render.renderer;
-    const w = Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
+    const w = at ? at.w : Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = at ? at.h : Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
     const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
@@ -4600,10 +4600,11 @@ const Render = {
     P.w = w; P.h = h;
   },
   _pass(mat, target) { const P = Render._post; P.quad.material = mat; Render.renderer.setRenderTarget(target); Render.renderer.render(P.sc, P.cam); },
-  _render() {
+  // out: a target of its own size instead of the screen (moment)
+  _render(out = null) {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
-    const blur = g.motionBlur && !(g.reducedMotion);
-    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    const blur = g.motionBlur && !(g.reducedMotion) && !out;
+    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(out); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
     // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
@@ -4622,7 +4623,7 @@ const Render = {
     // Only temporal blur needs a full-size history. Composite bloom straight to the canvas.
     if (!blur) {
       P.comp.uniforms.prev.value = P.main.texture;
-      Render._pass(P.comp, null);
+      Render._pass(P.comp, out);
       P.fresh = true;
       return;
     }
@@ -4667,8 +4668,8 @@ const Render = {
     return P;
   },
   _tA: null, _tB: null,
-  // st: physics state; view: { dt, time, demo, dead }
-  frame(st, view) {
+  // st: physics state; view: { dt, time, demo, dead }; draw: instead of showing it on the screen (moment)
+  frame(st, view, draw) {
     // (the context can be lost a frame before its event arrives: pass CX a2-P4-4)
     if (!Render.ok || Render.lost || (Render.renderer && Render.renderer.getContext().isContextLost())) return;
     const dt = view.dt, time = view.time;
@@ -4760,6 +4761,7 @@ const Render = {
     // time frozen on the pause screen: no easing, but the zoom still follows a changed target (window resized or rotated) (pass AM)
     else if (dt === 0 && view.fxDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
     else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.camDt != null ? view.camDt : view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
+    if (draw) { draw(); return; }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
   },
@@ -4995,6 +4997,45 @@ const Render = {
       if (k > 1) size(k); if (w) cam.clearViewOffset();
       Render._render(); return r.getContext().isContextLost() ? null : Render.canvas.toDataURL('image/png');
     } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1 || w) try { if (k > 1) size(1); if (w) cam.setViewOffset(w.fullWidth, w.fullHeight, w.offsetX, w.offsetY, w.width, w.height); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
+  },
+  // a run a moment before its end, w × h pixels, the sphere right of the middle with the way ahead of it, for a text on the left:
+  // the results card (2.4.0). Main.trace knows where the sphere was, and that piece of the course is still there (BEHIND). It is
+  // drawn beside the screen, whose picture stays as it is. A canvas, or null where that cannot be done
+  moment(run, w, h) {
+    const T = run && run.tail, end = run && run.st; if (!T || !T.n || !Render.ok || Render.lost) return null;
+    const r = Render.renderer, cam = Render.camera, R = Render.R, m = Math.min(T.n, T.N), at = (i) => ((T.n - m + i) % T.N) * 5, A = T.a;
+    let k = m - 1, back = 0;
+    if (!end.alive) { back = 0.45; if (end.cause === 'fall') { while (k > 0 && !A[at(k) + 4]) k--; back = 0.12; } } // (into the void: when it was last on the track)
+    const t1 = A[at(k)] - back; while (k > 0 && A[at(k)] > t1) k--;
+    const i = at(k), st = Object.assign({}, end, { t: A[i], s: A[i + 1], x: A[i + 2], h: A[i + 3], grounded: !!A[i + 4], alive: true, cause: null }), hit = end.hitObs, broken = hit && hit.broken;
+    const keep = { pos: Render.camPos.slice(), look: Render.camLook.slice(), up: Render.camUp, lookH: Render.lookH, fadeA: Render.fadeA, camK: Render.camK, mode: Render.camMode, ghost: Render.ghost, photo: Object.assign({}, Render.photo), fov: cam.fov, asp: cam.aspect, view: cam.view && cam.view.enabled ? Object.assign({}, cam.view) : null, px: Render.px.value, pts: R.pts.slice(), rights: R.rights.slice(), n: R.n, acc: R.ptAcc, bar: Render.barEl };
+    const hide = [Render.P.points, Render.F.mesh, Render.streaks.mesh, ...Render.rings.map((q) => q.mesh)].map((q) => [q, q.visible]); // what flies about now is of the crash
+    let rt = null, cv = null;
+    try {
+      if (hit) hit.broken = false;
+      Render.camMode = 'photo'; Render.ghost = null; Render.barEl = null; Render._midFresh = true;
+      Render.resetTrail(); const B = new Float64Array(9), p = [0, 0, 0];
+      for (let j = Math.max(0, k - 120); j <= k; j++) { const a = at(j); if (j % 2 && j !== k) continue; Track.world(A[a + 1], A[a + 2], A[a + 3] + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
+      Object.assign(Render.photoStart(st), { yaw: 0.45, pitch: 0.24, dist: 6.2 });
+      Render.frame(st, { dt: 0, time: Main.time, trackT: st.t, snap: true }, () => {
+        for (const [q] of hide) q.visible = false;
+        rt = new THREE.WebGLRenderTarget(w, h, { samples: r.capabilities.isWebGL2 ? 4 : 0 });
+        cam.aspect = w / h; cam.fov = 58; cam.setViewOffset(w, h, -w * 0.2, h * 0.03, w, h);
+        Render.px.value = h / Math.max(1, Render.H * r.getPixelRatio()); Render.moteU.scale.value = h * 0.6 / Render.px.value;
+        if (Render._post) Render._sizePost({ w, h }); Render._render(rt);
+        const px = new Uint8Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, px); if (r.getContext().isContextLost()) return;
+        cv = el('canvas', { width: w, height: h }); const g = cv.getContext('2d'), im = g.createImageData(w, h);
+        for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // (from the bottom up)
+        for (let j = 3; j < im.data.length; j += 4) im.data[j] = 255;
+        g.putImageData(im, 0, 0);
+      });
+    } catch (e) { Log.err(e, 'moment'); cv = null; }
+    if (hit) hit.broken = broken; for (const [q, v] of hide) q.visible = v;
+    try { r.setRenderTarget(null); if (rt) rt.dispose(); if (Render._post) Render._sizePost(); } catch (e) { Log.err(e, 'moment'); }
+    Render.camPos.set(keep.pos); Render.camLook.set(keep.look); Render.camUp = keep.up; Render.lookH = keep.lookH; Render.fadeA = keep.fadeA; Render.camK = keep.camK; Render.camMode = keep.mode; Render.ghost = keep.ghost; Render.barEl = keep.bar; Object.assign(Render.photo, keep.photo);
+    R.pts.set(keep.pts); R.rights.set(keep.rights); R.n = keep.n; R.ptAcc = keep.acc; Render.px.value = keep.px; Render._midFresh = true; Render.dirty = true;
+    cam.fov = keep.fov; cam.aspect = keep.asp; const v = keep.view; if (v) cam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+    return cv;
   },
 };
 
@@ -8614,22 +8655,33 @@ UI.give = function (name, url, text, done) {
   } catch (e) { /* no sheet for files */ }
   none();
 };
-// shareable results card (PNG) + text
+// shareable results card (PNG) + text. The picture is of the run itself, a moment before its end (2.4.0); where that cannot be
+// drawn, a track in the colours of the theme
 UI.shareCard = function (run, sum) {
-  const c = Main.colors, w = 1200, h = 630;
-  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
-  g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  g.fillStyle = c.trackPrimary; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.lineTo(w * 0.35, h); g.fill();
-  g.strokeStyle = c.trackBorder; g.lineWidth = 6; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.35, h); g.moveTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.stroke();
-  g.fillStyle = c.ballPrimary; g.beginPath(); g.arc(w * 0.68, h * 0.8, 42, 0, TAU); g.fill();
-  g.fillStyle = c.panel; g.globalAlpha = 0.85; g.fillRect(40, 40, 620, 550); g.globalAlpha = 1;
-  g.fillStyle = c.menuAccent; g.font = '800 44px system-ui, sans-serif'; g.fillText('Prism Descent', 80, 110);
-  g.fillStyle = c.text; g.font = '600 26px system-ui, sans-serif'; g.fillText(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''), 80, 155);
-  g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
-  g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
-  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  const c = Main.colors, w = 1200, h = 630, X = 64, font = (weight, px) => `${weight} ${px}px system-ui, sans-serif`;
+  const panel = Color.norm(c.panel, '#0c0a1a'), ink = Color.ensureContrast(c.text, panel, 7), accent = Color.ensureContrast(c.menuAccent, panel, 4.5);
+  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d'), pic = Render.moment(run, w, h);
+  if (pic) {
+    g.drawImage(pic, 0, 0);
+    const dark = g.createLinearGradient(0, 0, w * 0.7, 0); for (const [at, a] of [[0, 'f2'], [0.5, 'e0'], [0.74, 'b0'], [1, '00']]) dark.addColorStop(at, panel + a);
+    g.fillStyle = dark; g.fillRect(0, 0, w, h);
+  } else {
+    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.fillStyle = c.trackPrimary; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.lineTo(w * 0.35, h); g.fill();
+    g.strokeStyle = c.trackBorder; g.lineWidth = 6; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.35, h); g.moveTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.stroke();
+    g.fillStyle = c.ballPrimary; g.beginPath(); g.arc(w * 0.68, h * 0.8, 42, 0, TAU); g.fill();
+    g.fillStyle = panel; g.globalAlpha = 0.85; g.fillRect(32, 32, 620, 566); g.globalAlpha = 1;
+  }
+  // a line of text; wider than there is room, it gets smaller
+  const line = (t, x, y, weight, px, color, alpha = 1, max = 560) => { g.font = font(weight, px); const n = g.measureText(t).width; if (n > max) g.font = font(weight, Math.floor(px * max / n)); g.fillStyle = color; g.globalAlpha = alpha; g.fillText(t, x, y); g.globalAlpha = 1; return Math.min(n, max); };
+  line('Prism Descent', X, 104, 800, 44, ink);
+  line(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''), X, 148, 600, 28, ink, 0.85);
+  line(fmtNum(sum.score), X - 4, 300, 900, 150, accent);
+  line(sum.newBest ? 'points · new personal best!' : 'points', X, 372, 600, 28, sum.newBest ? accent : ink, sum.newBest ? 1 : 0.85);
+  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { line(v, X + i * 190, 462, 700, 36, ink, 1, 174); line(k, X + i * 190, 496, 500, 22, ink, 0.85, 174); });
+  if (/^https?:$/.test(location.protocol)) line(pageUrl().replace(/^https?:\/\/|\/(index\.html)?$/g, ''), X, 562, 600, 24, ink, 0.95);
+  line(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, X, 590, 400, 18, ink, 0.75);
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   const done = async (how) => {
     if (how === 'sent') return; // (the text went with it)
@@ -9437,6 +9489,9 @@ const Main = {
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
     Main.last = performance.now(); Main.nextRender = null;
   },
+  // where the sphere was in the last three seconds, step by step (time, distance, sideways, height, on the track or not): the
+  // picture on the results card is of a moment before the end (Render.moment). After a revive it begins again
+  trace(run, st) { const T = run.tail || (run.tail = { N: 360, n: 0, a: new Float64Array(1800) }), i = (T.n++ % T.N) * 5, a = T.a; a[i] = st.t; a[i + 1] = st.s; a[i + 2] = st.x; a[i + 3] = st.h; a[i + 4] = st.grounded ? 1 : 0; },
   // after a run ends (crash animation, results behind it) physics stops, but the world keeps moving: moving platforms,
   // sliders, spinners and falling tiles run on a render clock that carries on from the physics clock (pass AP)
   // Only after a crash: a run that ends with the sphere alive (Time Trial time-out, Finish run) keeps a still picture,
@@ -9600,7 +9655,7 @@ const Main = {
     if (held()) return false; // (an ad may answer while the page is hidden)
     run.parks = null;
     if (!Number.isFinite(run.crashScore)) run.crashScore = Scoring.score(run); // for the results: what the revive gained (display only)
-    RunRec.revive(run); RunSim.revive(run);
+    RunRec.revive(run); RunSim.revive(run); if (run.tail) run.tail.n = 0;
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
     Main.guardBack();
     Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops(); run.steerS = 0; // (the ramped key steering of the crash does not go on after the countdown)
@@ -9935,7 +9990,7 @@ const Main = {
           Main.acc -= SIM_DT;
           for (const it of Main.fxq) Main.present(run, it);
           Main.fxq.length = 0;
-          if (st.alive) Ghost.sample(run, st); // every step: s, x and h of a sample all belong to its own time (pass AX)
+          if (st.alive) { Ghost.sample(run, st); Main.trace(run, st); } // every step: s, x and h of a sample all belong to its own time (pass AX)
           if (!st.alive) break;
           // a swipe's fast fall ends on the step the sphere lands, not at the next frame: landing and rolling off an edge
           // within one frame carried it into the next flight (pass CL a-P3), and so did landing and leaving within one

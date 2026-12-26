@@ -1237,9 +1237,9 @@ const Render = {
     Render._post = { mk, quad, cam, sc, bright, blur, comp, copy };
     Render._sizePost();
   },
-  _sizePost() {
+  _sizePost(at) {
     const P = Render._post, r = Render.renderer;
-    const w = Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
+    const w = at ? at.w : Math.max(2, Math.floor(Render.W * r.getPixelRatio())), h = at ? at.h : Math.max(2, Math.floor(Render.H * r.getPixelRatio()));
     for (const k of ['main', 'a', 'b', 'out', 'prev']) if (P[k]) P[k].dispose();
     P.main = P.mk(w, h, { depthBuffer: true, samples: Render.aa && r.capabilities.isWebGL2 ? 4 : 0 });
     const bw = Math.max(1, w >> 2), bh = Math.max(1, h >> 2);
@@ -1248,10 +1248,11 @@ const Render = {
     P.w = w; P.h = h;
   },
   _pass(mat, target) { const P = Render._post; P.quad.material = mat; Render.renderer.setRenderTarget(target); Render.renderer.render(P.sc, P.cam); },
-  _render() {
+  // out: a target of its own size instead of the screen (moment)
+  _render(out = null) {
     const r = Render.renderer, g = Render.gfx || GFX_PRESETS.medium;
-    const blur = g.motionBlur && !(g.reducedMotion);
-    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(null); r.render(Render.scene, Render.camera); return; }
+    const blur = g.motionBlur && !(g.reducedMotion) && !out;
+    if (!g.bloom && !blur) { if (Render._post) Render._post.fresh = true; r.setRenderTarget(out); r.render(Render.scene, Render.camera); return; }
     if (!Render._post) Render._initPost();
     const P = Render._post;
     // a frozen picture (pause screen, its screenshot) or a just re-created history (resize, new post chain) is drawn
@@ -1270,7 +1271,7 @@ const Render = {
     // Only temporal blur needs a full-size history. Composite bloom straight to the canvas.
     if (!blur) {
       P.comp.uniforms.prev.value = P.main.texture;
-      Render._pass(P.comp, null);
+      Render._pass(P.comp, out);
       P.fresh = true;
       return;
     }
@@ -1315,8 +1316,8 @@ const Render = {
     return P;
   },
   _tA: null, _tB: null,
-  // st: physics state; view: { dt, time, demo, dead }
-  frame(st, view) {
+  // st: physics state; view: { dt, time, demo, dead }; draw: instead of showing it on the screen (moment)
+  frame(st, view, draw) {
     // (the context can be lost a frame before its event arrives: pass CX a2-P4-4)
     if (!Render.ok || Render.lost || (Render.renderer && Render.renderer.getContext().isContextLost())) return;
     const dt = view.dt, time = view.time;
@@ -1408,6 +1409,7 @@ const Render = {
     // time frozen on the pause screen: no easing, but the zoom still follows a changed target (window resized or rotated) (pass AM)
     else if (dt === 0 && view.fxDt == null) { if (fT0 != null && Math.abs(fovT - fT0) > 1e-9) { Render.camera.fov = clamp(Render.camera.fov + fovT - fT0, 20, 120); Render.camera.updateProjectionMatrix(); } }
     else if (Math.abs(Render.camera.fov - fovT) > 0.05) { Render.camera.fov += (fovT - Render.camera.fov) * Math.min(1, (view.camDt != null ? view.camDt : view.fxDt != null ? view.fxDt : dt) * 4); Render.camera.updateProjectionMatrix(); }
+    if (draw) { draw(); return; }
     Render._render();
     const info = Render.renderer.info.render; Render.stats.calls = info.calls; Render.stats.tris = info.triangles;
   },
@@ -1643,5 +1645,44 @@ const Render = {
       if (k > 1) size(k); if (w) cam.clearViewOffset();
       Render._render(); return r.getContext().isContextLost() ? null : Render.canvas.toDataURL('image/png');
     } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1 || w) try { if (k > 1) size(1); if (w) cam.setViewOffset(w.fullWidth, w.fullHeight, w.offsetX, w.offsetY, w.width, w.height); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
+  },
+  // a run a moment before its end, w × h pixels, the sphere right of the middle with the way ahead of it, for a text on the left:
+  // the results card (2.4.0). Main.trace knows where the sphere was, and that piece of the course is still there (BEHIND). It is
+  // drawn beside the screen, whose picture stays as it is. A canvas, or null where that cannot be done
+  moment(run, w, h) {
+    const T = run && run.tail, end = run && run.st; if (!T || !T.n || !Render.ok || Render.lost) return null;
+    const r = Render.renderer, cam = Render.camera, R = Render.R, m = Math.min(T.n, T.N), at = (i) => ((T.n - m + i) % T.N) * 5, A = T.a;
+    let k = m - 1, back = 0;
+    if (!end.alive) { back = 0.45; if (end.cause === 'fall') { while (k > 0 && !A[at(k) + 4]) k--; back = 0.12; } } // (into the void: when it was last on the track)
+    const t1 = A[at(k)] - back; while (k > 0 && A[at(k)] > t1) k--;
+    const i = at(k), st = Object.assign({}, end, { t: A[i], s: A[i + 1], x: A[i + 2], h: A[i + 3], grounded: !!A[i + 4], alive: true, cause: null }), hit = end.hitObs, broken = hit && hit.broken;
+    const keep = { pos: Render.camPos.slice(), look: Render.camLook.slice(), up: Render.camUp, lookH: Render.lookH, fadeA: Render.fadeA, camK: Render.camK, mode: Render.camMode, ghost: Render.ghost, photo: Object.assign({}, Render.photo), fov: cam.fov, asp: cam.aspect, view: cam.view && cam.view.enabled ? Object.assign({}, cam.view) : null, px: Render.px.value, pts: R.pts.slice(), rights: R.rights.slice(), n: R.n, acc: R.ptAcc, bar: Render.barEl };
+    const hide = [Render.P.points, Render.F.mesh, Render.streaks.mesh, ...Render.rings.map((q) => q.mesh)].map((q) => [q, q.visible]); // what flies about now is of the crash
+    let rt = null, cv = null;
+    try {
+      if (hit) hit.broken = false;
+      Render.camMode = 'photo'; Render.ghost = null; Render.barEl = null; Render._midFresh = true;
+      Render.resetTrail(); const B = new Float64Array(9), p = [0, 0, 0];
+      for (let j = Math.max(0, k - 120); j <= k; j++) { const a = at(j); if (j % 2 && j !== k) continue; Track.world(A[a + 1], A[a + 2], A[a + 3] + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
+      Object.assign(Render.photoStart(st), { yaw: 0.45, pitch: 0.24, dist: 6.2 });
+      Render.frame(st, { dt: 0, time: Main.time, trackT: st.t, snap: true }, () => {
+        for (const [q] of hide) q.visible = false;
+        rt = new THREE.WebGLRenderTarget(w, h, { samples: r.capabilities.isWebGL2 ? 4 : 0 });
+        cam.aspect = w / h; cam.fov = 58; cam.setViewOffset(w, h, -w * 0.2, h * 0.03, w, h);
+        Render.px.value = h / Math.max(1, Render.H * r.getPixelRatio()); Render.moteU.scale.value = h * 0.6 / Render.px.value;
+        if (Render._post) Render._sizePost({ w, h }); Render._render(rt);
+        const px = new Uint8Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, px); if (r.getContext().isContextLost()) return;
+        cv = el('canvas', { width: w, height: h }); const g = cv.getContext('2d'), im = g.createImageData(w, h);
+        for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); // (from the bottom up)
+        for (let j = 3; j < im.data.length; j += 4) im.data[j] = 255;
+        g.putImageData(im, 0, 0);
+      });
+    } catch (e) { Log.err(e, 'moment'); cv = null; }
+    if (hit) hit.broken = broken; for (const [q, v] of hide) q.visible = v;
+    try { r.setRenderTarget(null); if (rt) rt.dispose(); if (Render._post) Render._sizePost(); } catch (e) { Log.err(e, 'moment'); }
+    Render.camPos.set(keep.pos); Render.camLook.set(keep.look); Render.camUp = keep.up; Render.lookH = keep.lookH; Render.fadeA = keep.fadeA; Render.camK = keep.camK; Render.camMode = keep.mode; Render.ghost = keep.ghost; Render.barEl = keep.bar; Object.assign(Render.photo, keep.photo);
+    R.pts.set(keep.pts); R.rights.set(keep.rights); R.n = keep.n; R.ptAcc = keep.acc; Render.px.value = keep.px; Render._midFresh = true; Render.dirty = true;
+    cam.fov = keep.fov; cam.aspect = keep.asp; const v = keep.view; if (v) cam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+    return cv;
   },
 };

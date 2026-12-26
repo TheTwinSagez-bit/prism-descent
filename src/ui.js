@@ -1618,22 +1618,33 @@ UI.give = function (name, url, text, done) {
   } catch (e) { /* no sheet for files */ }
   none();
 };
-// shareable results card (PNG) + text
+// shareable results card (PNG) + text. The picture is of the run itself, a moment before its end (2.4.0); where that cannot be
+// drawn, a track in the colours of the theme
 UI.shareCard = function (run, sum) {
-  const c = Main.colors, w = 1200, h = 630;
-  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
-  g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  g.fillStyle = c.trackPrimary; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.lineTo(w * 0.35, h); g.fill();
-  g.strokeStyle = c.trackBorder; g.lineWidth = 6; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.35, h); g.moveTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.stroke();
-  g.fillStyle = c.ballPrimary; g.beginPath(); g.arc(w * 0.68, h * 0.8, 42, 0, TAU); g.fill();
-  g.fillStyle = c.panel; g.globalAlpha = 0.85; g.fillRect(40, 40, 620, 550); g.globalAlpha = 1;
-  g.fillStyle = c.menuAccent; g.font = '800 44px system-ui, sans-serif'; g.fillText('Prism Descent', 80, 110);
-  g.fillStyle = c.text; g.font = '600 26px system-ui, sans-serif'; g.fillText(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : ''), 80, 155);
-  g.fillStyle = c.menuAccent; g.font = '900 110px system-ui, sans-serif'; g.fillText(fmtNum(sum.score), 80, 290);
-  g.fillStyle = c.text; g.font = '600 30px system-ui, sans-serif';
-  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { g.fillText(v, 80, 370 + i * 60); g.globalAlpha = 0.65; g.font = '400 22px system-ui, sans-serif'; g.fillText(k, 330, 370 + i * 60); g.globalAlpha = 1; g.font = '600 30px system-ui, sans-serif'; });
-  g.globalAlpha = 0.7; g.font = '400 20px system-ui, sans-serif'; g.fillText(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, 80, 560); g.globalAlpha = 1;
+  const c = Main.colors, w = 1200, h = 630, X = 64, font = (weight, px) => `${weight} ${px}px system-ui, sans-serif`;
+  const panel = Color.norm(c.panel, '#0c0a1a'), ink = Color.ensureContrast(c.text, panel, 7), accent = Color.ensureContrast(c.menuAccent, panel, 4.5);
+  const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d'), pic = Render.moment(run, w, h);
+  if (pic) {
+    g.drawImage(pic, 0, 0);
+    const dark = g.createLinearGradient(0, 0, w * 0.7, 0); for (const [at, a] of [[0, 'f2'], [0.5, 'e0'], [0.74, 'b0'], [1, '00']]) dark.addColorStop(at, panel + a);
+    g.fillStyle = dark; g.fillRect(0, 0, w, h);
+  } else {
+    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.fillStyle = c.trackPrimary; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.lineTo(w * 0.35, h); g.fill();
+    g.strokeStyle = c.trackBorder; g.lineWidth = 6; g.beginPath(); g.moveTo(w * 0.62, h * 0.38); g.lineTo(w * 0.35, h); g.moveTo(w * 0.7, h * 0.38); g.lineTo(w, h); g.stroke();
+    g.fillStyle = c.ballPrimary; g.beginPath(); g.arc(w * 0.68, h * 0.8, 42, 0, TAU); g.fill();
+    g.fillStyle = panel; g.globalAlpha = 0.85; g.fillRect(32, 32, 620, 566); g.globalAlpha = 1;
+  }
+  // a line of text; wider than there is room, it gets smaller
+  const line = (t, x, y, weight, px, color, alpha = 1, max = 560) => { g.font = font(weight, px); const n = g.measureText(t).width; if (n > max) g.font = font(weight, Math.floor(px * max / n)); g.fillStyle = color; g.globalAlpha = alpha; g.fillText(t, x, y); g.globalAlpha = 1; return Math.min(n, max); };
+  line('Prism Descent', X, 104, 800, 44, ink);
+  line(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''), X, 148, 600, 28, ink, 0.85);
+  line(fmtNum(sum.score), X - 4, 300, 900, 150, accent);
+  line(sum.newBest ? 'points · new personal best!' : 'points', X, 372, 600, 28, sum.newBest ? accent : ink, sum.newBest ? 1 : 0.85);
+  [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { line(v, X + i * 190, 462, 700, 36, ink, 1, 174); line(k, X + i * 190, 496, 500, 22, ink, 0.85, 174); });
+  if (/^https?:$/.test(location.protocol)) line(pageUrl().replace(/^https?:\/\/|\/(index\.html)?$/g, ''), X, 562, 600, 24, ink, 0.95);
+  line(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, X, 590, 400, 18, ink, 0.75);
   const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   const done = async (how) => {
     if (how === 'sent') return; // (the text went with it)
