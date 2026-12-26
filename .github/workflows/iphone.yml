@@ -1,0 +1,60 @@
+# The game in Apple's page engine, on GitHub's Mac machines (free for a public repository): Mobile Safari in the iPhone
+# simulator, with real touches, and the layout suite in Playwright's WebKit with the Mac's own typefaces, which are the
+# iPhone's too (Avenir Next stands first in the game's list). A simulator is not a phone: nothing here says how fast a phone is.
+name: iPhone simulator
+on:
+  push:
+    branches: ['wip/iphone**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ['iPhone 17e']
+    env:
+      DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: What is there
+        run: sw_vers; xcodebuild -version; xcrun simctl list devices available | grep -E "iOS|iPhone" | head -40; sudo safaridriver --enable && echo "safaridriver on"
+      - name: Play in the simulator
+        run: node tests/iphone/play.js
+      - name: The layout checks in the simulator's Safari
+        if: always()
+        run: ONLY='^390x844$' node -r ./tests/iphone/shim.js tests/layout.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-${{ matrix.device }}
+          path: tests/out/iphone
+          retention-days: 7
+      - name: Small pictures for the log
+        if: always()
+        run: |
+          cd tests/out/iphone || exit 0
+          for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 720 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
+  webkit-layout:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['^(375x667|667x375|390x844|844x390)$', '^(393x852|852x393|402x874|874x402)$', '^(430x932|932x430|320x568|568x320)$', '^(desktop|tablet)', '^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install webkit
+      - name: Layout suite in WebKit with the Mac's typefaces
+        env:
+          ONLY: ${{ matrix.part }}
+        run: node -r ./tests/iphone/webkit.js tests/layout.js

@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches-ignore: [gh-pages]
+    branches-ignore: [gh-pages, 'wip/iphone**']
   pull_request:
 # jobs in parallel: the browser suite alone outgrew one 45-minute job (v1.15.0's run was cancelled at the limit), and later
 # a 60-minute one, so it runs as several shards
