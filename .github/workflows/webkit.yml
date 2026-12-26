@@ -1,0 +1,36 @@
+# The browser and layout suites in WebKit (the engine of Safari and of every browser on an iPhone), as Playwright builds it for
+# Linux. Not Safari itself, and not a phone.
+name: WebKit
+on:
+  push:
+    branches: ['wip/webkit**']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [heavy1, heavy2, rest1, rest2, rest3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
+      - name: Browser tests (WebKit, ${{ matrix.shard }})
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node -r ./tests/iphone/webkit.js tests/browser.js
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
+      - run: node -r ./tests/iphone/webkit.js tests/layout.js
