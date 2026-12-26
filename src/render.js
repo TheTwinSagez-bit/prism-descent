@@ -32,7 +32,7 @@ const Render = {
   ok: false, renderer: null, scene: null, camera: null, canvas: null, host: null,
   origin: [0, 0, 0], W: 1, H: 1, gfx: null, colors: null, ranges: null, autoScale: 1,
   camPos: new Float64Array(3), camLook: new Float64Array(3), camVel: 0, shake: 0, fovKick: 0, camMode: 'follow', orbitA: 0, photo: { yaw: 0, pitch: 0.3, dist: 7, y: 0, p: 0.3, d: 7, up: 0, lo: 0, f: 1, g: 0, look: [0, 0, 0], left: 1 }, BEHIND: 320, // BEHIND: m of course kept behind the sphere, for photo mode's look back: as far as it can be seen (Custom graphics)
-  camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0,
+  camUp: 2.5, lookH: 0, fadeA: 0, fadeS0: 0, fadeS1: 0, photoThin: 0.92, // photoThin: how much of a roof between the camera and the sphere is left out in photo mode
   px: { value: 1 }, // what is measured in pixels (stars, sparks, dust, the glow's width) is this much larger: more than 1 only in a sharp picture (screenshot)
   stats: { calls: 0, tris: 0, objects: 0 },
   _p: [0, 0, 0], _b: new Float64Array(9),
@@ -1473,7 +1473,7 @@ const Render = {
     for (let i = 0; i < 3; i++) C[i] = (i ? i > 1 ? bz : by : bx) + D[i] * P.d + Q[6 + i] * up;
     const l = view.snap ? 0 : Math.exp(-dt * 9), K = P.look; for (let i = 0; i < 3; i++) { K[i] *= l; L[i] = (i ? i > 1 ? bz : by : bx) + K[i]; }
     // a tunnel turns see-through while its roof or a wall is between the camera and the sphere
-    const hid = Render._photoHid(S, X, H, s, x, h) ? 0.92 : 0; Render.fadeA += (hid - Render.fadeA) * (view.snap ? 1 : 1 - Math.exp(-dt * 8)); Render.fadeS0 = S - 21; Render.fadeS1 = S + 21;
+    const hid = Render._photoHid(S, X, H, s, x, h) ? Render.photoThin : 0; Render.fadeA += (hid - Render.fadeA) * (view.snap ? 1 : 1 - Math.exp(-dt * 8)); Render.fadeS0 = S - 21; Render.fadeS1 = S + 21;
     // what is left of the way there: at rest nothing is drawn (Main.update)
     P.left = (Math.abs(P.yaw - P.y) + Math.abs(P.pitch - P.p) + Math.abs(lo - P.lo)) * P.dist + Math.abs(P.dist * far - P.d) + Math.abs(lift - P.up) + Math.hypot(F - P.f, G - P.g) * P.dist + Math.hypot(...K) + Math.abs(hid - Render.fadeA);
   },
@@ -1656,11 +1656,12 @@ const Render = {
     if (!end.alive) { back = 0.45; if (end.cause === 'fall') { while (k > 0 && !A[at(k) + 4]) k--; back = 0.12; } } // (into the void: when it was last on the track)
     const t1 = A[at(k)] - back; while (k > 0 && A[at(k)] > t1) k--;
     const i = at(k), st = Object.assign({}, end, { t: A[i], s: A[i + 1], x: A[i + 2], h: A[i + 3], grounded: !!A[i + 4], alive: true, cause: null }), hit = end.hitObs, broken = hit && hit.broken;
-    const keep = { pos: Render.camPos.slice(), look: Render.camLook.slice(), up: Render.camUp, lookH: Render.lookH, fadeA: Render.fadeA, camK: Render.camK, mode: Render.camMode, ghost: Render.ghost, photo: Object.assign({}, Render.photo), fov: cam.fov, asp: cam.aspect, view: cam.view && cam.view.enabled ? Object.assign({}, cam.view) : null, px: Render.px.value, pts: R.pts.slice(), rights: R.rights.slice(), n: R.n, acc: R.ptAcc, bar: Render.barEl };
+    const keep = { pos: Render.camPos.slice(), look: Render.camLook.slice(), up: Render.camUp, lookH: Render.lookH, fadeA: Render.fadeA, camK: Render.camK, mode: Render.camMode, ghost: Render.ghost, photo: Object.assign({}, Render.photo), fov: cam.fov, asp: cam.aspect, view: cam.view && cam.view.enabled ? Object.assign({}, cam.view) : null, px: Render.px.value, flash: Render._flash, pts: R.pts.slice(), rights: R.rights.slice(), n: R.n, acc: R.ptAcc, bar: Render.barEl };
     const hide = [Render.P.points, Render.F.mesh, Render.streaks.mesh, ...Render.rings.map((q) => q.mesh)].map((q) => [q, q.visible]); // what flies about now is of the crash
     let rt = null, cv = null;
     try {
       if (hit) hit.broken = false;
+      Render._flash = 0; Render.photoThin = 1; // (no lightning, and a roof in the way is not there at all: its rest would lie over the picture like a net)
       Render.camMode = 'photo'; Render.ghost = null; Render.barEl = null; Render._midFresh = true;
       Render.resetTrail(); const B = new Float64Array(9), p = [0, 0, 0];
       for (let j = Math.max(0, k - 120); j <= k; j++) { const a = at(j); if (j % 2 && j !== k) continue; Track.world(A[a + 1], A[a + 2], A[a + 3] + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
@@ -1680,7 +1681,7 @@ const Render = {
     } catch (e) { Log.err(e, 'moment'); cv = null; }
     if (hit) hit.broken = broken; for (const [q, v] of hide) q.visible = v;
     try { r.setRenderTarget(null); if (rt) rt.dispose(); if (Render._post) Render._sizePost(); } catch (e) { Log.err(e, 'moment'); }
-    Render.camPos.set(keep.pos); Render.camLook.set(keep.look); Render.camUp = keep.up; Render.lookH = keep.lookH; Render.fadeA = keep.fadeA; Render.camK = keep.camK; Render.camMode = keep.mode; Render.ghost = keep.ghost; Render.barEl = keep.bar; Object.assign(Render.photo, keep.photo);
+    Render.camPos.set(keep.pos); Render.camLook.set(keep.look); Render.camUp = keep.up; Render.lookH = keep.lookH; Render.fadeA = keep.fadeA; Render.camK = keep.camK; Render.camMode = keep.mode; Render.ghost = keep.ghost; Render.barEl = keep.bar; Object.assign(Render.photo, keep.photo); Render._flash = keep.flash; Render.photoThin = 0.92;
     R.pts.set(keep.pts); R.rights.set(keep.rights); R.n = keep.n; R.ptAcc = keep.acc; Render.px.value = keep.px; Render._midFresh = true; Render.dirty = true;
     cam.fov = keep.fov; cam.aspect = keep.asp; const v = keep.view; if (v) cam.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); else cam.clearViewOffset(); cam.updateProjectionMatrix();
     return cv;
