@@ -11,9 +11,7 @@ const put = (i) => { const go = () => { if (!document.documentElement) return fa
 // ends in a click (made by script: such a click counts as the player's own nowhere, so no sheet and no sound can be opened by it)
 const FINGERS = ({ type, pts }) => {
   const F = window.__fingers = window.__fingers || new Map(), at = (x, y) => document.elementFromPoint(x, y) || document.documentElement, say = (f, k) => f.el.dispatchEvent(new PointerEvent(k, { pointerId: f.id + 2, pointerType: 'touch', isPrimary: f.first, clientX: f.x, clientY: f.y, button: k === 'pointermove' ? -1 : 0, buttons: k === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true, composed: true }));
-  const plain = (f) => ({ identifier: f.id, target: f.el, clientX: f.x, clientY: f.y, pageX: f.x, pageY: f.y, screenX: f.x, screenY: f.y, radiusX: 1, radiusY: 1, force: 1 });
-  let own = false; try { new Touch(plain({ id: 0, el: document.body, x: 0, y: 0 })); own = true; } catch (e) { /* (no constructor: a plain event with plain lists) */ }
-  const list = (a) => a.map((f) => own ? new Touch(plain(f)) : plain(f)), make = (k, l) => own ? new TouchEvent(k, { ...l, bubbles: true, cancelable: true, composed: true }) : Object.entries(l).reduce((e, [n, v]) => Object.defineProperty(e, n, { value: v }), new Event(k, { bubbles: true, cancelable: true, composed: true }));
+  const list = (a) => a.map((f) => new Touch({ identifier: f.id, target: f.el, clientX: f.x, clientY: f.y, pageX: f.x, pageY: f.y, screenX: f.x, screenY: f.y, radiusX: 1, radiusY: 1, force: 1 })), make = (k, l) => new TouchEvent(k, { ...l, bubbles: true, cancelable: true, composed: true });
   const send = (k, changed) => { if (!changed.length) return true; let go = true; for (const el of new Set(changed.map((f) => f.el))) { const now = [...F.values()]; go = el.dispatchEvent(make(k, { touches: list(now), targetTouches: list(now.filter((f) => f.el === el)), changedTouches: list(changed.filter((f) => f.el === el)) })) && go; } return go; };
   const want = new Map(pts.map((p) => [p.id || 0, p])), fresh = [], moved = [], gone = [];
   if (type === 'touchCancel') { gone.push(...F.values()); F.clear(); for (const f of gone) say(f, 'pointercancel'); send('touchcancel', gone); return; }
@@ -32,7 +30,9 @@ function wrap(P) {
         const p = await np(), on = p.on.bind(p), go = p.goto.bind(p), ev = p.evaluate.bind(p), wf = p.waitForFunction.bind(p);
         p.goto = (url, x) => { const m = /^file:\/\/([^?#]*\.html)(.*)$/.exec(url); if (!m) return go(url, x); const f = decodeURI(m[1]), k = path.join(TMP, touch ? 't' : 'm', path.basename(f)); fs.mkdirSync(path.dirname(k), { recursive: true }); if (!fs.existsSync(k)) fs.writeFileSync(k, swap(fs.readFileSync(f, 'utf8'), touch)); return go('file://' + k + m[2], x); };
         p.on = (k, fn) => on(k, k === 'console' ? (m) => { if (!/Not allowed to load local resource|too many active WebGL contexts|context already lost/.test(m.text())) fn(m); } : fn); // (the manifest beside a page opened from a file; the renderers that tests build one after the other)
-        await p.addInitScript(() => { if (!navigator.vibrate) navigator.vibrate = () => true; }); // (WebKit has no vibration: the tests listen in on it)
+        await p.addInitScript(() => { if (!navigator.vibrate) navigator.vibrate = () => true; // (WebKit has no vibration: the tests listen in on it)
+          // Playwright's WebKit has touch events without constructors: plain ones, for the tests that make their own fingers
+          try { new Touch({ identifier: 0, target: document }); } catch (e) { window.Touch = function (o) { Object.assign(this, { clientX: 0, clientY: 0 }, o); }; window.TouchEvent = class extends Event { constructor(k, l = {}) { super(k, l); for (const n of ['touches', 'targetTouches', 'changedTouches']) Object.defineProperty(this, n, { value: l[n] || [] }); } }; } });
         const turn = (fn) => { const s = String(fn), t = swap(s, touch); return typeof fn === 'function' && t !== s ? new Function('return (' + t + '\n)')() : fn; };
         p.evaluate = (fn, a) => ev(turn(fn), a); p.waitForFunction = (fn, a, x) => wf(turn(fn), a, x); return p;
       };
