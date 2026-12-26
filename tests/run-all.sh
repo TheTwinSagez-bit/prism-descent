@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 node tools/build.js
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  git diff --quiet -- index.html dist/PrismDescent.html sw.js server/supabase/functions/_shared/game.mjs || echo "note: build outputs changed — commit them"
+  git diff --quiet -- index.html race/index.html dist/PrismDescent.html sw.js server/supabase/functions/_shared/game.mjs || echo "note: build outputs changed — commit them"
 fi
 node tests/unit.js
 node tests/reach.js "${REACH_SEEDS:-12}" "${REACH_DIST:-4000}"
@@ -13,6 +13,7 @@ node tests/stress.js "${STRESS_SCALE:-1}"
 node tests/touchsim.js
 node tests/fingers.js
 node tests/replay.js
+node tests/race.js
 node tests/score.js
 node tests/verify.js
 node tests/online.js
@@ -37,4 +38,5 @@ node tests/layout.js
 set +e; FONT='"DejaVu Sans"' node tests/layout.js; wide=$?; set -e
 if [ "$wide" = 2 ]; then echo "note: the layout suite in a wider font was SKIPPED (DejaVu Sans is not installed here)"; elif [ "$wide" != 0 ]; then exit "$wide"; fi
 node tests/deploy.js
+node tests/challenge.js
 echo "all tests passed"

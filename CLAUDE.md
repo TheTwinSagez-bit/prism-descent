@@ -14,7 +14,7 @@ Prism Descent: an original single-page 3D endless downhill game (Three.js r149, 
 - Don't mark anything verified that was not executed; hardware-only checks go under "Needs real hardware" in DEVELOPMENT.md.
 
 ## Layout (load order = `ORDER` in `tools/build.js`)
-util → themes → cosmetics → save → audio → track → biomes → physics → render → modes → progression → input → ui → studio → main. Page template: `src/shell.html`; styles: `src/style.css`. `modes.js` also holds `Ghost` (ghost race) and `CourseCode` (`PC1.` codes); `biomes.js` the seeded biome schedule.
+util → themes → cosmetics → save → audio → track → biomes → physics → render → modes → progression → race → online → ads → input → ui → studio → main. Page template: `src/shell.html`; styles: `src/style.css`. `modes.js` also holds `Ghost` (ghost race) and `CourseCode` (`PC1.` codes); `biomes.js` the seeded biome schedule. `race.js` is Challenge a friend: its tables, steps, odds and lists are the format of links that have been sent, so any change to them needs a new `Race.V`, and `race/index.html` (written by `tools/build.js`) must never go away.
 
 ## Tests
 `bash tests/run-all.sh` — see TESTING.md. To compare two builds' speed, use `node tests/abbench.js <url A> <url B>`. It is slot-balanced: a naive two-page A/B carries about 4 ms of page-slot bias.

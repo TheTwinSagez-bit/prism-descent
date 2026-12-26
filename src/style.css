@@ -522,7 +522,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.nav .btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
+.btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
 /* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
@@ -668,3 +668,29 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .family-link { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; color: var(--text); font-weight: 700; text-underline-offset: 3px; }
 .site-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: calc(14px * var(--fs)); text-underline-offset: 4px; }
 .site-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* a friend's challenge (race.js): the first screen after a tap on the link, and the results of the race */
+.race-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.race-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 800; margin-bottom: 14px; }
+.race-brand > :not(.spacer) { flex: none; }
+.race-logo svg { display: block; width: 26px; height: 26px; }
+.race-panel h2, .race-over h2 { margin: 0; text-wrap: balance; font-size: min(calc(28px * var(--fs)), 8.4vw, 9vh); }
+.race-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; margin: 8px 0; }
+.race-score b { font-size: min(calc(64px * var(--fs)), 17vw); line-height: 1.05; font-weight: 900; color: var(--accent); white-space: nowrap; }
+.race-score span { opacity: .8; }
+.race-what p { margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.race-what .race-mine { font-weight: 700; margin-bottom: 4px; }
+.race-help { list-style: none; margin: 0 0 14px; padding: 12px 14px; display: grid; gap: 8px; border-radius: 10px; background: var(--tile, #0003); }
+.race-help li { display: flex; align-items: center; gap: 10px; } .race-help li > span { flex: none; }
+.race-help svg { display: block; color: var(--accent); }
+.race-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.race-nav .btn { flex: 1 1 auto; justify-content: center; text-align: center; padding-left: 18px; }
+.race-nav .btn.big { flex: 1 1 100%; min-height: 58px; font-size: calc(22px * var(--fs)); }
+.race-over .res-scores { margin-bottom: 8px; }
+.res-rival { max-width: 48%; }
+.res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
+#res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
+@media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
+@media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: 8px; } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
+@media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }

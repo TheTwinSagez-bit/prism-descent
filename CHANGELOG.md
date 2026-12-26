@@ -2,6 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
+## [2.4.0] — UNRELEASED — Challenge a friend
+
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Added: Challenge a friend
+- **Challenge a friend**, with the results of Classic, Hardcore, Time Trial, Rooftop, No-Jump and Precision runs, ranked and unranked. It makes a link and opens the phone's share sheet; on a computer the link is copied. A friend who opens it races the ghost of that run on the same course, in the browser, without an account or a download.
+- **The first screen of a friend** asks one question ("Can you beat Admin?", with the score) and has one big button, Race. Somebody who has never played finds on it how to steer and to jump, instead of the introduction.
+- **In the race** the display says what there is to beat and where the other one is ("Beat 4,509", "16 m behind Admin"). The ghost has a colour of its own and, near the player, its name. The score passed and the end of the ghost's run are called out. The own best ghost stays away.
+- **The results** say who has won, with both scores. **Send yours back** sends the best own try with its ghost, as a challenge in return. Race again starts the same race.
+- The last challenge stands in the main menu under Play until it is beaten, for a week at most.
+- The whole run is in the link: the course, the score and the path of the ghost, in 940 characters at most. No server is behind it. Nothing from a link is counted, recorded or sent to a leaderboard, whatever score it claims.
+- The name in it is the one of your account for the leaderboards. Signed out, or with a name the game has given, it says "your friend".
+- The link shows its own preview in messages ("Race my ghost"). It leads to a page of 1 KB (`race/`), which goes on to the game.
+- The offline version for children has none of this.
+
 ## [2.3.1] — UNRELEASED — Every screen gone through again
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Two independent audits of 2.3.0, one of every screen and one of playing, found 44 things (no P0 or P1, three P2); two more reviewers tried to refute them and confirmed them all. What came of it is below; finding by finding it is in KNOWN_ISSUES.md.

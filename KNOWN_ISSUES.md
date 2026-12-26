@@ -16,6 +16,16 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - New accounts are limited to 10 an hour per caller address (an IPv6 caller by its /64), 30 attempts an hour per caller, and 200 an hour for the whole game (1.17.2). A large class behind one address may still have to wait. Someone with many addresses could fill the game-wide limit for an hour at a time; CAPTCHA (Cloudflare Turnstile, free) on account creation would let the limits be raised. Protecting account creation that way would need an owner account with the CAPTCHA provider and a small change to `create-account`; it is not set up.
 - Names that could pass for the game's staff or developer are reserved from 1.17.2. One account created before then already shows such a name; it is a real player's and is left as it is.
 
+## Challenge a friend (2.4.0, by design)
+
+- **A forged link can show any score.** The game and its format are public, and there is no server behind a challenge. Nothing from a link is booked, recorded or sent to a leaderboard; it is only shown to the one who opens it.
+- **The ghost of a long run ends early.** A link holds 940 characters. From about two and a half to three and a half minutes of a run on, its ghost ends before the run did ("The ghost ends here"); the score to beat is always the whole one. `Race.MAX` can be raised without a new format.
+- **After a change of the course generator, or of a mode's rules,** links sent before keep their course and score, but the ghost stays away, and the first screen says so.
+- **On an iPhone** a link opens in Safari, not in the game on the Home Screen. The two have separate records and sign-ins, so a challenge sent from there may go without a name.
+- **No Daily, Weekly, Custom, Practice or Zen challenges:** the first two are the same course for everybody and have boards of their own, the others have rules a link does not hold, or no score to compare.
+- **`race/` must stay online:** every link that has been sent leads to it, also after a rollback.
+- **A visitor whose connection takes more than 3.5 s** gets the copy that the browser has kept. If that is older than 2.4.0, it shows the course ("Shared seed") without the challenge once.
+
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
 - Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.

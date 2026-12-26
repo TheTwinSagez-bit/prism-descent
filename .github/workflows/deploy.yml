@@ -24,7 +24,7 @@ jobs:
       - name: Verify build is current
         run: |
           node tools/build.js
-          git diff --exit-code -- index.html dist/PrismDescent.html sw.js
+          git diff --exit-code -- index.html race/index.html dist/PrismDescent.html sw.js
       - name: Assemble site
         run: node tools/site.js _site
       - uses: actions/configure-pages@v5

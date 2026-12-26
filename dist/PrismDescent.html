@@ -535,7 +535,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.nav .btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
+.btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
 .online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
 /* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
@@ -681,6 +681,32 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .family-link { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; color: var(--text); font-weight: 700; text-underline-offset: 3px; }
 .site-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: calc(14px * var(--fs)); text-underline-offset: 4px; }
 .site-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* a friend's challenge (race.js): the first screen after a tap on the link, and the results of the race */
+.race-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.race-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-weight: 800; margin-bottom: 14px; }
+.race-brand > :not(.spacer) { flex: none; }
+.race-logo svg { display: block; width: 26px; height: 26px; }
+.race-panel h2, .race-over h2 { margin: 0; text-wrap: balance; font-size: min(calc(28px * var(--fs)), 8.4vw, 9vh); }
+.race-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; margin: 8px 0; }
+.race-score b { font-size: min(calc(64px * var(--fs)), 17vw); line-height: 1.05; font-weight: 900; color: var(--accent); white-space: nowrap; }
+.race-score span { opacity: .8; }
+.race-what p { margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.race-what .race-mine { font-weight: 700; margin-bottom: 4px; }
+.race-help { list-style: none; margin: 0 0 14px; padding: 12px 14px; display: grid; gap: 8px; border-radius: 10px; background: var(--tile, #0003); }
+.race-help li { display: flex; align-items: center; gap: 10px; } .race-help li > span { flex: none; }
+.race-help svg { display: block; color: var(--accent); }
+.race-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.race-nav .btn { flex: 1 1 auto; justify-content: center; text-align: center; padding-left: 18px; }
+.race-nav .btn.big { flex: 1 1 100%; min-height: 58px; font-size: calc(22px * var(--fs)); }
+.race-over .res-scores { margin-bottom: 8px; }
+.res-rival { max-width: 48%; }
+.res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
+#res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
+@media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
+@media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: 8px; } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
+@media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
 </style>
 <script>
 window.PD_STANDALONE = true;
@@ -746,7 +772,7 @@ THE SOFTWARE.
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.3.1';
+const VERSION = '2.4.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1774,7 +1800,7 @@ const Music = {
   _snare(t) { const ctx = Sound.ctx, s = ctx.createBufferSource(); s.buffer = Sound.noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); s.connect(f); f.connect(g); g.connect(Sound.bus.music); s.start(t, Math.random()); s.stop(t + 0.2); },
 };
 
-;PD_LOAD(51,"audio.js");</script>
+;PD_LOAD(49,"audio.js");</script>
 <script>/* track.js */
 // track.js — endless, seeded, procedural track. Pure logic (no THREE), so tests can run it in Node.
 //
@@ -2934,7 +2960,7 @@ const GEN = {
 
 };
 
-;PD_LOAD(55,"track.js");</script>
+;PD_LOAD(53,"track.js");</script>
 <script>/* biomes.js */
 // biomes.js — scenery biomes along a run (pure logic; Render reads Biomes.at(s)).
 // Biomes: long runs travel through different places. A biome changes the *shape and motion* of the scenery
@@ -3010,7 +3036,7 @@ const Biomes = {
   name(i) { return BIOMES[i] ? BIOMES[i].name : ''; },
 };
 
-;PD_LOAD(59,"biomes.js");</script>
+;PD_LOAD(57,"biomes.js");</script>
 <script>/* physics.js */
 // physics.js — fixed-timestep sphere simulation in track space (pure logic, Node-testable).
 'use strict';
@@ -3395,7 +3421,7 @@ const Bot = {
   },
 };
 
-;PD_LOAD(63,"physics.js");</script>
+;PD_LOAD(61,"physics.js");</script>
 <script>/* render.js */
 // render.js — Three.js presentation: track, obstacles, sphere, trail, particles, sky, skyline, post.
 // Everything is instanced / pooled; per-frame work writes into preallocated buffers.
@@ -3944,15 +3970,43 @@ const Render = {
     Render.scene.add(group);
     Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
-  _updGhost() {
-    const G = Render.G, g = Render.ghost;
+  // the name over a friend's ghost (race.js): white letters with a dark edge, readable on every theme, the same size at any distance
+  _ghostTag(name) {
+    const G = Render.G; if ((G.name || '') === name) return; G.name = name;
+    if (G.tag) { Render.scene.remove(G.tag); G.tag.material.map.dispose(); G.tag.material.dispose(); G.tag = null; }
+    if (!name) return;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '700 48px ' + getComputedStyle(document.body).fontFamily;
+    g.font = font; cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(name, cv.width / 2, 38); g.fillStyle = '#fff'; g.fillText(name, cv.width / 2, 38);
+    const map = new THREE.CanvasTexture(cv); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = 6; G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
+    Render.scene.add(G.tag);
+  },
+  _updGhost(st) {
+    const G = Render.G, g = Render.ghost, friend = !!Render.ghostName;
+    Render._ghostTag(Render.ghostName || ''); if (G.tag) G.tag.visible = false;
     if (!g || !Track.rowAt(g[0]) || !Track.rowAt(g[0] + 1)) { G.group.visible = false; return; }
     const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
     G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
     const c = Render.colors;
-    if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
+    // (the own ghost has the colour of the sphere's glow. A friend's has the colour in which the HUD names the score to beat; where a
+    // theme gives the sphere itself that colour, the colour of the score)
+    const col = c && (!friend ? c.ballGlow : c.hudAccent.toLowerCase() !== c.ballPrimary.toLowerCase() ? c.hudAccent : c.score);
+    if (col && G._c !== col) { G._c = col; G.mesh.material.color.set(col); G.ring.material.color.set(col); }
+    // a friend's ghost is what the race is about: more solid than the own one. It fades where it is behind the sphere: there it
+    // rolls between the camera and the player
+    const ds = g[0] - st.s, k = friend ? clamp((ds + 4) / 3, 0, 1) : 1;
+    G.mesh.material.opacity = (friend ? 0.5 : 0.32) * k; G.ring.material.opacity = (friend ? 0.9 : 0.55) * k;
+    if (!G.tag) return;
+    // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
+    // far away the friend is). And not while the two spheres are one: it would name the player's own
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp(near - 1.2, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    if (a <= 0) return;
+    const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
+    G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);
+    G.tag.position.set(p[0] - O[0] + b[6] * up, p[1] - O[1] + b[7] * up, p[2] - O[2] + b[8] * up);
   },
   _buildSphere() {
     const U = Render.SU = {
@@ -4746,7 +4800,7 @@ const Render = {
     S.glow.position.copy(S.group.position);
     Render.U.ballP.value.copy(S.group.position);
     Render.U.lightAmt.value = S.group.visible && Render.U.depthQ.value ? 0.55 + 0.45 * Render.SU.glowAmt.value : 0;
-    Render._updGhost();
+    Render._updGhost(st);
     const gs = PHYS.R * (3.2 + Render.SU.glowAmt.value * 2.2) * (1 + 0.04 * Math.sin(time * 8));
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below
@@ -5088,7 +5142,7 @@ const Render = {
   },
 };
 
-;PD_LOAD(67,"render.js");</script>
+;PD_LOAD(65,"render.js");</script>
 <script>/* modes.js */
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
@@ -5493,7 +5547,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;PD_LOAD(71,"modes.js");</script>
+;PD_LOAD(69,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
 'use strict';
@@ -5783,7 +5837,315 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
   };
 }
 
-;PD_LOAD(75,"progression.js");</script>
+;PD_LOAD(73,"progression.js");</script>
+<script>/* race.js */
+// Challenge a friend (2.4.0): a finished run as a link. A friend who opens it races the same course beside that run's ghost.
+//
+// THE LINK. The course stays in the query (?seed=…&mode=…), as in every
+// seed link; the text made here goes behind the #, which a browser never sends to a server. It holds the score to beat, the
+// facts of the run, the sender's name and the path of the ghost, in letters and digits only: nothing that a messenger has to
+// escape, takes for formatting or leaves out of the link.
+//
+//   #race= V  LL CCCC facts  LL CCCC path      V: version of the format, LL: length, CCCC: check value of V and what follows
+//
+// The facts come first and are checked on their own: a link that lost its end on the way still brings the course and the score to
+// beat, only without the ghost. What a messenger or a second pasted link adds behind it is ignored. The check values find what was
+// cut off or changed on the way. They do not protect from a forged score: this file is public, and anybody can write a link with
+// any score. So nothing from a link is ever booked, and decode() only returns numbers the game can take.
+// V and the first LL CCCC stay as they are in every version. Every number that both sides use (the tables, the steps, the odds) is
+// part of the format: links that have been sent are read with them. Changing one needs a new V.
+const Race = {
+  V: 1, MAX: 940, // characters of a whole link at most: with a line of text beside it a message stays below 1,000
+  FINE: 2, // the fineness (STEPS) a path begins with: a quarter shorter than with the finest, and off by 0.4 m along the track at most
+  ABC: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+  SEED: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-', // what cleanSeed leaves
+  NAME: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.-', // the letters an account's name can have
+  // a link carries the places in these lists: only ever add at the end (up to 16 modes and 8 of the others). What a list does not have is
+  // from a newer version of the game
+  MODES: ['classic', 'hardcore', 'timetrial', 'rooftop', 'nojump', 'precision'], TIMES: [30, 60, 90, 180],
+  // how fine the path is, from the finest on: its steps in metres along the track, across it and up; and how far off the encoder
+  // lets it be along and across (up: half a step). A run too long for the coarsest keeps the first part of its ghost
+  STEPS: [[0.04, 0.1, 0.1], [0.06, 0.12, 0.14], [0.06, 0.15, 0.2], [0.12, 0.2, 0.28], [0.12, 0.28, 0.4]],
+  OFF: [[0.15, 0.05], [0.25, 0.07], [0.4, 0.1], [0.7, 0.14], [1, 0.2]],
+
+  // a run that is over, and what goes with it ({ name, day, max }) -> the text behind "#race="
+  encode(run, more = {}) {
+    const R = run.ghostRec, pts = R ? R.pts : [], n = Math.floor(pts.length / 3) - (R && R.ended ? 1 : 0), io = Race.coder(), c = Race.facts(io, {
+      mode: run.mode, seed: String(run.seed), tt: run.timeLimit || 0, gen: Ghost.gen(), ph: Ghost.paramHash(run.P), score: Math.min(9999999, Scoring.score(run)), dist: Math.floor(run.dist), steps: Math.min(432e4, Math.round(run.time * 120)),
+      revives: run.revives || 0, ranked: !run.unranked, day: more.day == null ? Math.floor(Date.now() / 864e5) : more.day, name: Race.name(more.name) });
+    const head = Race.ABC[Race.V] + Race.part(io.end()), max = Math.min(more.max || 840, 3800) - head.length, make = (len, fine) => { const p = Race.coder(); p.uni(6001, len); p.uni(8, fine); Race.path(p, len, fine, c, pts, R.ended && len === n); return Race.part(p.end()); };
+    if (n < 2) return head + Race.part('');
+    // the path as fine as it fits. The time says where to begin (few runs need less than so many characters a second), so a long run
+    // is not written five times over
+    const last = Race.STEPS.length - 1, room = [6, 5, 4.5, 4, 3.6].map((r) => max / r * 10);
+    let len = Math.min(n, Math.floor(room[last])), fine = Math.max(Race.FINE, room.findIndex((x) => x >= len)), t;
+    while ((t = make(len, fine)).length > max && len > 50) if (fine < last) fine++; else len = Math.floor(len * Math.min(0.98, (max - 10) / t.length));
+    return head + t;
+  },
+  // the text behind "#race=" -> { ok: true, mode, seed, tt, gen, ph, score, dist, steps, time, revives, ranked, day, name, ghost, lost }
+  // (ghost as Ghost.at takes it, or null; lost: there was one, but it did not arrive), or { ok: false, why: 'broken' } (not even the
+  // facts are whole), or { ok: false, why: 'newer' } (this page is older than the sender's)
+  decode(text) {
+    try {
+      text = String(text == null ? '' : text).slice(0, 4000);
+      const v = Race.ABC.indexOf(text[0] || ' '), head = Race.whole(text, 1); if (v < 1 || !head) return { ok: false, why: 'broken' };
+      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
+      c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
+      const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
+      if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
+      return Object.assign({ ok: true }, c);
+    } catch (e) { return { ok: false, why: 'broken' }; }
+  },
+  part(body) { return Race.ABC[Math.floor(body.length / 62)] + Race.ABC[body.length % 62] + Race.check(Race.ABC[Race.V] + body) + body; },
+  whole(text, i) { // the part that begins at place i, or null when it was cut off or changed
+    const n = Race.ABC.indexOf(text[i] || ' ') * 62 + Race.ABC.indexOf(text[i + 1] || ' '), body = text.slice(i + 6, i + 6 + Math.max(0, n));
+    return n >= 0 && body.length === n && Race.check(text[0] + body) === text.slice(i + 2, i + 6) ? body : null;
+  },
+  check(s) { let h = hashStr(s), t = ''; for (let i = 0; i < 4; i++) { t += Race.ABC[h % 62]; h = Math.floor(h / 62); } return t; },
+  age: (gen) => gen.split('.').reduce((n, x, i) => n + x / 1000 ** i, 0), // '1.9' < '1.10' < '2.0'
+
+  // ---- the link
+  // the runs that can be sent: a course that a link can bring, a second of positions at least, no developer tools
+  can(run) { return !!run && UI.seedLinkable(run.mode) && !run.debugUsed && !!run.ghostRec && run.ghostRec.pts.length >= 33; },
+  // the address up to the text. race/ is a small page of its own (tools/build.js): it has the preview for the message and goes on to
+  // the game. The one-file copy has none beside it, so its links lead to the public one
+  at(c) {
+    const home = window.PD_STANDALONE || !/^https?:$/.test(location.protocol) ? 'https://thetwinsagez-bit.github.io/prism-descent/race/' : new URL('race/', pageUrl()).href;
+    return `${home}?seed=${encodeURIComponent(c.seed)}&mode=${c.mode}${c.tt ? '&tt=' + c.tt : ''}#race=`;
+  },
+  pack(run) { return Race.encode(run, { name: Race.me(), max: Math.max(400, Race.MAX - Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit }).length) }); },
+  // the name that goes with it: the account's own one, never a default one ("player-0a1b2c3d")
+  me() { const n = Online.enabled() && Online.signedIn() ? Race.name(Online.st.name) : ''; return Online.enabled() && Online.defaultForm(n) ? '' : n; },
+  // the challenge in an address (with its text), or null when there is none. A messenger may write # as %23, break a long link with
+  // spaces or add to it, and a link pasted twice stands twice in one address: the first one that is whole counts, else the best
+  find(address) {
+    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%8B)|\s/gi, ''); let best = null;
+    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign(Race.decode(m[1]), { text: m[1] }); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
+    return best;
+  },
+  // may its ghost run here? Only on the course it was made on: the same generator and the same rules, as Ghost.begin asks of a stored one
+  fits(c) { return c.gen === Ghost.gen() && c.ph === Ghost.paramHash(Object.assign({}, TRACK_DEFAULTS, MODES[c.mode].params(Save.data.settings, null))); },
+
+  // ---- the challenge that is open, and the last one, which the menu keeps
+  KEY: SAVE_KEY + '-race', KEEP: 7 * 864e5,
+  on: null, // the open one: what decode() returns, and with it text, mine (the own best run on it, as a challenge too) and why there is no ghost (miss)
+  text: '', // what this page was opened with
+  // when the page starts, before anything else reads the address (Online.takeRedirect): the challenge in it, or null. It stays there as
+  // long as it is open, so a reload, a tab the phone has thrown away and "Open in Safari" in a messenger's own browser all find it
+  // again. Only what does not belong to it is taken out (a sign-in behind it, for one). Of a broken one the query stays: its course
+  // can still be raced, like that of any seed link
+  take() {
+    const c = Race.find(location.href); Race.text = c ? c.text : '';
+    window.addEventListener('hashchange', Race.other);
+    if (c) Race.put(c);
+    return c;
+  },
+  put(c) { // the address with this challenge in it, or (null) with none
+    try {
+      const u = new URL(location.href), q = u.searchParams; if (!c || c.ok) for (const k of ['seed', 'mode', 'tt', 'race']) q.delete(k);
+      if (c && c.ok) { q.set('seed', c.seed); q.set('mode', c.mode); if (c.tt) q.set('tt', c.tt); }
+      u.hash = c && c.why !== 'broken' ? 'race=' + c.text : ''; history.replaceState(history.state, '', u.pathname + u.search + u.hash); // (the state stays: a page reloaded in a run finds its mark there, Main.boot)
+    } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
+  },
+  // another challenge on the same course differs only behind the #: the browser stays on this page then, and only says so
+  other() { const n = Race.find(location.href), is = !!n && n.text !== Race.text; if (is) location.reload(); return is; },
+  // the menu is open: the plain address again (also on the entry the browser went back to when a run was left)
+  tidy() { if (UI.current === 'menu' && /[#&]race=/.test(location.hash)) Race.put(null); },
+  // from the link (`first`: the first screen of this page, and kept from now on) or from the menu
+  open(c, first) {
+    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); if (!c.name || c.name !== Race.me()) Race.keep(c); } // (not one's own link, opened to look at it)
+    c.miss = c.ghost && !Race.fits(c) ? 'gen' : c.ghost ? '' : 'cut'; if (c.miss) c.ghost = null;
+    Race.on = c; UI.show('race', { first });
+  },
+  keep(c) { Store.set(Race.KEY, { text: c.text, at: c.at, mine: c.mine ? c.mine.text : '' }); },
+  last() { // the last challenge that was opened from a link: for a week
+    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
+    const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
+  },
+  wipe() { Store.del(Race.KEY); },
+
+  // ---- racing
+  go() {
+    const S = Save.data.settings; if (!S.tutorialDone) { S.tutorialDone = true; Save.touch(); } // (its three lines stood on the screen; How to play stays in the menu)
+    Main.startRun(Race.on.mode, { race: Race.on });
+  },
+  // each once in a run: the ghost's run is over; the score to beat is passed (UI.updateHud, every frame)
+  watch(run, score) {
+    const c = run.race, g = run.ghost; if (Main.state !== 'playing' || !run.st.alive) return;
+    if (g && !run.raceOut) { const end = g.cut ? (g.n - 1) * Ghost.RATE : g.endT; if (end != null && run.st.t >= end) { run.raceOut = true; UI.pop(g.cut ? 'The ghost ends here' : `${Race.Who(c)} crashed!`); } }
+    if (!run.racePast && score > c.score) { run.racePast = true; UI.pop(Race.goal(c, score), true); Sound.play('record'); }
+  },
+  // a run that is over, or waits on the revive offer of a page the phone may throw away: the best one is kept, ready to be sent
+  done(run) {
+    const c = run.race, score = c ? Scoring.score(run) : 0; if (!(score > 0) || (c.mine && c.mine.score >= score) || !Race.can(run)) return;
+    try { const text = Race.pack(run), m = Race.decode(text), k = Store.get(Race.KEY); if (!m.ok) return; c.mine = Object.assign(m, { text }); if (k && k.text === c.text) Race.keep(c); } catch (e) { Log.err(e, 'race'); }
+  },
+
+  // ---- words
+  who: (c) => c.name || 'your friend', Who: (c) => c.name || 'Your friend',
+  mode: (c) => MODES[c.mode].name + (c.tt ? ` ${c.tt}s` : ''),
+  goal: (c, score) => (score > c.score ? `${fmtNum(c.score)} beaten!` : `Beat ${fmtNum(c.score)}`),
+  gap: (c, d) => [d === 0 ? 'Level with' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'}`, Race.who(c)],
+  short(c, score) { const d = score - c.score; return d ? `${fmtNum(Math.abs(d))} ${d > 0 ? 'ahead of' : 'short of'} ${Race.who(c)}` : `Level with ${Race.who(c)}`; },
+  // the message: what it is about, and the link on a line of its own at the end
+  invite: (run) => `I scored ${fmtNum(Scoring.score(run))} in Prism Descent. Can you beat it?\n${Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit })}${Race.pack(run)}`,
+  reply(c) {
+    const a = fmtNum(c.mine.score), b = fmtNum(c.score);
+    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${c.mine.text}`;
+  },
+  // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
+  // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
+  async send(b, text) {
+    if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
+    UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
+  },
+  sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Send yours back') : null),
+
+  // ---- the facts. The same lines write (io has no text: every call returns what it was given) and read (it returns what the text says)
+  facts(io, c) {
+    c.mode = Race.MODES[io.uni(16, Race.MODES.indexOf(c.mode))]; c.seed = io.str(Race.SEED, 24, c.seed); c.tt = c.mode === 'timetrial' ? Race.TIMES[io.uni(8, Race.TIMES.indexOf(c.tt))] : 0;
+    c.gen = io.str('0123456789.', 7, c.gen); const h = parseInt(c.ph, 36); c.ph = (io.uni(65536, Math.floor(h / 65536)) * 65536 + io.uni(65536, h % 65536)).toString(36);
+    c.score = io.big(c.score); c.dist = io.big(c.dist); c.steps = io.big(c.steps); c.revives = io.uni(4, c.revives); c.ranked = !!io.uni(2, c.ranked ? 1 : 0); c.day = io.uni(65536, c.day);
+    c.name = Race.name(io.str(Race.NAME, 20, c.name));
+    return c;
+  },
+  // a name as an account can have it: at most 20 of these 66 letters, one of them a letter or digit. No other can be written in a
+  // link: no control, direction or invisible characters, no accents, no emoji, no HTML
+  name(s) { s = String(s || '').replace(/[^\w .-]/g, '').replace(/ +/g, ' ').trim().slice(0, 20).trim(); return /[A-Za-z0-9]/.test(s) ? s : ''; },
+  // a path the game can take: none that jumps, leads away for good or runs for hours, whoever wrote the text. (Real runs: up to 11.4 m
+  // in a sample, 60 m beside the course after a fall off its side with the key held, 16 m below it and 10 m above)
+  sane(c, g) {
+    const all = Math.floor(c.steps / 12) + 1, n = g.n - (g.endT == null ? 0 : 1); if (n > all || (g.endT != null && n < all - 1)) return false; // (a crash on the very step of a sample takes its place)
+    g.cut = g.endT == null && n < all; // the path ends before the run did
+    for (let i = 0, back = 0; i < g.n; i++) {
+      const s = g.pts[i * 3], d = i ? s - g.pts[i * 3 - 3] : 0, x = g.pts[i * 3 + 1], h = g.pts[i * 3 + 2];
+      if (!(s >= 0 && d < 13 && x > -100 && x < 100 && h > -30 && h < 40) || (d < -0.5 && ++back > 3)) return false;
+    }
+    return true;
+  },
+
+  // ---- the path: `len` samples 0.1 s apart as Ghost takes them (distance s, place across x, height h), then the crash
+  path(io, len, fine, c, pts, crash) {
+    const col = (j) => { if (io.read) return null; const a = new Float64Array(len); for (let i = 0; i < len; i++) a[i] = pts[i * 3 + j]; return a; }, S = col(0), back = [0], Q = Race.STEPS[fine], OFF = Race.OFF[fine];
+    if (S) for (let i = 1; i < len && back.length < 4; i++) if (S[i] < S[i - 1]) back.push(i); // a revive has set the sphere back: s and x start anew there
+    for (let i = 1, n = io.uni(4, back.length - 1); i <= n; i++) back[i] = io.uni(6001, back[i]);
+    const s = Race.curve(io, 's', len, Q[0], back, S, OFF[0], 0), x = Race.curve(io, 'x', len, Q[1], back, col(1), OFF[1], fine ? 0.1 : 0), h = Race.height(io, len, Q[2], col(2)), out = new Float32Array(len * 3 + 3), e = len * 3;
+    for (let i = 0; i < len; i++) { out[i * 3] = s[i]; out[i * 3 + 1] = x[i]; out[i * 3 + 2] = h[i]; }
+    if (!io.uni(2, crash ? 1 : 0)) return { pts: out.subarray(0, e), n: len, endT: null };
+    for (let j = 0; j < 3; j++) out[e + j] = out[e + j - 3] + 0.05 * io.int('c' + j, io.read ? 0 : Math.round((pts[e + j] - out[e + j - 3]) * 20), 0.5, [0.8, 0.8, 0.7, 0.7, 0.7, 0.6, 0.4, 0.1]);
+    return { pts: out, n: len + 1, endT: c.steps / 120 };
+  },
+  // s and x, sample by sample: a guess from the last two movements (v, and w before it), and the correction it needs, mostly none, in
+  // steps of q. at: the situation, as each has its own odds; P: the odds that a correction is needed; M: that it is larger than 1, 3, 7 …
+  CURVE: {
+    // along the track the speed is nearly even, and a change of it (a boost, a landing) dies away. at: how long since the last correction
+    s: { guess: (v, w) => v + 0.7 * (v - w), at: (v, w, z) => (z < 2 ? z : z < 4 ? 2 : z < 8 ? 3 : z < 16 ? 4 : 5), P: [0.01, 0.05, 0.07, 0.17, 0.16, 0.01], M: [0.15, 0.5, 0.45, 0.01] },
+    // across it follows a finger: still, coming to rest, or on its way. at: how much it moves
+    x: { guess: (v, w, q) => (Math.abs(v) < q && Math.abs(w) < q ? 0 : v * w >= 0 && Math.abs(v) < Math.abs(w) ? 0.6 * v - 0.1 * w : 1.2 * v - 0.7 * w), at: (v, w) => { const a = Math.abs(v) + Math.abs(v - w); return (a > 0.05) + (a > 0.15) + (a > 0.3) + (a > 0.6) + (a > 1.1); }, P: [0.12, 0.45, 0.72, 0.75, 0.82, 0.88], M: [0.6, 0.35, 0.08, 0.04] },
+  },
+  curve(io, kind, len, q, back, T, off, free) {
+    const G = Race.CURVE[kind], along = kind === 's', o = new Float64Array(len); let r = 0, v = 0, w = 0, z = 0, K = null;
+    for (let i = 0; i < len; i++) {
+      if (back.includes(i)) { // the start of the run (always the same place), or the place after a revive; and the speed there
+        r = along ? (i ? io.big(T && Math.round(T[i] * 20)) / 20 : 4) : i ? (io.uni(601, T && clamp(Math.round(T[i] * 20) + 300, 0, 600)) - 300) / 20 : 0;
+        v = w = along ? io.uni(256, T && clamp(Math.round((T[Math.min(i + 1, len - 1)] - T[i]) * 20), 0, 255)) / 20 : 0; z = 0;
+        if (T) K = Race.fit(G, T, q, i, back.find((b) => b > i) || len, r, v, off, free);
+      } else { const d = G.guess(v, w, q), at = G.at(v, w, z), k = io.int(kind + at, K && K[i], G.P[at], G.M); w = v; v = d + k * q; r += v; z = k ? 0 : z + 1; }
+      o[i] = r;
+    }
+    return o;
+  },
+  // the height, piece by piece: 0 on the ground, 1 level (a roof), 2 a straight slope, 3 a flight, 4 a flight with a fast fall
+  BEND: [0, 0, 0, 0.3762, 0.978], // gravity across the course's slope, in metres per sample and sample
+  // the odds of: what comes after what; how long; how far up or down (a slope of one sample, a longer one, flights of 3, 5 and more samples)
+  PT: [[0.01, 0.01, 0.73, 0.96], [0.03, 0.01, 0.88, 0.98], [0.2, 0.09, 0.7, 0.98], [0.32, 0.02, 0.98, 0.7], [0.27, 0.02, 0.98, 0.7], [0.99, 0.3, 0.7, 0.97]],
+  PN: [[0.93, 0.86, 0.91, 0.7, 0.52, 0.2, 0.06], [0.99, 0.85, 0.83, 0.02], [0.13, 0.05], [0.99, 0.55, 0.04, 0.01], [0.99, 0.05]],
+  PD: [[0.88, 0.73, 0.44, 0.05], [0.97, 0.99, 0.76, 0.63, 0.04], [0.95, 0.94, 0.67, 0.26, 0.06], [0.89, 0.8, 0.62, 0.52, 0.24, 0.03], [0.94, 0.86, 0.73, 0.64, 0.3, 0.03]],
+  height(io, len, q, T) {
+    const o = new Float64Array(len), list = T && Race.pieces(T, q); let a = 0, was = 5;
+    for (let i = 0, j = 0; i < len - 1; j++) {
+      const g = list ? list[j] : [0, 1, 0]; let t = 0; while (t < 4 && !io.bit('t' + was + t, g[0] === t, Race.PT[was][t])) t++;
+      const n = Math.min(len - 1 - i, io.num('n' + t, g[1] - 1, Race.PN[t]) + 1), D = t === 2 ? +(n > 1) : n < 4 ? 2 : n < 6 ? 3 : 4; if (!t) a = 0;
+      const b = t < 2 ? a : a + io.int('d' + D, g[2], 0.96, Race.PD[D]);
+      for (let m = 1; m <= n; m++) o[i + m] = (a + (b - a) * m / n) * q + Race.BEND[t] / 2 * m * (n - m);
+      i += n; a = b; was = t;
+    }
+    return o;
+  },
+
+  // ---- an adaptive range coder: each yes or no is written with the odds it has had so far in the same situation (k), so what
+  // happens often costs a fraction of a bit. Whole numbers below 2^53, and odds made with + - * / only: every browser gets the same
+  coder(text) {
+    const R5 = 916132832, R6 = 56800235584, read = text != null, out = [], seen = {}; // 62^5, 62^6
+    let low = 0, range = R6, at = 0; // (reading: low is how far the text lies above the lower end)
+    const next = () => (at < text.length ? Math.max(0, Race.ABC.indexOf(text[at++])) : 0);
+    const put = () => { if (low >= R6) { low -= R6; let i = out.length - 1; while (out[i] === 61) out[i--] = 0; out[i]++; } out.push(Math.floor(low / R5)); low = (low % R5) * 62; };
+    const take = (from, size) => { low += read ? -from : from; range = size; while (range < R5) { if (read) low = low * 62 + next(); else put(); range *= 62; } };
+    if (read) for (let i = 0; i < 6; i++) low = low * 62 + next();
+    const io = {
+      read,
+      bit(k, b, p) {
+        const c = seen[k] || (seen[k] = [p, 5]), r = Math.floor(range * c[0]);
+        if (read) b = low < r; if (b) take(0, r); else take(r, range - r);
+        c[0] = clamp(c[0] + ((b ? 1 : 0) - c[0]) / c[1], 0.004, 0.996); if (c[1] < 40) c[1]++;
+        return !!b;
+      },
+      uni(n, v) { const r = Math.floor(range / n); if (read) v = Math.min(n - 1, Math.floor(low / r)); take(v * r, v === n - 1 ? range - v * r : r); return v; }, // 0 … n - 1, all equally likely
+      num(k, v, P) { // from 0 (to 8190): how many binary digits, then the digits (the first two have odds of their own)
+        let e = 0, r = 1; while (e < 12 && io.bit(k + e, v + 1 >= 2 << e, P[e] || 0.05)) e++;
+        for (let i = e - 1; i >= 0; i--) { const b = (v + 1) >> i & 1; r = 2 * r + (e - i < 3 ? +io.bit(k + '.' + e + (e - i === 2 ? r % 2 : ''), b, 0.45) : io.uni(2, b)); }
+        return r - 1;
+      },
+      int(k, v, p, P) { if (!io.bit(k + 'z', !!v, p)) return 0; const m = io.uni(2, v < 0 ? 1 : 0), a = io.num(k, Math.abs(v) - 1, P) + 1; return m ? -a : a; }, // around 0
+      big(v) { const e = io.uni(25, 32 - Math.clz32(v)), p = 1 << e - 1; return e ? p + io.uni(p, v - p) : 0; }, // below 2^24
+      str(abc, max, s = '') { const n = io.uni(max + 1, s.length); let t = ''; for (let i = 0; i < n; i++) t += abc[io.uni(abc.length, Math.max(0, abc.indexOf(s[i])))]; return t; },
+      // the shortest text that is still told apart from every other
+      end() { for (let u = R6; ; u /= 62) { const v = Math.ceil(low / u) * u; if (v < low + range) { low = v; break; } } while (low > 0) put(); while (out[out.length - 1] === 0) out.pop(); return out.map((d) => Race.ABC[d]).join(''); },
+    };
+    return io;
+  },
+
+  // ---- only the encoder's: of all the ways to stay within the tolerance, a cheap one. Free to change, links stay readable
+  // the corrections of a curve from sample `from` to `to`: the 8 cheapest ways are followed from sample to sample. `free`: how much of
+  // its movement in 0.1 s x may be off as well (0.1: ten milliseconds early or late in a quick swipe)
+  fit(G, T, q, from, to, r0, v0, off, free) {
+    const K = [], cost = G.cost || (G.cost = G.P.map((p) => Array.from({ length: 80 }, (_, k) => (k ? 1.75 - Math.log2(p) + 1.75 * Math.log2(k + 0.4) : -Math.log2(1 - p))))); // about how many bits a correction takes
+    let few = [{ c: 0, r: r0, v: v0, w: v0, k: 0, z: 0, p: null }];
+    for (let i = from + 1; i < to; i++) {
+      const by = new Map(), o = off + 1e-9 + (free && free * Math.max(Math.abs(T[i] - T[i - 1]), i + 1 < to ? Math.abs(T[i + 1] - T[i]) : 0)); let top = Infinity;
+      for (const b of few) {
+        const d = G.guess(b.v, b.w, q), n = b.r + d, C = cost[G.at(b.v, b.w, b.z)]; let lo = Math.ceil((T[i] - o - n) / q), hi = Math.floor((T[i] + o - n) / q); if (lo > hi) lo = hi = Math.round((T[i] - n) / q);
+        for (let mid = clamp(0, lo, hi), k = Math.max(lo, mid - 3); k <= hi && k <= mid + 3; k++) { // (a larger correction than needed never pays)
+          const c = b.c + (C[Math.abs(k)] || 20); if (c > top + 12) continue; if (c < top) top = c;
+          const v = d + k * q, r = b.r + v, key = Math.round(r / q) * 4096 + Math.round(v / q * 2), x = by.get(key); if (!x || c < x.c) by.set(key, { c, r, v, w: b.v, k, z: k ? 0 : b.z + 1, p: b });
+        }
+      }
+      few = [...by.values()]; if (few.length > 8) few = few.sort((a, b) => a.c - b.c).slice(0, 8);
+    }
+    let b = few.reduce((a, x) => (x.c < a.c ? x : a)); for (let i = to - 1; b.p; b = b.p) K[i--] = b.k;
+    return K;
+  },
+  // the pieces of the height, [kind, samples, steps up or down]: the cheapest way from the first sample to the last with every one within half a step
+  pieces(T, q) {
+    const len = T.length, off = q / 2 + 1e-9, V = Array.from(T, (h) => Math.round(h / q)), lg = Math.log2, at = Array.from({ length: len }, () => []);
+    const ct = Race.PT.map((P) => { let c = 0; return [0, 1, 2, 3, 4].map((t) => { const r = t < 4 ? c - lg(P[t]) : c; if (t < 4) c -= lg(1 - P[t]); return r; }); });
+    const cn = Race.PN.map((P) => (n) => { let c = 0, e = 0; while (n >= 2 << e) { c -= lg(P[e] || 0.05); e++; } return c - lg(1 - (P[e] || 0.05)) + e; }), cd = (d) => (d ? 1.9 + 1.7 * lg(Math.abs(d) + 0.5) : 4);
+    let far = 0, price = 0; at[0].push({ c: 0, t: 5, p: null, i: 0 });
+    for (let i = 0; i < len - 1; i++) {
+      const from = at[i].filter(Boolean); if (!from.length || (i < far && from.every((f) => f.c > price))) continue; // (a longer piece has passed here for less)
+      const go = (t, j, d) => { const w = cn[t](j - i) + (t > 1 ? cd(d) : 0); for (const f of from) { if (t < 2 && f.t === t) continue; const c = f.c + ct[f.t][t] + w, o = at[j][t]; if (!o || c < o.c) { at[j][t] = { c, t, p: f, i: j, d }; if (j > far || (j === far && c < price)) { far = j; price = c; } } } };
+      for (const t of [0, 1]) { const L = t ? V[i] * q : 0; let j = i; while (j + 1 < len && Math.abs(T[j + 1] - L) <= off) j++; for (let k = j; k > i && k > j - 3; k--) go(t, k, 0); }
+      for (let t = 2; t < 5; t++) for (let j = i + 1, miss = 0; j < len && j - i < (t > 2 ? 24 : 40) && miss < 4; j++) {
+        const n = j - i, u = (V[j] - V[i]) / n; let ok = true; for (let m = 1; m < n && ok; m++) ok = Math.abs((V[i] + u * m) * q + Race.BEND[t] / 2 * m * (n - m) - T[i + m]) <= off;
+        if (ok) { go(t, j, V[j] - V[i]); miss = 0; } else miss++;
+      }
+    }
+    let b = at[len - 1].filter(Boolean).reduce((x, y) => (y.c < x.c ? y : x)); const out = []; for (; b.p; b = b.p) out.push([b.t, b.i - b.p.i, b.d]);
+    return out.reverse();
+  },
+};
+
+;PD_LOAD(77,"race.js");</script>
 <script>/* online.js */
 // Online leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md): the Daily Challenge board and, since 1.17, a
 // board for every other ranked mode (Classic, Hardcore, Time Trial per duration, Rooftop, No-Jump, Precision, Weekly). Entirely optional: playing never needs
@@ -6637,7 +6999,7 @@ const Online = {
   },
 };
 
-;PD_LOAD(79,"online.js");</script>
+;PD_LOAD(81,"online.js");</script>
 <script>/* ads.js */
 // ads.js — the game's side of advertising (2.1), with no ad network in it. Nothing is shown and nothing is loaded
 // unless an integration hands this file an ad provider with Ads.use(provider): a games portal's own SDK (CrazyGames,
@@ -7204,19 +7566,20 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
-    if (name === 'menu') { Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
+    if (name === 'menu') { Race.tidy(); Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
     // on a phone the system's Back leads from a screen of the main menu to the menu, as it does in a run (it left the game, up to 2.3.0)
-    if (Main.state === 'menu' && !['nogl', 'error'].includes(name)) { if (name === 'menu') Main.releaseBack(); else Main.guardBack(); }
+    // (not from a friend's challenge that has opened this page: from there Back leads to where the link was)
+    if (Main.state === 'menu' && !['nogl', 'error'].includes(name) && !(data && data.first)) { if (name === 'menu') Main.releaseBack(); else Main.guardBack(); }
     UI.fitLines(node); UI.toastsClear();
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
+    if ((name === 'results' || name === 'pause' || name === 'menu' || name === 'race') && matchMedia(name === 'menu' || name === 'race' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
-      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'race') panel.querySelector('.race-do').append(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     // (notifications that moved into the panel made it taller: where that brings a scrollbar the fitted lines have less
     // room than when they were measured above. Review of the 2.1.7 work)
@@ -7610,9 +7973,9 @@ const UI = {
   _set(k, node, v) { const c = UI._hud.cache || (UI._hud.cache = {}); if (c[k] !== v) { c[k] = v; node.textContent = v; } },
   // the mode / ghost line: the ghost gap in a span of its own that never shrinks, the mode name after it, cut short with
   // an ellipsis if the line is too long (pass BP4)
-  _setLine(k, node, gap, rest) {
+  _setLine(k, node, gap, rest, join = '\u00a0· ') {
     const c = UI._hud.cache || (UI._hud.cache = {}), v = gap + '|' + rest; if (c[k] === v) return; c[k] = v;
-    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? ' · ' : '') + rest)] : []));
+    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? join : '') + rest)] : []));
   },
   updateHud(run, fps) {
     if (UI.hudEl.hidden) return;
@@ -7625,15 +7988,17 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    if (run.race) Race.watch(run, score);
+    UI._set('pb', H.pb, run.race ? Race.goal(run.race, score) : run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
-    let gap = '';
-    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
+    let gap = '', whose = '';
+    if (run.race && Render.ghost && st.alive) [gap, whose] = Race.gap(run.race, Math.round(st.s - Render.ghost[0])); // (a long name loses its end, never the metres)
+    else if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
     // the ghost gap first: where the line is cut short with an ellipsis, it is the mode name that loses letters (pass BP4)
     const mn = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '';
     // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
-    UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
+    for (const [k, n] of [['left', H.left], ['mode', H.mode]]) UI._setLine(k, n, gap, whose || mn, whose ? '\u00a0' : undefined);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     // Quantise to half a percent, including both endpoints. The fill never changes layout.
@@ -7679,7 +8044,8 @@ const UI = {
     hud.classList.remove('stack', 'stack-t', 'wlow', 'pbwrap'); hud.style.removeProperty('--wtop'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--subfit'); hud.style.removeProperty('--pbfit'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
-    if (H.left.textContent && L.right > S.left - gap) { hud.classList.add('stack'); L = box(H.lbox); }
+    // (in a friend's race always: it changed sides whenever it grew by a letter, and what the race is about stands together there)
+    if (H.left.textContent && (L.right > S.left - gap || (Main.run && Main.run.race))) { hud.classList.add('stack'); L = box(H.lbox); }
     if (H.timer.textContent && L.right > S.left - gap) { hud.classList.add('stack', 'stack-t'); L = box(H.lbox); S = box(H.sbox); }
     // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
@@ -7951,6 +8317,8 @@ const SCREENS = {
     const btns = nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
       id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null));
     if (btns.length % 2 === 0) btns.push(el('div', { class: 'trio' }, btns.splice(-3))); // (an odd number under Play: in two columns the last three share a line, else one would stand alone on it)
+    // the last challenge of a friend, right under Play, until it is beaten (at most a week)
+    { const c = Race.last(); if (c && !(c.mine && c.mine.score > c.score)) btns.splice(1, 0, el('button', { class: 'btn feature', id: 'nav-race', onclick: () => Race.open(c) }, el('span', null, UI.pieces(`Race ${Race.who(c)}`, fmtNum(c.score))))); }
     return el('div', { id: 'menu', class: '' },
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
@@ -8516,7 +8884,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, shards, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, shards, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Race.wipe(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
@@ -8612,7 +8980,7 @@ const SCREENS = {
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
         el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
       el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }), el('span', { class: 'sr', text: ' points · ' }),
-        el('span', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
+        el('span', { class: 'muted', text: run.race ? Race.short(run.race, Scoring.score(run)) : `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
       el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
       el('div', { class: 'nav' },
@@ -8718,19 +9086,25 @@ const SCREENS = {
         : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`)
           // (a course or a set of rules played for the first time: it said "Your first record for this mode." for them as well, up to 2.3.0)
           : run.mode === 'daily' ? 'Your first run on today\'s course.' : run.mode === 'weekly' ? 'Your first run on this week\'s course.' : run.mode === 'custom' ? 'Your first run with these rules.' : 'Your first record for this mode.';
+    // after a friend's challenge: who has won, the friend's score beside the own one, and the way to send it back. No online board (a
+    // chosen course is on none) and no tag (the mode came with the link)
+    const R = run.race, edge = R ? sum.score - R.score : 0, big = (on) => (on ? ' primary big' : '');
+    const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
+    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
+    const back = R ? Race.sendBack(R, big(edge > 0)) : null;
     const left = el('div', { class: 'res-left' },
-      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
+      R ? el('h2', { 'data-fit': 'word', text: edge > 0 ? `You beat ${Race.who(R)}!` : edge ? 'Not this time' : 'It’s a draw!', style: { margin: 0 } })
+        : el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
       // stand directly in the row of the two scores, see .res-big and .newbest-row there)
       el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
-        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
-      el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
+        R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+      R ? el('div', { class: 'small muted', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
-      el('div', { class: 'row res-main' },
-        el('button', { class: 'btn primary big', id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Restart'),
-        Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
-        el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu')),
+      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
+        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
+          Race.can(run) ? el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend') : null),
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
@@ -8738,15 +9112,35 @@ const SCREENS = {
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },
-        el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'),
+        R ? null : el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'), // (after a race Race again is that)
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         Replay.can(run) ? el('button', { class: 'btn sm', id: 'res-replay', onclick: () => Replay.open(run, sum) }, 'Watch replay') : null,
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
+        R ? null : el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => Main.takeScreenshot(run) }, 'Screenshot'), // (of the run, a moment before its end)
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
-    return el('div', { class: 'center dim' }, el('div', { class: window.PD_FAMILY ? 'panel results' : 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel results' + (R ? ' race-over' : window.PD_FAMILY ? '' : ' with-online') }, left, R ? null : SCREENS.resultsOnline(run, sum)));
+  },
+  // a friend's challenge (race.js): whom and what to beat, and one button. Somebody who has never played gets three lines of help here
+  // instead of How to play (two screens on a small phone)
+  race() {
+    const c = Race.on, m = c.mine, touch = UI.touchOnly();
+    const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
+      el('div', { class: 'race-what' },
+        el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
+        el('h2', { 'data-fit': 'word', text: `Can you beat ${Race.who(c)}?` }),
+        el('div', { class: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
+        m ? el('p', { class: 'race-mine', text: m.score > c.score ? `You did, with ${fmtNum(m.score)}.` : `Your best here: ${fmtNum(m.score)}` }) : null,
+        m && c.ghost ? null : el('p', { class: 'muted', text: c.ghost ? `Race ${Race.who(c)}’s ghost on the same course.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.' })),
+      el('div', { class: 'race-do' },
+        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
+          c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
+        el('div', { class: 'nav race-nav' },
+          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
+          Race.sendBack(c),
+          el('button', { class: 'btn', id: 'race-menu', onclick: () => UI.back() }, 'Main menu')))));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
@@ -9367,6 +9761,7 @@ const Main = {
     Main.booted = true;
     PD_LOAD(100, 'boot');
     Save.load();
+    const race = Race.take(); // a friend's challenge in the address (race.js), before Online.init reads it
     const S = Save.data.settings;
     Input.init(S.controls);
     Input.onAction = Main.onAction;
@@ -9411,6 +9806,7 @@ const Main = {
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
+      if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
@@ -9427,8 +9823,10 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = cleanSeed(Main.params.get('seed') || '');
-    UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    const seed = race && race.ok ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course)
+    if (race && race.ok) Race.open(race, true); else UI.show('menu');
+    UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Close this page and open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' Play starts its course.' : ''), 'Challenge not loaded');
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
@@ -9447,7 +9845,7 @@ const Main = {
       if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; Main.pendingSeedMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
       // apply a seed link once: a reload or bookmark must not re-queue it or reset the Time Trial duration (pass AL-b)
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
-      UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
+      if (!race) UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed'); // (of a challenge that could not be read, its own notice says it)
     }
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
@@ -9591,22 +9989,24 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     Main.guardBack();
-    let seed = opts.seed || null;
+    const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
+    let seed = race ? race.seed : opts.seed || null;
     // a shared seed goes only to a mode that can reproduce the course (and to the mode the link names, if it names one)
     if (!seed && Main.pendingSeed && UI.seedLinkable(mode) && (!Main.pendingSeedMode || Main.pendingSeedMode === mode)) { seed = Main.pendingSeed; Main.pendingSeed = null; Main.pendingSeedMode = null; }
     if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
-    Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey, unranked: !!S.unranked });
+    Main.run = createRun(mode, race && race.tt ? Object.assign({}, S, { timeTrial: race.tt }) : S, seed, { debug: debugOn, courseKey: opts.courseKey, unranked: race ? !race.ranked : !!S.unranked });
     // the countdown generates no track: the towers' window ahead is generated now, or towers 90–120 m ahead appeared at
     // "Go!" (pass CC a-1); how far ahead the track exists never changes the course or its results
     Track.ensure(Main.run.st.s + Math.max(Main.gfx.dist || 160, Render.viewDist(Main.run.st.vs)) + 40 + Render.midAhead());
     Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
+    if (race) { Main.run.race = race; Main.run.ghost = race.ghost; } Render.ghostName = race ? race.name || 'Friend' : ''; // (never two ghosts: the friend's, not the own best one)
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
-    Main.lastMode = mode;
+    if (!race) Main.lastMode = mode; // (what Play starts is the player's own choice, not a friend's)
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
     Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main.timeScale = 1;
     // held steering keys stay held across an instant restart (keyup / blur already clear stale keys) (pass Z)
@@ -9625,13 +10025,14 @@ const Main = {
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
+    const race = Main.run ? Main.run.race : null; // a challenge goes on, however it is started again (R, Space, pause, the revive offer)
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
       const run = Main.run, sum = Main.book(run, run.st.cause); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
-    Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
+    Main.startRun(mode, { seed, courseKey, race, instant: true, skipTutorial: true });
   },
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
@@ -9724,7 +10125,7 @@ const Main = {
     Main.state = 'over';
     Main.lastSummary = sum;
     try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
-    if (sum.newBest) Sound.play('record');
+    if (run.race ? sum.score > run.race.score : sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });
   },
@@ -9773,6 +10174,7 @@ const Main = {
     } catch (e) { Log.err(e, 'park'); }
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
     if (!sum) return;
+    Race.done(run); // (goes on after all: only a better score takes its place)
     try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
     run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum, xp, online };
     Main._parked = { online, text: Store.raw(SAVE_KEY), own };
@@ -9811,7 +10213,7 @@ const Main = {
   book(run, result) {
     Main.unpark(); Main.syncSave();
     const P = Main.booked() ? run.parks : null; run.parks = null;
-    run.over = true; run.result = result;
+    run.over = true; run.result = result; Race.done(run);
     if (!P) return Progress.finishRun(run);
     // booked by another page: this one has seen it end, so the next start of the game has nothing to say about it; and a
     // practice run that goes on from its checkpoint has had these points of experience. For the online board it is queued
@@ -9896,6 +10298,7 @@ const Main = {
       if (st === 'revive') return true; // on the offer Space / Enter do nothing unless a button was chosen with Tab (pass 2.1.2-A4)
       if (st === 'replay') { if (scr !== 'replay' || UI.modal) return false; return Replay.toggle(); } // hold it, or let it go on
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
+      if (st === 'menu' && scr === 'race') return Race.go();
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;
@@ -10267,10 +10670,10 @@ const Main = {
   ghostPos() {
     const R0 = Main.run;
     // hidden once the run has crashed: the world moves on during the death animation and the ghost would stand still (pass AY)
-    if (!(R0 && R0.ghost && R0.st.alive && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
+    if (!(R0 && R0.ghost && R0.st.alive && (R0.race || Save.data.settings.gfx.ghost !== false) && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
     const gp = Main._gp || (Main._gp = [0, 0, 0]);
     // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
-    if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;
+    if (!Ghost.at(R0.ghost, R0.st.t, gp) && (R0.ghost.cut || R0.ghost.n >= Ghost.MAX_SAMPLES)) return null; // (cut: a challenge of a run too long for a link)
     return gp;
   },
   // ------------------------------------------------------------ developer tools

@@ -389,6 +389,21 @@ function audit(o) {
     // screen (2.1.6 let it grow to 14 % of the width on a sideways phone: no check had a short score at this text size)
     await check('results-short-text150', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('finish'); UI.show('results', { run, sum: { score: 1914, newBest: true, prevBest: 0, dist: 1114, time: 75, maxSpeed: 40, xp: 120, level: 3, levelUp: false, nearMisses: 2, perfects: 1, shards: 12, bestCombo: 3, last: { score: 1234 } } });"), { keys: true, screen: 'results' });
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
+    // 2.4.0 a friend's challenge: the first screen of a new player and of one who comes back, the run, its results lost and won, the
+    // row in the menu; a name of twenty letters and scores of six digits, at 150 % text too
+    for (const fs of [1, 1.5]) {
+      const sfx = fs > 1 ? '-text150' : '';
+      await page.evaluate((fs) => { Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Main.autoPause = () => {}; window.__last = Race.last;
+        window.__race = (mine) => { const pts = []; for (let i = 0; i < 900; i++) pts.push(4 + i * 1.5, 1, 0); return { ok: true, mode: 'timetrial', seed: 'LAYOUT', tt: 180, gen: Ghost.gen(), ph: '0', score: 654321, dist: 1300, steps: 10800, time: 90, revives: 0, ranked: true, day: 1, name: 'Alexandria-the-Great', lost: false,
+          text: '', miss: '', mine: mine ? { score: mine, text: '' } : null, ghost: { pts, n: 900, endT: null, cut: false } }; }; }, fs);
+      await check('race-first' + sfx, () => { Save.data.settings.tutorialDone = false; Race.on = __race(0); UI.show('race'); Save.data.settings.tutorialDone = true; }, fs > 1 ? {} : { first: '#race-go' });
+      await check('race-again' + sfx, () => { Race.on = __race(412345); UI.show('race'); }, fs > 1 ? {} : { first: '#race-go' });
+      await check('race-hud' + sfx, () => { Race.on = __race(0); Main.startRun('timetrial', { race: Race.on, instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); UI.updateHud(Main.run, 60); }, { hud: true });
+      await check('race-lost' + sfx, () => { Main.run.bonus = 412345; Main.endRun('finish'); }, { keys: true, screen: 'results', first: '#res-retry' });
+      await check('race-won' + sfx, () => { Main.restart(false); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.run.bonus = 712345; Main.endRun('finish'); }, { keys: true, screen: 'results', first: '#race-send' });
+      await check('race-menu' + sfx, () => { Main.quitToMenu(); Race.last = () => __race(0); UI.show('menu'); }, { keys: true });
+      await page.evaluate(() => { Race.last = __last; Race.on = null; Save.data.settings.access.textSize = 1; Main.applySettings(); });
+    }
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
     // the revive offer (2.1.7: no check showed it): with a rewarded ad on offer and too few shards, and with enough of them.

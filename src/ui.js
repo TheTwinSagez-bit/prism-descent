@@ -118,19 +118,20 @@ const UI = {
     node.classList.add('screen');
     node.id = node.id || name;
     UI.root.append(node);
-    if (name === 'menu') { Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
+    if (name === 'menu') { Race.tidy(); Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
     // on a phone the system's Back leads from a screen of the main menu to the menu, as it does in a run (it left the game, up to 2.3.0)
-    if (Main.state === 'menu' && !['nogl', 'error'].includes(name)) { if (name === 'menu') Main.releaseBack(); else Main.guardBack(); }
+    // (not from a friend's challenge that has opened this page: from there Back leads to where the link was)
+    if (Main.state === 'menu' && !['nogl', 'error'].includes(name) && !(data && data.first)) { if (name === 'menu') Main.releaseBack(); else Main.guardBack(); }
     UI.fitLines(node); UI.toastsClear();
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
     // (on results below Retry / Same seed / Menu, which stay above the fold in landscape, pass BS1; on the main menu right
     // under Play, where they are seen without scrolling, cover nothing and never push Play down, passes BS2, BT1; on pause at the top)
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
-    if ((name === 'results' || name === 'pause' || name === 'menu') && matchMedia(name === 'menu' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
+    if ((name === 'results' || name === 'pause' || name === 'menu' || name === 'race') && matchMedia(name === 'menu' || name === 'race' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
       const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
-      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
+      if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'race') panel.querySelector('.race-do').append(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     // (notifications that moved into the panel made it taller: where that brings a scrollbar the fitted lines have less
     // room than when they were measured above. Review of the 2.1.7 work)
@@ -524,9 +525,9 @@ const UI = {
   _set(k, node, v) { const c = UI._hud.cache || (UI._hud.cache = {}); if (c[k] !== v) { c[k] = v; node.textContent = v; } },
   // the mode / ghost line: the ghost gap in a span of its own that never shrinks, the mode name after it, cut short with
   // an ellipsis if the line is too long (pass BP4)
-  _setLine(k, node, gap, rest) {
+  _setLine(k, node, gap, rest, join = '\u00a0· ') {
     const c = UI._hud.cache || (UI._hud.cache = {}), v = gap + '|' + rest; if (c[k] === v) return; c[k] = v;
-    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? ' · ' : '') + rest)] : []));
+    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? join : '') + rest)] : []));
   },
   updateHud(run, fps) {
     if (UI.hudEl.hidden) return;
@@ -539,15 +540,17 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    if (run.race) Race.watch(run, score);
+    UI._set('pb', H.pb, run.race ? Race.goal(run.race, score) : run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
-    let gap = '';
-    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
+    let gap = '', whose = '';
+    if (run.race && Render.ghost && st.alive) [gap, whose] = Race.gap(run.race, Math.round(st.s - Render.ghost[0])); // (a long name loses its end, never the metres)
+    else if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
     // the ghost gap first: where the line is cut short with an ellipsis, it is the mode name that loses letters (pass BP4)
     const mn = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '';
     // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
-    UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
+    for (const [k, n] of [['left', H.left], ['mode', H.mode]]) UI._setLine(k, n, gap, whose || mn, whose ? '\u00a0' : undefined);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
     UI._set('v', H.v, String(kmh));
     // Quantise to half a percent, including both endpoints. The fill never changes layout.
@@ -593,7 +596,8 @@ const UI = {
     hud.classList.remove('stack', 'stack-t', 'wlow', 'pbwrap'); hud.style.removeProperty('--wtop'); hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--subfit'); hud.style.removeProperty('--pbfit'); hud.style.removeProperty('--modew'); hud.style.removeProperty('--combotop'); hud.style.removeProperty('--speedotop'); hud.style.removeProperty('--vs'); hud.style.removeProperty('--scx');
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
-    if (H.left.textContent && L.right > S.left - gap) { hud.classList.add('stack'); L = box(H.lbox); }
+    // (in a friend's race always: it changed sides whenever it grew by a letter, and what the race is about stands together there)
+    if (H.left.textContent && (L.right > S.left - gap || (Main.run && Main.run.race))) { hud.classList.add('stack'); L = box(H.lbox); }
     if (H.timer.textContent && L.right > S.left - gap) { hud.classList.add('stack', 'stack-t'); L = box(H.lbox); S = box(H.sbox); }
     // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
@@ -865,6 +869,8 @@ const SCREENS = {
     const btns = nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
       id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null));
     if (btns.length % 2 === 0) btns.push(el('div', { class: 'trio' }, btns.splice(-3))); // (an odd number under Play: in two columns the last three share a line, else one would stand alone on it)
+    // the last challenge of a friend, right under Play, until it is beaten (at most a week)
+    { const c = Race.last(); if (c && !(c.mine && c.mine.score > c.score)) btns.splice(1, 0, el('button', { class: 'btn feature', id: 'nav-race', onclick: () => Race.open(c) }, el('span', null, UI.pieces(`Race ${Race.who(c)}`, fmtNum(c.score))))); }
     return el('div', { id: 'menu', class: '' },
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
@@ -1430,7 +1436,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, shards, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, shards, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); Race.wipe(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
@@ -1526,7 +1532,7 @@ const SCREENS = {
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
         el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
       el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }), el('span', { class: 'sr', text: ' points · ' }),
-        el('span', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
+        el('span', { class: 'muted', text: run.race ? Race.short(run.race, Scoring.score(run)) : `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
       el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
       el('div', { class: 'nav' },
@@ -1632,19 +1638,25 @@ const SCREENS = {
         : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`)
           // (a course or a set of rules played for the first time: it said "Your first record for this mode." for them as well, up to 2.3.0)
           : run.mode === 'daily' ? 'Your first run on today\'s course.' : run.mode === 'weekly' ? 'Your first run on this week\'s course.' : run.mode === 'custom' ? 'Your first run with these rules.' : 'Your first record for this mode.';
+    // after a friend's challenge: who has won, the friend's score beside the own one, and the way to send it back. No online board (a
+    // chosen course is on none) and no tag (the mode came with the link)
+    const R = run.race, edge = R ? sum.score - R.score : 0, big = (on) => (on ? ' primary big' : '');
+    const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
+    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
+    const back = R ? Race.sendBack(R, big(edge > 0)) : null;
     const left = el('div', { class: 'res-left' },
-      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
+      R ? el('h2', { 'data-fit': 'word', text: edge > 0 ? `You beat ${Race.who(R)}!` : edge ? 'Not this time' : 'It’s a draw!', style: { margin: 0 } })
+        : el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
       // stand directly in the row of the two scores, see .res-big and .newbest-row there)
       el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
-        recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
-      el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
+        R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
+      R ? el('div', { class: 'small muted', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
-      el('div', { class: 'row res-main' },
-        el('button', { class: 'btn primary big', id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Restart'),
-        Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
-        el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu')),
+      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
+        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
+          Race.can(run) ? el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend') : null),
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
@@ -1652,15 +1664,35 @@ const SCREENS = {
         run.hops ? kv('Jumps', String(run.hops)) : null, run.roofLandings ? kv('Rooftop landings', String(run.roofLandings)) : null,
         run.roofDist >= 1 ? kv('On rooftops', fmtNum(Math.floor(run.roofDist)) + ' m') : null, run.hurdles ? kv('Hurdles', String(run.hurdles)) : null),
       el('div', { class: 'row res-more' },
-        el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'),
+        R ? null : el('button', { class: 'btn sm', onclick: () => Main.restart(true) }, 'Same seed'), // (after a race Race again is that)
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         Replay.can(run) ? el('button', { class: 'btn sm', id: 'res-replay', onclick: () => Replay.open(run, sum) }, 'Watch replay') : null,
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
+        R ? null : el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => Main.takeScreenshot(run) }, 'Screenshot'), // (of the run, a moment before its end)
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
-    return el('div', { class: 'center dim' }, el('div', { class: window.PD_FAMILY ? 'panel results' : 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel results' + (R ? ' race-over' : window.PD_FAMILY ? '' : ' with-online') }, left, R ? null : SCREENS.resultsOnline(run, sum)));
+  },
+  // a friend's challenge (race.js): whom and what to beat, and one button. Somebody who has never played gets three lines of help here
+  // instead of How to play (two screens on a small phone)
+  race() {
+    const c = Race.on, m = c.mine, touch = UI.touchOnly();
+    const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
+    return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
+      el('div', { class: 'race-what' },
+        el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
+        el('h2', { 'data-fit': 'word', text: `Can you beat ${Race.who(c)}?` }),
+        el('div', { class: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
+        m ? el('p', { class: 'race-mine', text: m.score > c.score ? `You did, with ${fmtNum(m.score)}.` : `Your best here: ${fmtNum(m.score)}` }) : null,
+        m && c.ghost ? null : el('p', { class: 'muted', text: c.ghost ? `Race ${Race.who(c)}’s ghost on the same course.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.' })),
+      el('div', { class: 'race-do' },
+        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
+          c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
+        el('div', { class: 'nav race-nav' },
+          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
+          Race.sendBack(c),
+          el('button', { class: 'btn', id: 'race-menu', onclick: () => UI.back() }, 'Main menu')))));
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
