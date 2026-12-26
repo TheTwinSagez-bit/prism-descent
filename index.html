@@ -7347,7 +7347,7 @@ const UI = {
   // a short answer on the button that was pressed, for two seconds. (A notice stood out of view on a phone, and pushed the
   // buttons down under the finger, up to 2.3.0)
   said(b, text) {
-    if (b._was == null) { b._was = b.textContent; b.style.minWidth = Math.ceil(b.getBoundingClientRect().width) + 'px'; b.setAttribute('aria-live', 'polite'); }
+    if (b._was == null) { b._was = b.textContent; b.style.minWidth = getComputedStyle(b).width; /* (exactly: a part of a pixel more moved the buttons beside it) */ b.setAttribute('aria-live', 'polite'); }
     clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; b.style.minWidth = ''; b._was = null; }, 2000);
   },
   // the kind of a run in words: the mode, the length of a Time Trial, unranked (and, with its results, the revives)
@@ -8820,11 +8820,11 @@ UI.give = function (name, url, text, done) {
 // drawn, a track in the colours of the theme
 UI.shareCard = function (run, sum) {
   const c = Main.colors, w = 1200, h = 630, X = 64, font = (weight, px) => `${weight} ${px}px system-ui, sans-serif`;
-  const panel = Color.norm(c.panel, '#0c0a1a'), ink = Color.ensureContrast(c.text, panel, 7), accent = Color.ensureContrast(c.menuAccent, panel, 4.5);
+  const panel = Color.norm(c.panel, '#0c0a1a'), ink = Color.ensureContrast(c.text, panel, 7), accent = Color.ensureContrast(c.menuAccent, panel, 5.8); // (more than the 4 it needs: the ground gets thinner to the right)
   const cv = el('canvas', { width: w, height: h }), g = cv.getContext('2d'), pic = Render.moment(run, w, h);
   if (pic) {
     g.drawImage(pic, 0, 0);
-    const dark = g.createLinearGradient(0, 0, w * 0.7, 0); for (const [at, a] of [[0, 'f2'], [0.5, 'e0'], [0.74, 'b0'], [1, '00']]) dark.addColorStop(at, panel + a);
+    const dark = g.createLinearGradient(0, 0, w * 0.7, 0); for (const [at, a] of [[0, 'f2'], [0.5, 'e6'], [0.74, 'c0'], [1, '00']]) dark.addColorStop(at, panel + a);
     g.fillStyle = dark; g.fillRect(0, 0, w, h);
   } else {
     const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, c.sky); grad.addColorStop(1, c.horizon);
