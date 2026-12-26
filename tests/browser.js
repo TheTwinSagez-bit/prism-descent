@@ -1764,7 +1764,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
         for (let i = 0; i < 60 * 15 && Main.run.st.alive; i++) Main.update(1 / 60);
         out.saved = Ghost.save(Main.run, 1e9); Main.quitToMenu();
         Main.startRun('classic', { seed: 'AUGHOST1', instant: true }); let notLevel = 0, n = 0;
-        for (let i = 0; i < 30 * 12 && Main.run.st.alive; i++) { Main.update(1 / 30); if (i > 30) { n++; if (!/Ghost: level/.test(UI._hud.left.textContent)) notLevel++; } }
+        for (let i = 0; i < 30 * 12 && Main.run.st.alive; i++) { Main.update(1 / 30); if (i > 30) { n++; if (!/Level with ghost/.test(UI._hud.left.textContent)) notLevel++; } }
         out.hud = [n, notLevel]; Main.quitToMenu();
         // AU2: a 30 s Time Trial ends on the same physics step at 60 and 144 Hz
         Save.data.settings.timeTrial = 30; out.tt = [];
@@ -2501,7 +2501,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await ev(() => { UI.show('menu'); Main.startRun('hardcore', { instant: true, seed: 'E2EGHOST' }); });
     await page.waitForFunction(() => Main.run && Main.run.time > 1.5, null, { timeout: 240000 });
     const b = await ev(() => ({ ghost: !!Main.run.ghost, vis: Render.G.group.visible, hud: document.querySelector('.hud-left').textContent }));
-    ok(b.ghost && b.vis && /Ghost:/.test(b.hud), 'ghost shown on the same seed: ' + JSON.stringify(b));
+    ok(b.ghost && b.vis && /(ahead of|behind|Level with) ghost/.test(b.hud), 'ghost shown on the same seed: ' + JSON.stringify(b));
     await ev(() => { UI.show('menu'); Main.startRun('hardcore', { instant: true, seed: 'E2EOTHER' }); });
     await page.waitForFunction(() => Main.run && Main.run.time > 0.5, null, { timeout: 240000 });
     const c = await ev(() => ({ ghost: !!Main.run.ghost, vis: Render.G.group.visible }));
@@ -5447,7 +5447,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   // The card of Share results had a track drawn by hand, the same for every run
-  await t('2.4.0 the card of Share results shows the run itself, a moment before its end; the picture on the screen stays as it is, to the pixel', async () => {
+  await t('2.3.1 the card of Share results shows the run itself, a moment before its end; the picture on the screen stays as it is, to the pixel', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
@@ -5490,7 +5490,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   });
 
   // light themes: the score in the accent colour had a contrast of 1.9 against the panel
-  await t('2.4.0 every text on the card of Share results can be read, in every theme', async () => {
+  await t('2.3.1 every text on the card of Share results can be read, in every theme', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
       await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
@@ -5506,6 +5506,179 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       ok(r.themes >= 12 && r.n >= r.themes * 11, 'looked at: ' + JSON.stringify(r)); ok(!r.low.length, 'hard to read: ' + r.low.join(', ')); ok(!perr.length, perr.join(' | '));
     } finally { await m.close(); }
   });
+
+  // ---- 2.3.1: what the two audits of 2.3.0 found -------------------------------------------------------------------------
+  // a page of its own with the menu up and nothing drawn; an error in it fails the test
+  const PHONE = { viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }, DESK = { viewport: { width: 1280, height: 720 } };
+  const own = async (o, q, fn) => { const m = await browser.newContext(o), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
+    try {
+      await p.goto(url + q); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
+      await p.evaluate(() => { const S = Save.data.settings; S.tutorialDone = true; window.__frame = Render.frame; Render.frame = () => {}; Main.autoPause = () => {}; Main.canOffer = () => false; Online.req = async () => ({ status: 0, data: null });
+        window.said = []; UI.toast = (text, head) => said.push([head, text].filter(Boolean).join(': ')); window.nap = (ms) => new Promise((f) => setTimeout(f, ms)); window.copyText = async () => true;
+        window.press = (t, s = '#ui') => { const b = [...document.querySelectorAll(s + ' button')].find((x) => x.offsetParent !== null && x.textContent.trim().startsWith(t)); if (!b) throw new Error('no button "' + t + '"'); b.click(); return b; };
+        window.list = () => document.querySelector('#ui .wide > .body'); window.inView = (e) => { const q = e.getBoundingClientRect(), b = (e.closest('.wide > .body, .studio .side .body') || document.documentElement).getBoundingClientRect(); return q.height > 0 && q.top >= Math.max(0, b.top) - 1 && q.bottom <= Math.min(innerHeight, b.bottom) + 1; };
+        window.run = (mode, o, n = 60) => { Main.startRun(mode, Object.assign({ instant: true, seed: 'AUDIT' }, o)); for (let i = 0; i < n; i++) Main.update(1 / 60); return Main.run; }; });
+      await fn(p, m); ok(!perr.length, perr.join(' | '));
+    } finally { await m.close(); } };
+
+  // On a phone "Create account" with a mistake in the form seemed to do nothing: the answer stood below the edge
+  await t('2.3.1 an answer stands where it can be seen: the account form; Copy seed link says it on the button and moves nothing', () => own(PHONE, '?online=local', async (p) => {
+    const r = await p.evaluate(async () => { const out = {};
+      for (const tab of ['create', 'signin']) { UI.show('account', { tab }); await nap(60); const b = [...document.querySelectorAll('#ui .acct-form .btn.primary')].pop(); b.click(); await nap(60); const m = document.querySelector('#ui .acct-form .online-msg'); out[tab] = [m.textContent.length > 10, inView(m), m.classList.contains('bad')]; }
+      run('classic'); Main.endRun('crash'); await nap(900); const all = () => [...document.querySelectorAll('#ui button')].map((b) => { const q = b.getBoundingClientRect(); return [q.left, q.top, q.width].map(Math.round).join(); }).join(' '), b = document.getElementById('res-seed'), name = b.textContent, was = all();
+      said.length = 0; b.click(); await nap(60); out.seed = [name, b.textContent, all() === was, said.length]; b.click(); await nap(60); out.twice = b.textContent; await nap(2100); out.after = [b.textContent, all() === was]; return out; }), j = JSON.stringify(r);
+    ok(r.create.join() === 'true,true,true' && r.signin.join() === 'true,true,true', 'the account form: ' + j); ok(r.seed.join() === 'Copy seed link,Link copied,true,0' && r.twice === 'Link copied' && r.after.join() === 'Copy seed link,true', 'the seed link: ' + j);
+  }));
+
+  // There is one working copy of unsaved colours: the first change to another built-in theme wrote over it
+  await t('2.3.1 colours of one\'s own are not lost by changing another theme, and stand under Your themes until they are saved', () => own(DESK, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, T = Save.data.theme, sky = (t) => t && t.colors.sky, kept = () => said.filter((s) => /^Your earlier colours/.test(s)).length;
+      const edit = (id, ...hex) => { Main.setTheme(PRESET_BY_ID[id]); UI.show('studio'); for (const h of hex) { Studio.select({ kind: 'color', key: 'sky' }); Studio.record(); Studio.set(h); Studio.commit(); Studio.flushPending(); } Studio.close(); };
+      const card = () => document.querySelector('#ui [data-own=draft]'), on = (t) => [...card().querySelectorAll('button')].find((b) => b.textContent === t).click();
+      edit('prism', '#123456'); out.first = [sky(T.draft), T.custom.length, kept()];
+      Main.setTheme(PRESET_BY_ID['toxic-green']); UI.show('themes'); out.card = [!!card(), !!card() && /Not saved yet/.test(card().textContent)]; on('Apply'); out.apply = [Main.theme.id, sky(Main.theme)];
+      edit('toxic-green', '#654321', '#765432'); out.second = [sky(T.draft), T.custom.map(sky).join(), kept()]; // (two changes, one theme kept)
+      edit('prism', '#123456'); out.third = [sky(T.draft), T.custom.map(sky).join(), kept()]; // (the green one is kept, the first is there already)
+      UI.prompt = async () => 'Mine'; UI.show('themes'); on('Save…'); await nap(50); out.saved = [T.draft, T.custom[T.custom.length - 1].name, sky(T.custom[T.custom.length - 1]), Main.theme.name, !!card()];
+      edit('blood-moon', '#112233'); UI.confirm = async () => true; UI.show('themes'); on('Discard'); await nap(50); out.discard = [T.draft, Main.theme.id, !!card(), T.custom.length]; return out; }), j = JSON.stringify(r);
+    ok(r.first.join() === '#123456,0,0' && r.card.join() === 'true,true' && r.apply.join() === 'draft,#123456', 'kept and shown: ' + j); ok(r.second.join() === '#765432,#123456,1' && r.third.join() === '#123456,#123456,#765432,2', 'another theme changed: ' + j);
+    ok(r.saved.join() === ',Mine,#123456,Mine,false' && r.discard.join() === ',blood-moon,false,3', 'saved, discarded: ' + j);
+  }));
+
+  // The cards said "Ranked" with the ranked record while the switch in the main menu was on Unranked
+  await t('2.3.1 Game modes shows what Play would start: the tag, the record and what does not count follow the switch; Race starts the kind of run the record is of', () => own(DESK, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, D = Save.data, S = D.settings, rec = (best, seed) => ({ best, dist: 900, time: 40, date: Date.now(), seed });
+      Object.assign(D.records, { classic: rec(5000, 'AAAA'), 'u-classic': rec(700, 'BBBB'), 'u-timetrial-90': rec(800, 'CCCC'), daily: rec(3, 'DDDD') });
+      const look = (u) => { S.unranked = u; UI.show('modes'); const c = [...document.querySelectorAll('.modes-grid > .card')].find((x) => x.querySelector('h3').textContent === 'Classic'); return [c.querySelector('.tag').textContent, /5,000/.test(c.textContent), /\b700\b/.test(c.textContent), document.querySelectorAll('#ui .rank-note').length].join(); };
+      out.ranked = look(false); out.unranked = look(true); S.unranked = false; const row = (t) => [...document.querySelectorAll('#ui tbody tr')].find((x) => x.textContent.startsWith(t)), race = (t) => { const b = row(t).querySelector('button'); said.length = 0; b.click(); const q = Main.run; const a = [q.mode, q.timeLimit || 0, !!q.unranked, q.seed, S.unranked, said.length].join(); Main.quitToMenu(); return a; };
+      UI.show('stats'); out.tt = race('Time Trial 90s'); UI.show('stats'); out.classic = race('Classic4'.slice(0, 7)); UI.show('stats'); out.daily = !!row('Daily').querySelector('button');
+      D.boards['u-classic'] = [{ score: 700, dist: 900, time: 40, speed: 200, date: Date.now(), seed: 'BBBB' }]; UI.show('boards', { unr: true }); document.querySelector('#ui tbody button').click(); out.board = [Main.run.mode, !!Main.run.unranked, Main.run.seed].join(); return out; }), j = JSON.stringify(r);
+    ok(r.ranked === 'Ranked,true,false,0' && r.unranked === 'Unranked,false,true,2', 'the cards: ' + j); ok(r.tt === 'timetrial,90,true,CCCC,true,1' && r.classic === 'classic,0,false,AAAA,false,1' && r.board === 'classic,true,BBBB' && !r.daily, 'race: ' + j);
+  }));
+
+  // A theme applied, a duration chosen, a theme renamed: each time the list jumped to its top and the open sections closed
+  await t('2.3.1 a choice in a list leaves the list, its open sections and the focus where they are', () => own(DESK, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {};
+      UI.show('themes'); await nap(60); out.focus = document.activeElement.classList.contains('sel'); const cards = () => [...document.querySelectorAll('#ui .theme-card')], c = cards()[34], id = c.getAttribute('aria-label'); list().scrollTop += c.getBoundingClientRect().top - list().getBoundingClientRect().top - 90; const at = list().scrollTop; c.focus(); c.click(); await nap(60);
+      out.theme = [at > 300, Math.abs(list().scrollTop - at) < 2, document.activeElement === cards()[34], cards()[34].classList.contains('sel')]; UI.show('themes'); await nap(60); out.chosen = [document.activeElement.getAttribute('aria-label') === id, inView(document.activeElement)];
+      UI.show('modes'); await nap(60); const D = () => [...document.querySelectorAll('#ui details')], b = () => [...document.querySelectorAll('#ui .seg .btn')].find((x) => x.textContent === '90 s'); D()[0].open = true; list().scrollTop += b().getBoundingClientRect().top - list().getBoundingClientRect().top - 60; const y = list().scrollTop; b().focus(); b().click(); await nap(60);
+      out.modes = [y > 20, Math.abs(list().scrollTop - y) < 2, D()[0].open, D().filter((d) => d.open).length, document.activeElement === b(), Save.data.settings.timeTrial, b().classList.contains('on')]; return out; }), j = JSON.stringify(r);
+    ok(r.focus && r.theme.join() === 'true,true,true,true' && r.chosen.join() === 'true,true', 'Themes: ' + j); ok(r.modes.join() === 'true,true,true,1,true,90,true', 'Game modes: ' + j);
+  }));
+
+  // A finger that scrolls Settings and begins on a slider moved it: the sound off, the picture coarse, without a word
+  await t('2.3.1 scrolling with a finger that begins on a slider leaves the slider as it was; a finger along it still moves it', () => own(PHONE, '', async (p, m) => {
+    const cdp = await m.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 0 }] });
+    const at = await p.evaluate(async () => { UI.show('settings', { tab: 'graphics' }); await nap(80); const s = [...document.querySelectorAll('#ui input[type=range]')][1]; list().scrollTop += s.getBoundingClientRect().top - list().getBoundingClientRect().top - 260; await nap(60); window.S1 = s; window.mark = () => document.querySelector('#gfx-preset .btn.on').textContent; window.before = [s.value, JSON.stringify(Save.data.settings.gfx), mark()]; const q = s.getBoundingClientRect(); return { x: q.left, y: q.top + q.height / 2, w: q.width, v: (s.value - s.min) / (s.max - s.min), top: list().scrollTop }; });
+    const x = at.x + at.w * (at.v < 0.5 ? 0.9 : 0.1); await touch('touchStart', x, at.y); for (let i = 1; i <= 12; i++) { await touch('touchMove', x + i % 2, at.y - i * 14); await p.waitForTimeout(16); } await touch('touchEnd'); await p.waitForTimeout(400);
+    const r = await p.evaluate(() => { const q = S1.getBoundingClientRect(); return { top: list().scrollTop, same: S1.value === before[0] && JSON.stringify(Save.data.settings.gfx) === before[1] && mark() === before[2], value: S1.value, was: before[0], x: q.left, y: q.top + q.height / 2 }; }); ok(r.top > at.top + 60, 'the list was scrolled: ' + JSON.stringify([at, r])); ok(r.same, 'the slider: ' + JSON.stringify(r));
+    const mid = r.x + at.w * at.v; await touch('touchStart', mid, r.y); for (let i = 1; i <= 8; i++) { await touch('touchMove', mid + (at.v < 0.5 ? 1 : -1) * i * at.w * 0.05, r.y); await p.waitForTimeout(16); } await touch('touchEnd'); await p.waitForTimeout(150); const v = await p.evaluate(() => S1.value); ok(v !== r.was, 'a finger along it: ' + v + ' from ' + r.was);
+  }));
+
+  // The system's Back in a screen of the main menu left the game
+  await t('2.3.1 Back of the system leads from a screen of the menu to the menu, and only from there out of the game', () => own(PHONE, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, g = () => !!(history.state && history.state.pdRun), back = async () => { history.back(); await nap(160); }, now = () => [UI.current, g(), !!UI.modal].join();
+      out.start = now(); for (const s of ['boards', 'settings', 'themes']) { UI.show(s); await nap(20); out[s] = now(); await back(); out[s + 'Back'] = now(); }
+      UI.show('modes'); UI.show('stats'); await back(); out.two = now(); UI.show('boards'); await nap(20); UI.back(); await nap(160); out.button = now();
+      UI.show('settings', { tab: 'data' }); UI.confirm('Sure?', 'Yes'); await nap(20); out.question = now(); await back(); out.answered = now(); await back(); out.menu = now();
+      UI.show('boards'); await nap(20); UI.back(); UI.show('stats'); await nap(200); out.quick = now(); await back(); out.quickBack = now(); // (the next screen is open before the browser has gone back)
+      UI.show('modes'); await nap(20); press('Play Classic'); await nap(60); out.run = [Main.state === 'menu', g()].join(); Main.quitToMenu(); await nap(160); out.end = now(); return out; }), j = JSON.stringify(r), menu = 'menu,false,false';
+    ok([r.start, r.boardsBack, r.settingsBack, r.themesBack, r.two, r.button, r.menu, r.quickBack, r.end].every((x) => x === menu), 'the menu: ' + j); ok(r.boards === 'boards,true,false' && r.settings === 'settings,true,false' && r.themes === 'themes,true,false' && r.quick === 'stats,true,false', 'the screens: ' + j);
+    ok(r.question === 'settings,true,true' && r.answered === 'settings,true,false' && r.run === 'false,true', 'a question, a run: ' + j);
+  }));
+
+  // Resume let a phone's player go on at over 200 km/h at once, with the thumb still on the button
+  await t('2.3.1 after a pause a phone counts 3-2-1 before the run goes on; with keys it goes on at once', async () => {
+    const go = () => { const q = run('classic', { seed: 'RESUME' }, 240), t0 = q.time, n0 = q.rec.inputs.length; Main.pause(); Main.resume(); const first = Main.state; let n = 0; while (Main.state === 'countdown' && n < 600) { Main.update(1 / 60); n++; } return { first, held: n, moved: +(q.time - t0).toFixed(2), then: Main.state, inputs: q.rec.inputs.length - n0, count: !!document.querySelector('#ui .count') || n > 0 }; };
+    let a = null, b = null; await own(PHONE, '', async (p) => { a = await p.evaluate(go); }); await own(DESK, '', async (p) => { b = await p.evaluate(go); }); const j = JSON.stringify([a, b]);
+    ok(a.first === 'countdown' && a.held > 70 && a.held < 300 && a.moved < 0.06 && a.then === 'playing', 'the phone: ' + j); ok(b.first === 'playing' && b.held === 0, 'the computer: ' + j);
+  });
+
+  await t('2.3.1 the line about the ghost says where the player is; a row of shards counts up on one line; a low screen has two lines at most', () => own(PHONE, '', async (p) => {
+    const r = await p.evaluate(() => { const out = {}, q = run('classic', { seed: 'GHOSTLINE' }, 120), H = UI._hud, line = (d) => { q.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null }; Render.ghost = [q.st.s + d, 0, 0]; UI.updateHud(q, 60); return H.left.textContent; };
+      out.behind = line(12); out.ahead = line(-19); out.level = line(0); q.ghost = null; UI.clearPops(); const P = H.pops, all = () => [...P.children].map((e) => e.textContent).join('|');
+      for (let i = 1; i <= 5; i++) UI.pop(i > 1 ? `Shard ×${i} +25` : 'Shard +25', false, 'shard'); out.shards = all(); UI.pop('Near miss +63'); UI.pop('Shard ×6 +25', false, 'shard'); out.place = all(); const e = P.children[0]; UI.pop('Perfect landing +169'); const last = P.lastChild; out.lines = Math.round(last.getBoundingClientRect().height / parseFloat(getComputedStyle(last).fontSize) * 10) / 10;
+      for (let i = 0; i < 6; i++) UI.pop('Line ' + i); out.high = P.children.length; Render.H = 390; for (let i = 0; i < 6; i++) UI.pop('Line ' + i); out.low = P.children.length; return out; }), j = JSON.stringify(r);
+    ok(/^12 m behind ghost/.test(r.behind) && /^19 m ahead of ghost/.test(r.ahead) && /^Level with ghost/.test(r.level), 'the ghost: ' + j); ok(r.shards === 'Shard ×5 +25' && r.place === 'Shard ×6 +25|Near miss +63' && r.high === 4 && r.low === 2, 'pop-ups: ' + j); ok(r.lines < 2, 'on one line: ' + j);
+  }));
+
+  // Pop-ups, "Best", the timer and the 3-2-1 were drawn in the theme's accent, in 14 of the 50 themes nearly the colour of the sky; the
+  // speed and the combo lay on a course of the same colour; notes in gold and answers in light red on the light panels
+  await t('2.3.1 every text over the sky, on the course and on the panels can be read in all 50 themes, and buttons in own colours', () => own(PHONE, '?online=local', async (p) => {
+    const r = await p.evaluate(() => { const low = [], own = { hud: 0, speedo: 0 }, hex = (s) => { const m = s.match(/[\d.]+/g).map(Number), k = /srgb/.test(s) ? 255 : 1; return '#' + m.slice(0, 3).map((v) => Math.round(v * k).toString(16).padStart(2, '0')).join(''); }, col = (e) => hex(getComputedStyle(e).color), K = Color.contrast, H = UI._hud;
+      const q = run('timetrial', { seed: 'READ' }, 60); UI.clearPops(); UI.pop('Near miss +63'); q.combo = 5; q.mult = 2; q.comboT = 3; UI.updateHud(q, 60); const pop = H.pops.lastChild, box = document.createElement('div'); box.className = 'panel'; box.innerHTML = '<p class="small rank-note">a</p><p class="online-msg bad">b</p>'; UI.root.append(box); let n = 0; const pale = [], tiles = document.createElement('div'); tiles.className = 'panel'; tiles.innerHTML = '<div class="stat"></div><div class="kv"><div></div></div><div class="card"></div><div class="ach"></div><div class="sw"></div><div class="acct-chip"></div><div class="res-online"></div><div class="picker"></div><div class="res-stat"></div>'; UI.root.append(tiles);
+      const dark = (e) => { const m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number); return m.length > 3 ? m[3] : 1; }, grounds = () => [...tiles.querySelectorAll('div:not(.kv)')].map(dark);
+      for (const t of PRESETS) { Main.setTheme(t, false); const c = t.colors, mid = Color.mix(c.sky, c.horizon, 0.5), cyc = (k) => t.rainbow && t.rainbow.keys.includes(k), note = (k, v, min) => { n++; if (v < min) low.push(`${t.id} ${k} ${v.toFixed(1)}`); };
+        for (const [k, e] of [['pop-up', pop], ['best', H.pb], ['timer', H.timer]]) { const x = col(e); if (x !== hex(getComputedStyle(H.score).color) && !cyc('hudAccent')) note(k, Math.min(K(x, c.horizon), K(x, mid)), 3.2); if (k === 'pop-up' && x === c.hudAccent) own.hud++; }
+        for (const [k, e, key] of [['speed', H.v, 'speedo'], ['combo', H.combo, 'hudAccent']]) { const x = col(e); if (!cyc(key)) for (const tr of ['trackPrimary', 'trackSecondary', 'boost']) note(k, K(x, Color.mix(c[tr], '#000000', 0.53)), x === '#ffffff' ? 4.2 : 2.6); if (k === 'speed' && x === c.speedo) own.speedo++; }
+        for (const e of box.children) note(e.className, K(col(e), c.panel), 4.5);
+        if (K(c.text, '#000000') < K(c.text, '#ffffff')) { pale.push(t.id); if (Math.max(...grounds()) > 0.11) low.push(`${t.id}: dirty grey boxes ${grounds()}`); document.documentElement.classList.add('hc'); if (Math.min(...grounds()) < 0.19) low.push(t.id + ': high contrast'); document.documentElement.classList.remove('hc'); } else if (Math.abs(Math.min(...grounds()) - 0.2) > 0.01) low.push(`${t.id}: boxes ${grounds()}`); }
+      const w = getComputedStyle(H.speedo).backgroundColor, T = deepClone(PRESETS[0]); T.id = 'custom-x'; T.builtIn = false; box.innerHTML = '<button class="btn">x</button>'; for (const [btn, text] of [['#f5f3ff', '#ffffff'], ['#101010', '#202020'], ['#ffd23b', '#ffffff']]) { T.colors.button = btn; T.colors.text = text; Main.setTheme(T, false); n++; const v = K(col(box.firstChild), btn); if (v < 3) low.push(`a button in ${btn} ${v.toFixed(1)}`); }
+      return { n, low, own, ground: w, pale: pale.length }; }), j = JSON.stringify(r);
+    ok(r.pale === 10, 'themes with light panels: ' + j); ok(r.n > 450 && !r.low.length, 'hard to read: ' + j); ok(r.own.hud >= 28 && r.own.speedo >= 30, 'the themes keep their colours where these can be read: ' + j); ok(/0\.5/.test(r.ground), 'the dark ground: ' + j);
+  }));
+
+  await t('2.3.1 the results, the card and the shared text say how the run was played; the line under the score says nothing twice', () => own(PHONE, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, S = Save.data.settings, texts = [], given = [], FT = CanvasRenderingContext2D.prototype.fillText; Render.moment = () => null; UI.give = (n, u, x) => { given.push(String(x)); }; const line = () => document.getElementById('res-line').textContent.trim(), end = async (score) => { Main.run.bonus = score; Main.endRun('crash'); await nap(40); return line(); };
+      S.unranked = true; S.timeTrial = 30; run('timetrial'); Main.run.revives = 1; await end(500); out.tag = document.querySelector('#ui .results .tag').textContent; CanvasRenderingContext2D.prototype.fillText = function (t, ...a) { texts.push(String(t)); return FT.call(this, t, ...a); }; try { UI.shareCard(Main.run, Object.assign(Main.lastSummary, { revives: 1 })); } finally { CanvasRenderingContext2D.prototype.fillText = FT; } await nap(30); out.card = texts.join(' | '); out.text = given.join(' ');
+      S.unranked = false; run('hardcore'); out.first = await end(9000); run('hardcore'); out.worse = await end(4000); run('hardcore'); out.third = await end(5000); run('daily', { seed: undefined }); out.daily = await end(700); run('custom'); out.custom = await end(700); return out; }), j = JSON.stringify(r), numbers = (s) => s.match(/[\d,]{3,}/g) || [];
+    ok(r.tag === 'Time Trial 30s · Unranked', 'the tag: ' + j); ok(/Time Trial 30s · Unranked · 1 revive/.test(r.card), 'the card: ' + j); ok(r.first === 'Your first record for this mode.' && r.daily === 'Your first run on today\'s course.' && r.custom === 'Your first run with these rules.', 'a first run: ' + j);
+    ok(/short of your best$/.test(r.worse) && numbers(r.worse).length === 1, 'one number once: ' + j); ok(/short of your best · \+[\d,]+ vs previous run$/.test(r.third), 'two numbers: ' + j);
+  }));
+
+  // After a fall the picture behind the results is empty: Screenshot saved just that
+  await t('2.3.1 Screenshot on the results is a picture of the run: the sphere in the middle, as large as the screen, and the screen stays as it is', () => own(Object.assign({ deviceScaleFactor: 2 }, PHONE), '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, given = []; Render.frame = window.__frame; UI.give = (n, u) => given.push(u); Save.data.settings.access.contrastProtect = false; Main.loop = () => {}; const T = deepClone(PRESETS[0]); for (const k of ['ballPrimary', 'ballSecondary', 'ballOutline', 'ballGrid', 'ballGlow']) T.colors[k] = '#00ff00'; for (const k of ['jumpFx', 'landFx', 'particles', 'boost', 'trail', 'trail2']) T.colors[k] = '#303030'; Main.setTheme(T, false);
+      const draw = Render._render; Render._render = () => {}; run('classic', { seed: 'FALLS' }, 0); Main.autopilot = true; for (let i = 0; i < 900; i++) Main.update(1 / 60); Main.autopilot = false; const steer = Input.steer; Input.steer = () => 1; for (let i = 0; i < 6000 && Main.state !== 'over'; i++) Main.update(1 / 60); Input.steer = steer; Render._render = draw; out.state = [Main.state, Main.run.st.cause];
+      const st = Main.run.st, was = [st.s, st.h, st.t, Render.camera.fov, Render.camera.aspect].join(); press('Screenshot'); await nap(50); out.kept = [st.s, st.h, st.t, Render.camera.fov, Render.camera.aspect].join() === was; const im = new Image(); im.src = given[0]; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0, sx = 0, sy = 0; for (let y = 0; y < c.height; y += 3) for (let x = 0; x < c.width; x += 3) { const i = (y * c.width + x) * 4; if (d[i + 1] > 1.5 * d[i] && d[i + 1] > 1.5 * d[i + 2] && d[i + 1] > 60) { n++; sx += x; sy += y; } }
+      out.size = [im.width / innerWidth, im.height / innerHeight].map((v) => +v.toFixed(2)); out.sphere = [n, +(sx / n / c.width).toFixed(2), +(sy / n / c.height).toFixed(2)]; return out; }), j = JSON.stringify(r);
+    ok(r.state.join() === 'over,fall' && r.kept, 'after the fall: ' + j); ok(r.size[0] >= 2 && Math.abs(r.size[0] - r.size[1]) < 0.03, 'as large as the screen: ' + j); ok(r.sphere[0] > 150 && Math.abs(r.sphere[1] - 0.5) < 0.25 && r.sphere[2] > 0.35 && r.sphere[2] < 0.85, 'the sphere: ' + j);
+  }));
+
+  // Enter on a link or on a section that opens started a run; a list without buttons could not be scrolled with a gamepad
+  await t('2.3.1 keys and gamepad: Enter on a section or a link starts no run, the list of achievements scrolls, a colour chosen leads to its square, a key slot keeps the focus', () => own(DESK, '', async (p) => {
+    const st = () => p.evaluate(() => [Main.state, UI.current].join()), out = {};
+    await p.evaluate(async () => { UI.show('modes'); await nap(60); document.querySelector('#ui summary').focus(); }); await p.keyboard.press('Enter'); out.summary = [await st(), await p.evaluate(() => document.querySelector('#ui details').open)].join();
+    await p.evaluate(async () => { UI.show('credits'); await nap(60); const a = document.createElement('a'); a.href = '#x'; a.textContent = 'link'; a.onclick = (e) => e.preventDefault(); list().append(a); a.focus(); }); await p.keyboard.press('Enter'); out.link = await st();
+    Object.assign(out, await p.evaluate(async () => { const o = {}; UI.show('achievements'); await nap(60); const b = [...document.querySelectorAll('#ui .screen button')].pop(); b.focus(); const y0 = list().scrollTop; for (let i = 0; i < 40; i++) UI.padNav(1, 0); /* (more presses than the list is long: it stays at its end) */ o.ach = [list().scrollHeight - list().clientHeight > 200, list().scrollTop > list().scrollHeight - list().clientHeight - 3]; for (let i = 0; i < 40; i++) UI.padNav(-1, 0); o.achTop = list().scrollTop <= y0 + 1;
+      Studio.tab = 'colors'; Studio.cat = 'player'; UI.show('studio'); await nap(60); const body = () => document.querySelector('.studio .side .body'), rows = () => [...body().querySelectorAll('[role=button], .crow, .color-row')].filter((e) => e.querySelector('.lockbtn')); o.rows = rows().length; const row = rows().pop(); body().scrollTop = 9999; row.focus(); row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await nap(40); o.hex = [document.activeElement.dataset.role, inView(document.activeElement), body().scrollTop]; const tg = JSON.stringify(Studio.target), other = rows()[0]; const lock = other.querySelector('.lockbtn'), n = Save.data.theme.locks.length; lock.focus(); lock.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); lock.click(); await nap(40); o.lock = [JSON.stringify(Studio.target) === tg, Save.data.theme.locks.length !== n];
+      UI.show('settings', { tab: 'controls' }); await nap(60); const slots = () => [...document.querySelectorAll('#ui [aria-label*=" key "]')]; slots()[0].focus(); slots()[0].click(); slots()[2].focus(); slots()[2].click(); o.waiting = slots().filter((b) => /Press a key/.test(b.textContent)).length; const label = slots()[2].getAttribute('aria-label').split(':')[0], cap = Input.capturing; cap('KeyJ'); await nap(60); o.slot = [document.activeElement.getAttribute('aria-label') || '', label]; return o; }));
+    const j = JSON.stringify(out); ok(out.summary === 'menu,modes,true' && out.link === 'menu,credits', 'Enter: ' + j); ok(out.ach.join() === 'true,true' && out.achTop, 'the list: ' + j); ok(out.rows > 3 && out.hex.join() === 'hex,true,0' && out.lock.join() === 'true,true', 'the studio: ' + j); ok(out.waiting === 1 && out.slot[0].startsWith(out.slot[1]) && /J$/.test(out.slot[0]), 'the key slots: ' + j);
+  }));
+
+  // Another tab of the studio opened in its middle, where the last one had been scrolled to; Refresh gave no sign and sent a
+  // request for every tap; that a run is unranked stood only in the results
+  await t('2.3.1 a tab of the studio opens at its top; Refresh answers and asks once; Unranked is said while playing, in the pause and with the last run', () => own(PHONE, '?online=local', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, body = () => document.querySelector('.studio .side .body');
+      UI.show('studio'); await nap(50); press('Sphere', '.studio'); await nap(30); body().scrollTop = 200; const was = body().scrollTop; Studio.render(); await nap(30); out.keeps = [was > 20, body().scrollTop === was]; press('Colours', '.studio'); await nap(50); out.top = body().scrollTop; Studio.close();
+      let asked = 0; Online.req = async (m, path) => { asked++; await nap(120); return { status: 200, data: /leaderboard/.test(path) || /rpc|rest/.test(path) ? [] : null }; }; UI.show('online'); await nap(500); const b = [...document.querySelectorAll('#ui button')].find((x) => x.textContent === 'Refresh'); asked = 0; for (let i = 0; i < 5; i++) b.click(); out.busy = b.disabled; await nap(60); const first = asked; await nap(500); out.refresh = [first, asked, b.textContent, b.disabled]; await nap(2200); out.again = b.textContent;
+      Save.data.settings.unranked = true; run('timetrial', { instant: true }); UI.updateHud(Main.run, 60); out.hud = UI.hudEl.textContent.replace(/\s+/g, ' '); Main.pause(); out.pause = document.querySelector('.pause-panel').textContent.replace(/\s+/g, ' ').slice(0, 60); Main.resume(); await nap(30); for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.endRun('crash'); await nap(50); Main.quitToMenu(); await nap(50); out.last = [...document.querySelectorAll('#menu .card')].map((c) => c.textContent.replace(/\s+/g, ' ')).find((x) => /Last run/i.test(x));
+      Save.data.settings.unranked = false; run('classic'); UI.updateHud(Main.run, 60); out.ranked = UI.hudEl.textContent; return out; }), j = JSON.stringify(r);
+    ok(r.keeps.join() === 'true,true' && r.top === 0, 'the studio: ' + j); ok(r.busy === true && r.refresh[0] === r.refresh[1] && r.refresh[0] >= 1 && r.refresh[2] === 'Updated' && !r.refresh[3] && r.again === 'Refresh', 'Refresh: ' + j);
+    ok(/Time Trial 60s · Unranked/.test(r.hud) && /^Paused Unranked\s*Time Trial 60s/.test(r.pause) && /Time Trial 60s \(unranked\)/.test(r.last) && !/nranked/.test(r.ranked), 'Unranked: ' + j);
+  }));
+
+  // The rank of a run, once the service has checked it, stood 310 px below the first screen of a phone; on a computer the notices covered it
+  await t('2.3.1 the rank online stands in the line under the score where the ranking lies below it, and moves nothing; on a computer no notice covers it', async () => {
+    for (const [name, o] of [['phone', PHONE], ['1280x720', DESK], ['1366x768', { viewport: { width: 1366, height: 768 } }]]) await own(o, '?online=local', async (p) => {
+      const r = await p.evaluate(async () => { const out = {}, R = (e) => e.getBoundingClientRect(); Online.whoami = Online.flush = async () => {}; Online.syncMine = async () => false; Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester';
+        const top = Array.from({ length: 10 }, (_, i) => ({ rank: i + 1, name: i === 1 ? 'Tester' : 'Player ' + (i + 1), score: 9000 - i * 100, dist: 900, time: 41, me: i === 1 })); let go; const wait = new Promise((f) => { go = f; }); Online.standing = async () => { await wait; return { mine: { verified: true, rank: 2, score: 8900 }, would: 0, next: { gap: 100, name: 'Player 1' }, top, near: [] }; };
+        Save.data.records.classic = { best: 5, dist: 5, time: 5, date: 1, seed: 'A' }; Save.data.lastRun = { mode: 'classic', score: 7, dist: 5, time: 5, speed: 40, k: 'k:classic', date: 1 };
+        run('classic'); Main.endRun('crash'); await nap(500); const line = document.getElementById('res-line'), again = [...document.querySelectorAll('#ui .res-main .btn')][0], y = R(again).top, h = line.offsetHeight; out.before = line.textContent; go(); await nap(150);
+        out.line = line.textContent; out.stays = [Math.abs(R(again).top - y) < 0.6, line.offsetHeight === h]; const stats = document.querySelector('#ui .res-stats'), panel = document.querySelector('#ui .res-online'); out.below = R(panel).top > R(line).bottom && R(stats).top > innerHeight - 40; out.rank = stats.textContent;
+        document.getElementById('toasts').replaceChildren(); const T = UI.toast; delete UI.toast; const box = document.getElementById('toasts'); for (let i = 0; i < 3; i++) box.append(Object.assign(document.createElement('div'), { className: 'toast', innerHTML: '<b>Achievement</b><span>Unlocked: Fifty kilometres in one sitting</span>' })); UI.toast = T; await nap(30);
+        const hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top, ts = [...box.children].map(R).filter((q) => q.height); out.notices = ts.length; out.covered = [stats, ...document.querySelectorAll('#ui .res-on-head, #ui .res-board th, #ui .res-main .btn, #ui .res-score')].filter((e) => ts.some((q) => hit(q, R(e)))).map((e) => e.className || e.textContent); return out; }), j = name + ' ' + JSON.stringify(r);
+      ok(r.stays.join() === 'true,true' && r.notices >= 1 && !r.covered.length && /#2/.test(r.rank), j); ok(name === 'phone' ? r.below && / · #2 online$/.test(r.line) && !/online/.test(r.before) : !r.below && r.line === r.before, 'the line: ' + j);
+    });
+  });
+
+  await t('2.3.1 texts: the introduction names each key once; an empty or a wrong paste is answered before anything is asked; a library of 60 themes is read whole', () => own(DESK, '', async (p) => {
+    const r = await p.evaluate(async () => { const out = {}, T = Save.data.theme; let asked = 0; UI.confirm = async () => { asked++; return false; }; UI.show('tutorial'); out.steer = [...document.querySelectorAll('#ui .card')][0].textContent;
+      UI.show('settings', { tab: 'data' }); said.length = 0; press('Import pasted'); await nap(30); out.empty = [asked, said.join()]; const paste = async (t) => { UI.show('themes'); document.querySelector('#ui textarea').value = t; said.length = 0; press('Import', '#ui .body .row:last-child, #ui .body'); await nap(40); return said.join(); };
+      const imp = [...document.querySelectorAll('#ui button')].length; UI.show('themes'); const go = async (t) => { UI.show('themes'); const a = document.querySelector('#ui textarea'); a.value = t; a.dispatchEvent(new Event('input', { bubbles: true })); said.length = 0; let b = a.nextElementSibling; while (b && !(b.matches('button') || b.querySelector('button'))) b = b.nextElementSibling; (b.matches('button') ? b : b.querySelector('button')).click(); await nap(60); return said.join(); };
+      out.none = await go('  '); out.course = await go('PC1.abc'); out.wrong = await go('hello'); const many = Array.from({ length: 60 }, (_, i) => { const t = deepClone(PRESETS[i % 50]); t.name = 'T' + i; return t; }); T.custom.length = 0; out.many = await go(JSON.stringify({ themes: many })); out.count = [T.custom.length, new Set(T.custom.map((t) => t.name)).size]; out.reset = 0; UI.confirm = async (x) => { out.reset = /shards/.test(x); return false; }; UI.show('settings', { tab: 'data' }); press('Reset'); await nap(20); return out; }), j = JSON.stringify(r);
+    ok(/Hold (← \/ → or A \/ D|A \/ D or ← \/ →) \(or use a gamepad\)/.test(r.steer), 'the introduction: ' + j); ok(r.empty[0] === 0 && /Paste/.test(r.empty[1]), 'an empty import: ' + j); ok(/Paste a theme/.test(r.none) && /course code/.test(r.course) && /neither a theme code/.test(r.wrong), 'a wrong paste: ' + j); ok(r.count.join() === '60,60', '60 themes: ' + j); ok(r.reset === true, 'Reset names the shards: ' + j);
+  }));
 
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 

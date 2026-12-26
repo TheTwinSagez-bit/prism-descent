@@ -8,6 +8,7 @@ Prism Descent: an original single-page 3D endless downhill game (Three.js r149, 
 - Never write a literal closing script tag inside `src/*.js` (the build refuses it).
 - No external assets or network calls at runtime. Art and audio are procedural. **Owner exception (2026-12-16):** optional online competitive features (the ranked leaderboard) may use a free-tier backend and accounts. Solo play must stay account-free and fully offline, and the game must behave identically when the service is unreachable. See AUTONOMOUS_DEVELOPMENT.md → *Online leaderboard*.
 - After changing `src/`, run `node tools/build.js`; `index.html`, `dist/PrismDescent.html` and `sw.js` are committed build outputs and CI checks they are in sync.
+- When the look of the game changes, run `node tools/preview.js`: it draws `icons/preview.jpg`, the picture that messages show with a link to the game.
 - Cosmetics are visual only — the collision radius is `PHYS.R`.
 - Every course row must keep a reachable safe corridor: run `node tests/unit.js`, `node tests/reach.js` and `node tests/tunnels.js` after touching `track.js` or `physics.js`. Courses must stay completable without jumping; tunnel rooftop routes must stay completable for every speed / gravity / jump-height profile.
 - Don't mark anything verified that was not executed; hardware-only checks go under "Needs real hardware" in DEVELOPMENT.md.

@@ -58,7 +58,7 @@ const Main = {
     Input.onAction = Main.onAction;
     Sound.cfg = S.audio;
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
-    UI.init();
+    UI.init(); UI.keepSliders();
     try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
@@ -97,12 +97,14 @@ const Main = {
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
-      if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused') Main.guardBack(); return; }
+      if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
       else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
       else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3); guarded again only while the run is still over (pass CQ a-P4)
       else if (Main.state === 'over') Main.quitToMenu();
+      // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
+      else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) { UI.back(); if (UI.current !== 'menu') Main.guardBack(); }
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -120,7 +122,7 @@ const Main = {
     if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
-      try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready in Modes → Custom.`, 'Shared course'); }
+      try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready under Game modes, in Custom.`, 'Shared course'); }
       catch (e) { UI.toast(e.message, 'Shared course not loaded'); }
       // load it once: a reload or bookmark must not overwrite later Custom edits
       try { const u = new URL(location.href); u.searchParams.delete('course'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
@@ -354,7 +356,9 @@ const Main = {
   graphicsLost() { if (!Render.lost) return false; UI.toast('Waiting for the graphics to recover — if this persists, reload the page.'); return true; },
   resume() {
     if (Main.state !== 'paused' || Main.graphicsLost()) return;
-    Main.state = Main.prevState === 'countdown' ? 'countdown' : 'playing';
+    // a run steered by touch counts 3-2-1 again, as after a revive: the thumb that pressed Resume has to go back to its place, and
+    // the pause panel hid the track, at over 200 km/h (up to 2.3.0). With keys the hands are where they were: it goes on at once
+    Main.state = Main.prevState === 'countdown' || UI.touchOnly() ? 'countdown' : 'playing';
     Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
     if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
@@ -625,7 +629,7 @@ const Main = {
         run.shardChain = run.shardAt != null && tNow - run.shardAt < 1.5 ? (run.shardChain || 1) + 1 : 1;
         run.shardAt = tNow;
         const n = run.shardChain;
-        UI.pop(n > 1 ? `Shard ×${n} +${it[1]}` : `Shard +${it[1]}`); Sound.play('shard', n);
+        UI.pop(n > 1 ? `Shard ×${n} +${it[1]}` : `Shard +${it[1]}`, false, 'shard'); Sound.play('shard', n);
         Render.emit(14, wp[0], wp[1] + 0.4, wp[2], c.boost, { spread: 5, up: 4, life: 0.6, size: 0.14 });
         if (g.particles > 0) Render.ring(wp[0], wp[1], wp[2], c.boost, g.reducedMotion ? { follow: true, size: 0.5, dur: 0.25 } : { follow: true, size: 0.9 + Math.min(4, n) * 0.2, dur: 0.35 });
         Main.shardFx = (Main.shardFx || 0) + 1; // test hook: effects played (one per pickup)
@@ -934,8 +938,10 @@ const Main = {
     }
     if (Main.wantShot) { Main.wantShot = false; Main.takeScreenshot(); }
   },
-  takeScreenshot() {
-    const url = Render.screenshot(true);
+  // run: of the results, the run a moment before its end. (The picture behind the results showed the empty space after a fall, up to 2.3.0)
+  takeScreenshot(run) {
+    let url = null; if (run) { const pr = Render.renderer.getPixelRatio(), k = Math.max(pr, Math.min(3, Math.sqrt(3.2e6 / Math.max(1, Render.W * Render.H)))), cv = Render.moment(run, Math.round(Render.W * k), Math.round(Render.H * k), true); try { if (cv) url = cv.toDataURL('image/png'); } catch (e) { url = null; } }
+    if (!url) url = Render.screenshot(true);
     if (!url || !url.startsWith('data:image/png;base64,')) { UI.toast('Screenshot failed'); return; }
     UI.give(`prism-descent-${localDateKey()}-${Date.now() % 100000}.png`, url, '', (how) => {
       if (how === 'blocked') { UI.toast('Your browser blocked the download'); return; }

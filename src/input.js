@@ -54,9 +54,9 @@ const Input = {
     // held keys auto-repeat: never re-trigger actions (no repeated jumps), but don't let them scroll an embedding page
     if (e.repeat) { if (playing && a) e.preventDefault(); return; }
     if (a && a !== 'left' && a !== 'right') {
-      // Space/Enter on a focused button should click it, not start a run
+      // Space/Enter on a focused button should click it, not start a run (a link or a section that opens as well: Enter on "Privacy" started one, up to 2.3.0)
       const fb = document.activeElement;
-      if ((a === 'start') && fb && fb !== document.body && (fb.tagName === 'BUTTON' || fb.getAttribute('role') === 'button') && !((typeof Main !== 'undefined') && Main.playing())) return;
+      if ((a === 'start') && fb && fb !== document.body && (/^(BUTTON|A|SUMMARY)$/.test(fb.tagName) || fb.getAttribute('role') === 'button') && !((typeof Main !== 'undefined') && Main.playing())) return;
       if (Input.onAction && Input.onAction(a, e) !== false) e.preventDefault();
     }
   },

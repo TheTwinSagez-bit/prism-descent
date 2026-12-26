@@ -31,7 +31,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
 - At 150 % text on small phones held upright (up to 375×667) the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible). Held sideways every button is on the first screen (2.1.7), except with an ad button on windows under about 270 px high: there Restart ends up to 35 px below it (2.1.6: up to 204 px).
 - At 150 % text the account box of the online version leaves Play under the lower edge of the first screen on a 320×568 phone (top at 522 px signed in, 607 px as a guest) and half under it on 844×390 as a guest. The menu scrolls. (Also in 2.1.7.)
-- Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s.
+- Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s (one at a time since 2.3.1).
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
 - A revive goes back to the last safe spot (since 2.1.10: 64 m behind the crash on average, nine in ten under about 116 m, the longest of 2,349 simulated ones 231 m, with touch 302 m in 361; the offer names the distance). A run that crashes again before passing that point ends with a lower score than at the first crash. The offer says so (2.1.1).
@@ -403,7 +403,7 @@ The jump buffer and coyote logic was reviewed again and found correct, including
 | In Customise the orbiting camera sees towers leave the drawn track behind the sphere (pass CF a-F2, P4) | cosmetic, studio only; the panel covers most of it | partly fixed in 1.15.0 (40 m fade-out; they still disappear, fainter) |
 | Developer tool "Spawn next": with towers on the track is generated 340 m further ahead, so a forced segment arrives later (pass CD a-P4-3) | developer tool only | open |
 | Online board at 375–390 px: a 12-character name with " (you)" and a score of 1,000,000 or more pushes the score column out of view (pass CD b-P4-3) | scrolls sideways; realistic Daily scores fit | ✅ 1.17.9: the board never scrolls sideways; the name gives way and its tag wraps (browser test) |
-| `tests/layout.js` does not check horizontal reach inside `.scroll` boxes, so column clipping in scrolling tables is not caught (pass CD b) | test gap | open |
+| `tests/layout.js` does not check horizontal reach inside `.scroll` boxes, so column clipping in scrolling tables is not caught (pass CD b) | test gap | ✅ 2.3.1 for Statistics and Records (`tables-fit`) |
 | A platform outage (gateway 502/503/504, a boot error during a redeploy) gave up queued runs after four answers (pass CO b-2, latent P3) | only once the board is live | ✅ 1.16.0: only the function's own error on a run, or the 546 resource limit, counts toward giving it up |
 | `serve.ts` (Edge Function wrapper) is only type-checked (Deno) in the automated tests | ✅ 1.16.0: executed live (401/400/409/422/200 paths, deletion); `serverKey` is unit-tested under Deno |
 | A board already on screen is not refreshed after a submission (the next opening fetches it) (pass CB b-L10) | latent | ✅ reloaded after a submission since 1.17.4 |
@@ -839,7 +839,7 @@ How this was implemented:
 ## P3
 | # | Issue | Status |
 |---|---|---|
-| 27 | 844x390 studio title touches the undo button; "Live preview" tag has low contrast; studio autofocus lands on "Chase view"; hex value shown twice | ✅ title and button (tests/layout.js: no two controls touch) · ⬜ P4: "Live preview" is white on a bright track |
+| 27 | 844x390 studio title touches the undo button; "Live preview" tag has low contrast; studio autofocus lands on "Chase view"; hex value shown twice | ✅ title and button (tests/layout.js: no two controls touch) · ✅ 2.3.1: the "Live preview" tag is gone |
 | 28 | Achievement toasts aren't de-duplicated or capped | ✅ at most three, the same one only once |
 | 29 | Settings tabs aren't `role=tablist` | ✅ by design: a named group of buttons that say which one is pressed (`role="group"`, `aria-pressed`) |
 | 30 | Statistics are one flat list of tiles (should be grouped); some tracked stats are never shown (Time Trials finished, themes imported/shared) | ✅ 1.5.0: grouped, and every counter is shown |
@@ -911,6 +911,19 @@ The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 p
 | P4 | Practice on the smallest phones held sideways: "Restart from checkpoint" takes the room of two buttons, which can add a row | 568x320 without a Fullscreen button (iPhone): 28 px to scroll, every button in view (2.1.11: 228 px) |
 | P4 | With 150 % text "Restart from checkpoint" stands on two lines on computers and tablets | the menu has two columns there now and need not be scrolled |
 | P4 | Photo mode opened deep in a fall beside a tight curve, and the camera dragged about wildly: it can move more than 5 m in one frame | 3 of 5,268 simulated drives |
+
+## From the audits of 2.3.0 (2026-12-26)
+
+Two independent reviewers went through the live 2.3.0: one through every screen (28 findings, S), one by playing (16, PLAY), at 390×651, 320×568, 844×390, 820×1180 and 1280×720 and in small windows, emulated. Two more tried to refute them; all 44 were confirmed, and five were added (+). All are fixed in 2.3.1, each group with a test that fails on 2.3.0 (`tests/browser.js` and `tests/layout.js`, "2.3.1"):
+
+| Severity | What was wrong in 2.3.0 |
+|---|---|
+| P2 | S01 Phones: the answer to "Create account" and "Save name" below the visible part. S02 Own colours lost without a word when another theme was changed. S03 Game modes said "Ranked", with the ranked best, while Play started an unranked run |
+| P3, playing | PLAY-1 The line about the ghost the wrong way round. PLAY-2 "Copy seed link" without a visible answer on a phone, and moving the buttons elsewhere. PLAY-3 Screenshot after a fall nearly empty. PLAY-4 Share results without "Unranked" and revives. PLAY-5 Pop-ups over the sphere. PLAY-6, 7 Pop-ups, "Best …" and the hint in the colour of the sky. PLAY-8 Resume at full speed at once. PLAY-9 "Race seed" of a ranked record unranked |
+| P3, screens | S04 Scrolling over a slider changed it. S05 Lists thrown back to the top. S06 One theme card a row, own themes 21 screens down. S07 The picker out of view after a choice. S08 The wrong tab lit; + another tab opened in its middle. S09 The introduction's button out of view. S10 Tables cut at the right. S11 Sections that open looked like plain text. S12 Menu on computers cut at the bottom. S13 Two messages unreadable in the light themes. S14 "Randomise everything" with unreadable buttons. S15 Enter on a link started a run. S16, 17 Focus lost or unseen; Achievements without scrolling by gamepad. S18 Back left the game |
+| P4 | PLAY-10 to 16, S19 to S28 and four more (+): speed and combo in the colour of the track (+), an unranked run not called that while it is played (+), pop-ups in two lines, wallet pale in light themes, notices over the rank, the rank far below, texts said twice, Refresh without a sign, one tile a row, an empty filter without a word, "Export all" with more than 50 themes, the wallet over the menu's corner, an arrow to one side only for "Steer" (+), records of unranked runs without Race in Statistics (+), small wrong texts |
+
+Left as it is (P4): in windows under about 200 px high (an embed of 300×170) the screens behind the menu keep 10 to 16 px for their contents; README.md recommends 800×500 or more. "Restart from checkpoint" (Practice) goes on without 3-2-1. The picker of Customisation comes into view above the list, not under the colour that was chosen. Not checked on a real iPhone: whether Safari leaves the page as it is when a paste box is tapped (its letters are 16 px now, as in every other field), and the 3-2-1 and Back with real fingers.
 
 ## From the review of 2.3.0 (2026-12-25)
 

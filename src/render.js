@@ -1647,9 +1647,10 @@ const Render = {
     } catch (e) { Log.err(e, 'screenshot'); return null; } finally { if (k > 1 || w) try { if (k > 1) size(1); if (w) cam.setViewOffset(w.fullWidth, w.fullHeight, w.offsetX, w.offsetY, w.width, w.height); Render._render(); } catch (e) { Log.err(e, 'screenshot'); } } // (the screen's own picture again at once: a new size empties the canvas)
   },
   // a run a moment before its end, w × h pixels, the sphere right of the middle with the way ahead of it, for a text on the left:
-  // the results card (2.4.0). Main.trace knows where the sphere was, and that piece of the course is still there (BEHIND). It is
+  // the results card (2.3.1). Main.trace knows where the sphere was, and that piece of the course is still there (BEHIND). It is
   // drawn beside the screen, whose picture stays as it is. A canvas, or null where that cannot be done
-  moment(run, w, h) {
+  // mid: the sphere in the middle and the way it is seen in the run, for the results' Screenshot
+  moment(run, w, h, mid) {
     const T = run && run.tail, end = run && run.st; if (!T || !T.n || !Render.ok || Render.lost) return null;
     const r = Render.renderer, cam = Render.camera, R = Render.R, m = Math.min(T.n, T.N), at = (i) => ((T.n - m + i) % T.N) * 5, A = T.a;
     let k = m - 1, back = 0;
@@ -1669,7 +1670,7 @@ const Render = {
       Render.frame(st, { dt: 0, time: Main.time, trackT: st.t, snap: true }, () => {
         for (const [q] of hide) q.visible = false;
         rt = new THREE.WebGLRenderTarget(w, h, { samples: r.capabilities.isWebGL2 ? 4 : 0 });
-        cam.aspect = w / h; cam.fov = 58; cam.setViewOffset(w, h, -w * 0.2, h * 0.03, w, h);
+        cam.aspect = w / h; if (mid) { cam.clearViewOffset(); cam.updateProjectionMatrix(); } else { cam.fov = 58; cam.setViewOffset(w, h, -w * 0.2, h * 0.03, w, h); }
         Render.px.value = h / Math.max(1, Render.H * r.getPixelRatio()); Render.moteU.scale.value = h * 0.6 / Render.px.value;
         if (Render._post) Render._sizePost({ w, h }); Render._render(rt);
         const px = new Uint8Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, px); if (r.getContext().isContextLost()) return;

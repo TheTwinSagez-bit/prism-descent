@@ -62,7 +62,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     const refs = [...html.matchAll(/(?:href|src)="([^"#][^"]*)"/g)].map((m) => m[1]).filter((u) => !u.startsWith('data:'));
     ok(refs.every((u) => !/^(https?:)?\/\//.test(u) && !u.startsWith('/')), 'absolute reference: ' + refs.filter((u) => /^(https?:)?\/\//.test(u) || u.startsWith('/')).join(', '));
     for (const u of refs) ok(fs.existsSync(path.join(SITE, u)), 'missing ' + u);
-    // (the picture of the link preview has to be a whole address; it is the site's own, and the game loads nothing from it: see 2.4.0 below)
+    // (the picture of the link preview has to be a whole address; it is the site's own, and the game loads nothing from it: see 2.3.1 below)
     ok(!/https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\//i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<meta property="og:image" content="https:\/\/thetwinsagez-bit\.github\.io\/prism-descent\/[a-z0-9./-]+">/, '').replace(/xmlns(:\w+)?="[^"]*"/g, '').match(/<head[\s\S]*?<\/head>/)[0]), 'external URL in <head>');
   });
 
@@ -289,7 +289,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
   });
 
   // A link to the game showed no more than its address where it was sent to: no title, no text, no picture
-  await t('2.4.0 a link to the game has a title, a text and a picture where it is sent to; the versions without a network have none of it', async () => {
+  await t('2.3.1 a link to the game has a title, a text and a picture where it is sent to; the versions without a network have none of it', async () => {
     const page = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), of = (html) => Object.fromEntries([...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[a-z_:]+)" content="([^"]*)">/g)].map((m) => [m[1], m[2]])), o = of(page), j = JSON.stringify(o);
     ok(o['og:type'] === 'website' && o['og:site_name'] && o['og:title'] && o['og:description'].length > 40 && o['og:description'].length < 160 && o['twitter:card'] === 'summary_large_image' && o['og:image:alt'], 'the tags: ' + j);
     ok(page.indexOf('og:title') < 4096, 'near the top, for those that read no further: ' + page.indexOf('og:title')); ok(!('og:url' in o) && !/rel="canonical"/.test(page), 'no address in it: some would send that one instead of the link with the course: ' + j);

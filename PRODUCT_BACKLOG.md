@@ -11,7 +11,7 @@ Ordered by value to players ÷ cost.
 | # | Item | Why | Effort |
 |---|---|---|---|
 | 1 | **Owner:** choose an ad network (CrazyGames or Poki) and create the account | The ad button on the revive offer, the phone banners and the reward adapter are built and tested with stand-in providers; without an account nothing is shown | then S |
-| 2 | **Owner:** look at Online leaderboards (2.1.8 to 2.1.11), the menu, the results and a revive (2.1.10: how far back it goes, and the time to look), saving a picture in photo mode and Share results (2.2.0), Watch replay (2.3.0) on the real iPhone | Phones are only emulated here | — |
+| 2 | **Owner:** look at Online leaderboards (2.1.8 to 2.1.11), the menu, the results and a revive (2.1.10: how far back it goes, and the time to look), saving a picture in photo mode and Share results (2.2.0, its new card 2.3.1), Watch replay (2.3.0), the 3-2-1 after a pause and Back from a screen to the menu (2.3.1) on the real iPhone | Phones are only emulated here | — |
 | 3 | [G] Branching routes revealed by jumps | More to decide on a course; needs generator, reachability and verifier work | L |
 
 ## Refinement directive (from v1.13.3) — gameplay review of an iPhone Classic run
@@ -95,7 +95,7 @@ Resume from the newest row: read it, run `bash tests/run-all.sh`, then continue 
 - [G] Grind rails (a rideable thin rail with balance steering); wall-ride banks.
 - [G] Secret / branching routes revealed by jumps; vertical transitions between levels.
 - [U] "Obstacles avoided" statistic (needs an engine hook; near misses already cover close passes).
-- [V] The results card with the picture of the run instead of a drawn track. (Photo mode is in 2.2.0, the replay of a run with a free camera in 2.3.0.)
+- ✅ [V] The results card with the picture of the run instead of a drawn track: 2.3.1. (Photo mode is in 2.2.0, the replay of a run with a free camera in 2.3.0.)
 - [V] A replay as a short video to share (the browser would have to record the picture; to be tried on real phones first).
 - ✅ [A] Tunnel ambience, wind rising with speed, music that follows speed and skill chains (tempo and harmony).
 - ✅ [Q] Replay-based regression tests (record → replay → identical result): `tests/replay.js`, 1.10.0.

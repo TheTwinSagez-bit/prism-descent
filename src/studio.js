@@ -12,8 +12,8 @@ const Studio = {
     if (t.builtIn) {
       t = Themes.sanitize(t, t);
       t.id = 'draft'; t.name = cpSlice(Main.theme.name + ' (edited)', 40); t.base = Main.theme.id;
-      Studio.isDraft = true;
-    } else Studio.isDraft = t.id === 'draft';
+      Studio.isDraft = Studio.fresh = true; // (fresh: not stored yet, see keepOld)
+    } else { Studio.isDraft = t.id === 'draft'; Studio.fresh = false; }
     Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false; Studio.lastPush = 0; // the first edit always gets its undo step
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
     // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
@@ -36,9 +36,27 @@ const Studio = {
   // keep edits: drafts are stored as the working theme; custom themes are already in the list
   persist() {
     const D = Save.data, t = Studio.draft;
-    if (t.id === 'draft') { D.theme.draft = deepClone(t); D.theme.current = 'draft'; }
+    if (t.id === 'draft') { Studio.keepOld(); D.theme.draft = deepClone(t); D.theme.current = 'draft'; }
     else D.theme.current = t.id;
     Save.touch();
+  },
+  // there is one working copy: the first change to another built-in theme would write over the colours made before. They become a
+  // theme of their own instead (they were gone without a word, up to 2.3.0)
+  keepOld() {
+    const D = Save.data, o = D.theme.draft; if (!Studio.fresh) return; Studio.fresh = false;
+    const same = (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]);
+    if (!o || D.theme.custom.length >= MAX_THEMES || same(o, PRESET_BY_ID[o.base] || PRESETS[0]) || D.theme.custom.some((x) => same(o, x))) return;
+    const c = Themes.sanitize(o, o); c.id = 'custom-' + Date.now().toString(36); c.name = o.name; c.base = o.base; D.theme.custom.push(c);
+    UI.toast(`They are kept as “${c.name}” in Themes, under Your themes.`, 'Your earlier colours');
+  },
+  // the colours as a theme of the player's own, under a name they choose (null: cancelled, or no room)
+  async saveAs(t) {
+    const D = Save.data, n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
+    if (!n) return null;
+    if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return null; }
+    const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(n, 40); c.base = t.base;
+    D.theme.custom.push(c); D.stats.themesCreated++; if (t.id === 'draft') D.theme.draft = null; // another theme's working copy stays (pass CG b6)
+    return c;
   },
   apply() { Studio.dirty = true; Main.setTheme(Studio.draft, false); Studio.persistSoon(); },
   persistSoon() { clearTimeout(Studio._pt); Studio._pt = setTimeout(() => { Studio._pt = null; Studio.persist(); }, 500); },
@@ -132,25 +150,31 @@ const Studio = {
 
   // ---------------------------------------------------------------- view
   el: null,
-  render() {
+  // to: 'picker' after a colour was chosen further down: its colour square comes into view, and the keyboard goes on there (it lay
+  // up to 1,300 px above, up to 2.3.0). Else the place and the focus stay (after each choice Tab began at the top again)
+  render(to) {
     if (UI.current !== 'studio' || !Studio.el) return;
     const body = Studio.el.querySelector('.side .body');
-    const scroll = body.scrollTop;
+    const scroll = to || Studio.shown !== Studio.tab ? 0 : body.scrollTop; Studio.shown = Studio.tab; // (another tab starts at its top: it opened in its middle, up to 2.3.0)
+    const at = body.contains(document.activeElement) ? [...body.querySelectorAll(UI.CONTROLS)].indexOf(document.activeElement) : -1;
+    [...Studio.el.querySelectorAll('.tabs .btn, .side > .seg .btn')].forEach((b, i) => { const on = Studio.TABS[i] && Studio.TABS[i][0] === Studio.tab; b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', String(!!on)); }); // (a colour button under Sphere or Trail opens Colours)
     body.textContent = '';
     if (Studio.tab === 'colors') body.append(...Studio.colorsTab());
     else if (Studio.tab === 'sphere') body.append(...Studio.sphereTab());
     else if (Studio.tab === 'trail') body.append(...Studio.trailTab());
     else body.append(...Studio.themeTab());
     body.scrollTop = scroll;
+    if (at >= 0 && !Input.isTouch()) { const f = to ? body.querySelector('[data-role=hex]') : body.querySelectorAll(UI.CONTROLS)[at]; if (f && !f.disabled) UI.focus(f); }
     Studio.refreshBits(); Studio.updUndo();
   },
+  TABS: [['colors', 'Colours'], ['sphere', 'Sphere'], ['trail', 'Trail'], ['theme', 'Save & share']],
   build() {
     Studio.open();
-    const tabs = W.tabs([['colors', 'Colours'], ['sphere', 'Sphere'], ['trail', 'Trail'], ['theme', 'Save & share']], Studio.tab, (t) => { Studio.tab = t; Studio.render(); });
+    const tabs = W.tabs(Studio.TABS, Studio.tab, (t) => { Studio.tab = t; Studio.render(); });
     const camBtn = el('button', { class: 'btn sm', onclick: () => { UI.studioCam = !UI.studioCam; camBtn.textContent = UI.studioCam ? 'Chase view' : 'Orbit view'; } }, UI.studioCam ? 'Chase view' : 'Orbit view');
     const node = el('div', { id: 'studio' },
       el('div', { class: 'studio' },
-        (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn, el('span', { class: 'tag', text: 'Live preview' })))),
+        (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn))),
         el('div', { class: 'side panel' },
           el('div', { class: 'head' }, el('h2', { 'data-fit': 'word', text: 'Customisation' }),
             el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
@@ -169,7 +193,8 @@ const Studio = {
   // ---- Colours tab ----
   colorsTab() {
     const t = Studio.draft;
-    const warn = Themes.warnings(t);
+    // what the contrast protection of play does not reach (the score) is named as such: it was said to be fixed, up to 2.3.0
+    const warn = Themes.warnings(t), protect = Save.data.settings.access.contrastProtect, left = warn.length && protect ? Themes.warnings(Object.assign({}, t, { colors: Themes.resolve(t, 0, true) })).length : 0;
     const catSeg = W.seg(THEME_CATS, Studio.cat, (c) => { Studio.cat = c; const k = THEME_COLORS.find((x) => x[2] === c); if (k) Studio.select({ kind: 'color', key: k[0] }); Studio.render(); });
     const keys = THEME_COLORS.filter((c) => c[2] === Studio.cat);
     const locks = Save.data.theme.locks;
@@ -177,8 +202,8 @@ const Studio = {
       const sel = Studio.target && Studio.target.kind === 'color' && Studio.target.key === k;
       const locked = locks.includes(k), rb = t.rainbow.keys.includes(k);
       return el('div', { class: 'sw' + (sel ? ' sel' : ''), role: 'button', tabindex: '0', 'data-key': k,
-        onclick: (e) => { if (e.target.closest('.lockbtn')) return; Studio.select({ kind: 'color', key: k }); Studio.render(); },
-        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Studio.select({ kind: 'color', key: k }); Studio.render(); } } },
+        onclick: (e) => { if (e.target.closest('.lockbtn')) return; Studio.select({ kind: 'color', key: k }); Studio.render('picker'); },
+        onkeydown: (e) => { if (e.target.closest('.lockbtn')) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Studio.select({ kind: 'color', key: k }); Studio.render('picker'); } } }, // (Enter on the lock locks: it chose the colour as well, up to 2.3.0)
         el('span', { class: 'chip', style: { background: t.colors[k] }, 'data-chip': k }),
         el('span', null, el('b', { text: label }), el('div', { class: 'small muted', 'data-hex': k, text: t.colors[k] + (rb ? ' · rainbow' : '') })),
         el('button', { class: 'lockbtn' + (locked ? ' on' : ''), 'aria-label': (locked ? 'Unlock ' : 'Lock ') + label, title: 'Lock during randomise', 'aria-pressed': String(locked),
@@ -187,7 +212,7 @@ const Studio = {
     const ranges = THEME_RANGES.filter((r) => r[2] === Studio.cat).map(([k, label, , lo, hi, step]) =>
       W.slider(label, t.ranges[k], lo, hi, step, (v) => { Studio.record(); t.ranges[k] = v; Studio.apply(); }, (v) => k === 'fogDensity' ? (v * 1000).toFixed(1) : Math.round(v * 100) + '%'));
     const out = [
-      warn.length ? el('div', { class: 'warn' }, el('b', null, 'Readability: '), warn.join('; '), '.', Save.data.settings.access.contrastProtect ? ' Contrast protection is fixing this in play.' : ' Turn on contrast protection in Accessibility to fix it automatically.') : null,
+      warn.length ? el('div', { class: 'warn' }, el('b', null, 'Readability: '), warn.join('; '), '.', !protect ? ' Turn on contrast protection in Accessibility to fix it automatically.' : !left ? ' Contrast protection is fixing this in play.' : left < warn.length ? ' Contrast protection is fixing part of this in play, but not the colour of the score.' : ' Contrast protection does not change the colour of the score.') : null,
       Studio.picker(),
       el('h3', { text: 'Colours' }), catSeg,
       el('div', { style: { height: '8px' } }), list, ...ranges,
@@ -316,7 +341,7 @@ const Studio = {
         onChange(); wrap.querySelector('.gradbar').style.background = Studio.gradCss(stops); });
       pos.addEventListener('change', () => Studio.render());
       list.append(el('div', { class: 'row' },
-        el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); Studio.render(); Studio.el.querySelector('.side .body').scrollTop = 0; } }),
+        el('button', { class: 'chip', 'data-gchip': kind + i, style: { background: s.c }, 'aria-label': `Edit colour of stop ${i + 1}`, onclick: () => { Studio.select({ kind, i }); if (kind === 'sgrad') { Studio.render(); UI.into(Studio.el.querySelector('.picker')); } else Studio.render('picker'); } }),
         el('div', { style: { flex: 1 } }, pos),
         el('button', { class: 'btn sm', disabled: stops.length <= 2, 'aria-label': `Remove stop ${i + 1}`, onclick: () => {
           // the picker leaves only the stop removed; on another stop it keeps it, at its new index (pass CJ b-F5)
@@ -355,7 +380,7 @@ const Studio = {
       C.pattern === 'gradient' ? Studio.gradientEditor('Custom sphere gradient', C.gradient, 'sgrad', 4, () => { Main.applyCosmetics(); Save.touch(); }) : null,
       (Studio.target && Studio.target.kind === 'sgrad') ? Studio.picker() : null,
       el('h3', { text: 'Sphere colours' }),
-      el('div', { class: 'row' }, quick.map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
+      el('div', { class: 'row' }, quick.map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render('picker'); } },
         el('span', { class: 'chip sm', style: { background: Studio.draft.colors[k] } }), THEME_COLORS.find((c) => c[0] === k)[1]))),
       ...THEME_RANGES.filter((r) => r[0] === 'ballAlpha' || r[0] === 'ballGlowAmt').map(([k, label, , lo, hi, step]) => W.slider(label, Studio.draft.ranges[k], lo, hi, step, (v) => { Studio.record(); Studio.draft.ranges[k] = v; Studio.apply(); }, (v) => Math.round(v * 100) + '%')),
     ].filter(Boolean);
@@ -381,7 +406,7 @@ const Studio = {
             onclick: () => { if (C[key] === m[0]) { Main.previewFx(key); return; } Studio.record(); C[key] = m[0]; Save.touch(); Main.previewFx(key); Studio.render(); } }, m[1], el('small', { text: ok ? '' : `Level ${m[2]}` }));
         }))]),
       el('h3', { text: 'Trail & effect colours' }),
-      el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'jumpFx', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render(); } },
+      el('div', { class: 'row' }, ['trail', 'trail2', 'particles', 'jumpFx', 'landFx', 'deathFx'].map((k) => el('button', { class: 'btn sm', onclick: () => { Studio.tab = 'colors'; Studio.cat = 'player'; Studio.select({ kind: 'color', key: k }); Studio.render('picker'); } },
         el('span', { class: 'chip sm', style: { background: Studio.draft.colors[k] } }), THEME_COLORS.find((c) => c[0] === k)[1]))),
     ];
   },
@@ -394,12 +419,8 @@ const Studio = {
       el('p', null, 'Editing: ', el('b', { text: t.name }), t.id === 'draft' ? el('span', { class: 'muted', text: ' (unsaved working copy)' }) : null),
       el('div', { class: 'row' },
         el('button', { class: 'btn primary', onclick: async () => {
-          const n = await UI.prompt('Name your theme', t.id === 'draft' ? t.name.replace(/ \(edited\)$/, '') + ' remix' : t.name);
-          if (!n) return;
-          if (D.theme.custom.length >= MAX_THEMES) { UI.toast(`Delete a theme first: the limit is ${MAX_THEMES}.`, 'Theme library full'); return; }
-          const c = Themes.sanitize(t, t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(n, 40); c.base = t.base;
-          D.theme.custom.push(c); D.stats.themesCreated++; if (t.id === 'draft') D.theme.draft = null; // another theme's working copy stays (pass CG b6)
-          Studio.draft = c; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
+          const c = await Studio.saveAs(t); if (!c) return;
+          Studio.draft = c; Studio.fresh = false; Main.setTheme(c); Save.touch(); Progress.check(); UI.toast(`Saved “${c.name}”`); Studio.render();
         } }, 'Save as new theme'),
         t.id !== 'draft' ? el('button', { class: 'btn', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); Studio.render(); } } }, 'Rename') : null,
         el('button', { class: 'btn', onclick: () => UI.show('themes') }, 'All themes…')),

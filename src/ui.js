@@ -110,7 +110,7 @@ const UI = {
     Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
     for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c);
-    { const T = document.getElementById('toasts'); if (T) T.classList.toggle('below-rank', name === 'menu'); } // clear of the Ranked / Unranked switch
+    { const T = document.getElementById('toasts'); if (T) { T.classList.toggle('below-rank', name === 'menu'); T.classList.toggle('low', name === 'results'); } } // clear of the Ranked / Unranked switch; on the results at the bottom, where they do not cover the online rank (up to 2.3.0)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
     let node;
@@ -119,6 +119,8 @@ const UI = {
     node.id = node.id || name;
     UI.root.append(node);
     if (name === 'menu') { Newer.show(); Newer.look(); } // (a newer version of the game: main.js)
+    // on a phone the system's Back leads from a screen of the main menu to the menu, as it does in a run (it left the game, up to 2.3.0)
+    if (Main.state === 'menu' && !['nogl', 'error'].includes(name)) { if (name === 'menu') Main.releaseBack(); else Main.guardBack(); }
     UI.fitLines(node); UI.toastsClear();
     // on a phone the results and pause screens fill the screen: notifications go into the panel, at its top, in the flow
     // (those already showing move in), and stay until the screen closes, so they cover nothing (passes BQ7, BR5)
@@ -134,9 +136,25 @@ const UI = {
     // room than when they were measured above. Review of the 2.1.7 work)
     if (UI._inl && UI._inl.children.length) UI.fitLines(node);
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
-    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
-    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) UI.focus(f); }, 30); // (a dialog that has opened since has the focus)
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || (data && data.focusAt >= 0 && node.querySelectorAll(UI.CONTROLS)[data.focusAt]) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
+    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) { UI.focus(f); if (!(data && data.focusAt >= 0)) UI.into(f); } }, 30); // (a dialog that has opened since has the focus)
     UI.shown();
+  },
+  CONTROLS: 'button, input, select, textarea, summary, a, [tabindex="0"]',
+  // the open screen built again after a choice in it (a theme renamed, a duration, a course loaded): its place in the list, the
+  // open sections and the focus stay as they are. (Each of these choices went back to the top and closed the sections, up to 2.3.0)
+  again() {
+    const old = UI.root.querySelector('.screen'), body = () => UI.root.querySelector('.wide > .body'), top = (body() || {}).scrollTop || 0;
+    const at = old ? [...old.querySelectorAll(UI.CONTROLS)].indexOf(document.activeElement) : -1, open = [...UI.root.querySelectorAll('details')].map((d) => d.open);
+    UI.show(UI.current, Object.assign({}, UI.data, { focusAt: at, focusSel: null, focusTab: false }));
+    UI.root.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+    if (body()) body().scrollTop = top;
+  },
+  // brings something into view within its own list. (scrollIntoView would move a page the game is embedded in as well)
+  into(node) {
+    const b = node && node.closest('.wide > .body, .studio .side .body'); if (!b) return;
+    const r = node.getBoundingClientRect(), q = b.getBoundingClientRect();
+    if (r.bottom > q.bottom || r.top < q.top) b.scrollTop += r.height > q.height - 16 ? r.top - q.top - 8 : r.bottom > q.bottom ? r.bottom - q.bottom + 8 : r.top - q.top - 8;
   },
   // floating notifications keep clear of the title and Back (the Studio: Done) of the open screen: where they would cover
   // the heading they stand below it (up to 2.1.10 they covered both for 4 s, on phones on nearly every screen). Measured
@@ -180,6 +198,20 @@ const UI = {
     let top = true; try { top = window.top === window; } catch (e) { top = false; }
     return top || !navigator.userActivation || navigator.userActivation.hasBeenActive;
   },
+  // a finger that scrolls a screen may begin on a slider: the browser moves the knob to the finger first and takes the gesture
+  // over then (pointercancel). The slider goes back to where it was: a scroll turned the sound down or the picture coarse
+  // without a word (up to 2.3.0). So does the quality preset, which any change in Graphics turns to Custom
+  keepSliders() {
+    let held = null; const G = () => Save.data.settings.gfx;
+    document.addEventListener('pointerdown', (e) => { const r = e.target; held = r && r.type === 'range' && e.pointerType !== 'mouse' ? [r, r.value, G().preset, Render.autoScale] : null; }, true);
+    document.addEventListener('pointercancel', () => {
+      const h = held; held = null; if (!h || !h[0].isConnected || h[0].value === h[1]) return;
+      h[0].value = h[1]; h[0].dispatchEvent(new Event('input', { bubbles: true })); h[0].dispatchEvent(new Event('change', { bubbles: true }));
+      if (G().preset !== h[2]) { G().preset = h[2]; Render.autoScale = h[3]; Save.touch(); Main.applySettings(); UI.markPreset(); }
+    }, true);
+  },
+  // the button of the quality preset in use is the one marked
+  markPreset() { for (const b of document.querySelectorAll('#gfx-preset .btn')) { const on = b.textContent === GFX_NAMES[Save.data.settings.gfx.preset]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } },
   focus(node) { if (!node || !UI.canFocus()) return; try { node.focus({ preventScroll: true }); } catch (e) { /* ignore */ } },
   // the account screen, coming back to `from` (the run's results, the online boards) once signed in or on Back
   openAccount(from) { UI.show('account'); UI.ret = from || null; },
@@ -226,6 +258,17 @@ const UI = {
     // (the HUD is not built yet when a save write is refused while the save is being loaded: without the check the game did not start, review 2.1.6-A1)
     if (UI._hud && UI._hud.pops && UI._hud.pops.children.length) { UI._placePops(); UI._popFit(); } // below it, also for pop-ups already showing (pass BS3)
   },
+  pieces: (...list) => list.map((t) => String(t).replace(/ /g, '\u00a0')).join(' · '), // a line that breaks only between its pieces
+  // a short answer on the button that was pressed, for two seconds. (A notice stood out of view on a phone, and pushed the
+  // buttons down under the finger, up to 2.3.0)
+  said(b, text) {
+    if (b._was == null) { b._was = b.textContent; b.style.minWidth = Math.ceil(b.getBoundingClientRect().width) + 'px'; b.setAttribute('aria-live', 'polite'); }
+    clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; b.style.minWidth = ''; b._was = null; }, 2000);
+  },
+  // the kind of a run in words: the mode, the length of a Time Trial, unranked (and, with its results, the revives)
+  // (up to 2.3.0 only the results said Unranked: the play screen, the pause menu and the last run did not)
+  lastLabel(L) { const k = /^k:(u-|timetrial)/.test(L.k || '') ? L.k.slice(2) : ''; return k ? Modes.label(k) : MODES[L.mode] ? MODES[L.mode].name : L.mode; },
+  runLabel(run, sum) { return MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : '') + (sum && sum.revives ? ` · ${sum.revives} revive${sum.revives > 1 ? 's' : ''}` : ''); },
   toast(msg, title) {
     const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
     UI._putToast(t);
@@ -243,7 +286,7 @@ const UI = {
       try {
         const r = CourseCode.decode(input.value);
         Object.assign(C, r.custom, { name: r.name }); Save.touch();
-        UI.toast(`“${r.name || 'Untitled course'}” loaded into Custom`, 'Course loaded'); UI.show('modes');
+        UI.again(); UI.toast(`“${r.name || 'Untitled course'}” loaded into Custom`, 'Course loaded');
       } catch (e) { UI.toast(e.message, 'Could not load course'); Sound.play('error'); }
     };
     const code = () => CourseCode.encode(C, C.name || '');
@@ -360,22 +403,44 @@ const UI = {
   },
   applyColors(c, r) {
     const s = document.documentElement.style;
-    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', c.hudAccent); s.setProperty('--btn', c.button);
-    s.setProperty('--score', c.score); s.setProperty('--speedo', c.speedo); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
+    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', UI.onSky(c, 'hudAccent')); s.setProperty('--btn', c.button);
+    s.setProperty('--score', c.score); s.setProperty('--speedo', UI.onDark(c, 'speedo')); s.setProperty('--combo', UI.onDark(c, 'hudAccent')); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
     // text boxes: darker than the panel, as always; a theme with dark text gets a light box instead (2.1.10)
     let light = false; try { light = Color.contrast(c.text, '#000000') < Color.contrast(c.text, '#ffffff'); } catch (e) { light = false; }
     s.setProperty('--field', light ? '#ffffffa6' : '#0006'); s.setProperty('--field-line', light ? '#00000059' : '#ffffff33');
+    s.setProperty('--tile', light ? '#0000000f' : '#0003'); s.setProperty('--tile2', light ? '#0000001a' : '#0004'); // boxes inside a panel: dirty grey on the ten light themes, up to 2.3.0
+    // over a light sky (the score is dark there): the wallet's gold needs a darker ground, dark letters a light glow (2.0:1 and 1.0:1, up to 2.3.0)
+    let day = false; try { day = Color.contrast(c.score, '#000000') < Color.contrast(c.score, '#ffffff'); } catch (e) { day = false; }
+    s.setProperty('--pill', day ? '#000a' : '#0006'); s.setProperty('--shade', day ? '#fffa' : '#000a');
     s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.10)
     // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
     let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
     s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
+    // the label of a button: the theme's text colour, or white or nearly black where that cannot be read on the button colour (own
+    // colours, above all "Randomise everything": white on white in every menu, up to 2.3.0)
+    let on = c.text; try { if (Color.contrast(c.text, c.button) < 3) on = Color.contrast('#ffffff', c.button) >= Color.contrast('#0b0816', c.button) ? '#ffffff' : '#0b0816'; } catch (e) { on = c.text; }
+    s.setProperty('--on-btn', on);
     // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
     // An accent that cycles through the colours is white throughout where any of its colours is too dark: judged by the colour of
     // the moment, Play, the headings and the score turned white and back twice in each cycle (up to 2.1.10)
     let dim = false; try { dim = Color.contrast(UI._darkest(c.menuAccent), '#000000') < 4.5; } catch (e) { dim = false; }
     document.documentElement.classList.toggle('dim-accent', dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
+  },
+  // a colour of the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own where it can be read there, else the
+  // colour of the score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the
+  // horizon behind them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles stays as it is.
+  onSky(c, k) {
+    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
+    try { if (Math.min(Color.contrast(c[k], c.horizon), Color.contrast(c[k], Color.mix(c.sky, c.horizon, 0.5))) < 3.2) return c.score; } catch (e) { /* (an own colour that cannot be read as one) */ }
+    return c[k];
+  },
+  // the speed and the combo lie on the course, often in the same colour (green on green: 1.3:1, up to 2.3.0): they stand on a dark
+  // ground, as the wallet does, in the theme's own colour where that can be read on it, else white
+  onDark(c, k) {
+    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
+    try { return Math.min(...['trackPrimary', 'trackSecondary', 'boost'].map((x) => Color.contrast(c[k], Color.mix(c[x], '#000000', 0.53)))) < 2.6 ? '#ffffff' : c[k]; } catch (e) { return c[k]; }
   },
   // the darkest colour the theme's accent takes: the accent itself, or that of a whole turn where it cycles (as Themes.resolve)
   _darkest(accent) {
@@ -416,9 +481,16 @@ const UI = {
     const items = $$('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]', scr).filter((e) => e.offsetParent !== null);
     if (!items.length) return;
     let i = items.indexOf(a);
+    // where the next control is far away, or there is none, the list moves by half a screen: Achievements have no control
+    // among them and could not be scrolled at all, Statistics jumped over most of theirs (up to 2.3.0)
+    if (i >= 0 && !h) {
+      let b = scr.querySelector('.wide > .body, .tut > .body') || a.closest('.body') || scr; if (!(b.scrollHeight > b.clientHeight + 1)) b = scr;
+      const q = b.getBoundingClientRect(), next = items[i + dir], r = next && next.getBoundingClientRect(), room = dir > 0 ? b.scrollHeight - b.clientHeight - b.scrollTop : b.scrollTop;
+      if (room > 1 && (!next || (dir > 0 ? r.top - q.bottom : q.top - r.bottom) > q.height / 2)) { b.scrollTop += dir * Math.max(40, q.height / 2); return; }
+    }
     if (!dir) dir = h;
-    i = i < 0 ? 0 : clamp(i + dir, 0, items.length - 1);
-    items[i].focus(); items[i].scrollIntoView({ block: 'nearest' });
+    const to = i < 0 ? 0 : clamp(i + dir, 0, items.length - 1); if (to === i) return; // (at the end the list stays where it is)
+    items[to].focus(); items[to].scrollIntoView({ block: 'nearest' });
   },
   padActivate() { const a = document.activeElement; if (a && a !== document.body && UI.root.contains(a)) { a.click(); return true; } return false; },
 
@@ -466,11 +538,11 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : MODES[run.mode].name) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
     let gap = '';
-    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Ghost: level' : d > 0 ? `Ghost: ${fmtNum(d)} m ahead` : `Ghost: ${fmtNum(-d)} m behind`; }
+    if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
     // the ghost gap first: where the line is cut short with an ellipsis, it is the mode name that loses letters (pass BP4)
     const mn = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '';
     // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
@@ -526,7 +598,7 @@ const UI = {
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
     // centred if it fits; otherwise centred in the free space between the left column (or the screen edge) and the pause button
     const fitScore = () => {
-      hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--scx'); hud.style.removeProperty('--modew'); L = box(H.lbox); S = box(H.sbox);
+      hud.style.setProperty('--scfit', '1'); hud.style.removeProperty('--scx'); hud.style.removeProperty('--modew'); L = box(H.lbox); S = box(H.sbox); R = box(H.rbox); // (R as well: a long line at the left squeezed the pause button until it moved under the score, and the score was given up to 8 px too much, up to 2.3.0)
       const side = Math.max(L.width ? L.right - R0.left : 0, R.width ? R0.right - R.left : 0) + gap;
       const lo = L.width ? L.right + gap : R0.left + Math.max(gap, parseFloat(getComputedStyle(H.lbox.parentNode).paddingLeft) || 0), hi = R.width ? R.left - gap : R0.right - gap;
       let avail = Math.max(60, R0.width - 2 * side);
@@ -580,14 +652,14 @@ const UI = {
     else if (H.combo.textContent) { // at the bottom (computers, and phones now that they have no buttons): the combo goes above
       // the speedometer if the two would meet (narrow screens at large HUD scales)
       hud.style.removeProperty('--combobot');
-      const C = box(H.combo), V = box(H.speedo);
-      if (C.right > V.left - gap && C.bottom > V.top - gap && C.top < V.bottom) hud.style.setProperty('--combobot', Math.ceil(R0.bottom - V.top + gap) + 'px');
+      const C = box(H.combo), V = box(H.speedo), room = 14 * hs + 4; // (each stands on a dark ground 7 px larger than itself)
+      if (C.right > V.left - room && C.bottom > V.top - room && C.top < V.bottom) hud.style.setProperty('--combobot', Math.ceil(R0.bottom - V.top + room) + 'px');
     }
     // the countdown and its touch hint (in #ui) keep clear of the top bar and of the speedometer / combo at the bottom
     // (pass BP3): the space between them, as variables on #app
     { const lowR = [box(H.speedo), H.combo.textContent ? box(H.combo) : null].filter((r) => r && r.height && r.top > R0.top + R0.height / 2);
       app.style.setProperty('--hudbot', below({ left: R0.left, right: R0.right }) + 'px');
-      app.style.setProperty('--hudlow', Math.ceil(Math.max(0, ...lowR.map((r) => R0.bottom - r.top + gap))) + 'px'); }
+      app.style.setProperty('--hudlow', Math.ceil(Math.max(0, ...lowR.map((r) => R0.bottom - r.top + gap + 7 * hs))) + 'px'); }
     const meet = (a, b) => a.height && b.height && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
     const S2 = box(H.sbox), V2 = box(H.speedo), C2 = H.combo.textContent ? box(H.combo) : { height: 0 };
     return hit(S2) || hit(V2) || hit(C2) || meet(S2, V2) || meet(S2, C2) || meet(box(H.lbox), C2); // too short a screen: smaller HUD
@@ -601,10 +673,14 @@ const UI = {
     const vis = T.classList.contains('below-hud') ? [...T.children].filter((c) => { if (c.offsetParent === null) return false; const r = c.getBoundingClientRect(); return r.right > cx - half && r.left < cx + half; }) : [];
     UI._hud.pops.style.top = vis.length ? `max(32%, calc(var(--hudtop, 0px) + 30px), ${Math.ceil(Math.max(...vis.map((c) => c.getBoundingClientRect().bottom)) - h.top + 30)}px)` : '';
   },
-  pop(text, big) {
-    const p = el('div', { class: 'pop' + (big ? ' big' : '') }, text);
-    UI._hud.pops.append(p); setTimeout(() => p.remove(), 1150);
-    while (UI._hud.pops.children.length > 4) UI._hud.pops.firstChild.remove();
+  // key: what the line is about; a later one with the same key takes its place (a row of shards counts up on one line instead of
+  // filling the screen). A screen held sideways has room for two lines above the sphere, the others for four: the lines lay
+  // over the sphere in 15 % of the time there (up to 2.3.0)
+  pop(text, big, key) {
+    const P = UI._hud.pops, p = el('div', { class: 'pop' + (big ? ' big' : ''), 'data-key': key || null }, text), old = key && [...P.children].find((c) => c.dataset.key === key);
+    if (old) { p.classList.add('on'); old.replaceWith(p); } else P.append(p);
+    setTimeout(() => p.remove(), 1150);
+    while (P.children.length > (Render.H <= 460 ? 2 : 4)) P.firstChild.remove();
     UI._placePops(); UI._popFit();
   },
   // Pop-ups never cover the speedometer, the combo counter or a notification and never run off the screen (passes BT, BU2; seen on CI in a
@@ -660,6 +736,7 @@ const UI = {
 };
 
 // ---------------------------------------------------------------- small builders
+const GFX_NAMES = { ultralow: 'Ultra Low', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', auto: 'Automatic', custom: 'Custom' };
 const W = {
   slider(label, val, min, max, step, onInput, fmt = (v) => v) {
     const out = el('span', { class: 'val', text: fmt(val), 'aria-hidden': 'true' });
@@ -747,7 +824,7 @@ function menuCards() {
     return el('div', { class: 'menu-cards' },
       dailyCard(),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
-        el('span', { class: 'small muted', text: `${MODES[lr.mode] ? MODES[lr.mode].name : lr.mode} · ${fmtNum(lr.dist)} m · ${fmtTime(lr.time)}` })) : null,
+        el('span', { class: 'small muted', text: UI.pieces(UI.lastLabel(lr), fmtNum(lr.dist) + ' m', fmtTime(lr.time)) })) : null,
       el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
   }
 
@@ -784,6 +861,9 @@ const SCREENS = {
       ['settings', 'Settings', () => UI.show('settings')], ['howto', 'How to play', () => UI.show('howto')], ['credits', 'Credits', () => UI.show('credits')],
     ];
     const lastName = MODES[Main.lastMode || 'classic'].name;
+    const btns = nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
+      id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null));
+    if (btns.length % 2 === 0) btns.push(el('div', { class: 'trio' }, btns.splice(-3))); // (an odd number under Play: in two columns the last three share a line, else one would stand alone on it)
     return el('div', { id: 'menu', class: '' },
       el('div', { class: 'menu-wrap' },
         el('div', { class: 'menu-left panel' },
@@ -792,8 +872,7 @@ const SCREENS = {
             el('div', { class: 'ver-slot' }, el('div', { class: 'ver' }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`), Newer.button()),
             UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
-          el('div', { class: 'nav' }, nav.filter(Boolean).map(([id, label, fn, key]) => el('button', { class: 'btn' + (id === 'play' ? ' primary play' : id === 'daily' || id === 'online' ? ' feature' : ''), id: 'nav-' + id, 'data-autofocus': id === 'play', onclick: fn },
-            id === 'play' ? `Play · ${lastName}` : label, key ? el('span', { class: 'key', text: key }) : null))),
+          el('div', { class: 'nav' }, btns),
           el('div', { class: 'menu-stats' },
             el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: fmtNum(best) }), el('span', { 'data-fit': 'word' }, 'Personal best')),
             el('div', { class: 'stat' }, el('b', { 'data-fit': '', text: 'Lv ' + L.level }), el('span', { 'data-fit': 'word' }, L.max ? 'Max level' : `${fmtNum(L.into)} / ${fmtNum(L.need)} XP`)),
@@ -829,9 +908,9 @@ const SCREENS = {
   modes() {
     const S = Save.data.settings, D = Save.data;
     const card = (m) => {
-      const M = MODES[m], key = Modes.key(m, S), rec = D.records[key];
+      const M = MODES[m], unr = !!S.unranked && M.competitive, rec = D.records[(unr ? 'u-' : '') + Modes.key(m, S)]; // (the switch of the main menu says what Play starts: the cards said Ranked all the same, up to 2.3.0)
       const opts = el('div');
-      if (m === 'timetrial') opts.append(W.field('Duration', W.seg([[30, '30 s'], [60, '60 s'], [90, '90 s'], [180, '180 s']], S.timeTrial, (v) => { S.timeTrial = v; Save.touch(); UI.show('modes'); })));
+      if (m === 'timetrial') opts.append(W.field('Duration', W.seg([[30, '30 s'], [60, '60 s'], [90, '90 s'], [180, '180 s']], S.timeTrial, (v) => { S.timeTrial = v; Save.touch(); UI.again(); })));
       if (m === 'zen') opts.append(W.slider('Speed', S.zenSpeed, 10, 70, 1, (v) => { S.zenSpeed = v; Save.touch(); }, (v) => Math.floor(v * KMH) + ' km/h'));
       // Daily / Weekly cards update their own text in place at rollover: no screen rebuild, so focus, scroll and
       // open sections stay as they are (pass V)
@@ -844,7 +923,7 @@ const SCREENS = {
         };
         const tick = () => { const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
         fill(); tick(); UI.onDayChange(box, fill, () => localDateKey(), tick);
-        opts.append(box);
+        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for today or the streak.' }));
       }
       if (m === 'weekly') {
         const cd = el('span', { class: 'tag' }), box = el('div'), W = D.weekly;
@@ -855,7 +934,7 @@ const SCREENS = {
         };
         const tick = () => { const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
         fill(); tick(); UI.onDayChange(box, fill, () => isoWeekKey(), tick);
-        opts.append(box);
+        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for this week.' }));
       }
       if (m === 'practice') {
         const P = S.practice;
@@ -898,7 +977,7 @@ const SCREENS = {
           UI.coursePanel(C));
       }
       return el('div', { class: 'card' + (Main.lastMode === m ? ' sel' : '') },
-        el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
+        el('div', { class: 'row' }, el('h3', { text: M.name }), M.competitive && !unr ? el('span', { class: 'tag acc' }, 'Ranked') : el('span', { class: 'tag' }, 'Unranked')),
         el('p', { class: 'small muted', text: M.desc }),
         rec && m !== 'practice' && m !== 'custom' ? el('p', { class: 'small', text: `Best ${fmtNum(rec.best)} · ${fmtNum(rec.dist)} m` }) : null,
         opts, el('div', { class: 'spacer' }),
@@ -914,53 +993,59 @@ const SCREENS = {
     return rest.slice(0, 2).concat(pick, rest.slice(2));
   },
   themes() {
-    const D = Save.data;
+    const D = Save.data; if (typeof Studio !== 'undefined') Studio.flushPending(); // (the last change made in Customisation is stored: the list shows it)
     // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
-    const apply = (t) => {
-      const top = (document.querySelector('#ui .body') || {}).scrollTop || 0;
-      // (focus through UI.show, whose own focus came later and took it to the last button: change review CY-1)
-      const sel = 'button.theme-card.sel, .theme-card.sel .btn.primary';
-      Main.setTheme(t); UI.show('themes', { focusSel: sel }); UI.toast(`${t.name} applied`);
-      const b = document.querySelector('#ui .body'), f = document.querySelector('#ui ' + sel.split(', ').join(', #ui '));
-      if (b) b.scrollTop = top;
-      if (f) f.focus({ preventScroll: true });
-    };
-    const presetGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(170px, 100%), 1fr))' } },
-      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
+    const apply = (t) => { const own = Main.theme.id === 'draft' && t.id !== 'draft'; Main.setTheme(t); UI.again(); UI.toast(`${t.name} applied.` + (own ? ' Your own colours are kept under Your themes.' : '')); };
+    const presetGrid = el('div', { class: 'grid themes-grid' },
+      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
-    const customs = D.theme.custom;
-    const customGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))' } },
-      customs.length ? customs.map((t) => el('div', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : '') },
+    const customs = D.theme.custom, draft = D.theme.draft;
+    const own = (t, ...kids) => el('div', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-own': t.id },
         el('button', { class: 'btn ghost', style: { padding: 0, border: 0, display: 'block' }, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` }, Themes.thumb(t)),
-        el('span', { class: 'nm', text: t.name }),
+        el('span', { class: 'nm', text: t.name }), t === draft ? el('span', { class: 'tag' }, 'Not saved yet') : null,
         el('div', { class: 'row' },
-          el('button', { class: 'btn sm primary', onclick: () => apply(t) }, 'Apply'),
-          el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'),
-          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.show('themes'); } } }, 'Rename'),
-          el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.push(c); Save.touch(); UI.show('themes'); } }, 'Duplicate'),
+          el('button', { class: 'btn sm primary', 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t) }, 'Apply'),
+          el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'), ...kids));
+    // colours changed in Customisation and not saved as a theme: they were nowhere to be found once another theme was chosen (up to 2.3.0)
+    const unsaved = draft && own(draft,
+          el('button', { class: 'btn sm', onclick: async () => { const c = await Studio.saveAs(draft); if (!c) return; if (Main.theme.id === 'draft') Main.setTheme(c); Save.touch(); Progress.check(); UI.again(); UI.toast(`Saved “${c.name}”`); } }, 'Save…'),
+          el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm('Discard these colours? This cannot be undone.', 'Discard')) { D.theme.draft = null; if (Main.theme.id === 'draft') Main.setTheme(PRESET_BY_ID[draft.base] || PRESETS[0]); Save.touch(); UI.again(); } } }, 'Discard'));
+    const customGrid = el('div', { class: 'grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))' } },
+      unsaved, customs.length ? customs.map((t) => own(t,
+          el('button', { class: 'btn sm', onclick: async () => { const n = await UI.prompt('Rename theme', t.name); if (n) { t.name = cpSlice(n, 40); Save.touch(); UI.again(); } } }, 'Rename'),
+          el('button', { class: 'btn sm', onclick: () => { if (customs.length >= MAX_THEMES) { UI.toast(`You already have ${MAX_THEMES} themes. Delete some first.`); return; } const c = deepClone(t); c.id = 'custom-' + Date.now().toString(36); c.name = cpSlice(t.name + ' copy', 40); customs.splice(customs.indexOf(t) + 1, 0, c); /* (beside its original, where it is seen) */ Save.touch(); UI.again(); } }, 'Duplicate'),
           el('button', { class: 'btn sm', onclick: async () => { const ok = await copyText(Themes.encode(t)); if (ok) Progress.stat('themesShared'); /* only a copy that worked counts (pass AS) */ UI.toast(ok ? 'Theme code copied' : 'Copy failed — select the code in Export instead'); } }, 'Share code'),
           el('button', { class: 'btn sm', onclick: () => { downloadText(`${t.name.replace(/[^a-z0-9]+/gi, '-')}.prism-theme.json`, Themes.toJSON(t)); } }, 'Export'),
-          el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.show('themes'); } } }, 'Delete'))))
-        : el('p', { class: 'muted', text: 'No custom themes yet. Open Customisation, change some colours and press “Save as theme”.' }));
+          el('button', { class: 'btn sm danger', onclick: async () => { if (await UI.confirm(`Delete the theme “${t.name}”? This cannot be undone.`, 'Delete')) { D.theme.custom = customs.filter((x) => x !== t); if (D.theme.current === t.id) Main.setTheme(PRESETS[0]); Save.touch(); UI.again(); } } }, 'Delete')))
+        : draft ? null : el('p', { class: 'muted', text: 'No custom themes yet. Open Customisation and change some colours; Save & share keeps them as a theme of your own.' }));
     const code = el('textarea', { placeholder: 'Paste a theme code (PD1.…) or theme JSON', 'aria-label': 'Theme code or JSON' });
     const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
     const importText = (txt) => {
       try {
-        txt = txt.trim();
-        let list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Themes.fromJSON(txt);
+        txt = txt.trim(); if (!txt) throw new Error('Paste a theme code or theme JSON into the box first.');
+        if (txt.startsWith('PC1.')) throw new Error('That is a course code: load it under Game modes, in Custom.');
+        if (!/^(PD1\.|[{[])/.test(txt)) throw new Error('That is neither a theme code (PD1.…) nor theme JSON.');
+        // (fromJSON takes 50 at a time: a file with more is read in parts. Export all wrote every theme, and the rest was left out without a word, up to 2.3.0)
+        let all = null; try { all = JSON.parse(txt); all = Array.isArray(all) ? all : all.themes; } catch (e) { all = null; }
+        let list = txt.startsWith('PD1.') ? [Themes.decode(txt)] : Array.isArray(all) && all.length > 50 ? Array.from({ length: Math.ceil(Math.min(all.length, 500) / 50) }, (_, i) => all.slice(i * 50, i * 50 + 50).filter((t) => t && typeof t === 'object' && t.colors && typeof t.colors === 'object')).flatMap((x) => (x.length ? Themes.fromJSON(JSON.stringify(x)) : [])) : Themes.fromJSON(txt);
+        if (!list.length) throw new Error('No themes found in that JSON (each theme needs a "colors" object)');
         const room = MAX_THEMES - customs.length;
         if (room <= 0) throw new Error(`You already have ${MAX_THEMES} themes. Delete some first.`);
         if (list.length > room) { UI.toast(`Only ${room} more fit (limit ${MAX_THEMES}); the rest were skipped.`); list = list.slice(0, room); }
         for (const t of list) { t.id = 'custom-' + hashStr(Math.random() + t.name).toString(36); customs.push(t); }
         D.stats.themesImported += list.length; Save.touch(); Progress.check();
-        Main.setTheme(list[0]); UI.show('themes'); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
+        Main.setTheme(list[0]); UI.again(); UI.into($(`#ui [data-own="${list[0].id}"]`)); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
       } catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
     };
     file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (!f) return; if (f.size > 500000) { UI.toast('That file is too large to be a theme'); return; } f.text().then(importText); });
+    // (50 themes come first: the two parts below them are a tap away)
+    const mine = el('h3', { text: 'Your themes' }), imp = el('h3', { text: 'Import' }), n = customs.length + (draft ? 1 : 0);
+    const go = (h) => { const b = h.closest('.body'); if (!b) return; b.scrollTop += h.getBoundingClientRect().top - b.getBoundingClientRect().top - 8; const f = h.nextElementSibling; if (!Input.isTouch()) UI.focus(f.matches(UI.CONTROLS) ? f : f.querySelector(UI.CONTROLS)); };
     return UI.wide('Themes',
+      el('div', { class: 'row' }, el('button', { class: 'btn sm', id: 'to-mine', onclick: () => go(mine) }, 'Your themes' + (n ? ` (${n})` : '')), el('button', { class: 'btn sm', id: 'to-import', onclick: () => go(imp) }, 'Import')),
       el('h3', { text: 'Built-in themes' }), presetGrid,
-      el('h3', { text: 'Your themes' }), customGrid,
-      el('h3', { text: 'Import' }), code,
+      mine, customGrid,
+      imp, code,
       el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn primary', onclick: () => importText(code.value) }, 'Import code / JSON'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file,
         el('button', { class: 'btn', onclick: () => { downloadText('prism-descent-themes.json', JSON.stringify({ format: 'prism-descent-theme', version: 1, themes: customs.map((t) => JSON.parse(Themes.toJSON(t))) }, null, 2)); } , disabled: !customs.length }, 'Export all')));
   },
@@ -971,6 +1056,7 @@ const SCREENS = {
       el('div', { class: 'row' }, el('b', { text: `${comp.n} / ${comp.total} unlocked (${Math.round(comp.pct * 100)}%)` }), el('div', { class: 'spacer' }),
         W.tabs([['all', 'All'], ['got', 'Unlocked'], ['locked', 'Locked']], filter, (v) => UI.show('achievements', { filter: v, focusTab: true }), 'Show achievements')),
       el('div', { class: 'bar', style: { margin: '10px 0 14px' } }, el('i', { style: { width: comp.pct * 100 + '%' } })),
+      list.length ? null : el('p', { class: 'muted', text: filter === 'got' ? 'None unlocked yet. The first ones come with your first runs.' : 'All of them are unlocked!' }),
       el('div', { class: 'list' }, list.map((a) => {
         const u = got[a[0]], [v, t] = Progress.progressOf(a), hid = a[6] && !u;
         return el('div', { class: 'ach' + (u ? ' got' : '') },
@@ -990,12 +1076,23 @@ const SCREENS = {
       kv([['Runs', fmtNum(Session.runs)], ['Best score', fmtNum(Session.best)], ['Best distance', fmtNum(Session.bestDist) + ' m'], ['Distance', fmtNum(Session.distance) + ' m'], ['Time played', fmtTime(Session.time)]]),
       ...UI.statGroups(S, D).flatMap(([title, rows]) => [el('h3', { text: title }), kv(rows)]),
       el('h3', { text: 'Records by mode' }),
-      recRows.length ? el('div', { class: 'scroll' }, el('table', null, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h) => el('th', { text: h })))),
-        el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', { text: Modes.label(k) }), el('td', { text: fmtNum(r.best) }), el('td', { text: fmtNum(r.dist) + ' m' }),
-          el('td', { text: fmtTime(r.time) }), el('td', { text: r.date ? fmtDate(r.date) : '' }),
-          el('td', null, r.seed && !k.startsWith('daily') && k !== 'weekly' && k !== 'zen' && k !== 'custom' && MODES[k.startsWith('timetrial') ? 'timetrial' : k] ? el('button', { class: 'btn sm', onclick: () => { if (k.startsWith('timetrial-')) Save.data.settings.timeTrial = Number(k.split('-')[1]) || Save.data.settings.timeTrial; Main.startRun(k.startsWith('timetrial') ? 'timetrial' : k, { seed: r.seed }); } }, 'Race seed') : null))))))
+      recRows.length ? el('div', { class: 'scroll rec-box' }, el('table', { class: 'rec-table modes' }, el('thead', null, el('tr', null, ['Mode', 'Best', 'Distance', 'Time', 'Date', ''].map((h, i) => el('th', { class: i > 1 && i < 5 ? 'opt' : null, text: h })))),
+        el('tbody', null, recRows.map(([k, r]) => el('tr', null, el('td', null, Modes.label(k), el('div', { class: 'more', text: UI.pieces(fmtNum(r.dist) + ' m', fmtTime(r.time)) })), el('td', { text: fmtNum(r.best) }), el('td', { class: 'opt', text: fmtNum(r.dist) + ' m' }),
+          el('td', { class: 'opt', text: fmtTime(r.time) }), el('td', { class: 'opt', text: r.date ? fmtDate(r.date) : '' }),
+          el('td', null, SCREENS.raceSeed(k, r.seed)))))))
         : el('p', { class: 'muted', text: 'No records yet — go play!' }),
-      last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', MODES[last.mode] ? MODES[last.mode].name : last.mode], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.floor(last.speed * KMH) + ' km/h']])) : null);
+      last ? el('div', null, el('h3', { text: 'Previous run' }), kv([['Mode', UI.lastLabel(last)], ['Score', fmtNum(last.score)], ['Distance', fmtNum(last.dist) + ' m'], ['Time', fmtTime(last.time)], ['Top speed', Math.floor(last.speed * KMH) + ' km/h']])) : null);
+  },
+  // "Race seed" beside a record: its course once more, as the kind of run the record is of, whatever the switch in the main menu
+  // says; where the switch has to be turned it says so. Null where there is no course to choose (Daily, Weekly, Zen, Custom)
+  raceSeed(key, seed) {
+    const unr = key.startsWith('u-'), base = unr ? key.slice(2) : key, mode = base.startsWith('timetrial') ? 'timetrial' : base;
+    if (!seed || !UI.seedLinkable(mode)) return null;
+    return el('button', { class: 'btn sm', onclick: () => {
+      const S = Save.data.settings; if (mode === 'timetrial') S.timeTrial = Number(base.split('-')[1]) || S.timeTrial;
+      if (!!S.unranked !== unr) { UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); }
+      Main.startRun(mode, { seed });
+    }, 'aria-label': 'Race seed' }, el('span', null, 'Race', el('span', { class: 'opt', text: ' seed' }))); // (only "Race" on a phone)
   },
   // a line that follows the online state while it is on screen
   live(node, fill) { fill(); const off = Online.on(() => { if (!node.isConnected) return off(); fill(); }); return node; },
@@ -1017,6 +1114,7 @@ const SCREENS = {
       const key = JSON.stringify([Online.enabled(), Online.enabled() && Online.signedIn(), (Online.st && Online.st.name) || '', Online.enabled() && !!Online.uid()]); // Online.st is null when online play is off (pass CQ b-P4-7)
       if (key === shown) return; shown = key;
       box.classList.toggle('guest', Online.enabled() && !Online.signedIn()); // (its longer text and button share a line only where both fit: style.css)
+      box.hidden = opts.guest === false && Online.enabled() && !Online.signedIn(); // (guest false: only for an account)
       if (!Online.enabled()) { box.replaceChildren(el('span', { class: 'small muted', text: 'Online play is not available in this copy of the game. Everything else works offline.' })); return; }
       if (Online.signedIn()) {
         box.replaceChildren(el('span', { class: 'dot on', 'aria-hidden': 'true' }),
@@ -1037,7 +1135,7 @@ const SCREENS = {
   account(data) {
     const body = el('div', { class: 'acct' });
     const msg = el('p', { class: 'small online-msg', role: 'status', 'aria-live': 'polite' });
-    const say = (r) => { msg.textContent = r.msg; msg.classList.toggle('bad', !r.ok); if (!r.ok) Sound.play('error'); };
+    const say = (r) => { msg.textContent = r.msg; msg.classList.toggle('bad', !r.ok); if (!r.ok) Sound.play('error'); const b = msg.nextElementSibling; if (b) UI.into(b); UI.into(msg); };
     let mode = data.tab === 'create' ? 'create' : 'signin', was = null;
     const form = () => {
       const user = el('input', { type: 'text', id: 'acct-user', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: '20', 'aria-label': 'Username', placeholder: 'Username' });
@@ -1047,7 +1145,7 @@ const SCREENS = {
       const go = async () => {
         if (busy) return;
         if (pw2 && pw.value !== pw2.value) { say({ ok: false, msg: 'The passwords do not match.' }); return; }
-        busy = true; submit.disabled = true; msg.textContent = mode === 'create' ? 'Creating the account…' : 'Signing in…'; msg.classList.remove('bad');
+        busy = true; submit.disabled = true; msg.textContent = mode === 'create' ? 'Creating the account…' : 'Signing in…'; msg.classList.remove('bad'); UI.into(submit);
         const r = mode === 'create' ? await Online.createAccount(user.value, pw.value) : await Online.signIn(user.value, pw.value);
         busy = false; submit.disabled = false; say(r);
         // back to where the sign-in was asked for (the results of a run, the online boards) once it worked
@@ -1059,8 +1157,7 @@ const SCREENS = {
           el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Username' }), user),
           el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Password' }), pw),
           pw2 ? el('label', { class: 'f' }, el('span', { class: 'lab', text: 'Repeat password' }), pw2) : null,
-          submit),
-        msg,
+          msg, submit), // (the answer above the button: below it, it was out of view on phones, and Create account seemed to do nothing, up to 2.3.0)
         // replaceChildren converts a missing link group to the text "null" in offline copies.
         UI.siteLinks(true) || document.createDocumentFragment(),
         el('p', { class: 'small muted', text: mode === 'create'
@@ -1121,7 +1218,7 @@ const SCREENS = {
     seg.classList.add('tabstrip');
     let w = 0;
     const edge = () => { const more = seg.scrollWidth - seg.clientWidth; seg.classList.toggle('more-l', more > 2 && seg.scrollLeft > 2); seg.classList.toggle('more-r', more > 2 && seg.scrollLeft < more - 2); }; // fades out where more boards wait
-    const mid = () => { const on = seg.querySelector('.on'); w = seg.clientWidth; if (on && seg.scrollWidth > w) seg.scrollLeft = Math.max(0, on.offsetLeft - (w - on.offsetWidth) / 2); edge(); };
+    const mid = () => { const on = seg.querySelector('.on'); w = seg.clientWidth; if (on && seg.scrollWidth > w) seg.scrollLeft += on.getBoundingClientRect().left - seg.getBoundingClientRect().left - (w - on.offsetWidth) / 2; edge(); };
     requestAnimationFrame(mid);
     seg.addEventListener('scroll', edge, { passive: true });
     // again when the phone is turned (only then: a browser bar that comes or goes must not undo the player's own scrolling)
@@ -1145,11 +1242,11 @@ const SCREENS = {
         list.replaceChildren(rows.length ? SCREENS.boardTable(rows.map((r, i) => Object.assign({ rank: i + 1, me: i === at }, r)))
           : el('p', { class: 'small muted', text: Online.isDay(day) ? 'No verified runs on today\'s course yet. Be the first!' : 'No verified runs on this board yet. Be the first!' }));
       } catch (e) { list.replaceChildren(el('p', { class: 'small muted online-off', text: 'Online rankings unavailable: you are offline, or the service cannot be reached. Your records on this device are not affected.' })); at = -1; }
-      say();
+      say(); return at !== -1 || !list.querySelector('.online-off');
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; say(); });
-    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: () => load(true) }, 'Refresh')), mine, list);
+    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: async (e) => { const b = e.currentTarget; if (b.disabled) return; b.disabled = true; const ok = await load(true); b.disabled = false; if (ok) UI.said(b, 'Updated'); } }, 'Refresh')), mine, list); // (it gave no sign that anything had happened, up to 2.3.0)
     load(false);
     return box;
   },
@@ -1174,7 +1271,8 @@ const SCREENS = {
   },
   onlinePanel() {
     const box = el('div'), msg = el('p', { class: 'small online-msg', role: 'status' });
-    const say = (r) => { msg.textContent = r.msg; if (!r.ok) Sound.play('error'); };
+    // (an account deleted on the account screen: the panel is gone with it, so the answer comes as a notice)
+    const say = (r) => { if (!msg.isConnected) { UI.toast(r.msg); return; } msg.textContent = r.msg; msg.classList.toggle('bad', !r.ok); if (!r.ok) Sound.play('error'); UI.into(msg); };
     let name = null, queued = null; // updated in place (a name found after sign-in, the queue count) without a rebuild
     const queueText = () => { const n = Online.st.queue.filter(Online.mine).length; return n ? `${n} ${n === 1 ? 'run' : 'runs'} waiting to be sent.` : ''; }; // this account's only (pass BZ b-6)
     const fill = () => {
@@ -1186,13 +1284,14 @@ const SCREENS = {
         name = el('input', { type: 'text', value: Online.st.name || '', 'aria-label': 'Display name', maxlength: '20', oninput: () => { name.dataset.typed = '1'; } });
         queued = el('p', { class: 'small muted', text: queueText() }); queued.hidden = !queued.textContent;
         kids.push(W.field('Display name on the board', el('div', { class: 'row name-row' }, name, el('button', { class: 'btn', onclick: async () => say(await Online.setName(name.value)) }, 'Save name'))),
+          msg, // (below its button: at the end of the panel it was out of view on phones, up to 2.3.0)
           Online.loginName() ? el('p', { class: 'small muted', id: 'acct-login', text: `Sign-in username: ${Online.loginName()}. It stays the same when you change the display name; there is no password reset.` }) : null,
           queued,
           el('div', { class: 'row' },
-            el('button', { class: 'btn', onclick: async () => { const gone = await Online.signOut(); msg.textContent = gone !== false && !Online.signedIn() ? 'Signed out.' : 'Another sign-in on this device (from another tab) is kept.'; } }, 'Sign out'),
+            el('button', { class: 'btn', onclick: async () => { const gone = await Online.signOut(); say({ ok: true, msg: gone !== false && !Online.signedIn() ? 'Signed out.' : 'Another sign-in on this device (from another tab) is kept.' }); } }, 'Sign out'),
             el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Delete your online account and all your online scores? Your progress on this device is not affected.', 'Delete online account')) say(await Online.deleteAccount()); } }, 'Delete online account')));
       }
-      kids.push(msg);
+      if (!kids.includes(msg)) kids.push(msg);
       box.replaceChildren(...kids.filter(Boolean));
     };
     let was = null;
@@ -1213,11 +1312,11 @@ const SCREENS = {
       SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, Modes.label(k.slice(u.length))]), cur, (k) => UI.show('boards', { key: k, focusSel: '.tabstrip .btn.on' }), 'Mode')),
       base === 'daily' ? el('h3', { text: `Your top 10${unr ? ' unranked' : ''} Daily runs on this device (all days)` }) : null,
-      rows.length ? el('div', { class: 'scroll' }, el('table', null,
-        el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h) => el('th', { text: h })))),
-        el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', { text: fmtNum(r.score) }), el('td', { text: fmtNum(r.dist) + ' m' }),
-          el('td', { text: fmtTime(r.time) }), el('td', { text: (r.speed || 0) + ' km/h' }), el('td', { text: fmtDate(r.date) }),
-          el('td', null, base !== 'daily' && base !== 'weekly' && r.seed ? el('button', { class: 'btn sm', onclick: () => { const S = Save.data.settings; if (base.startsWith('timetrial')) { S.timeTrial = Number(base.split('-')[1]); } if (!!S.unranked !== !!unr) { UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = !!unr; Save.touch(); } Main.startRun(base.startsWith('timetrial') ? 'timetrial' : base, { seed: r.seed }); } }, 'Replay seed') : null))))))
+      rows.length ? el('div', { class: 'scroll rec-box' }, el('table', { class: 'rec-table' },
+        el('thead', null, el('tr', null, ['#', 'Score', 'Distance', 'Time', 'Top speed', 'Date', ''].map((h, i) => el('th', { class: i > 1 && i < 6 ? 'opt' : null, text: h })))),
+        el('tbody', null, rows.map((r, i) => el('tr', null, el('td', { text: String(i + 1) }), el('td', null, fmtNum(r.score), el('div', { class: 'more', text: UI.pieces(fmtNum(r.dist) + ' m', fmtTime(r.time), (r.speed || 0) + ' km/h', fmtDate(r.date)) })), el('td', { class: 'opt', text: fmtNum(r.dist) + ' m' }),
+          el('td', { class: 'opt', text: fmtTime(r.time) }), el('td', { class: 'opt', text: (r.speed || 0) + ' km/h' }), el('td', { class: 'opt', text: fmtDate(r.date) }),
+          el('td', null, SCREENS.raceSeed(cur, r.seed)))))))
         : el('p', { class: 'muted', style: { marginTop: '12px' }, text: 'No runs recorded here yet.' }));
   },
   settings(data) {
@@ -1228,13 +1327,9 @@ const SCREENS = {
     tabs.setAttribute('aria-label', 'Settings sections');
     const body = el('div');
     const G = S.gfx;
-    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); const p = $('#gfx-preset'); if (p) $$('.btn', p).forEach((b) => {
-      const selected = b.textContent === 'Custom';
-      b.classList.toggle('on', selected);
-      b.setAttribute('aria-pressed', String(selected));
-    }); };
+    const custom = (fn) => (v) => { fn(v); G.preset = 'custom'; apply(); UI.markPreset(); };
     if (tab === 'graphics') {
-      const presetSeg = W.seg([['ultralow', 'Ultra Low'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['auto', 'Automatic'], ['custom', 'Custom']], G.preset, (p) => {
+      const presetSeg = W.seg(Object.entries(GFX_NAMES), G.preset, (p) => {
         G.preset = p; if (GFX_PRESETS[p]) Object.assign(G, GFX_PRESETS[p]); if (p === 'auto') { Object.assign(G, GFX_PRESETS.medium); Main.resetAutoTier(); } // Automatic starts again from its first tier
         apply(); UI.show('settings', { tab: 'graphics' });
         if (!Input.isTouch()) setTimeout(() => { const on = document.querySelector('#gfx-preset .btn.on'); if (on) UI.focus(on); }, 40); // focus stays on the preset, not Back (pass CV b-P4-1)
@@ -1278,8 +1373,9 @@ const SCREENS = {
         const slot = (i) => {
           const code = keys[i];
           return el('button', { class: 'btn sm' + (code && dup.has(code) ? ' danger' : ''), 'aria-label': `${label} key ${i + 1}: ${keyName(code)}`, onclick: (e) => {
-            const b = e.currentTarget; b.textContent = 'Press a key…';
-            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else if (i >= keys.length) keys.push(c); else keys[i] = c; } Save.touch(); UI.show('settings', { tab: 'controls' }); });
+            const b = e.currentTarget; for (const o of body.querySelectorAll('[data-was]')) { o.textContent = o.dataset.was; delete o.dataset.was; } // (one slot waits at a time: two could say so, up to 2.3.0)
+            b.dataset.was = keyName(code); b.textContent = 'Press a key…';
+            Input.capture((c) => { if (c) { if (c === 'Backspace' || c === 'Delete') keys.splice(i, 1); else if (i >= keys.length) keys.push(c); else keys[i] = c; } Save.touch(); UI.again(); }); // (the focus stays on the slot)
           } }, keyName(code));
         };
         return el('tr', null, el('td', { text: label }), el('td', null, slot(0)), el('td', null, slot(1)));
@@ -1312,11 +1408,12 @@ const SCREENS = {
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
         el('p', { class: 'small muted', text: 'Hazards always carry diagonal stripes and pulsing markers, so they can be recognised without relying on colour.' }));
     } else if (tab === 'online' && Online.enabled()) {
-      body.append(SCREENS.accountChip({ from: () => UI.show('settings', { tab: 'online' }) }), SCREENS.onlinePanel());
+      body.append(SCREENS.accountChip({ from: () => UI.show('settings', { tab: 'online' }), guest: false }), SCREENS.onlinePanel()); // (for a guest the button of the panel below: it stood there twice, up to 2.3.0)
     } else if (tab === 'data') {
       const txt = el('textarea', { placeholder: 'Paste exported save data here', 'aria-label': 'Save data' });
       const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
       const doImport = async (t) => {
+        if (!t.trim()) { UI.toast('Paste your exported save into the box first.'); return; } // (it asked whether to replace everything first, up to 2.3.0)
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
         try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
@@ -1331,7 +1428,7 @@ const SCREENS = {
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
         el('h3', { text: 'Reset' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
+          el('button', { class: 'btn danger', onclick: async () => { if (await UI.confirm('Reset ALL progress — records, achievements, levels, shards, statistics, unlocked cosmetics and custom themes? Your settings (controls, graphics, audio, accessibility) are kept. This cannot be undone.', 'Reset everything')) { Save.reset(); resetSession(); Main.applySettings(); Main.setTheme(PRESETS[0], false); Main.applyCosmetics(); UI.toast('Progress reset'); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); else UI.show('menu'); } } }, 'Reset progress'),
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
@@ -1356,7 +1453,7 @@ const SCREENS = {
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
-        `Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off an edge, and a press up to ${Math.round(PHYS.JUMP_BUF * 1000)} ms before landing still counts. ${UI.touchOnly() ? 'Swipe down in the air' : 'Hold ↓ / S in the air'} to fast-fall and pick your landing spot.`,
+        `Jump over low striped blocks, sliders and spinners — pillars are too tall. You can jump up to ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off an edge, and a press up to ${Math.round(PHYS.JUMP_BUF * 1000)} ms before landing still counts. ${UI.touchOnly() ? 'Swipe down in the air' : `Hold ${Save.data.settings.controls.keys.drop.map(keyName).join(' / ') || 'the fast-fall key'} in the air`} to fast-fall and pick your landing spot.`,
         'Tunnels can be ridden through or on top: jump onto the roof for shards, boosts and rooftop chains — but the edges are open.']
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
@@ -1376,8 +1473,8 @@ const SCREENS = {
   pause() {
     const run = Main.run;
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow pause-panel' },
-      el('h2', { text: 'Paused' }),
-      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name} · ${fmtNum(Scoring.score(run))} points · ${fmtNum(Math.floor(run.dist))} m` }) : null,
+      el('h2', null, 'Paused ', run && run.unranked ? el('span', { class: 'tag', style: { marginLeft: '6px' } }, 'Unranked') : null),
+      run ? el('p', { class: 'muted', text: `${MODES[run.mode].name}${run.timeLimit ? `\u00a0${run.timeLimit}s` : ''} · ${fmtNum(Scoring.score(run))}\u00a0points · ${fmtNum(Math.floor(run.dist))}\u00a0m` }) : null,
       el('div', { class: 'nav' },
         el('button', { class: 'btn primary', 'data-autofocus': '', onclick: () => Main.resume() }, 'Resume'),
         run && run.mode === 'practice' && run.checkpoints ? el('button', { class: 'btn across', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
@@ -1484,6 +1581,7 @@ const SCREENS = {
       else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
       else if (S.would === 1) st.push(big('1st', 'Would top this board'));
       stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
+      SCREENS.resRank(box, S.mine && S.mine.verified && S.mine.rank);
       UI.fitLines(stand);
       // the top 10, then (when the player's place is further down) a gap and the rows around it
       const rows = S.top.slice();
@@ -1510,24 +1608,36 @@ const SCREENS = {
     });
     return box;
   },
+  // the verified rank also in the line under the score, where the online ranking stands below the first screen (phones): only as
+  // far as that line has room for it, as Restart below it must not move under a finger; instead of the comparison if need be
+  resRank(box, rank) {
+    const line = document.getElementById('res-line'); if (!line) return;
+    for (const e of line.querySelectorAll('.rk')) e.remove(); const cmp = line.querySelector('.cmp'); if (cmp) cmp.hidden = false;
+    if (!rank || box.getBoundingClientRect().top < line.getBoundingClientRect().bottom) return;
+    const h = line.offsetHeight, e = el('span', { class: 'rk' }, ' · ', el('b', { text: '#' + fmtNum(rank) + ' online' })); line.append(e);
+    if (line.offsetHeight > h && cmp) cmp.hidden = true; if (line.offsetHeight > h) { e.remove(); if (cmp) cmp.hidden = false; }
+  },
   results(d) {
     const { run, sum } = d;
     const cause = run.result === 'finish' ? 'Run finished' : run.result === 'time' ? 'Time!' : run.result === 'fall' ? 'You fell into the void' : run.result === 'quit' ? 'Run ended' : 'Crashed';
     const kv = (k, v) => el('div', null, el('b', { 'data-fit': '', text: v }), el('span', { text: k })); // (a value wider than its tile is brought down to it, UI.fitLines)
-    const compare = sum.last ? (sum.score >= sum.last.score ? `+${fmtNum(sum.score - sum.last.score)} vs previous run` : `${fmtNum(sum.score - sum.last.score)} vs previous run`) : '';
+    // (not where the run before was the best: that says the line before it. The same number stood there twice, up to 2.3.0)
+    const compare = sum.last && sum.last.score !== sum.prevBest ? `${sum.score >= sum.last.score ? '+' : '−'}${fmtNum(Math.abs(sum.score - sum.last.score))} vs previous run` : '';
     const recorded = run.mode !== 'practice' && !run.debugUsed;
     const best = Math.max(sum.prevBest || 0, recorded ? sum.score : 0);
     const pbText = run.mode === 'practice' ? 'Practice runs are not recorded.' : run.debugUsed ? 'Developer tools — not recorded.'
-      : sum.newBest ? (sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}` : 'Your first record for this mode.')
-        : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`) : run.mode === 'daily' ? 'First run on today\'s course.' : run.mode === 'weekly' ? 'First run on this week\'s course.' : run.mode === 'custom' ? 'First run with these rules.' : 'First record for this mode.';
+      : sum.newBest && sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}`
+        : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`)
+          // (a course or a set of rules played for the first time: it said "Your first record for this mode." for them as well, up to 2.3.0)
+          : run.mode === 'daily' ? 'Your first run on today\'s course.' : run.mode === 'weekly' ? 'Your first run on this week\'s course.' : run.mode === 'custom' ? 'Your first run with these rules.' : 'Your first record for this mode.';
     const left = el('div', { class: 'res-left' },
-      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''))),
+      el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
       // stand directly in the row of the two scores, see .res-big and .newbest-row there)
       el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
         el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
         recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
-      el('div', { class: 'small muted' }, pbText, compare ? ' · ' + compare : ''),
+      el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       el('div', { class: 'row res-main' },
         el('button', { class: 'btn primary big', id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, 'Restart'),
@@ -1544,8 +1654,8 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: () => { Main.quitToMenu(); UI.show('studio'); } }, 'Customise'),
         Replay.can(run) ? el('button', { class: 'btn sm', id: 'res-replay', onclick: () => Replay.open(run, sum) }, 'Watch replay') : null,
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
-        el('button', { class: 'btn sm', onclick: async () => UI.toast((await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Seed link copied' : 'Copy failed'), disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
-        el('button', { class: 'btn sm', onclick: () => { Main.wantShot = true; } }, 'Screenshot'),
+        el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
+        el('button', { class: 'btn sm', onclick: () => Main.takeScreenshot(run) }, 'Screenshot'), // (of the run, a moment before its end)
         el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
     return el('div', { class: 'center dim' }, el('div', { class: window.PD_FAMILY ? 'panel results' : 'panel results with-online' }, left, SCREENS.resultsOnline(run, sum)));
@@ -1553,19 +1663,22 @@ const SCREENS = {
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
     const k = (a) => keyName(Save.data.settings.controls.keys[a][0]);
-    const step = (icon, title, text) => el('div', { class: 'card' }, el('div', { html: icon, style: { color: 'var(--accent)' } }), el('b', { text: title }), el('span', { class: 'small', text: text }));
+    const step = (icon, title, text) => el('div', { class: 'card step' }, el('div', { html: icon, style: { color: 'var(--accent)' } }), el('div', null, el('b', { text: title }), el('span', { class: 'small', text: text })));
+    const both = (a, b) => { const K = Save.data.settings.controls.keys, n = Math.max(K[a].length, K[b].length); return Array.from({ length: n }, (_, i) => [K[a][i], K[b][i]].filter(Boolean).map(keyName).join(' / ')).filter(Boolean).join(' or '); };
     const svg = (p) => `<svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>`;
-    return el('div', { class: 'center dim' }, el('div', { class: 'panel', style: { width: 'min(760px, 100%)' } },
-      el('h2', { text: 'Welcome to Prism Descent' }),
+    // (the button has its own place below the text, which scrolls: it lay two screens down on a phone, up to 2.3.0)
+    const body = el('div', { class: 'body' },
       el('p', { class: 'muted', text: Save.data.settings.controls.manualJump !== false ? 'The sphere rolls by itself and speeds up. You steer — and jump when you want to.' : 'The sphere rolls by itself and speeds up. You only steer.' }),
       el('div', { class: 'grid' },
-        step(svg('M15 6l-6 6 6 6z'), 'Steer', UI.touchOnly() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${k('left')} / ${k('right')} (or A / D, arrows, gamepad).` + (Input.isTouch() ? ' On the touchscreen: slide a finger left or right.' : '')),
+        step(svg('M10 6l-6 6 6 6zM14 6l6 6-6 6z'), 'Steer', UI.touchOnly() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${both('left', 'right')} (or use a gamepad).` + (Input.isTouch() ? ' On the touchscreen: slide a finger left or right.' : '')),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
         Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (UI.touchOnly() ? 'Swipe up (you keep steering)' : `Press ${k('jump')} or Space` + (Input.isTouch() ? ' (or swipe up on the touchscreen)' : '')) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
-        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')),
-      el('div', { class: 'row end', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
+        step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')));
+    const keys = (e) => { const d = { ArrowDown: 48, ArrowUp: -48, PageDown: 200, PageUp: -200 }[e.key]; if (d && !body.contains(e.target)) { body.scrollTop += d; e.preventDefault(); } }; // (the button has the focus)
+    return el('div', { class: 'center dim', onkeydown: keys }, el('div', { class: 'panel tut' }, el('h2', { text: 'Welcome to Prism Descent' }), body,
+      el('div', { class: 'row end tut-foot' }, el('button', { class: 'btn primary', 'data-autofocus': '', onclick: done }, 'Got it — let’s go'))));
   },
   nogl() {
     return el('div', { class: 'center' }, el('div', { class: 'panel err' },
@@ -1618,7 +1731,7 @@ UI.give = function (name, url, text, done) {
   } catch (e) { /* no sheet for files */ }
   none();
 };
-// shareable results card (PNG) + text. The picture is of the run itself, a moment before its end (2.4.0); where that cannot be
+// shareable results card (PNG) + text. The picture is of the run itself, a moment before its end (2.3.1); where that cannot be
 // drawn, a track in the colours of the theme
 UI.shareCard = function (run, sum) {
   const c = Main.colors, w = 1200, h = 630, X = 64, font = (weight, px) => `${weight} ${px}px system-ui, sans-serif`;
@@ -1639,13 +1752,14 @@ UI.shareCard = function (run, sum) {
   // a line of text; wider than there is room, it gets smaller
   const line = (t, x, y, weight, px, color, alpha = 1, max = 560) => { g.font = font(weight, px); const n = g.measureText(t).width; if (n > max) g.font = font(weight, Math.floor(px * max / n)); g.fillStyle = color; g.globalAlpha = alpha; g.fillText(t, x, y); g.globalAlpha = 1; return Math.min(n, max); };
   line('Prism Descent', X, 104, 800, 44, ink);
-  line(MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : ''), X, 148, 600, 28, ink, 0.85);
+  line(UI.runLabel(run, sum), X, 148, 600, 28, ink, 0.85);
   line(fmtNum(sum.score), X - 4, 300, 900, 150, accent);
   line(sum.newBest ? 'points · new personal best!' : 'points', X, 372, 600, 28, sum.newBest ? accent : ink, sum.newBest ? 1 : 0.85);
   [[`${fmtNum(sum.dist)} m`, 'distance'], [fmtTime(sum.time), 'time'], [`${Math.floor(sum.maxSpeed * KMH)} km/h`, 'top speed']].forEach(([v, k], i) => { line(v, X + i * 190, 462, 700, 36, ink, 1, 174); line(k, X + i * 190, 496, 500, 22, ink, 0.85, 174); });
   if (/^https?:$/.test(location.protocol)) line(pageUrl().replace(/^https?:\/\/|\/(index\.html)?$/g, ''), X, 562, 600, 24, ink, 0.95);
   line(`Seed ${run.seed} · ${run.day || localDateKey()} · v${VERSION}`, X, 590, 400, 18, ink, 0.75);
-  const text = `Prism Descent — ${MODES[run.mode].name}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
+  // (the kind of run as on the results: an unranked run with two revives read like a ranked one, up to 2.3.0)
+  const text = `Prism Descent — ${UI.runLabel(run, sum)}: ${fmtNum(sum.score)} points, ${fmtNum(sum.dist)} m in ${fmtTime(sum.time)}, top speed ${Math.floor(sum.maxSpeed * KMH)} km/h. Seed ${run.seed}.`;
   const done = async (how) => {
     if (how === 'sent') return; // (the text went with it)
     const copied = await copyText(text), said = [how === 'loaded' && 'Result card downloaded.', copied && 'Result text copied to the clipboard.'].filter(Boolean).join(' ');
