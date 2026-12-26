@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, '_site'));
-const FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'dist/PrismDescent.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
+const FILES = ['index.html', 'manifest.webmanifest', 'sw.js', 'dist/PrismDescent.html', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg', 'icons/preview.jpg'];
 
 fs.rmSync(OUT, { recursive: true, force: true });
 for (const f of FILES) {

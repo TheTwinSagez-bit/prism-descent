@@ -460,7 +460,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .acct-chip .dot.on { background: #3ddc84; box-shadow: 0 0 8px #3ddc84aa; }
 #menu .acct-chip:not(.guest) > .acct-who { flex-basis: min(calc(100% - 20px), calc(110px * var(--fs))); }
 .acct-chip.long:not(.guest) > .acct-who, #menu .acct-chip.long:not(.guest) > .acct-who { flex-basis: calc(100% - 20px); } /* (UI.fitLines) */
-@media (max-width: 560px), (min-height: 461px) { #menu .acct-chip.guest > .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); } } /* (not on a phone held sideways: there Play has to stay on the first screen) */
+@media (max-width: 560px) and (min-height: 401px), (min-height: 461px) { #menu .acct-chip.guest > .acct-who { flex-basis: min(calc(100% - 20px), calc(240px * var(--fs))); } } /* (not on a phone held sideways, nor in a small window on another site: there Play has to stay on the first screen) */
 /* ---- room between the things that stand under each other on a menu screen (owner, 2.1.8) ----
    Rows of tabs and of buttons, tables and boxes had no margin of their own. On a phone, where all of it is one column, the
    two rows of tabs, the table, Refresh and Play stood directly on each other. tests/layout.js measures it on every screen */
@@ -578,7 +578,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rank-switch .rs-opt { padding: 4px 10px; border-radius: 999px; opacity: .65; white-space: nowrap; }
 .rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
-@media (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
+@media (min-width: 500px) and (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
 @media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
 /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
    (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
@@ -623,7 +623,10 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-height: 460px) { .results .kv .kv-gain b { font-size: calc(13px * var(--fs)); } }
 /* phones: the wallet and the Ranked / Unranked switch as a strip at the very top of the menu panel (its top right) */
 .rank-bar .wallet { padding: 3px 10px; border-radius: 999px; background: #000000b3; border: 1px solid #ffd34d55; }
-@media (max-width: 760px) and (min-height: 501px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: -4px 0 6px; } .rank-bar.inline .rank-switch { flex: none; margin-left: auto; } }
+@media (max-width: 760px) and (min-height: 501px), (max-width: 499px) { .rank-bar.inline { order: -1; width: 100%; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; margin: -4px 0 6px; } .rank-bar.inline .rank-switch { flex: none; margin-left: auto; } }
+/* a small window, as other sites have for the game: the title is whole and Play stays on the first screen; in the smallest Play comes first */
+@media (max-width: 499px) and (max-height: 500px) { .logo-row { row-gap: 2px; } .logo .word { font-size: min(27px, calc(27px * var(--fs))); } .logo svg { width: 42px; height: 42px; } }
+@media (max-height: 310px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .nav { order: -1; } }
 
 .rank-note { display: block; color: #ffd34d; margin-top: 2px; }
 /* Publisher navigation lives outside the run and respects high-contrast themes. */

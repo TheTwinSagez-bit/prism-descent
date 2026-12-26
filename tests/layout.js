@@ -730,6 +730,18 @@ function audit(o) {
         return { probs, n, line }; });
       for (const x of r.probs) probs.push(`${w}x${h}: ${x}`); n += r.n; line += r.line; await ctx.close(); }
     if (n < 200 || line < 12) probs.push(`${n} measured, ${line} beside a score`); return probs; });
+  // the menu in the small windows other sites have for the game (GitHub issue 1): the title was drawn under the Ranked switch
+  // ("Desce" at 390 x 400), at 300 x 170 the first screen held a logo and no button, at 470 x 350 Play was cut off
+  await extra('small-windows', async () => { const probs = []; let n = 0;
+    for (const [w, h, name] of [[300, 170], [320, 240], [420, 300], [600, 300], [440, 330], [470, 350], [470, 350, 'TheTwinSagezOfPrisms'], [500, 400], [390, 400], [360, 420], [320, 480]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }), page = await ctx.newPage(), at = `${w}x${h}${name ? ' signed in' : ''}`;
+      await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+      if (name) await page.evaluate((name) => { Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; Online.st.session = { sid: 'x', uid: 'u1', access: 'a', refresh: 'r', exp: Date.now() / 1e3 + 9e3 }; Online.st.name = name; UI.show('menu'); }, name);
+      await page.waitForTimeout(300); await fades(page); probs.push(...(await page.evaluate(audit, { touch: false, touchOnly: false })).map((x) => at + ': ' + x));
+      const r = await page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), g = document.createRange(), word = document.querySelector('.logo .word'); g.selectNodeContents(word); const t = g.getBoundingClientRect(), c = word.getBoundingClientRect(), l = box('.logo'), b = box('.rank-bar.inline'), p = box('#nav-play'), out = [];
+        if (t.right > Math.min(c.right, l.right) + 1) out.push(`the title is cut off: ${Math.round(t.right)} of ${Math.round(l.right)}`); if (b.height && t.right > b.left && t.left < b.right && t.bottom > b.top && t.top < b.bottom) out.push('the switch lies over the title');
+        if (p.top < 0 || p.bottom > innerHeight) out.push(`Play is not on the first screen: ${Math.round(p.top)} to ${Math.round(p.bottom)} of ${innerHeight}`); return out; });
+      for (const x of r) probs.push(at + ': ' + x); n++; if (SHOTS) await page.screenshot({ path: path.join(OUT, `small-windows-${w}x${h}${name ? '-in' : ''}.png`) }); await ctx.close(); }
+    if (n !== 11) probs.push(n + ' windows measured'); return probs; });
   // every text grows with the text size: the same elements at 100 and at 150 %, on every screen. (Up to 2.1.10 the captions in
   // the tiles of the results, Statistics and the online account, the names of themes and the buttons of the materials and
   // trails kept their 10 to 14 px: large numbers over tiny words.) Left out: texts that UI.fitLines /

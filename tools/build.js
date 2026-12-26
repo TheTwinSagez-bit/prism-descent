@@ -12,13 +12,13 @@ const ORDER = [
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
-// What a link to the game looks like in a message (Messages, WhatsApp, Discord …): its picture has to be a full address. There is
+// What a link to the game looks like in a message (Messages, WhatsApp, Discord …): its picture (tools/preview.js) has to be a full address. There is
 // no og:url on purpose: some services put that address in the place of the link that was sent, and its course would be lost.
 const SITE = 'https://thetwinsagez-bit.github.io/prism-descent/';
 const PREVIEW = '<meta property="og:type" content="website"><meta property="og:site_name" content="Prism Descent"><meta property="og:title" content="Prism Descent">' +
   '<meta property="og:description" content="Roll down an endless neon course and race a friend\u2019s ghost. Free, right in the browser, no account needed.">' +
-  `<meta property="og:image" content="${SITE}guide/images/skyline.jpg"><meta property="og:image:width" content="1440"><meta property="og:image:height" content="900">` +
-  '<meta property="og:image:alt" content="A glowing sphere rolling down a neon track between towers"><meta name="twitter:card" content="summary_large_image">';
+  `<meta property="og:image" content="${SITE}icons/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
+  '<meta property="og:image:alt" content="Prism Descent: a glowing sphere jumps along a neon track, a city at dusk behind it"><meta name="twitter:card" content="summary_large_image">';
 
 function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
