@@ -17,14 +17,16 @@ const cut = (s, n) => String(s).split('\n').slice(-n).map((l) => '       ' + l.s
   const settled = async (ms = 60000) => { const p = await Page.of('webview', (x) => x.type === 'page', ms).catch(() => null); if (!p) return false; const ok = await p.until(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', ms).catch(() => false); p.close(); return ok; };
   const film = async (what, ms) => { const t0 = Date.now(), l = []; while (Date.now() - t0 < ms) { const t = Date.now() - t0, s = look(); l.push([t, name(s), s]); await sleep(60); } console.log(`     ${what}: ` + l.map((x) => `${(x[0] / 1000).toFixed(1)} ${x[1]}${x[1] === 'other' ? ' ' + x[2] : ''}`).join(' · ')); };
   console.log(`     Android API ${v}, memory ${quiet(() => sh('head -3 /proc/meminfo')).replace(/\s+/g, ' ')}`); go(); await settled(); const g = await find(/^Got it$/, 6000, native); if (g) tap(...g.mid); await sleep(4000);
-  for (let i = 0; i < 8; i++) { sh('am force-stop ' + APP); await sleep(1500); execFileSync(ADB, ['shell', `am start -n ${APP}/.MainActivity --es site ${SITE}`]); await film(`cold start ${i + 1}`, 14000); await settled(); await sleep(2500); }
-  for (let i = 0; i < 4; i++) { sh('am force-stop ' + APP); await sleep(1500); const t0 = Date.now(), l = []; execFileSync(ADB, ['shell', `am start -n ${APP}/.MainActivity --es site ${SITE}`]); while (Date.now() - t0 < 9000) { const t = Date.now() - t0; l.push((t / 1000).toFixed(1) + ' ' + covered()); await sleep(40); } console.log(`     views ${i + 1}: ` + l.filter((x, k) => !k || x.replace(/^\S+ /, '') !== l[k - 1].replace(/^\S+ /, '')).join(' · ')); await settled(); await sleep(2000); }
-  let gone = 0; const CUT = 'com.android.internal.display.cutout.emulation.tall';
-  for (let i = 0; i < 2; i++) for (const way of ['enable', 'disable']) {
-    const was = pid(); sh(`cmd overlay ${way} ${CUT}`); if (i < 2) await film(`the cutout ${way === 'enable' ? 'comes' : 'goes'} (${i + 1})`, 26000); else await sleep(26000);
-    const now = pid(), f = front(), ok = f.startsWith(APP) && now === was; console.log(`${ok ? 'ok  ' : 'GONE'} ${way} ${i + 1}: process ${was} → ${now || 'none'}, in front: ${f}`);
-    if (!ok) { gone++; shot('gone-' + gone); console.log('     free: ' + quiet(() => sh('grep -E "MemAvail|MemFree|SwapFree" /proc/meminfo')).replace(/\s+/g, ' ')); console.log(cut(quiet(() => sh('logcat -d -v time -b main,system,crash,events')).split('\n').filter((l) => /prismdescent|PrismDescent|lowmemory|lmkd|am_kill|am_proc_died|am_crash|am_anr|am_low|AndroidRuntime|FATAL|DEBUG|libc|Killing|died|ActivityTaskManager|wm_|webview|chromium|SystemUI.*(crash|restart)|Watchdog/i.test(l) && !/wm_task_moved|Displayed/.test(l)).join('\n'), 150)); go(); await settled(); await sleep(4000); }
+  const CUT = 'com.android.internal.display.cutout.emulation.tall'; let bad = 0;
+  for (let i = 0; i < 10; i++) {
+    quiet(() => sh('logcat -c')); sh(`cmd overlay enable ${CUT}`); await sleep(3500); await settled(); await sleep(9000);
+    const p = await Page.of('webview', (x) => x.type === 'page', 20000), h = await p.ev(() => Math.round(innerHeight * devicePixelRatio)); p.close(); const told = h < 2350; if (!told) bad++;
+    const wm = quiet(() => sh('dumpsys window displays')).split('\n').filter((l) => /cutout/i.test(l)).map((l) => l.trim().slice(0, 260)), dm = quiet(() => sh('dumpsys display')).split('\n').filter((l) => /cutout/i.test(l)).map((l) => l.trim().replace(/^.*?(DisplayCutout\{insets=Rect\([^)]*\)).*$/, '$1').slice(0, 200)), own = quiet(() => sh('dumpsys activity ' + APP + '/.MainActivity')).split('\n').filter((l) => /cutout/i.test(l)).map((l) => l.trim().slice(0, 260));
+    console.log(`${told ? 'ok  ' : 'NOT TOLD'} ${i + 1}: the page is ${h} high`); if (!told || i < 2) { console.log('     window: ' + [...new Set(wm)].join('\n       ')); console.log('     display: ' + dm.join(' | ')); console.log('     app: ' + [...new Set(own)].join('\n       ')); }
+    console.log(quiet(() => sh('logcat -d -v time -s PrismDescent:*')).split('\n').filter((l) => /ROOM|COMMIT|DRAWN/.test(l)).map((l) => '     # ' + l.trim().slice(0, 220)).join('\n')); if (!told) shot('not-told-' + bad);
+    sh(`cmd overlay disable ${CUT}`); await sleep(3500); await settled(); await sleep(5000);
   }
+  const gone = bad;
   console.log(quiet(() => sh('logcat -d -v time -s PrismDescent:*')).split('\n').slice(-120).map((l) => '     # ' + l.trim()).join('\n'));
   console.log(`\nandroid: ${gone} times gone`); server.close(); process.exit(0);
 })().catch((e) => { console.log('stopped: ' + e.stack); shot('stopped'); process.exit(2); });

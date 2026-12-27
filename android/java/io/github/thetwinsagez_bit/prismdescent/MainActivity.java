@@ -163,6 +163,7 @@ public final class MainActivity extends Activity {
       int all = in.getSystemWindowInsetBottom(); WindowInsets w = root.getRootWindowInsets(); keys = w != null && all > w.getStableInsetBottom() ? all : 0;
       if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
     }
+    if (Build.VERSION.SDK_INT >= 30) Log.i(TAG, "ROOM in " + (in.getDisplayCutout() == null ? null : in.getDisplayCutout().getSafeInsetTop()) + ", display " + (getDisplay() == null ? "none" : getDisplay().getCutout() == null ? null : getDisplay().getCutout().getSafeInsetTop()) + ", untold " + untold + ", part " + part + ", keys " + keys + " -> " + r.top + " (was " + root.getPaddingTop() + ") " + Integer.toHexString(System.identityHashCode(root)));
     root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
     // (what the page keeps clear of here already, the web view is not told a second time; nor of bars that are over it for a moment only)
     if (Build.VERSION.SDK_INT >= 30) return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.systemBars(), Insets.NONE).build();
