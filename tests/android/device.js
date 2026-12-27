@@ -96,6 +96,22 @@ function dot(x, y) {
   return [...execFileSync('convert', [f, '-crop', `1x1+${Math.round(x)}+${Math.round(y)}`, '+repage', '-depth', '8', 'rgb:-'])];
 }
 
+// is there anything on the screen at all? The brightest point of it, 0 to 100
+function bright() {
+  const f = path.join(os.tmpdir(), 'bright.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return Math.round(+execFileSync('convert', [f, '-alpha', 'off', '-colorspace', 'Gray', '-format', '%[fx:maxima*100]', 'info:'], { encoding: 'utf8' }));
+}
+// A page can say "menu" while the screen is black: the live 2.3.1 did so on an Android 11 that was never updated, and the tests, which only asked the page,
+// did not notice. So: has the screen, at the place of a button of the page, the colour that this button has? (upright, one app on the screen)
+async function inView(page, sel, ms = 25000) {
+  const high = +(/x(\d+)/.exec(sh('wm size').split('\n').filter((l) => /size/.test(l)).pop()) || [])[1]; let is = '', at = null;
+  const ok = await until(async () => {
+    at = await page.ev((sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(), d = devicePixelRatio; return [(b.left + 9) * d, (b.top + b.height / 2) * d, innerHeight * d, ...(getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number)]; }, sel); if (!at) return false;
+    const c = dot(at[0], at[1] + Math.max(0, high - at[2])); is = c.join(); return c.every((v, i) => Math.abs(v - at[3 + i]) <= 14);
+  }, ms, 700);
+  return ok ? '' : at ? `${sel} is not in view: the screen has ${is} where the page has ${at.slice(3).join()}; the brightest point of the screen: ${bright()} of 100` : `the page has no ${sel}`;
+}
+
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
 let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
@@ -109,4 +125,4 @@ async function check(name, fn) {
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, inView, check, first, done };
