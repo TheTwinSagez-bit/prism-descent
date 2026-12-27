@@ -24,6 +24,8 @@ const UI = {
     };
     watchDpr();
     let mouseAt = ''; const moved = (e) => { const at = e.screenX + ' ' + e.screenY; if (e.pointerType !== 'mouse' || at === mouseAt) return; if (!mouseAt) { mouseAt = at; return; } document.removeEventListener('pointermove', moved); UI.mouse = true; UI.touchButtons(); }; document.addEventListener('pointermove', moved); // (see touchOnly)
+    // (a laptop is folded into a tablet, a tablet is put on its keyboard)
+    for (const m of ['(pointer: coarse)', '(hover: none)', '(any-pointer: fine)']) { const q = window.matchMedia && matchMedia(m); if (q && q.addEventListener) q.addEventListener('change', () => UI.touchButtons()); }
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
@@ -399,14 +401,15 @@ const UI = {
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
-  // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, CSS .kbd-only): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
+  // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, class .fingers): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
-  // Samsung's phones tell browsers older than Chrome 149 of a mouse that they do not have, and in old ones their touchscreen passes for one:
-  // on Android a mouse counts once it has moved (2.4.0). A tablet whose browser asks for pages as a computer does says at least that a finger comes first.
+  // On Android the browser's word about a mouse is worth nothing: Samsung's phones tell those older than Chrome 149 of one that they do not have (in old ones their
+  // touchscreen passes for one), and from 149 on a finger comes first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there. A tablet whose
+  // browser asks for pages as a computer does says at least that a finger comes first.
   mouse: false,
   touchOnly() {
     if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches, ua = navigator.userAgent, finger = q('(pointer: coarse)');
-    if (!UI.mouse && (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua))) return true;
+    if (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua)) return !(UI.mouse && q('(any-pointer: fine)'));
     return q('(hover: none) and (pointer: coarse)') || (finger && !q('(any-pointer: fine)'));
   },
   fullscreen() {

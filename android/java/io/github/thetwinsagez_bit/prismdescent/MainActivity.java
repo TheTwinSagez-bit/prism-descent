@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
   private WebView web;
   private View cover; // what the player sees until the game is there
   private int loads; // how often a page has been asked for
+  private String asked = LIVE; // the last one
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
@@ -136,6 +137,15 @@ public final class MainActivity extends Activity {
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
   @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
   @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
+  /**
+   * The screen stays on though nobody touches it, or may go dark as ever. Asked by the window itself, not by a view in it (setKeepScreenOn): when a window comes to the
+   * front while one of its views asks for that, as with a link that arrives in a replay, Android takes it for the window's own wish, and that never ends (seen on 11 to 16).
+   * And Android 11 forgets with every such change how the bars are to behave.
+   */
+  private void lit(boolean on) {
+    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    whole();
+  }
   private final Runnable calm = this::whole;
   private void calm(int ms) { Log.i(TAG, "CALM " + ms); ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
@@ -208,7 +218,7 @@ public final class MainActivity extends Activity {
   }
 
   private void load(String url) {
-    there = false; loads++;
+    there = false; loads++; asked = url;
     web.loadUrl(url);
     ui.removeCallbacks(slow);
     ui.postDelayed(slow, PATIENCE);
@@ -227,16 +237,18 @@ public final class MainActivity extends Activity {
     w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { Log.i(TAG, "DRAWN " + n + (there ? " game" : " page") + " after " + (SystemClock.uptimeMillis() - t0) + " ms, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); off.run(); } });
     ui.postDelayed(off, 2000);
   }
-  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
+  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; loads++; cover.setVisibility(View.VISIBLE);
+    there = false; final int n = ++loads; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
-    ui.post(() -> { if (web != null) load(site); });
+    // (a link keeps the course it names, but the copy knows no other page. And a page that arrives after all in this very moment stays)
+    final String url = asked.startsWith(site + "race/") ? site : asked;
+    ui.post(() -> { if (web != null && n == loads && !there) load(url); });
   }
   /** The page as it was when the app was built, once: the next time the site is asked again. */
   private WebResourceResponse copy() {
@@ -247,7 +259,7 @@ public final class MainActivity extends Activity {
       return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, page);
     } catch (IOException e) { return null; }
   }
-  private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; root.setKeepScreenOn(false); }
+  private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; lit(false); }
 
   /** Is this address the game itself? Everything else belongs to the browser. */
   private boolean inside(Uri u) {
@@ -267,9 +279,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPageCommitVisible(WebView v, String url) { Log.i(TAG, "COMMIT, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
-    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) fall(e.getErrorCode() + " " + e.getDescription()); }
-    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) fall("status " + r.getStatusCode()); }
-    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) fall("certificate " + e.getPrimaryError()); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError()); }
+    /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
+    private void failed(String why) { if (!fell) fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
@@ -369,8 +383,8 @@ public final class MainActivity extends Activity {
 
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
-    /** The game runs. */
-    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; edges(); if (web != null) arrived(); }); }
+    /** The game runs. (A page that was loaded anew knows nothing of the run or the replay before it: the edges, the bars and the screen are as in the menus again) */
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; calm(0); edges(); lit(false); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {
@@ -407,7 +421,7 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); calm(on ? 0 : 2500); }); }
 
     /** The screen stays on though nobody touches it (a replay). */
-    @JavascriptInterface public void awake(boolean on) { ui.post(() -> root.setKeepScreenOn(on)); }
+    @JavascriptInterface public void awake(boolean on) { ui.post(() -> lit(on)); }
 
     /**
      * The web view writes its own storage some seconds late, and an app can end before. What is given here is there when this returns, however
