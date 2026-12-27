@@ -53,4 +53,5 @@ jobs:
         if: always()
         run: |
           cd tests/out/iphone || exit 0
-          for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 900 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
+          for f in w*.png; do case "$(sips -g pixelWidth "$f" | tail -1)" in *" 1170") sips -c 520 1170 --cropOffset 130 0 "$f" > /dev/null 2>&1 || true;; esac; done # (a frame lies at the top of an upright phone)
+          for f in *.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 45 -Z 1100 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
