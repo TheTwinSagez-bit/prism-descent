@@ -6,6 +6,7 @@ const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'sizes', run: 'PART=sizes OLD=/tmp/old.html node tests/iphone/screens.js' },
   { what: 'upright', run: 'PART=upright node tests/iphone/screens.js' },
   { what: 'sideways', run: 'PART=sideways node tests/iphone/screens.js' },
+  { what: 'turned', run: `TURN=1 PART=sizes OLD=/tmp/old.html node tests/iphone/screens.js; TURN=1 PART=sideways node tests/iphone/screens.js; TURN=1 ONLY='^844x390$' ${SAFARI}` },
   { what: 'layout-phone', run: `ONLY='^390x844$' ${SAFARI}; FRAMES=1 ONLY='^844x390$' ${SAFARI}` },
   { what: 'layout-small', run: `FRAMES=1 ONLY='^(320x568|568x320|375x667|667x375)$' ${SAFARI}` },
   { what: 'layout-large', run: `FRAMES=1 ONLY='^(402x874|430x932|932x430|tablet-820x1180)$' ${SAFARI}` },
