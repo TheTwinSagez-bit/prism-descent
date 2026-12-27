@@ -54,6 +54,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -93,7 +94,6 @@ public final class MainActivity extends Activity {
   private long backAt = -9999;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
-  private byte[] toKeep;
 
   // ---------- the window ----------
   @Override protected void onCreate(Bundle state) {
@@ -123,13 +123,14 @@ public final class MainActivity extends Activity {
    */
   @SuppressWarnings("deprecation")
   private void whole() {
-    // (Android 11 knows both ways of asking. The edges of the whole screen, see edges(), it gives only to a window that asks in the old one, to others the lower 200 dp)
-    if (Build.VERSION.SDK_INT < 31) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    if (Build.VERSION.SDK_INT < 30) return;
-    WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
-    c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
-    c.hide(WindowInsets.Type.systemBars());
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
+      c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
+      c.hide(WindowInsets.Type.systemBars());
+    } else {
+      getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+          | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
@@ -285,7 +286,7 @@ public final class MainActivity extends Activity {
     @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription(), q.getUrl()); }
     @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode(), q.getUrl()); }
     @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError(), null); }
-    /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
+    /** (Once the copy inside has been asked for, and until it is there, this is one more word about the address that was given up. The copy itself has the time it needs) */
     private void failed(String why, Uri u) { if (fell) return; if (u != null && inside(u)) asked = u.toString(); /* (the page itself may have gone there: a link that came later) */ fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
@@ -340,13 +341,10 @@ public final class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int what, int how, Intent i) {
     if (what == CHOOSE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(how, i)); chosen = null; }
-    if (what == KEEP_AS) {
-      final byte[] b = toKeep; toKeep = null; final Uri to = i == null ? null : i.getData();
-      if (how == RESULT_OK && to != null && b != null) files.execute(() -> {
-        boolean ok; try (OutputStream o = getContentResolver().openOutputStream(to)) { o.write(b); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
-        final int t = ok ? R.string.saved : R.string.not_saved; ui.post(() -> toast(t));
-      });
-    }
+    if (what == KEEP_AS && how == RESULT_OK && i != null && i.getData() != null) files.execute(() -> {
+      boolean ok; try (OutputStream o = getContentResolver().openOutputStream(i.getData())) { Files.copy(waits(), o); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
+      final int t = ok ? R.string.saved : R.string.not_saved; ui.post(() -> toast(t));
+    });
   }
 
   @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(asked); } }
@@ -364,8 +362,8 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 29 && web != null) web.setSystemGestureExclusionRects(playing ? Collections.singletonList(new Rect(0, 0, web.getWidth(), web.getHeight())) : Collections.emptyList());
   }
   /**
-   * Where the system keeps an edge for itself all the same, its gesture takes the finger away that steers, and Back follows. During a run that
-   * is no wish to stop: see back().
+   * Where the system keeps an edge for itself all the same (Android 11 gives a game the lower 200 dp of it, whichever way the window asks), its
+   * gesture takes the finger away that steers, and Back follows. During a run that is no wish to stop: see back().
    */
   @Override public boolean dispatchTouchEvent(MotionEvent e) {
     int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
@@ -407,8 +405,9 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public String save(String name, String type, String data) {
       try {
         final byte[] b = Base64.decode(data, Base64.DEFAULT); final String n = plain(name);
-        if (Build.VERSION.SDK_INT < 29) { // (without asking for a permission, a file gets there only by the system's own dialogue)
-          ui.post(() -> { toKeep = b; try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, n), KEEP_AS); } catch (RuntimeException e) { toast(R.string.not_saved); } });
+        if (Build.VERSION.SDK_INT < 29) { // (without asking for a permission, a file gets there only by the system's own dialogue. The system may end the app behind it: what is to be saved waits in a file)
+          Files.write(waits(), b);
+          ui.post(() -> { try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, n), KEEP_AS); } catch (RuntimeException e) { toast(R.string.not_saved); } });
           return "ask";
         }
         boolean picture = type.startsWith("image/"); String in = picture ? Environment.DIRECTORY_PICTURES + "/Prism Descent" : Environment.DIRECTORY_DOWNLOADS;
@@ -417,7 +416,7 @@ public final class MainActivity extends Activity {
         try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(b); } catch (IOException | RuntimeException e) { getContentResolver().delete(u, null, null); return ""; }
         c.clear(); c.put(MediaStore.MediaColumns.IS_PENDING, 0); getContentResolver().update(u, c, null, null);
         return in;
-      } catch (RuntimeException e) { Log.w(TAG, "save", e); return ""; }
+      } catch (IOException | RuntimeException e) { Log.w(TAG, "save", e); return ""; }
     }
 
     /** A run is going on, or a finger turns the camera: the edges of the screen belong to the page, not to going back. */
@@ -452,6 +451,8 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public float textSize() { return getResources().getConfiguration().fontScale; }
   }
 
+  /** What the player is asked a place for just now, see Bridge.save. */
+  private Path waits() { return new File(getCacheDir(), "to-save").toPath(); }
   private File place(String name) {
     if (name == null || !name.matches("[a-z0-9-]{1,40}")) return null;
     File d = new File(getFilesDir(), name.startsWith("here-") ? "here" : "kept"); d.mkdirs(); return new File(d, name);
