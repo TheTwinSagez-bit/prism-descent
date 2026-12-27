@@ -7,7 +7,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync, spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..'), FILE = path.resolve(ROOT, process.env.FILE || 'index.html'), sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
-const sh = (c, a, ms = 120000) => execFileSync(c, a, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: ms, stdio: ['ignore', 'pipe', 'pipe'] });
+const sh = (c, a, ms = 120000, input) => execFileSync(c, a, Object.assign({ encoding: 'utf8', maxBuffer: 1 << 28, timeout: ms, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }, input === undefined ? {} : { input }));
 
 // what runs in the page before the game's own scripts
 const AGENT = `(() => {
