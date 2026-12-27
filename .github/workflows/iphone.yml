@@ -1,6 +1,7 @@
 # The game in Mobile Safari, in Apple's iPhone simulator, on GitHub's standard Intel Macs (free for a public repository):
 # pictures of every screen upright and held sideways, the layout suite in Safari itself (its other sizes in a frame), what
-# Safari does to the size of letters, and real touches. A simulator is not a phone: nothing here says how fast a phone is.
+# Safari does to the size of letters, real touches, and a challenge through Apple's own share sheet and Messages.
+# A simulator is not a phone: nothing here says how fast a phone is.
 name: iPhone simulator
 on:
   push:
