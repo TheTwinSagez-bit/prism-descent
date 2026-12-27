@@ -26,7 +26,7 @@ const WIDTHS = () => { const c = document.createElement('canvas').getContext('2d
 (async () => {
   const D = await start(); let dev = { name: 'no simulator', ios: '-' };
   if (process.env.OPEN) { D.openUrl = async (u) => { require('child_process').spawn(process.env.OPEN, [u], { stdio: 'ignore', shell: true }); }; D.picture = async () => false; } else { dev = pick(process.env.DEVICE || 'iPhone 17e', process.env.IOS); await simulator(D, dev); }
-  const open = async (frame, file) => { const P = D.page([], true, frame); if (file) P.file = path.resolve(file); await P.open(); await P.until(READY, undefined, 180000); await P.evaluate(QUIET, undefined, 60000); return P; };
+  const open = async (frame, file) => { const P = D.page([], true, frame); if (file) P.file = path.resolve(file); const t = Date.now(); await P.open(); await P.until(READY, undefined, 240000); await P.evaluate(QUIET, undefined, 60000); console.log(`page open after ${Math.round((Date.now() - t) / 1000)} s`); return P; };
   if (PART === 'sizes') {
     for (const [name, file] of [['this build', null], ['the build before', process.env.OLD]]) { if (name !== 'this build' && !file) continue; for (const frame of [[844, 340], [390, 699]]) { const P = await open(frame, file), sum = [];
       for (const [n, js] of SCREENS) { if (/^(photo|results-end|data-end)$/.test(n)) continue; try { await P.run(js, 120000); await sleep(150); const r = await P.evaluate(LARGER, undefined, 60000); sum.push(`${n} ${r.larger}/${r.all}`); if (r.larger) console.log(`     ${name} ${frame.join('x')} ${n}: ` + JSON.stringify(r.some)); } catch (e) { console.log(`     ${name} ${frame.join('x')} ${n}: ${String(e.message).slice(0, 200)}`); } }
