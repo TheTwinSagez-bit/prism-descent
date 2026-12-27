@@ -1,0 +1,57 @@
+# The Android app (android/): built from its source, and tried in Android's own emulator on GitHub's Linux machines
+name: Android
+on:
+  push:
+    branches: ['wip/android**']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: |
+          node tools/android.js build out/unsigned.apk
+          keytool -genkeypair -keystore out/test.p12 -storetype PKCS12 -storepass testtest -alias test -keyalg RSA -keysize 2048 -validity 1000 -dname CN=test
+          echo testtest > out/pass
+          ANDROID_KEY=out/test.p12 ANDROID_KEY_PASS=out/pass node tools/android.js sign out/unsigned.apk out/test.apk
+          node tools/android.js facts out/test.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/test.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 out/test.apk | tail -2
+          echo "=== unsigned.apk"; base64 -w 2000 out/unsigned.apk; echo "=== end"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep "system-images;android-\(2[6-9]\|3\).*x86" | cut -c1-90 | sort -u
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: out/test.apk
+  look:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, kind: google_apis, abi: x86_64 }
+          - { api: 35, kind: google_apis_playstore, abi: x86_64 }
+          - { api: 34, kind: google_apis, abi: x86_64 }
+          - { api: 31, kind: google_apis, abi: x86_64 }
+          - { api: 29, kind: google_apis, abi: x86 }
+          - { api: 26, kind: google_apis, abi: x86 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: out
+      - name: Start the emulator (Android ${{ matrix.api }}, ${{ matrix.kind }})
+        run: bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }}
+      - name: Look at the app
+        run: bash tests/android/look.sh
