@@ -45,7 +45,7 @@ const Newer = {
 const Main = {
   state: 'boot', run: null, demo: null, theme: null, colors: null, time: 0, last: 0, acc: 0, timeScale: 1,
   deadT: 0, frameN: 0, fps: 60, fpsAcc: 0, fpsN: 0, perfAcc: 0, perfN: 0, perfT: 0, lastRender: 0,
-  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, ev: [], fxq: [],
+  debug: false, dbg: { invincible: false, slow: false, corridor: false }, cdT: 0, cdN: 0, cdStill: false, ev: [], fxq: [],
   params: new URLSearchParams(location.search),
 
   boot() {
@@ -301,7 +301,7 @@ const Main = {
     UI.hud(true);
     Music.set(mode === 'zen' ? 'zen' : 'run');
     if (opts.instant) { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); }
-    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); Sound.play('count'); }
+    else { Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = false; UI.show('countdown', { n: 3 }); Sound.play('count'); }
     if (Main.debug) UI.debugPanel(!MODES[mode].competitive);
     if (Render.T && Render.T.corr) Render.T.corr.visible = !!(debugOn && Main.dbg.corridor);
   },
@@ -361,7 +361,7 @@ const Main = {
     Main.state = Main.prevState === 'countdown' || UI.touchOnly() ? 'countdown' : 'playing';
     Main.guardBack(); // a back on the pause screen used the entry: the resumed run is guarded again (pass BQ1)
     if (Main.run) Main.run.lastInput = Main.run.time; // resuming is a deliberate action: a fresh Zen idle window (pass S)
-    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 }); } else UI.show(null);
+    if (Main.state === 'countdown') { Main.cdT = 0; Main.cdN = 3; if (Main.prevState === 'playing') Main.cdStill = true; UI.show('countdown', { n: 3 }); Sound.play('count'); } else UI.show(null);
     UI.touchButtons(); // a settings change while paused may have hidden them
     Main._camSave = false;
     if (Main._camAway) { Render.restoreCam(Main.run && Main.run.st); Main._camAway = false; } // resume from the camera as it was at the pause, whatever was shown since (passes AI, AJ)
@@ -537,11 +537,11 @@ const Main = {
     const R = run.ghostRec; if (R && R.ended) { R.pts.length -= 3; R.ended = false; delete R.endT; } // the ghost recording goes on
     Main.guardBack();
     Render.resetView(); Render.resetTrail(); Input.clearTouch(); UI.clearPops(); run.steerS = 0; // (the ramped key steering of the crash does not go on after the countdown)
-    Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main._snap = true;
+    Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main._snap = 'ride'; // (as far behind as it will be at this speed: a finger put on the sphere during the 3-2-1 was beside it at Go, up to 2.3.0)
     run.lastInput = run.time;
     Sound.play('recover');
     UI.hud(true);
-    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; UI.show('countdown', { n: 3 });
+    Main.state = 'countdown'; Main.cdT = 0; Main.cdN = 3; Main.cdStill = true; UI.show('countdown', { n: 3 });
     if (Render.lost) Main.pause(); else Sound.play('count'); // the browser took the graphics away while the ad played: never go on blind (2.1.10)
     return true;
   },
@@ -814,8 +814,9 @@ const Main = {
     } else {
       st = run.st;
       if (Main.state === 'countdown') {
+        if (Main.cdStill) view.followDt = 0; // (after a pause or a revive the camera stays as far behind as the sphere will have it at Go: it ran up to it and fell back again)
         Main.cdT += dt;
-        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
+        if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; Main.cdStill = false; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
         const scale = Main.debug && Main.dbg.slow && !run.competitive ? 0.35 : 1;
         // developer tools switched on mid-run (unranked modes only) mark the run so it never counts
@@ -914,7 +915,7 @@ const Main = {
     }
     if (Main.debug) Main.dbgFrame(st);
     Render.still = held && ['pause', 'photo', 'replay'].includes(UI.current); // the frozen pause picture: no motion-blur blend (pass AK)
-    Render.camMode = UI.current === 'photo' || (Replay.on && Replay.on.cam) ? 'photo' : (UI.current === 'studio' && UI.studioCam) ? 'showcase' : (Main.state === 'menu' && UI.current === 'studio') ? 'showcase' : 'follow';
+    Render.camMode = UI.current === 'photo' || (Replay.on && Replay.on.cam) ? 'photo' : UI.current === 'studio' && UI.studioCam ? 'showcase' : 'follow'; // (from the main menu "Chase view" changed only its own words, up to 2.3.0)
     Render.streakOK = (Main.state === 'playing' || Replay.moving()) && !!Main.run && st === Main.run.st;
     Render.biomesOn = Main.biomes !== false && UI.current !== 'studio'; // the studio previews the theme exactly
     Render.routeOn = UI.current !== 'studio'; // ... and without the developer route view (pass AS)
@@ -1062,7 +1063,7 @@ const Replay = {
     while (W.k < k && Replay.step(true)) {
       const st = W.run.st; Track.ensure(st.s + 200); Track.trim(Math.min(st.s - Render.BEHIND, st.lastSafe.s - 2 * ROW));
       if (W.k > lay && W.k % 2 === 0 && st.alive) { Track.world(st.s, st.x, st.h + PHYS.R, p, B); Render._updTrail(st, p[0], p[1], p[2], B[3], B[4], B[5], 2 * SIM_DT, true); }
-      if (W.anew) { W.anew = false; snap = true; due = 1; } if (W.k > way && (++due === 2 || W.k === k || !st.alive)) { Render.chase(st, due * SIM_DT, snap); snap = false; due = 0; } // (two steps are a picture)
+      if (W.anew) { W.anew = false; snap = 'ride'; due = 1; } if (W.k > way && (++due === 2 || W.k === k || !st.alive)) { Render.chase(st, due * SIM_DT, snap); snap = false; due = 0; } // (two steps are a picture)
     }
     if (snap) Render.chase(W.run.st, 0, true);
     if (W.cam) W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false };
@@ -1074,7 +1075,7 @@ const Replay = {
     if (held) { /* nothing moves */ } else if (W.end) Main.afterRun(st, view.dt);
     else if (!st.alive) {
       if (Main.crashing(st, view.dt, view)) {
-        if (W.I[W.i] === '!') { Replay.step(); Replay.fresh(); Main._snap = W.anew = false; view.snap = true; if (W.chase) W.chase.snap = true; view.dead = view.hideBall = view.showDead = false; UI.pop('Revived', true); Sound.play('recover'); }
+        if (W.I[W.i] === '!') { Replay.step(); Replay.fresh(); Main._snap = W.anew = false; view.snap = 'ride'; if (W.chase) W.chase.snap = 'ride'; view.dead = view.hideBall = view.showDead = false; UI.pop('Revived', true); Sound.play('recover'); }
         else W.end = true;
       }
     } else {

@@ -109,7 +109,7 @@ const UI = {
     if (UI.current === 'revive' && name !== 'revive' && typeof Ads !== 'undefined') Ads.cancelReward?.();
     Main._stale = false; UI.current = name; UI.data = data; UI._inl = null; UI.ret = null; // (openAccount sets it again after showing the account screen)
     if (typeof Ads !== 'undefined') Ads.update(); // banners only on menus, pause and results (2.1; nothing without an ad provider)
-    for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c);
+    for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c); $('#app').classList.toggle('dress', name === 'studio');
     { const T = document.getElementById('toasts'); if (T) { T.classList.toggle('below-rank', name === 'menu'); T.classList.toggle('low', name === 'results'); } } // clear of the Ranked / Unranked switch; on the results at the bottom, where they do not cover the online rank (up to 2.3.0)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
@@ -136,8 +136,8 @@ const UI = {
     // room than when they were measured above. Review of the 2.1.7 work)
     if (UI._inl && UI._inl.children.length) UI.fitLines(node);
     // a tab press rebuilds the screen: focus stays on the chosen tab, not on Back (pass CU b-P3-3)
-    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || (data && data.focusAt >= 0 && node.querySelectorAll(UI.CONTROLS)[data.focusAt]) || node.querySelector('[data-autofocus]') || node.querySelector('.btn.primary') || node.querySelector('.btn');
-    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) { UI.focus(f); if (!(data && data.focusAt >= 0)) UI.into(f); } }, 30); // (a dialog that has opened since has the focus)
+    const f = (data && data.focusTab && node.querySelector('.seg .btn.on')) || (data && data.focusSel && node.querySelector(data.focusSel)) || (data && data.focusAt >= 0 && node.querySelectorAll(UI.CONTROLS)[data.focusAt]) || node.querySelector('[data-autofocus]') || [...node.querySelectorAll('.btn.primary')].find((b) => !b.closest('[hidden]')) || node.querySelector('.btn');
+    if (f && !Input.isTouch()) setTimeout(() => { if (!UI.modal) { UI.focus(f); if (!(data && (data.stay || data.focusAt >= 0))) UI.into(f); } }, 30); // (a dialog that has opened since has the focus)
     UI.shown();
   },
   CONTROLS: 'button, input, select, textarea, summary, a, [tabindex="0"]',
@@ -146,7 +146,7 @@ const UI = {
   again() {
     const old = UI.root.querySelector('.screen'), body = () => UI.root.querySelector('.wide > .body'), top = (body() || {}).scrollTop || 0;
     const at = old ? [...old.querySelectorAll(UI.CONTROLS)].indexOf(document.activeElement) : -1, open = [...UI.root.querySelectorAll('details')].map((d) => d.open);
-    UI.show(UI.current, Object.assign({}, UI.data, { focusAt: at, focusSel: null, focusTab: false }));
+    UI.show(UI.current, Object.assign({}, UI.data, { stay: true, focusAt: at, focusSel: null, focusTab: false }));
     UI.root.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
     if (body()) body().scrollTop = top;
   },
@@ -202,11 +202,12 @@ const UI = {
   // over then (pointercancel). The slider goes back to where it was: a scroll turned the sound down or the picture coarse
   // without a word (up to 2.3.0). So does the quality preset, which any change in Graphics turns to Custom
   keepSliders() {
-    let held = null; const G = () => Save.data.settings.gfx;
-    document.addEventListener('pointerdown', (e) => { const r = e.target; held = r && r.type === 'range' && e.pointerType !== 'mouse' ? [r, r.value, G().preset, Render.autoScale] : null; }, true);
+    let held = null; const G = () => Save.data.settings.gfx, beside = (r) => [...(r.closest('details, .body') || r).querySelectorAll('input[type=range]')].filter((x) => x !== r).map((x) => [x, x.value]); // (the starting speed pushes the maximum speed up)
+    document.addEventListener('pointerdown', (e) => { const r = e.target; held = r && r.type === 'range' && e.pointerType !== 'mouse' ? [r, r.value, G().preset, Render.autoScale, beside(r), UI.current === 'studio' && Studio.mark()] : null; }, true);
     document.addEventListener('pointercancel', () => {
       const h = held; held = null; if (!h || !h[0].isConnected || h[0].value === h[1]) return;
-      h[0].value = h[1]; h[0].dispatchEvent(new Event('input', { bubbles: true })); h[0].dispatchEvent(new Event('change', { bubbles: true }));
+      for (const [x, v] of [h, ...h[4]]) if (x.value !== v) { x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (h[5]) h[5]();
       if (G().preset !== h[2]) { G().preset = h[2]; Render.autoScale = h[3]; Save.touch(); Main.applySettings(); UI.markPreset(); }
     }, true);
   },
@@ -234,7 +235,7 @@ const UI = {
     return el('div', { class: 'head' }, el('h2', { 'data-fit': 'word', text: title }), extra || null,
       el('button', { class: 'btn sm', onclick: () => UI.back(), 'aria-label': 'Back' }, '← Back'));
   },
-  wide(title, ...body) { return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' }, UI.header(title), el('div', { class: 'body' }, ...body))); },
+  wide(title, ...body) { const o = title.title ? title : { title }; return el('div', { class: 'center dim' }, el('div', { class: 'panel wide' + (o.top ? ' top' : '') /* (hangs from the top: what changes in it moves nothing above) */ }, UI.header(o.title), el('div', { class: 'body' }, ...body))); },
   // Reader pages are a separate destination. Do not send seeds, sign-in links or player data.
   familyLink() {
     if (window.PD_FAMILY || window.PD_STANDALONE || !/^https?:$/.test(location.protocol)) return null;
@@ -262,12 +263,15 @@ const UI = {
   // a short answer on the button that was pressed, for two seconds. (A notice stood out of view on a phone, and pushed the
   // buttons down under the finger, up to 2.3.0)
   said(b, text) {
-    if (b._was == null) { b._was = b.textContent; b.style.minWidth = getComputedStyle(b).width; /* (exactly: a part of a pixel more moved the buttons beside it) */ b.setAttribute('aria-live', 'polite'); }
-    clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; b.style.minWidth = ''; b._was = null; }, 2000);
+    const hold = (w, pad) => Object.assign(b.style, { minWidth: w, maxWidth: w, paddingLeft: pad, paddingRight: pad });
+    if (b._was == null) { b._was = b.textContent; hold(getComputedStyle(b).width, '2px'); /* (exactly: a part of a pixel more moved the buttons beside it, and a longer word the board below) */ b.setAttribute('aria-live', 'polite'); }
+    clearTimeout(b._back); b.textContent = text; b._back = setTimeout(() => { b.textContent = b._was; hold('', ''); b._was = null; }, 2000);
   },
   // the kind of a run in words: the mode, the length of a Time Trial, unranked (and, with its results, the revives)
   // (up to 2.3.0 only the results said Unranked: the play screen, the pause menu and the last run did not)
   lastLabel(L) { const k = /^k:(u-|timetrial)/.test(L.k || '') ? L.k.slice(2) : ''; return k ? Modes.label(k) : MODES[L.mode] ? MODES[L.mode].name : L.mode; },
+  // the keys set for some actions, each named once: "↑ / W / Space"
+  keyNames(...acts) { return [...new Set(acts.flatMap((a) => Save.data.settings.controls.keys[a] || []).filter(Boolean).map(keyName))].join(' / ') || '—'; },
   runLabel(run, sum) { return MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : '') + (sum && sum.revives ? ` · ${sum.revives} revive${sum.revives > 1 ? 's' : ''}` : ''); },
   toast(msg, title) {
     const t = el('div', { class: 'toast' }, el('div', null, title ? el('b', { text: title }) : null, el('span', { text: msg })));
@@ -314,11 +318,12 @@ const UI = {
   closeModal() { const m = UI.modal; if (m) { if (m._cancel) m._cancel(); else m.remove(); UI.modal = null; UI.shown(); } },
   // the screen shown last came by itself, not by a press (see the taps in init)
   byItself() { UI.aloneAt = UI.shownAt; },
-  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was
+  // open a dialog: keeps Tab inside it, Esc cancels, focus returns to where it was (after a button of the dialog as well: a list
+  // built again afterwards went to its top, up to 2.3.0)
   _openModal(m, cancel) {
     UI.closeModal();
     const back = document.activeElement;
-    m._cancel = () => { cancel(); if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } };
+    m._back = () => { if (back && back.isConnected) try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }; m._cancel = () => { cancel(); m._back(); };
     m.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); UI.closeModal(); return; }
       if (e.key !== 'Tab') return;
@@ -331,7 +336,7 @@ const UI = {
   },
   confirm(msg, ok = 'Confirm', danger = true) {
     return new Promise((res) => {
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); res(v); };
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(ok), 'aria-describedby': 'dlg-msg' }, // named (pass CK b-P4)
         el('div', { class: 'panel dialog' }, el('p', { text: msg, id: 'dlg-msg' }),
           el('div', { class: 'row end' }, el('button', { class: 'btn', onclick: () => close(false) }, 'Cancel'), el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => close(true) }, ok))));
@@ -341,7 +346,7 @@ const UI = {
   },
   // a picture for the player to keep, on a phone without a sheet to pass it to (UI.give): held with a finger, the browser offers to save it
   picture(url, load, closed) {
-    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } closed(); };
+    const close = () => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); closed(); };
     const msg = el('p', { text: 'Press and hold the picture to save it.', id: 'dlg-msg', role: 'status' }); // (Download answers here: in an app's own browser it may end nowhere)
     const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your picture', 'aria-describedby': 'dlg-msg' },
       el('div', { class: 'panel dialog' }, msg, el('img', { class: 'keep', src: url, alt: 'Your picture' }),
@@ -351,7 +356,7 @@ const UI = {
   prompt(title, value, okLabel = 'Save') {
     return new Promise((res) => {
       const inp = el('input', { type: 'text', value: value || '', maxlength: 40, 'aria-label': title, style: { width: '100%' } });
-      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } res(v); };
+      const close = (v) => { m.remove(); if (UI.modal === m) { UI.modal = null; UI.shown(); } m._back(); res(v); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') close(inp.value.trim()); });
       const m = el('div', { class: 'screen center dim', style: { zIndex: 20 }, role: 'dialog', 'aria-modal': 'true', 'aria-label': String(title) },
         el('div', { class: 'panel dialog' }, el('h3', { text: title, style: { marginTop: 0 } }), inp,
@@ -402,51 +407,50 @@ const UI = {
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
   },
   applyColors(c, r) {
-    const s = document.documentElement.style;
-    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', UI.onSky(c, 'hudAccent')); s.setProperty('--btn', c.button);
-    s.setProperty('--score', c.score); s.setProperty('--speedo', UI.onDark(c, 'speedo')); s.setProperty('--combo', UI.onDark(c, 'hudAccent')); s.setProperty('--text', c.text); s.setProperty('--panel', c.panel);
+    const s = document.documentElement.style, G = UI.grounds(c), light = G.light, day = G.day;
+    s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', G.hud ? c.score : c.hudAccent); s.setProperty('--btn', c.button);
+    s.setProperty('--score', c.score); s.setProperty('--speedo', G.speedo ? '#ffffff' : c.speedo); s.setProperty('--combo', G.combo ? '#ffffff' : c.hudAccent); s.setProperty('--text', G.text || c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
     // text boxes: darker than the panel, as always; a theme with dark text gets a light box instead (2.1.10)
-    let light = false; try { light = Color.contrast(c.text, '#000000') < Color.contrast(c.text, '#ffffff'); } catch (e) { light = false; }
     s.setProperty('--field', light ? '#ffffffa6' : '#0006'); s.setProperty('--field-line', light ? '#00000059' : '#ffffff33');
     s.setProperty('--tile', light ? '#0000000f' : '#0003'); s.setProperty('--tile2', light ? '#0000001a' : '#0004'); // boxes inside a panel: dirty grey on the ten light themes, up to 2.3.0
     // over a light sky (the score is dark there): the wallet's gold needs a darker ground, dark letters a light glow (2.0:1 and 1.0:1, up to 2.3.0)
-    let day = false; try { day = Color.contrast(c.score, '#000000') < Color.contrast(c.score, '#ffffff'); } catch (e) { day = false; }
     s.setProperty('--pill', day ? '#000a' : '#0006'); s.setProperty('--shade', day ? '#fffa' : '#000a');
     s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.10)
-    // text on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
-    let dark = true; try { dark = Color.contrast('#0b0816', c.menuAccent) >= Color.contrast('#ffffff', c.menuAccent); } catch (e) { dark = true; }
-    s.setProperty('--on-accent', dark ? '#0b0816' : '#ffffff');
-    // the label of a button: the theme's text colour, or white or nearly black where that cannot be read on the button colour (own
-    // colours, above all "Randomise everything": white on white in every menu, up to 2.3.0)
-    let on = c.text; try { if (Color.contrast(c.text, c.button) < 3) on = Color.contrast('#ffffff', c.button) >= Color.contrast('#0b0816', c.button) ? '#ffffff' : '#0b0816'; } catch (e) { on = c.text; }
-    s.setProperty('--on-btn', on);
-    // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
-    // An accent that cycles through the colours is white throughout where any of its colours is too dark: judged by the colour of
-    // the moment, Play, the headings and the score turned white and back twice in each cycle (up to 2.1.10)
-    let dim = false; try { dim = Color.contrast(UI._darkest(c.menuAccent), '#000000') < 4.5; } catch (e) { dim = false; }
-    document.documentElement.classList.toggle('dim-accent', dim);
+    s.setProperty('--on-accent', G.accent); s.setProperty('--on-btn', G.btn || G.text || c.text);
+    document.documentElement.classList.toggle('dim-accent', G.dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
-  // a colour of the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own where it can be read there, else the
-  // colour of the score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the
-  // horizon behind them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles stays as it is.
-  onSky(c, k) {
-    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
-    try { if (Math.min(Color.contrast(c[k], c.horizon), Color.contrast(c[k], Color.mix(c.sky, c.horizon, 0.5))) < 3.2) return c.score; } catch (e) { /* (an own colour that cannot be read as one) */ }
-    return c[k];
-  },
-  // the speed and the combo lie on the course, often in the same colour (green on green: 1.3:1, up to 2.3.0): they stand on a dark
-  // ground, as the wallet does, in the theme's own colour where that can be read on it, else white
-  onDark(c, k) {
-    const T = Main.theme; if (T && T.rainbow && T.rainbow.keys.includes(k)) return c[k];
-    try { return Math.min(...['trackPrimary', 'trackSecondary', 'boost'].map((x) => Color.contrast(c[k], Color.mix(c[x], '#000000', 0.53)))) < 2.6 ? '#ffffff' : c[k]; } catch (e) { return c[k]; }
-  },
-  // the darkest colour the theme's accent takes: the accent itself, or that of a whole turn where it cycles (as Themes.resolve)
-  _darkest(accent) {
-    const T = Main.theme, base = T && T.rainbow && T.rainbow.keys.includes('menuAccent') ? T.colors.menuAccent : null; if (!base) return accent;
-    if (UI._turn !== base) { UI._turn = base; const [, S, L] = Color.hsl(base); let low = 99; for (let h = 0; h < 360; h += 10) { const x = Color.fromHsl(h, Math.max(S, 70), clamp(L, 35, 70)), k = Color.contrast(x, '#000000'); if (k < low) { low = k; UI._turnDark = x; } } }
-    return UI._turnDark;
+  // Which colour the letters take on their grounds. In a theme whose colours cycle that is judged once, for the whole turn: by the
+  // colour of the moment letters turned from one colour to another and back in every turn (Play and the headings up to 2.1.10)
+  grounds(c) {
+    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P]) : '';
+    if (sig && UI._grounds && UI._grounds.sig === sig) return UI._grounds;
+    const all = (protect) => Array.from({ length: 24 }, (_, i) => Themes.resolve(T, i / 6 / (T.rainbow.speed || 0.6), protect)), turn = sig ? all(P) : [c];
+    const k = Color.contrast, low = (f) => Math.min(...turn.map(f)), dark = (key) => low((x) => k(x[key], '#000000')) < low((x) => k(x[key], '#ffffff')); // (letters that dark stand on a light ground)
+    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, hud: false, speedo: false, combo: false };
+    try {
+      // where contrast protection would have to change the text for a part of the turn: one colour for all of it (white, black and back)
+      if (P && (K.includes('panel') || K.includes('text')) && Math.min(...all(false).map((x) => k(x.text, x.panel))) < 5) G.text = low((x) => k('#ffffff', x.panel)) >= low((x) => k('#0b0816', x.panel)) ? '#ffffff' : '#0b0816';
+      G.light = G.text ? G.text !== '#ffffff' : dark('text');
+      G.day = dark('score');
+      // on the accent colour (Play, the chosen switch side, tags): dark as always, white where the accent itself is dark (Whiteout: pass 2.1.4-B)
+      if (low((x) => k('#0b0816', x.menuAccent)) < low((x) => k('#ffffff', x.menuAccent))) G.accent = '#ffffff';
+      // the label of a button: the theme's text colour, or white or nearly black where that cannot be read on the button colour (own
+      // colours, above all "Randomise everything": white on white in every menu, up to 2.3.0)
+      if (low((x) => k(G.text || x.text, x.button)) < 3) G.btn = low((x) => k('#ffffff', x.button)) >= low((x) => k('#0b0816', x.button)) ? '#ffffff' : '#0b0816';
+      // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
+      G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
+      // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
+      // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
+      // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
+      G.hud = !K.includes('hudAccent') && low((x) => Math.min(k(x.hudAccent, x.horizon), k(x.hudAccent, Color.mix(x.sky, x.horizon, 0.5)))) < 3.2;
+      // the speed and the combo lie on the course, often in the same colour (green on green: 1.3:1, up to 2.3.0): they stand on a dark
+      // ground, as the wallet does, in the theme's own colour where that can be read on it, else white
+      const dull = (key) => !K.includes(key) && low((x) => Math.min(...['trackPrimary', 'trackSecondary', 'boost'].map((g) => k(x[key], Color.mix(x[g], '#000000', 0.53))))) < 2.6;
+      G.speedo = dull('speedo'); G.combo = dull('hudAccent');
+    } catch (e) { /* (an own colour that cannot be read as one) */ }
+    return (UI._grounds = G);
   },
   touchButtons() {
     // phones and tablets (touch only) play by touch alone: the sphere follows the finger, swipe up jumps, swipe down in the
@@ -525,7 +529,7 @@ const UI = {
   // an ellipsis if the line is too long (pass BP4)
   _setLine(k, node, gap, rest) {
     const c = UI._hud.cache || (UI._hud.cache = {}), v = gap + '|' + rest; if (c[k] === v) return; c[k] = v;
-    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? ' · ' : '') + rest)] : []));
+    node.replaceChildren(...(gap ? [el('span', { class: 'g' }, gap)] : []), ...(rest ? [el('span', { class: 'm' }, (gap ? '\u00a0· ' : '') + rest)] : []));
   },
   updateHud(run, fps) {
     if (UI.hudEl.hidden) return;
@@ -538,13 +542,13 @@ const UI = {
     UI._set('sub', H.sub, `${fmtNum(Math.floor(run.dist))} m · ${fmtTime(run.time)}`); // whole metres, as results and records (pass AH)
     const rec = run.courseKey ? (Save.data.courseBests || {})[run.courseKey] : Save.data.records[run.key];
     const pb = run.unranked ? (rec ? rec.best : 0) : run.mode === 'daily' ? Progress.dailyBest(run.dailyKey) : run.mode === 'weekly' ? Progress.weeklyBest(run.weekKey) : rec ? rec.best : 0;
-    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `Best ${fmtNum(pb)}`);
+    UI._set('pb', H.pb, run.mode === 'practice' ? 'Practice — not recorded' : run.debugUsed ? 'Developer tools — not recorded' : !pb ? (run.mode === 'daily' || run.mode === 'weekly' ? '' : UI.runLabel(run)) /* the mode line names those (pass BT3) */ : score > pb ? 'New best!' : `${run.unranked ? 'Unranked best' : 'Best'} ${fmtNum(pb)}`);
     if (run.timeLimit) { const left = Math.max(0, Math.round((run.timeLimit - run.time) * 1e6) / 1e6); /* no float error below exact tenths (pass AW) */ UI._set('timer', H.timer, fmtTime(left)); H.timer.classList.toggle('low', left < 10); H.timer2.classList.toggle('low', left < 10); } else UI._set('timer', H.timer, '');
     if (H.timer2.textContent !== H.timer.textContent) H.timer2.textContent = H.timer.textContent; // the copy shown above the score when stacked
     let gap = '';
     if (run.ghost && Render.ghost && st.alive) { /* no gap once the run has crashed (pass AX) */ const d = Math.round(st.s - Render.ghost[0]); gap = d === 0 ? 'Level with ghost' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'} ghost`; /* ("Ghost: 12 m behind" stood there while the ghost was in front, up to 2.3.0) */ }
     // the ghost gap first: where the line is cut short with an ellipsis, it is the mode name that loses letters (pass BP4)
-    const mn = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' ? 'Daily challenge' : run.mode === 'weekly' ? 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name : '';
+    const name = run.mode === 'practice' ? (run.checkpoints ? `Checkpoints ${run.cps.length - 1}` : '') : run.mode === 'daily' || run.mode === 'weekly' ? (run.mode === 'daily' ? 'Daily challenge' : 'Weekly: ' + Modes.weeklyTwist(run.weekKey).name) + (run.unranked && !pb ? ' · Unranked' : '') /* (else it stands before the best) */ : '', mn = gap && H.short === run ? '' : name;
     // on a narrow screen the mode / ghost line sits under the score instead of beside it, where it ran under the score (pass BO)
     UI._setLine('left', H.left, gap, mn); UI._setLine('mode', H.mode, gap, mn);
     const kmh = Math.floor(st.vs * KMH); // rounded down like every speed shown (pass AY)
@@ -564,7 +568,8 @@ const UI = {
       }
     }
     UI._set('fps', H.fps, Save.data.settings.gfx.showFps ? `${Math.round(fps)} FPS` : '');
-    UI.hudFit(H);
+    // (where the name of the mode is not whole beside the distance it is left out, for the rest of the run: "Daily c…" said nothing)
+    if (UI.hudFit(H) && gap && mn && [H.left, H.mode].some((n) => { const m = n.querySelector('.m'); return m && m.scrollWidth > m.clientWidth && m.clientWidth; })) H.short = run;
   },
   // Lays the HUD out from measurements (pass BO: fixed offsets let the mode / ghost line, the timer, the score, the
   // speedometer and the combo overlap on phones, at large HUD scales and with long scores). Runs only when something
@@ -574,7 +579,7 @@ const UI = {
     // The stage fills #app. Use its cached viewport to avoid flushing layout after HUD text writes.
     const key = [H.score.textContent.length, H.sub.textContent.length, H.pb.textContent.length, H.left.textContent.length, H.timer.textContent.length, H.fps.textContent.length, H.wallet.textContent.length,
       H.combo.textContent ? 1 : 0, Render.W, Render.H, A.hudScale, A.textSize, app.classList.contains('touchui')].join();
-    if (H._fit === key) return; H._fit = key;
+    if (H._fit === key) return false; H._fit = key;
     const hud = UI.hudEl, box = (e) => e.getBoundingClientRect(), gap = 8;
     const btns = [...document.querySelectorAll('#touchpad .tbtn')].map(box).filter((r) => r.height);
     const hit = (r) => r.height && btns.some((t) => r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom);
@@ -586,6 +591,7 @@ const UI = {
       if (!clash || hs <= 0.6 || k > 8) break;
       hs = Math.max(0.6, hs * 0.9); hud.style.setProperty('--hs', hs.toFixed(3));
     }
+    return true;
   },
   _hudFit(H, hs, box, gap, hit) {
     const app = $('#app'), hud = UI.hudEl;
@@ -819,7 +825,7 @@ function dailyCard() {
 }
 function menuCards() {
     const D = Save.data, lr = D.lastRun;
-    const tips = [UI.touchOnly() ? 'Swipe down in the air to fast-fall onto a landing.' : 'Hold ↓ / S in the air to fast-fall onto a landing.', 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
+    const tips = [UI.touchOnly() ? 'Swipe down in the air to fast-fall onto a landing.' : `Hold ${UI.keyNames('drop')} in the air to fast-fall onto a landing.`, 'Rooftops score double distance — take the ramp beside a tunnel.', `Jump at the edge: you still have ${Math.round(PHYS.COYOTE * 1000)} ms after rolling off.`, 'Near misses and hurdles build your combo multiplier.', 'Share any theme as a short PD1 code from the studio.', 'Practice lets you pick segments and tunnel styles to train.'];
     const tip = tips[Math.floor(Date.now() / 86400000) % tips.length];
     return el('div', { class: 'menu-cards' },
       dailyCard(),
@@ -995,16 +1001,17 @@ const SCREENS = {
   themes() {
     const D = Save.data; if (typeof Studio !== 'undefined') Studio.flushPending(); // (the last change made in Customisation is stored: the list shows it)
     // the rebuilt list keeps its place and the applied card the focus (it jumped to the top: pass CX b-P3-3)
-    const apply = (t) => { const own = Main.theme.id === 'draft' && t.id !== 'draft'; Main.setTheme(t); UI.again(); UI.toast(`${t.name} applied.` + (own ? ' Your own colours are kept under Your themes.' : '')); };
+    const plain = D.theme.draft && Studio.plain(D.theme.draft), draft = plain ? null : D.theme.draft, at = Main.theme.id === 'draft' && plain ? D.theme.draft.base : Main.theme.id; // (changed and changed back: it is the built-in theme itself)
+    const apply = (t) => { const own = at === 'draft' && t.id !== 'draft'; Main.setTheme(t); UI.again(); UI.toast(`${t.name} applied.` + (own ? ' Your own colours are kept under Your themes.' : '')); };
     const presetGrid = el('div', { class: 'grid themes-grid' },
-      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
+      SCREENS.themeOrder().map((t) => el('button', { class: 'card theme-card' + (at === t.id ? ' sel' : ''), 'data-autofocus': at === t.id, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` },
         Themes.thumb(t), el('span', { class: 'nm', text: t.name }), t.tags.includes('colorblind') ? el('span', { class: 'tag' }, 'Accessibility') : null)));
-    const customs = D.theme.custom, draft = D.theme.draft;
-    const own = (t, ...kids) => el('div', { class: 'card theme-card' + (Main.theme.id === t.id ? ' sel' : ''), 'data-own': t.id },
+    const customs = D.theme.custom;
+    const own = (t, ...kids) => el('div', { class: 'card theme-card' + (at === t.id ? ' sel' : ''), 'data-own': t.id },
         el('button', { class: 'btn ghost', style: { padding: 0, border: 0, display: 'block' }, onclick: () => apply(t), 'aria-label': `Apply ${t.name}` }, Themes.thumb(t)),
         el('span', { class: 'nm', text: t.name }), t === draft ? el('span', { class: 'tag' }, 'Not saved yet') : null,
         el('div', { class: 'row' },
-          el('button', { class: 'btn sm primary', 'data-autofocus': Main.theme.id === t.id, onclick: () => apply(t) }, 'Apply'),
+          el('button', { class: 'btn sm primary', 'data-autofocus': at === t.id, onclick: () => apply(t) }, 'Apply'),
           el('button', { class: 'btn sm', onclick: () => { Main.setTheme(t); UI.show('studio'); } }, 'Edit'), ...kids));
     // colours changed in Customisation and not saved as a theme: they were nowhere to be found once another theme was chosen (up to 2.3.0)
     const unsaved = draft && own(draft,
@@ -1035,7 +1042,7 @@ const SCREENS = {
         for (const t of list) { t.id = 'custom-' + hashStr(Math.random() + t.name).toString(36); customs.push(t); }
         D.stats.themesImported += list.length; Save.touch(); Progress.check();
         Main.setTheme(list[0]); UI.again(); UI.into($(`#ui [data-own="${list[0].id}"]`)); UI.toast(`Imported ${list.length} theme${list.length > 1 ? 's' : ''}`);
-      } catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
+      } catch (e) { UI.toast(/^The file is not valid JSON/.test(e.message) ? 'That is not valid JSON.' : e.message, 'Import failed'); Sound.play('error'); }
     };
     file.addEventListener('change', () => { const f = file.files[0]; file.value = ''; if (!f) return; if (f.size > 500000) { UI.toast('That file is too large to be a theme'); return; } f.text().then(importText); });
     // (50 themes come first: the two parts below them are a tap away)
@@ -1181,7 +1188,8 @@ const SCREENS = {
         'Accounts are optional. The server replays your inputs to verify public scores. Choose a nickname that keeps your identity private.'), ...form());
       if (!Input.isTouch()) setTimeout(() => { const u = $('#acct-user'); if (u && UI.current === 'account') UI.focus(u); }, 40);
     };
-    SCREENS.live(body, () => { if (Online.signedIn() !== was) { was = Online.signedIn(); fill(); } });
+    // (signed in, or out again: from the top, with the form to sign in and nothing of the last answer in it)
+    SCREENS.live(body, () => { if (Online.signedIn() === was) return; if (was) { mode = 'signin'; msg.textContent = ''; msg.classList.remove('bad'); } was = Online.signedIn(); fill(); if (body.isConnected) body.closest('.body').scrollTop = 0; });
     return UI.wide('Online account', body);
   },
   // the signed-in player's verified bests on every board (from the server: the same on every device)
@@ -1246,7 +1254,7 @@ const SCREENS = {
     };
     let sig = null; // the own row is marked again when the verified best or the name arrives or changes
     SCREENS.live(mine, () => { const m = Online.bestAt(day); /* the same source as the marked row (pass CU b-P4-4) */ const g = JSON.stringify([m || null, Online.signedIn() && Online.st.name]); if (sig !== null && g !== sig) load(false); sig = g; mine.textContent = Online.signedIn() && m ? `Your verified best here: ${fmtNum(m.score)} · rank #${fmtNum(m.rank)}` : ''; say(); });
-    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: async (e) => { const b = e.currentTarget; if (b.disabled) return; b.disabled = true; const ok = await load(true); b.disabled = false; if (ok) UI.said(b, 'Updated'); } }, 'Refresh')), mine, list); // (it gave no sign that anything had happened, up to 2.3.0)
+    box.append(el('div', { class: 'board-head' }, el('div', { class: 'bh' }, el('h3', { text: Online.label(Online.base(day)) }), el('span', { class: 'tag online-tag', text: 'Online · verified' + (Online.unranked(day) ? ' · unranked' : '') })), el('button', { class: 'btn sm', onclick: async (e) => { const b = e.currentTarget, off = 'aria-disabled'; if (b.getAttribute(off)) return; b.setAttribute(off, 'true'); /* (not disabled: that would take the focus from the keyboard and the gamepad) */ const ok = await load(true); b.removeAttribute(off); if (ok) UI.said(b, 'Updated'); } }, 'Refresh'), mine), list); // (it gave no sign that anything had happened, up to 2.3.0)
     load(false);
     return box;
   },
@@ -1256,10 +1264,11 @@ const SCREENS = {
     const keys = SCREENS.onlineKeys(unr), cur = keys.includes(data.key) ? data.key : keys[0];
     const short = (k) => { k = Online.base(k); return Online.isDay(k) ? 'Daily' : /^weekly-/.test(k) ? 'Weekly' : Modes.label(k); };
     const modeOf = (k) => { k = Online.base(k); return Online.isDay(k) ? 'daily' : /^weekly-/.test(k) ? 'weekly' : k.startsWith('timetrial-') ? 'timetrial' : k; };
+    const chip = SCREENS.accountChip({ from: () => UI.show('online', { key: cur }), why: 'Sign in to be listed (optional).' }), low = matchMedia('(max-height: 460px) and (min-width: 560px) and (pointer: coarse)');
     const page = UI.wide('Online leaderboards',
       // (on a phone the screen goes without it: with it the last button was cut off at the lower edge, 2.1.11; guests: 2.3.0)
       el('p', { class: 'small muted online-intro', text: 'Worldwide boards. The server replays every run to verify it. Your own runs are under Records.' }),
-      SCREENS.accountChip({ from: () => UI.show('online', { key: cur }), why: 'Sign in to be listed (optional).' }),
+      chip,
       SCREENS.rankTabs(unr, (u) => UI.show('online', { unr: u, focusSel: '.rank-tabs .btn.on' })),
       SCREENS.tabStrip(W.tabs(keys.map((k) => [k, short(k)]), cur, (k) => UI.show('online', { key: k, focusSel: '.tabstrip .btn.on' }), 'Board')),
       Online.enabled() ? SCREENS.onlineBoard(cur) : el('p', { class: 'muted online-off', text: 'Online rankings are unavailable in this copy of the game.' }),
@@ -1267,6 +1276,9 @@ const SCREENS = {
         el('button', { class: 'btn primary', id: 'online-play', onclick: () => { const m = modeOf(cur), S = Save.data.settings; if (m === 'timetrial') S.timeTrial = Number(Online.base(cur).split('-')[1]); if (!!S.unranked !== unr) UI.toast(unr ? 'The main menu switch is now on Unranked.' : 'The main menu switch is now on Ranked.', unr ? 'Unranked play' : 'Ranked play'); S.unranked = unr; Save.touch(); Main.startRun(m); } }, 'Play ' + short(cur), unr ? el('span', { class: 'opt', text: ' (unranked)' }) : null),
         el('button', { class: 'btn', onclick: () => UI.show('boards', { key: (unr ? 'u-' : '') + (modeOf(cur) === 'timetrial' ? Online.base(cur) : modeOf(cur)) }) }, 'My records', el('span', { class: 'opt', text: ' on this device' }))));
     page.querySelector('.head h2').classList.add('snug'); // on one line on a phone
+    // a phone held sideways: the players first, the account below the buttons (nobody of the board was in view with the browser's bar)
+    const place = () => { if (low.matches) page.querySelector('.foot-row').after(chip); else page.querySelector('.online-intro').after(chip); }, turned = () => { if (page.isConnected) place(); else low.removeEventListener('change', turned); };
+    if (low.matches) place(); low.addEventListener('change', turned);
     return page;
   },
   onlinePanel() {
@@ -1306,7 +1318,7 @@ const SCREENS = {
     const keys = ['classic', 'hardcore', 'timetrial-30', 'timetrial-60', 'timetrial-90', 'timetrial-180', 'rooftop', 'nojump', 'precision', 'daily', 'weekly'].map((k) => u + k);
     const cur = keys.includes(data.key) ? data.key : keys[0], base = cur.slice(u.length);
     const rows = Save.data.boards[cur] || [];
-    return UI.wide('Records on this device',
+    return UI.wide({ title: 'Records on this device', top: true },
       el('div', { class: 'row foot-row' }, el('p', { class: 'small muted', text: 'Your own top 10 runs per ranked mode, stored only on this device (not online).' }),
         Online.enabled() ? el('button', { class: 'btn sm', id: 'to-online', onclick: () => UI.show('online', { key: u + (base === 'daily' ? localDateKey() : base === 'weekly' ? 'weekly-' + isoWeekKey() : base) }) }, 'Online leaderboards\u00a0→') : null),
       SCREENS.rankTabs(unr, (v) => UI.show('boards', { unr: v, focusSel: '.rank-tabs .btn.on' })),
@@ -1387,8 +1399,8 @@ const SCREENS = {
         el('div', { class: 'row', style: { margin: '10px 0' } }, el('button', { class: 'btn', onclick: () => { C.keys = deepClone(DEFAULT_KEYS); Input.cfg = C; Save.touch(); UI.show('settings', { tab: 'controls' }); UI.toast('Default controls restored'); } }, 'Restore defaults'))),
         W.slider('Steering sensitivity', C.sensitivity, 0.3, 2.5, 0.05, (v) => { C.sensitivity = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         W.toggle('Invert steering', C.invert, (v) => { C.invert = v; Save.touch(); }),
-        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe up anywhere to jump; steering carries on (gamepad: A).' : 'Jump with ↑ / W, or Space during a run (touch: swipe up or the ▲ button, gamepad: A).') + ' Courses never require it — the safe route always stays on the ground.'),
-        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe down while in the air to drop faster and choose where you land (gamepad: d-pad or stick down).' : 'Hold ↓ / S in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down).') + ' It never adds forward speed.'),
+        W.toggle('Manual jump', C.manualJump !== false, (v) => { C.manualJump = v; Save.touch(); if (Main.run && !Main.run.P.forceNoJump) Main.run.P.jump = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe up anywhere to jump; steering carries on (gamepad: A).' : `Jump with ${UI.keyNames('jump', 'start')} during a run (touch: swipe up or the ▲ button, gamepad: A).`) + ' Courses never require it — the safe route always stays on the ground.'),
+        W.toggle('Fast fall', C.fastFall !== false, (v) => { C.fastFall = v; Save.touch(); if (Main.run) Main.run.P.fastFall = v; UI.touchButtons(); UI.touchHintSet(); }, (UI.touchOnly() ? 'Swipe down while in the air to drop faster and choose where you land (gamepad: d-pad or stick down).' : `Hold ${UI.keyNames('drop')} in the air to drop faster and choose where you land (touch: swipe down in the air or the ▼ button, gamepad: d-pad or stick down).`) + ' It never adds forward speed.'),
         W.slider('Touch sensitivity', C.touchSens, 0.3, 2.5, 0.05, (v) => { C.touchSens = v; Save.touch(); }, (v) => '×' + v.toFixed(2)),
         UI.touchOnly() ? null : W.field('On-screen buttons', W.seg([['auto', 'Automatic'], ['on', 'Always'], ['off', 'Never']], C.touchButtons, (v) => { C.touchButtons = v; apply(); })),
         Haptics.ok ? W.field('Vibration', W.seg([['auto', 'Touch devices'], ['on', 'On'], ['off', 'Off']], C.haptics || 'auto', (v) => { C.haptics = v; Save.touch(); Haptics.pulse(30); })) : null,
@@ -1402,7 +1414,8 @@ const SCREENS = {
         W.toggle('Reduced motion', S.gfx.reducedMotion, (v) => { S.gfx.reducedMotion = v; apply(); }),
         W.toggle('Camera shake', S.gfx.shake, (v) => { S.gfx.shake = v; apply(); }),
         W.toggle('Flash reduction', A.flashReduce, (v) => { A.flashReduce = v; apply(); }, 'No full-screen flashes on crashes.'),
-        W.slider('Text size', A.textSize, 0.8, 1.5, 0.05, (v) => { A.textSize = v; apply(); UI.fitLines(); }, (v) => Math.round(v * 100) + '%'),
+        // (it stays under the finger that pulls it: the text above it grows, too)
+        W.slider('Text size', A.textSize, 0.8, 1.5, 0.05, (v) => { const r = document.querySelector('#ui input[aria-label="Text size"]'), at = () => r.getBoundingClientRect().top, y = r && at(); A.textSize = v; apply(); UI.fitLines(); if (r) r.closest('.body').scrollTop += at() - y; }, (v) => Math.round(v * 100) + '%'),
         W.slider('HUD scale', A.hudScale, 0.6, 1.6, 0.05, (v) => { A.hudScale = v; apply(); }, (v) => Math.round(v * 100) + '%'),
         W.toggle('Theater mode', !!S.theater, (v) => { S.theater = v; Save.touch(); $('#app').classList.toggle('theater', v); }, 'Hides the HUD during runs for a clean view — handy for embeds and recording.'),
         W.field('Colour-blind friendly themes', el('div', { class: 'row' }, PRESETS.filter((p) => p.tags.includes('colorblind')).map((p) => el('button', { class: 'btn sm', onclick: () => { Main.setTheme(p); UI.toast(`${p.name} applied`); } }, p.name)))),
@@ -1448,7 +1461,7 @@ const SCREENS = {
       el('p', { text: 'Your sphere rolls downhill on its own and keeps getting faster. Steer to stay on the track, dodge hazards and use ramps to clear gaps. Leave the track or hit a hazard and the run ends.' }),
       el('h3', { text: 'Controls' }),
       el('table', { class: 'kbd-only' }, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
-        row('Jump', k('jump').concat([el('span', { class: 'small muted', text: '(+ Space / Enter during a run)' })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
+        row('Jump', k('jump').concat([el('span', { class: 'small muted', text: `(+ ${UI.keyNames('start')} during a run)` })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
       el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
@@ -1541,7 +1554,7 @@ const SCREENS = {
       el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.dist + 4 - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
       Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
-  countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() && !Main.cdStill /* (after a pause or a revive they are known, and the course is what matters) */ ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
   // next one. Built at once with a loading line and filled in when the board arrives; nothing waits for it (Retry works
   // at once). Every number comes from the server's board or this run's own score (said as not verified).
@@ -1581,7 +1594,7 @@ const SCREENS = {
       else if (S.mine && S.mine.rank === 1) st.push(big('1st', 'You lead this board', 'hl'));
       else if (S.would === 1) st.push(big('1st', 'Would top this board'));
       stand.replaceChildren(st.length ? el('div', { class: 'res-stats' }, st) : el('p', { class: 'small muted', text: 'No runs on this board yet.' }));
-      SCREENS.resRank(box, S.mine && S.mine.verified && S.mine.rank);
+      SCREENS.resRank(box, !why && S.mine && S.mine.verified && S.mine.score === sum.score && S.mine.rank); // (after a run below the best that would be the rank of another run)
       UI.fitLines(stand);
       // the top 10, then (when the player's place is further down) a gap and the rows around it
       const rows = S.top.slice();
@@ -1629,7 +1642,7 @@ const SCREENS = {
       : sum.newBest && sum.prevBest ? `Previous best ${fmtNum(sum.prevBest)}`
         : sum.prevBest ? (sum.prevBest === sum.score ? 'Level with your best' : `${fmtNum(sum.prevBest - sum.score)} short of your best`)
           // (a course or a set of rules played for the first time: it said "Your first record for this mode." for them as well, up to 2.3.0)
-          : run.mode === 'daily' ? 'Your first run on today\'s course.' : run.mode === 'weekly' ? 'Your first run on this week\'s course.' : run.mode === 'custom' ? 'Your first run with these rules.' : 'Your first record for this mode.';
+          : run.mode === 'daily' ? 'Your first run on today\'s course' : run.mode === 'weekly' ? 'Your first run on this week\'s course' : run.mode === 'custom' ? 'Your first run with these rules' : 'Your first record for this mode'; // (no full stop: the rank may follow)
     const left = el('div', { class: 'res-left' },
       el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
@@ -1662,7 +1675,6 @@ const SCREENS = {
   },
   tutorial(d) {
     const done = () => { Save.data.settings.tutorialDone = true; Save.touch(); (d.then || (() => UI.show('menu')))(); };
-    const k = (a) => keyName(Save.data.settings.controls.keys[a][0]);
     const step = (icon, title, text) => el('div', { class: 'card step' }, el('div', { html: icon, style: { color: 'var(--accent)' } }), el('div', null, el('b', { text: title }), el('span', { class: 'small', text: text })));
     const both = (a, b) => { const K = Save.data.settings.controls.keys, n = Math.max(K[a].length, K[b].length); return Array.from({ length: n }, (_, i) => [K[a][i], K[b][i]].filter(Boolean).map(keyName).join(' / ')).filter(Boolean).join(' or '); };
     const svg = (p) => `<svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true"><path d="${p}" fill="currentColor"/></svg>`;
@@ -1673,7 +1685,7 @@ const SCREENS = {
         step(svg('M10 6l-6 6 6 6zM14 6l6 6-6 6z'), 'Steer', UI.touchOnly() ? 'Put a finger anywhere and slide it left or right: the sphere follows your finger.' : `Hold ${both('left', 'right')} (or use a gamepad).` + (Input.isTouch() ? ' On the touchscreen: slide a finger left or right.' : '')),
         step(svg(ICONS.hard), 'Avoid hazards', 'Striped shapes under a pulsing diamond end your run.'),
         step(svg('M3 18L21 8v4L3 22z'), 'Ramps & gaps', 'Chevron ramps launch you over gaps. Steering in the air is weaker.'),
-        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (UI.touchOnly() ? 'Swipe up (you keep steering)' : `Press ${k('jump')} or Space` + (Input.isTouch() ? ' (or swipe up on the touchscreen)' : '')) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
+        Save.data.settings.controls.manualJump !== false ? step(svg(ICONS.jump), 'Jump', (UI.touchOnly() ? 'Swipe up (you keep steering)' : `Press ${[...new Set(['jump', 'start'].map((a) => Save.data.settings.controls.keys[a][0]).filter(Boolean).map(keyName))].join(' or ') || '—'}` + (Input.isTouch() ? ' (or swipe up on the touchscreen)' : '')) + ' to hop over low hazards and gaps, or onto tunnel roofs. Tall pillars are too high to clear.' + (Input.isTouch() && Save.data.settings.controls.fastFall !== false ? ' Swipe down in the air to drop faster.' : '')) : null,
         step(svg(ICONS.roof), 'Tunnels', 'Drive through the tunnel (safe), or take the ramp beside it onto the roof: double distance points, boosts and shards — but the edges are open.'),
         step(svg(ICONS.combo), 'Bonuses', 'Near misses, perfect landings, hurdles, gap jumps, rooftop landings and boosts chain into combos; shards add points at the current multiplier.')));
     const keys = (e) => { const d = { ArrowDown: 48, ArrowUp: -48, PageDown: 200, PageUp: -200 }[e.key]; if (d && !body.contains(e.target)) { body.scrollTop += d; e.preventDefault(); } }; // (the button has the focus)

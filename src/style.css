@@ -40,6 +40,7 @@ a { color: var(--accent); }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
 .panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
+.screen.center > .wide.top { margin-top: 0; }
 .wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
@@ -82,7 +83,7 @@ p { margin: 0 0 10px; }
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; color: var(--text); }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
-.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn[disabled], .btn[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .btn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: var(--tile2, #0004); font-size: 20px; }
 
@@ -215,7 +216,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .combo:not(:empty)::after { background: currentColor; transform-origin: left; transform: scaleX(var(--remaining, 1)); }
 .combo small { display: block; font-size: 13px; color: var(--score); opacity: .8; }
 .timer { font-size: 26px; color: var(--hud); }
-.timer.low { color: #ff5a6a; }
+/* the last ten seconds: red on a dark ground of its own (plain red could not be read over many skies when it mattered most) */
+.timer.low { color: #ff9aa2; background: #000b; text-shadow: none; border-radius: 7px; padding: 0 6px; margin: 0 -6px; width: fit-content; } .hud-score .timer.low { margin: 0 auto; }
 /* (as wide as the screen: from the middle on, half of it was left, and "Perfect landing +169" took two lines on a phone, up to 2.3.0) */
 #pops { position: absolute; left: 0; right: 0; top: max(32%, calc(var(--hudtop, 0px) + 30px)); /* the pop-ups rise 24 px as they fade */ display: grid; justify-items: center; gap: 4px; }
 .pop { font-size: 20px; color: var(--hud); animation: pop 1.1s ease-out forwards; white-space: nowrap; }
@@ -260,13 +262,15 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 
 /* countdown */
 /* the countdown sits between the HUD's top bar and the speedometer (pass BP3; variables set by UI._hudFit) */
-.screen.cd { padding: max(var(--hudbot, 0px), 16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(var(--hudlow, 0px), 16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+/* and above the sphere, which begins at 55 to 57 % of the height, and the course in front of it: the digit stood right over them (up to
+   2.3.0). It ends half-way down; a low screen gives it 110 px, but not those of the sphere; the lowest windows give it 60 px all the same */
+.screen.cd { padding: max(var(--hudbot, 0px), 16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(var(--hudlow, 0px), 16px, env(safe-area-inset-bottom), min(44vh, 100vh - var(--hudbot, 0px) - 60px), min(50vh, 100vh - var(--hudbot, 0px) - 110px)) max(12px, env(safe-area-inset-left)); }
 .screen.cd { container-type: size; }
 /* sized from the room left between the top bar and the speedometer (short landscape phones at large HUD scales): the
    digit shrinks, the hint gets smaller and, with no room at all, steps aside (pass BR suite) */
 .cd .count { font-size: min(120px, 20vh, 55cqh); line-height: 1.15; }
 @container (max-height: 150px) { .cd .touch-hint { font-size: 12px; margin-bottom: 4px; } }
-@container (max-height: 95px) { .cd .touch-hint { display: none; } }
+@container (max-height: 66px) { .cd .touch-hint { display: none; } }
 .count { font-size: 120px; font-weight: 900; color: var(--hud); text-shadow: 0 0 5px var(--shade, #000a), 0 0 5px var(--shade, #000a), 0 0 12px var(--shade, #000a), 0 6px 30px var(--shade, #000c); animation: cnt .45s ease-out; } /* (an edge all round: it stands on the course, white in several themes) */
 @keyframes cnt { from { transform: scale(1.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -376,7 +380,9 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .theater #hud { visibility: hidden; }
 .theater #hud .hud-pause { visibility: visible; }
 /* photo mode over a paused run: only the picture, and a bar with two buttons (not the buttons that steer, nor theater mode's pause button) */
-.photo #hud, .photo #hud .hud-pause { visibility: hidden; } .photo #touchpad { display: none; }
+.photo #hud, .photo #hud .hud-pause, .dress #hud .hud-pause { visibility: hidden; } .photo #touchpad, .dress #touchpad { display: none; }
+/* (Customisation over a paused run: on a phone the score and the wallet lay over the sphere in the small preview) */
+@media (max-width: 760px), (max-height: 500px) { .dress #hud { visibility: hidden; } }
 #photo, #replay { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
 .photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
@@ -432,6 +438,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
   /* (flex takes the browser's own triangle away: the sections looked like plain text, up to 2.3.0) */
   summary::before { content: ''; flex: none; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin: 0 10px 0 2px; transition: transform .15s; } details[open] > summary::before { transform: rotate(90deg); }
+  summary::-webkit-details-marker { display: none; } /* (Safari, as far as it still draws its own) */
   textarea { font-size: 16px; } /* (an iPhone zooms the page in on a field with smaller letters) */
   .palette button, button.chip { width: 44px; height: 44px; } .hue { height: 44px; border-radius: 22px; } input[type=range] { min-height: 44px; } /* studio colour targets (pass BY b-4) */
   .switch { width: 52px; height: 32px; border-radius: 16px; }
@@ -497,7 +504,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* a board's heading with its tag, beside it or under it as the width allows, and Refresh at the right */
 .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
-.board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; }
+.board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; } .board-head > p { flex: 1 0 100%; margin: 0; }
+@media (max-height: 460px) and (min-width: 600px) { .board-head > p { flex: 0 1 auto; order: 1; } .board-head > .btn { order: 2; } } /* (a line saved: held sideways nobody of the board was in view) */
 .foot-row > p { flex: 1 1 260px; margin: 0; }
 /* Online leaderboards on a phone: its heading on one line, and the two buttons at the end side by side; so the board of four
    players is on one screen of the owner's iPhone (390 x 651), where the second one had pushed the last button off it */
