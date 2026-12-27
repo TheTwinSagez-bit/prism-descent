@@ -29,7 +29,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Tw
 Seen in Safari itself, in Apple's iPhone simulator, where the game was gone through for the first time (KNOWN_ISSUES.md):
 - Held sideways, Safari enlarged long lines of text by itself: the notes in Settings were 21 px high instead of 13, the Credits 24 instead of 16. They keep their size.
 - **Undo** and **Redo** in Customisation were hair-thin hooks there. They are drawn now.
-- The list for the tunnel style is as tall as a finger needs, the hint about the Home Screen no longer touches the button above it, and with large text "Ranked" keeps clear of the title of the revive offer.
+- The list for the tunnel style is as tall as a finger needs, the hint about the Home Screen no longer touches the button above it, and with large text "Ranked" keeps clear of the title of the revive offer, and "Online · verified" of the heading above it.
 
 ### Fixed: menus
 - **Colours of your own are not lost any more.** Changing a second theme wrote over the changes to the first one, without a word. What is not saved yet stands under Your themes (Apply, Save, Discard), and becomes a theme of its own before another one is changed.
