@@ -69,18 +69,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '30', kind: google_apis, abi: x86_64, what: cut, n: 1 }
-          - { api: '30', kind: google_apis, abi: x86_64, what: cut, n: 2 }
-          - { api: '30', kind: google_apis, abi: x86_64, what: cut, n: 3 }
-          - { api: '30', kind: google_apis, abi: x86_64, what: cut, n: 4 }
           - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 1 }
           - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 2 }
           - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 3 }
           - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 4 }
           - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 5 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: procs, n: 6 }
           - { api: '34', kind: google_apis, abi: x86_64, what: procs, n: 1 }
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: bars, n: 1 }
-          - { api: '36', kind: google_apis, abi: x86_64, what: bars, n: 1 }
+          - { api: '31', kind: google_apis, abi: x86_64, what: procs, n: 1 }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
