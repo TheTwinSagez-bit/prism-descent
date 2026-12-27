@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [rest2, rest3]
+        shard: [heavy1, heavy2, rest1, rest2, rest3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,3 +27,13 @@ jobs:
           # and the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here
           ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|leaderboard phase 3)'
         run: node -r ./tests/iphone/webkit.js tests/browser.js
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
+      - run: node -r ./tests/iphone/webkit.js tests/layout.js
