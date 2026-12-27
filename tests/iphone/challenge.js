@@ -39,8 +39,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   const P = D.page([], true), pic = async (n) => { await sleep(1500); const f = `c${String(++seen).padStart(2, '0')}-${n}`; if (await D.picture(path.join(OUT, f + '.png'))) return f; };
   const clip = () => sh('xcrun', ['simctl', 'pbpaste', dev.udid]).replace(/\n$/, ''); let H = null, sent = '', link = '';
   await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); }); if (!H) { await D.close(); process.exit(1); }
-  // Apple's sheet (the first one of a simulator needs up to a minute here; a second tap while it is on its way is none for the game, as it should be)
-  const sheet = () => see(SAFARI, 'Copy', { wait: 150 });
+  const sheet = () => see(SAFARI, 'Copy', { wait: 90 });
   const tap = async (app, text, o = {}) => { const r = await H.ask(Object.assign({ app, do: 'tap', text }, o)); if (!r.found) { await H.tree(app, ' (no "' + text + '")'); throw new Error('nothing to tap: ' + text); } return r; };
   const see = (app, text, o = {}) => H.ask(Object.assign({ app, do: 'see', text }, o));
   // Safari's and Messages' own first words, where they stand in the way
@@ -49,28 +48,27 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   // ---- the first player
   await step('the game in Safari, a run and its results', async () => { await P.open(); await P.until(READY, undefined, 300000); const size = await P.evaluate(QUIET, 'Admin', 60000); if (LIVE) await P.evaluate((l) => { const at = Race.at; Race.at = (c) => at(c).replace(/^http:\/\/localhost:\d+\/p\/\d+\//, l); }, LIVE);
     const r = await P.evaluate(RIDE, { start: 'BLUEFOX7', to: 170, end: true }, 240000); await P.until("UI.current === 'results'"); sent = await P.evaluate(() => Race.invite(Main.run)); link = sent.split('\n')[1]; await pic('results'); return link.length > 850 ? { window: size, score: r.score, link: link.length + ' characters' } : { bad: 'a short link: ' + link.length }; });
-  await step('Challenge a friend opens Apple’s share sheet', async () => { await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); const r = await sheet(); await pic('share-sheet'); if (!r.found) { await H.tree(SAFARI, ' instead of the sheet'); return { bad: 'no sheet with Copy' }; } return r.frame; });
+  // (a new Safari shows a tip of its own, "View Bookmarks, Share Menu, and Open Tabs": it takes the first tap, wherever that lands)
+  await step('Safari’s own tip is closed', async () => { const r = await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 10 }); if (!r.found) return 'there is none'; const c = await see(SAFARI, 'Close', { kind: 'button', wait: 2 }); if (c.found) await tap(SAFARI, 'Close', { kind: 'button' }); else await H.ask({ app: SAFARI, do: 'at', x: 195, y: 700 }); await sleep(1500); return !(await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 1 })).found; });
+  let inSheet = false; // (one tap: if it opened nothing, that would be a fault)
+  await step('Challenge a friend opens Apple’s share sheet', async () => { await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); const t = Date.now(), r = await sheet(); await pic('share-sheet'); if (!r.found) { await H.tree(SAFARI, ' instead of the sheet'); return { bad: 'no sheet with Copy' }; } inSheet = (await see(SAFARI, 'Messages', { wait: 2 })).found; return `${Math.round((Date.now() - t) / 1000)} s after the tap${inSheet ? '' : ' (without Messages in this simulator)'}`; });
   await step('Copy in the sheet: text and link are whole', async () => { await tap(SAFARI, 'Copy'); await sleep(1500); const r = same(clip(), sent); if (r.bad) await pic('after-copy'); return r; });
 
-  // ---- Messages: out of the sheet where this simulator's sheet has it, else by an address of the kind sms:. A simulator can send
-  // nothing; its Messages has two conversations with numbers of its own, and what is sent in one of them stands there like any other
+  // ---- Messages. A simulator can send nothing, but its Messages has two conversations with numbers of its own, and what is sent in one of
+  // them stands there like any other. (An address of the kind sms: leads to a message for "No Name", which cannot be sent)
   let how = ''; const inMessages = async () => { await H.ask({ app: MESSAGES, do: 'state', wait: 30 }); await sleep(2500); await greet(MESSAGES); };
   const field = (app) => see(app, 'messageBodyField', { by: 'id', wait: 8 }), written = (r) => r.found && /beat it/.test(r.value);
   // sent, when the text has left the field
   const send = async (app) => { const s = await see(app, 'sendButton', { by: 'id', wait: 10 }); await tap(app, s.found ? 'sendButton' : 'Send', s.found ? { by: 'id' } : { kind: 'button' }); for (let i = 0; i < 8; i++) { await sleep(1500); if (!written(await field(app))) return true; } return false; };
   const forget = () => (LIVE ? null : P.evaluate(() => { Save.write = () => true; Save.flush = () => {}; localStorage.clear(); sessionStorage.clear(); return true; }, undefined, 20000).catch((e) => console.log('     (the first player is still known here: ' + e.message + ')'))); // (the friend has never played)
-  await step('out of the sheet into a message', async () => {
-    await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); await sheet(); const m = await see(SAFARI, 'Messages', { wait: 3 });
-    if (!m.found) { await H.tree(SAFARI, ' in the sheet'); const c = await see(SAFARI, 'dismiss popup', { wait: 2 }); if (c.found) await tap(SAFARI, 'dismiss popup', { dx: 0.5, dy: 0.1 }); await sleep(1500); await forget(); return 'the sheet of this simulator has no Messages'; }
-    await tap(SAFARI, 'Messages'); await sleep(5000); await greet(SAFARI); await pic('message'); await H.tree(SAFARI, ' with the message');
-    const f = await see(SAFARI, 'To:', { by: 'id', wait: 4 }); if (f.found) { await H.ask({ app: SAFARI, do: 'type', by: 'id', text: 'To:', keys: '8885551212\n' }); await sleep(2500); await pic('to'); } const gone = await send(SAFARI); await forget(); await H.ask({ app: MESSAGES, do: 'activate' }); await inMessages(); if (!gone) { await H.tree(SAFARI, ' instead of sending'); return { bad: 'not sent' }; } how = 'by the sheet'; return true; });
-  if (!how) await step('sent from Messages', async () => {
-    await D.openUrl('sms:+18885551212&body=' + encodeURIComponent(sent)); await inMessages(); await pic('message'); await H.tree(MESSAGES, ' with the message');
-    if (written(await field(MESSAGES)) && await send(MESSAGES)) { how = 'by an sms: address'; return true; }
-    // the other way: into the conversation itself, and out of the clipboard ("Copy" in the sheet has put it there)
-    await pic('not-sent'); await H.tree(MESSAGES, ' instead of sending'); await H.ask({ app: MESSAGES, do: 'launch' }); await inMessages(); await tap(MESSAGES, '555-1212', { by: 'has', kind: 'cell' }); await sleep(2500); await tap(MESSAGES, 'messageBodyField', { by: 'id' }); await sleep(1500); await H.ask({ app: MESSAGES, do: 'press', by: 'id', text: 'messageBodyField', secs: 1.3 }); await sleep(1200);
-    await H.tree(MESSAGES, ' (a finger held on the field)'); await tap(MESSAGES, 'Paste'); await sleep(2500); await pic('pasted'); const r = await field(MESSAGES); if (!written(r)) return { bad: 'not pasted: ' + String(r.value).slice(0, 80) }; if (!await send(MESSAGES)) { await H.tree(MESSAGES, ' (still not sent)'); return { bad: 'not sent' }; } how = 'by Paste'; return true; });
-  await step('the message as it stands in the conversation, and its card', async () => { await sleep(12000); await H.tree(MESSAGES, ' after sending'); return pic('sent'); });
+  if (inSheet) await step('out of the sheet into a message', async () => {
+    await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); await sheet(); await tap(SAFARI, 'Messages'); await sleep(5000); await greet(SAFARI); await pic('message'); await H.tree(SAFARI, ' with the message');
+    const f = await see(SAFARI, 'To:', { by: 'id', wait: 4 }); if (f.found) { await H.ask({ app: SAFARI, do: 'type', by: 'id', text: 'To:', keys: '8885551212\n' }); await sleep(2500); await pic('to'); } const gone = await send(SAFARI); if (!gone) { await H.tree(SAFARI, ' instead of sending'); const c = await see(SAFARI, 'Cancel', { kind: 'button', wait: 2 }); if (c.found) await tap(SAFARI, 'Cancel', { kind: 'button' }); return 'it stands in the message whole, but this simulator does not send it'; } await H.ask({ app: MESSAGES, do: 'activate' }); await inMessages(); how = 'by the sheet'; return true; });
+  if (!how) await step('pasted into a conversation, and sent', async () => {
+    await H.ask({ app: MESSAGES, do: 'launch' }); await inMessages(); await tap(MESSAGES, '555-1212', { by: 'has', kind: 'cell' }); await sleep(2500); await tap(MESSAGES, 'messageBodyField', { by: 'id' }); await sleep(1500); let menu = { found: false }; for (let i = 0; i < 3 && !menu.found; i++) { await H.ask({ app: MESSAGES, do: 'press', by: 'id', text: 'messageBodyField', secs: 1.3 }); menu = await see(MESSAGES, 'Paste', { wait: 4 }); }
+    if (!menu.found) { await pic('no-paste'); await H.tree(MESSAGES, ' (a finger held on the field)'); return { bad: 'no Paste' }; } await tap(MESSAGES, 'Paste'); await sleep(2500); await pic('message'); const r = await field(MESSAGES); if (!written(r)) return { bad: 'not pasted: ' + String(r.value).slice(0, 80) }; const eq = same(String(r.value), sent); if (eq.bad) return eq;
+    if (!await send(MESSAGES)) { await pic('not-sent'); await H.tree(MESSAGES, ' (not sent)'); return { bad: 'not sent' }; } how = 'by Copy and Paste'; return eq; });
+  await forget(); await step('the message as it stands in the conversation, and its card', async () => { await sleep(12000); await H.tree(MESSAGES, ' after sending'); return pic('sent'); });
 
   // ---- the friend
   await step('a tap on the link opens the challenge in Safari', async () => {
@@ -85,5 +83,5 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
     await step('Challenge back: Copy in the sheet brings the reply whole', async () => { await greet(SAFARI); await tap(SAFARI, 'Challenge back', { kind: 'button' }); await sheet(); await pic('share-back'); await tap(SAFARI, 'Copy'); await sleep(1500); return same(clip(), await P.evaluate(() => Race.reply(Race.on))); });
     await step('no error in the page', async () => { const e = await P.evaluate(() => __errs); return e.length ? { bad: e } : true; });
   }
-  await H.end(); await D.close(); console.log(`challenge: ${good} ok, ${bad} failed (${dev.name}, iOS ${dev.ios}, simulator${LIVE ? ', links to the published game' : ''}; Messages ${how})`); process.exit(bad ? 1 : 0);
+  await H.end(); await D.close(); console.log(`challenge: ${good} ok, ${bad} failed (${dev.name}, iOS ${dev.ios}, simulator${LIVE ? ', links to the published game' : ''}; Messages ${how || 'without a message'})`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error('stopped: ' + (e && e.stack || e)); process.exit(1); });
