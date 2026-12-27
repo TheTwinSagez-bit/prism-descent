@@ -76,6 +76,10 @@
 ## Challenge links (2.5.0)
 `src/race.js` holds all of Challenge a friend: writing a run into a link (`encode`), reading one (`decode`), the share sheet, the kept challenge, the words. Links are read by every later version, so its tables, steps and odds are the format; its head says what may change. `race/index.html` (made by `tools/build.js`) is the page every link leads to: it only has the preview for messages and goes on to the game. `sw.js` answers it itself once the game has been opened.
 
+What is drawn over what (three.js draws see-through objects by the `renderOrder` of their group first, then by their own): the friend's name has -1, trail and glow 0, the shadow 1, a ghost's ball, ring and rim 2 in a group without an order, the outline of the own sphere 3, the sphere 4. So a ghost lies over the trail and under the own sphere, and the name under both. The ring and the rim of a ghost are moved towards the camera (`Render._updGhost`), or the track cuts them off.
+
+`sw.js` keeps the page for offline play, but never one without `const VERSION = '` in place of one that has it: a filter or a sign-in page answers with "200 OK", too. If that line of `src/util.js` ever changes, the word in `sw.js` has to change with it (tests/deploy.js notices).
+
 ## Rolling a release back
 Never by running an old workflow run again, and never by force: every link that was sent leads to `race/`, and a page that is gone is a "Page not found" for a friend. (The steps below were tried in a copy on 2026-12-27, from 2.5.0 back to 2.4.0: build, site, `tests/unit.js` and `tests/deploy.js` of the old version pass, and a challenge opens there as "Shared seed", with its course and mode.)
 1. `OLD` is the last commit on `main` before the release that is withdrawn. `git rm -rq src tests`, then `git checkout OLD -- src tests sw.js tools/build.js .github/workflows/ci.yml`. Without the first command the files that only the newer version has would stay; with the newer `ci.yml` the checks stop at a test that is gone, and those after it never run. (`tools/build.js` is shared: look at what else has changed in it since.)
