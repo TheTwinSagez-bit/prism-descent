@@ -2,7 +2,19 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.5.1] — UNRELEASED — Challenge a friend, polished
+## [2.5.2] — UNRELEASED — The Daily card, and small repairs
+
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Fixed
+- **Daily challenge in the menu:** the badge of a streak stands beside the number, in one piece. With larger text it broke in two, and on a phone held sideways it pushed Play daily below the edge of the screen; so did the note on Unranked. That note stands below the button now, and the button stays where it is when the switch above it is tapped.
+- **A long notice on a computer** ("Challenge not loaded …") can be read for about six seconds. It faded after four, like a short one, two of them behind the loading screen.
+- **The shadow of your sphere** is as dark beside it as before 2.5.1, where the sphere's own light lay over it.
+- **A challenge link with a word processor's line break in it** keeps its ghost.
+- **A link that was cut right behind the word race** says so ("Challenge not loaded …") also on a device that has 2.5.0's offline copy: that one opens a link once more in its own way, and the friend saw only "Shared seed".
+- If the browser's own storage never answers, the page that is kept for offline play no longer holds the next visit up. (No browser is known to do this; it was provoked in a review.)
+
+## [2.5.1] — 2026-12-27 — Challenge a friend, polished
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Links that were sent before stay as good as they were.
 
@@ -13,7 +25,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Li
 - **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.
 - **Challenge back** says your name only while you are signed in. It also did after signing out, after deleting the account, and when somebody else had signed in since the race.
 - **A challenge from a newer version of the game** gets that version by itself, once it is there; it took a tap on "Update".
-- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one. And on a computer there is time to read what is said about it.
+- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one.
 - Where a browser takes the phone's share sheet for open that is long gone, Challenge a friend and Share results did nothing any more. Now the link is copied, and the picture is shown.
 - A challenge that is a week old is deleted from the device, not only from the menu.
 

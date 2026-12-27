@@ -342,6 +342,20 @@ const until = async (p, fn, arg, what, ms = 30000) => { for (const end = Date.no
     } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
   });
 
+  // A storage that never answers kept the worker from starting its work, and the browser holds every visit back until then; and where the site had only
+  // an error to show, that did not come either. (No browser is known to do this by itself)
+  await t('2.5.2 a browser\'s storage that never answers holds no visit up', async () => {
+    let first = '', broken = false; const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(SITE, u === '/' ? 'index.html' : u); if (broken && u === '/') { r.writeHead(503, { 'content-type': 'text/html' }); return r.end('<!doctype html><title>Come back later</title>'); } if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(u === '/sw.js' ? first + fs.readFileSync(f, 'utf8') : fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const HOME = `http://127.0.0.1:${srv.address().port}/`, a = await browser.newContext(), b = await browser.newContext();
+    try {
+      first = 'caches.keys = () => new Promise(() => {});\n'; const p = await a.newPage(); await p.goto(HOME); await p.waitForFunction(ready, null, { timeout: 30000 }); await until(p, async () => { const g = await navigator.serviceWorker.getRegistration(); return !!g && !g.installing && !g.waiting && !!g.active; }, null, 'the worker was not installed');
+      await p.goto(HOME, { timeout: 15000 }); await p.waitForFunction(ready, null, { timeout: 15000 });
+      first = 'let dead = false; const open0 = caches.open.bind(caches); caches.open = (n) => (dead ? new Promise(() => {}) : open0(n)); self.addEventListener("message", () => { dead = true; });\n'; const q = await b.newPage(); await q.goto(HOME); await q.waitForFunction(ready, null, { timeout: 30000 }); await q.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f))))); await q.evaluate(() => navigator.serviceWorker.controller.postMessage('now'));
+      broken = true; await q.goto(HOME, { timeout: 15000 }); ok(await q.title() === 'Come back later', 'the site’s own answer: ' + await q.title()); broken = false; await q.goto(HOME, { timeout: 15000 }); await q.waitForFunction(ready, null, { timeout: 15000 });
+    } finally { await a.close(); await b.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
   // A friend's challenge from a newer version waits in the address: the page gets that version by itself, once
   await t('2.5.1 a challenge that needs a newer version: the page loads it without a tap and keeps the challenge; where the old page comes again it does not go round in circles, and the button is there', async () => {
     const page0 = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), sw0 = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), V = /const VERSION = '([\d.]+)'/.exec(page0)[1], NEW = '99.0.0'; let stuck = false, first = true, pages = 0;

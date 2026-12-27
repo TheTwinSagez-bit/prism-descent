@@ -75,5 +75,5 @@ const step = async (name, fn) => { const t = Date.now(); try { const v = await f
     await alive();
     await step('Share results opens the sheet with the picture', async () => { await T.evaluate(() => { if (Main.state !== 'menu') Main.quitToMenu(); Main.startRun('classic', { instant: true, seed: 'IPHONE' }); Main.autopilot = true; }); await sleep(3000); await T.evaluate(() => { Main.endRun('crash'); }); await T.until("UI.current === 'results'"); await sleep(1000); await pic('driver-results'); await press('Share results'); await sleep(4000); return pic('driver-share'); });
   }
-  await D.close(); console.log(`iphone: ${good} ok, ${bad} failed (${dev.name}, iOS ${dev.ios}, simulator)`); process.exit(0);
+  await D.close(); console.log(`iphone: ${good} ok, ${bad} failed (${dev.name}, iOS ${dev.ios}, simulator)`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error('stopped: ' + (e && e.stack || e)); process.exit(1); });

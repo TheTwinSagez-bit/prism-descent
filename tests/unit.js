@@ -1169,5 +1169,14 @@ t('2.5.1 no test waits with an async function, which waits for nothing', () => {
   ok(found.join() === 'tests/publisher.js', 'waits with an async function: ' + found.join());
 });
 
+// tests/iphone/play.js said "7 ok, 1 failed" and ended with 0, so its job was green although not one touch had been tried (2.5.2). A script that
+// counts failures says so to whoever started it. (race.js ends with 0 where it was only asked to write its links)
+t('2.5.2 no test script ends well whatever has failed', () => {
+  const fs = require('fs'), path = require('path'), top = path.join(__dirname, '..'), found = [];
+  const look = (dir) => { for (const f of fs.readdirSync(path.join(top, dir), { withFileTypes: true })) { const g = dir + '/' + f.name; if (f.isDirectory()) { if (!/^(out|\.shots|node_modules)$/.test(f.name)) look(g); } else if (/\.js$/.test(f.name) && g !== 'tests/unit.js') for (const l of fs.readFileSync(path.join(top, g), 'utf8').split('\n')) if (/process\.exit\(0?\)|process\.exitCode = 0/.test(l) && !/links: .* written/.test(l)) found.push(g); } };
+  look('tests');
+  ok(!found.length, 'ends with 0 whatever failed: ' + found.join());
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

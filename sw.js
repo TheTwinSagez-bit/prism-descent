@@ -1,5 +1,5 @@
 // Service worker: offline play after the first visit. Network-first for the page so updates arrive.
-const CACHE = 'prism-descent-2.5.1';
+const CACHE = 'prism-descent-2.5.2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'];
 // (asked from the server, not from the browser's own cache: that one can still hold the old page, which was then the one kept for offline play)
 // (a filter on a school's or an office's computers, or a hotel's sign-in page, can answer at the game's address, with "200 OK": that page is
@@ -7,12 +7,14 @@ const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-19
 // (the end of the page belongs to it: one that broke off on its way without the browser's noticing was kept, and the game did not start)
 const game = async (res) => { const t = res ? await res.text() : ''; return t.includes("const VERSION = '") && t.includes('</html>'); };
 const foreign = async (res, kept) => !(await game(res)) && (await game(kept));
+// (a storage that never answers must not hold up a visit: three seconds, then on without it)
+const soon = (p) => Promise.race([p, new Promise((f) => setTimeout(f, 3000))]);
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' }))).then(() => c.match('./index.html')))
     .then(async (now) => { if (await foreign(now, await caches.match('./index.html').catch(() => undefined))) throw Error('This is not the game'); return self.skipWaiting(); })); // (caches.match: in the oldest cache first, that of the version before. If it throws, that version and its copy stay)
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('prism-descent-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(soon(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('prism-descent-') && k !== CACHE).map((k) => caches.delete(k))))).then(() => self.clients.claim()));
 });
 // Share links use the same shell. Never cache a separate copy per seed or course.
 const paths = new Map(ASSETS.map((asset) => [new URL(asset, self.registration.scope).pathname, asset]));
@@ -49,7 +51,7 @@ self.addEventListener('fetch', (e) => {
           }, 3500);
         });
         const response = await Promise.race([network, slow]);
-        if (response.status >= 400) return (await cached()) || response; // (also "not found" and "too many requests": the game that is here is better than a word about it, 2.4.0)
+        if (response.status >= 400) return (await soon(cached())) || response; // (also "not found" and "too many requests": the game that is here is better than a word about it, 2.4.0)
         return response;
       }
       return await network;

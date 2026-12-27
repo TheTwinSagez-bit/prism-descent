@@ -544,7 +544,7 @@ const Render = {
     // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
     const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
     const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false;
-    // over the player's shadow, trail and glow, and under the player's sphere (4) with its outline (3): in the first seconds both roll on one line, and there
+    // over the player's trail, and under the player's outline (3), glow, shadow and sphere (4): in the first seconds both roll on one line, and there
     // the ghost lay over the sphere that is steered (2.5.0). The group itself has no order: it would count before that of everything else
     for (const x of [mesh, ring, rim]) x.renderOrder = 2;
     Render.scene.add(group);
@@ -667,9 +667,8 @@ const Render = {
     Render.glowTex = new THREE.CanvasTexture(gc);
     S.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: Render.glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     S.shadow = new THREE.Mesh(new THREE.CircleGeometry(PHYS.R * 1.15, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
-    S.shadow.renderOrder = 1;
     S.group = new THREE.Group(); S.group.add(S.mesh); S.group.add(S.outline);
-    S.outline.renderOrder = 3; S.glow.renderOrder = 3.5; // (after a ghost, before the sphere. The glow over the outline, as ever: it lights a sphere of glass or wire from inside)
+    S.outline.renderOrder = 3; S.glow.renderOrder = 3.5; S.shadow.renderOrder = 3.7; // (after a ghost, before the sphere, and among themselves as ever: the glow over the outline, for it lights a sphere of glass or wire from inside; the shadow over the glow, which lit it beside the sphere in 2.5.1)
     Render.scene.add(S.group); Render.scene.add(S.glow); Render.scene.add(S.shadow);
     S.quat = new THREE.Quaternion(); S.axis = new THREE.Vector3();
   },
