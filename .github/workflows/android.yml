@@ -88,7 +88,7 @@ jobs:
           - { api: '35', kind: google_apis_playstore, abi: x86_64, what: install }
           - { api: '33', kind: google_apis_playstore, abi: x86_64, what: install }
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60 # (two rounds, when the emulator itself has ended in the first)
     steps:
       # a commit message with e.g. "(only: install 37.2)" or "(only: app)" picks some of the parts. A push to main tries the new page in two of them
       - id: pick
