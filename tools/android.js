@@ -43,7 +43,7 @@ function build(out) {
     run(path.join(bt, 'aapt2'), ['compile', '--dir', path.join(SRC, 'res'), '-o', path.join(T, 'res.zip')]);
     fs.mkdirSync(path.join(T, 'gen')); fs.mkdirSync(path.join(T, 'classes')); fs.mkdirSync(path.join(T, 'dex'));
     run(path.join(bt, 'aapt2'), ['link', '-I', jar, '--manifest', path.join(SRC, 'AndroidManifest.xml'), '--java', path.join(T, 'gen'), '-o', path.join(T, 'base.apk'), path.join(T, 'res.zip')]);
-    run('javac', ['-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-bootclasspath', jar, '-d', path.join(T, 'classes'), ...walk(path.join(SRC, 'java')), ...walk(path.join(T, 'gen'))]);
+    run('javac', ['-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-bootclasspath', jar + ':' + path.join(bt, 'core-lambda-stubs.jar'), '-d', path.join(T, 'classes'), ...walk(path.join(SRC, 'java')), ...walk(path.join(T, 'gen'))]);
     run(path.join(bt, 'd8'), ['--release', '--min-api', '26', '--lib', jar, '--output', path.join(T, 'dex'), ...walk(path.join(T, 'classes'))]);
     // the game's page, for a first start without a connection; what it loads beside itself (icons for the browser) an app does not need
     const page = fs.readFileSync(path.join(ROOT, 'index.html'));
