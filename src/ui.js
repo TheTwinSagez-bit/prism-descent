@@ -71,7 +71,7 @@ const UI = {
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
       const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       const rg = document.createRange(); rg.selectNodeContents(n);
-      for (let k = 0; k < 4 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
+      for (let k = 0; k < 8 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
         const w = rg.getBoundingClientRect().width; if (w <= room + 0.5) break;
         n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
       }
@@ -89,7 +89,7 @@ const UI = {
   fitWords(root) {
     let ns = [...(root || UI.root || document).querySelectorAll('[data-fit="word"]')]; const rg = document.createRange();
     for (const n of ns) if (n.style.fontSize) n.style.fontSize = '';
-    for (let k = 0; k < 4 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
+    for (let k = 0; k < 8 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
       const px = ns.map((n) => {
         const room = n.getBoundingClientRect().width, tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let w = 0;
         while (tw.nextNode()) for (const m of tw.currentNode.data.matchAll(/\S+/g)) { rg.setStart(tw.currentNode, m.index); rg.setEnd(tw.currentNode, m.index + m[0].length); let x = 0; for (const r of rg.getClientRects()) x += r.width; w = Math.max(w, x); }
