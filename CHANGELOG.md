@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.5.1] — UNRELEASED — Challenge a friend, polished
+## [2.5.1] — 2026-12-27 — Challenge a friend, polished
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Links that were sent before stay as good as they were.
 
@@ -13,7 +13,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Li
 - **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.
 - **Challenge back** says your name only while you are signed in. It also did after signing out, after deleting the account, and when somebody else had signed in since the race.
 - **A challenge from a newer version of the game** gets that version by itself, once it is there; it took a tap on "Update".
-- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one. And on a computer there is time to read what is said about it.
+- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one.
 - Where a browser takes the phone's share sheet for open that is long gone, Challenge a friend and Share results did nothing any more. Now the link is copied, and the picture is shown.
 - A challenge that is a week old is deleted from the device, not only from the menu.
 
