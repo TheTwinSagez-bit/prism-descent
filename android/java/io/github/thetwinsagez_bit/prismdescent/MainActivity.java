@@ -15,7 +15,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.MediaStore;
-import android.util.AtomicFile;
 import android.util.Base64;
 import android.util.Log;
 import android.view.DisplayCutout;
@@ -47,11 +46,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -61,12 +62,12 @@ import java.util.concurrent.Executors;
 
 /**
  * The game's page in a window of its own. All of the game is that page, so a new version of the game is in the app as soon as
- * it is published; the copy inside the app is for a first start without a connection. This class adds only what a browser
+ * it is published; the copy inside the app is for a first start without a connection, or while the site does not answer. This class adds only what a browser
  * has and a bare web view lacks: the whole screen, the back gesture, sharing and saving, choosing a file, and links that
  * belong to other apps. The page knows it by the last word of its user agent (PrismDescentApp/1) and calls Bridge below.
  */
 public final class MainActivity extends Activity {
-  /** Part of the user agent: what the page may expect of the bridge. Raise it with android:versionCode when the bridge changes. */
+  /** The app's number, part of the user agent: what the page may expect of it. The same as android:versionCode, raised with every new file. */
   static final int BRIDGE = 1;
   private static final String LIVE = "https://thetwinsagez-bit.github.io/prism-descent/", TAG = "PrismDescent";
   /** In Android's emulator the tests open the page of the build they check, and look into it. On a phone it is always LIVE, also where its system is not a "user" one. */
@@ -84,7 +85,9 @@ public final class MainActivity extends Activity {
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
-  private boolean playing, untold, taken;
+  private boolean playing, untold, taken, swiped; // (swiped: Back is a gesture on this phone, not a button)
+  private boolean seen, unopened; // is the window in view? Has the page to be opened again when it is?
+  private long backAt = -9999;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
   private byte[] toKeep;
@@ -106,15 +109,20 @@ public final class MainActivity extends Activity {
     root.setOnApplyWindowInsetsListener((v, in) -> room(in));
     whole();
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
-    open(take(getIntent()));
+    // (what another app has handed over counts once: when the system makes this window anew later on, it comes with the same intent again)
+    open(take(state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : getIntent()));
   }
 
-  /** The whole screen. A swipe from its edge shows the system's bars for a moment. */
+  /**
+   * The whole screen. In the menus the back gesture works at once though the system's bars are hidden (from Android 12 on; before, the first
+   * swipe only shows them), and bars that a swipe has brought go by themselves, see room(). During a run, and while a thumb may still be
+   * steering after it, a swipe shows them only.
+   */
   @SuppressWarnings("deprecation")
   private void whole() {
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
-      c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+      c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
       c.hide(WindowInsets.Type.systemBars());
     } else {
       getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -122,6 +130,8 @@ public final class MainActivity extends Activity {
     }
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  private final Runnable calm = this::whole;
+  private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
   private static boolean untold() {
     try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
@@ -136,7 +146,8 @@ public final class MainActivity extends Activity {
     Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
     if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
     if (Build.VERSION.SDK_INT >= 30) {
-      keys = in.getInsets(WindowInsets.Type.ime()).bottom;
+      keys = in.getInsets(WindowInsets.Type.ime()).bottom; swiped = in.getInsets(WindowInsets.Type.systemGestures()).left > 0;
+      if (!part && in.isVisible(WindowInsets.Type.statusBars())) calm(SystemClock.uptimeMillis() - backAt < 1000 ? 300 : 3500);
       if (part) { Insets b = in.getInsets(WindowInsets.Type.systemBars()); r.set(Math.max(r.left, b.left), Math.max(r.top, b.top), Math.max(r.right, b.right), Math.max(r.bottom, b.bottom)); }
     } else {
       // (how high the bar with Back and Home is, only the window itself still says. As high as that it is this bar, which is hidden)
@@ -144,10 +155,10 @@ public final class MainActivity extends Activity {
       if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
     }
     root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
+    // (what the page keeps clear of here already, the web view is not told a second time; nor of bars that are over it for a moment only)
+    if (Build.VERSION.SDK_INT >= 30) return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.systemBars(), Insets.NONE).build();
     if (keys == 0 && !part) return in;
-    // (what the page keeps clear of here already, the web view is not told a second time)
-    if (Build.VERSION.SDK_INT < 30) return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
-    return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(part ? WindowInsets.Type.systemBars() : WindowInsets.Type.navigationBars(), Insets.NONE).build();
+    return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
   }
 
   // ---------- the page ----------
@@ -246,7 +257,8 @@ public final class MainActivity extends Activity {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
       shut(v); fell = false;
-      if (!d.didCrash() || gone < 2) open(site); else say(R.string.crashed); // (ended by the system for want of memory: simply again)
+      // (ended by the system for want of memory: simply again, but not while nobody sees it, and not for ever)
+      if (gone > (d.didCrash() ? 1 : 3)) say(R.string.crashed); else if (seen) open(site); else unopened = true;
       return true;
     }
   }
@@ -270,6 +282,7 @@ public final class MainActivity extends Activity {
   /** The page goes back to where the player came from; at its menu the app steps aside and stays as it is. */
   private void back() {
     if (playing && taken) { taken = false; return; }
+    if (swiped) { calm(300); backAt = SystemClock.uptimeMillis(); } // (the gesture has brought the system's bars, too)
     if (web == null || !there) { moveTaskToBack(true); return; }
     final boolean[] told = { false };
     web.evaluateJavascript("(function(){try{return !!(window.PrismBack&&window.PrismBack())}catch(e){return false}})()", (v) -> { if (told[0]) return; told[0] = true; if (!"true".equals(v)) moveTaskToBack(true); });
@@ -281,7 +294,7 @@ public final class MainActivity extends Activity {
   private String take(Intent i) {
     Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
     if (u == null || u.toString().length() > 500_000) return site;
-    if (inside(u)) return u.toString();
+    if (inside(u)) return u.toString().length() > 4000 ? site : u.toString(); // (the site refuses an address that is much longer)
     if ("prismdescent".equals(u.getScheme())) incoming = u.toString();
     return site;
   }
@@ -302,6 +315,8 @@ public final class MainActivity extends Activity {
     }
   }
 
+  @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(site); } }
+  @Override protected void onStop() { super.onStop(); seen = false; }
   @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
   @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
   @Override protected void onDestroy() {
@@ -338,7 +353,7 @@ public final class MainActivity extends Activity {
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
     /** The game runs. */
-    @JavascriptInterface public void ready() { ui.post(() -> { if (web != null) arrived(); }); }
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; edges(); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {
@@ -371,28 +386,29 @@ public final class MainActivity extends Activity {
       } catch (RuntimeException e) { Log.w(TAG, "save", e); return ""; }
     }
 
-    /** A run is going on: the edges of the screen are for steering, not for going back. */
-    @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); }); }
+    /** A run is going on, or a finger turns the camera: the edges of the screen belong to the page, not to going back. */
+    @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); calm(on ? 0 : 2500); }); }
 
     /** The screen stays on though nobody touches it (a replay). */
     @JavascriptInterface public void awake(boolean on) { ui.post(() -> root.setKeepScreenOn(on)); }
 
     /**
-     * The web view writes its own storage some seconds late, and an app can be closed before. What is given here is on the phone
-     * at once, and in the player's own Android backup, except names that begin with "here-": those stay on this phone.
+     * The web view writes its own storage some seconds late, and an app can end before. What is given here is there when this returns, however
+     * the app ends then, and in the player's own Android backup, except names that begin with "here-": those stay on this phone.
      */
     @JavascriptInterface public void keep(String name, String text) {
-      if (text == null || text.length() > 4_000_000 || place(name) == null) return;
+      final File f = text == null || text.length() > 4_000_000 ? null : place(name); if (f == null) return;
       kept.put(name, text);
-      try { files.execute(() -> {
-        AtomicFile f = place(name); FileOutputStream o = null;
-        try { o = f.startWrite(); o.write(text.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); } catch (IOException e) { Log.w(TAG, "keep", e); if (o != null) f.failWrite(o); }
-      }); } catch (RuntimeException e) { Log.w(TAG, "keep", e); }
+      File next = new File(f.getParentFile(), f.getName() + "+");
+      try (FileOutputStream o = new FileOutputStream(next)) { o.write(text.getBytes(StandardCharsets.UTF_8)); } catch (IOException e) { Log.w(TAG, "keep", e); return; }
+      if (!next.renameTo(f)) { Log.w(TAG, "keep: " + name + " is not in its place"); return; }
+      // (so that it outlives the end of the phone's battery, too: that can take a moment, and the page does not wait for it)
+      try { files.execute(() -> { try (FileInputStream i = new FileInputStream(f)) { i.getFD().sync(); } catch (IOException e) { Log.w(TAG, "keep", e); } }); } catch (RuntimeException e) { Log.w(TAG, "keep", e); }
     }
     @JavascriptInterface public String kept(String name) {
-      AtomicFile f = place(name); if (f == null) return "";
+      File f = place(name); if (f == null) return "";
       String t = kept.get(name); if (t != null) return t;
-      try { return new String(f.readFully(), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
+      try { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
     }
 
     /** What another app handed over (prismdescent:… or a link to the game), once. */
@@ -402,9 +418,9 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public float textSize() { return getResources().getConfiguration().fontScale; }
   }
 
-  private AtomicFile place(String name) {
+  private File place(String name) {
     if (name == null || !name.matches("[a-z0-9-]{1,40}")) return null;
-    File d = new File(getFilesDir(), name.startsWith("here-") ? "here" : "kept"); d.mkdirs(); return new AtomicFile(new File(d, name));
+    File d = new File(getFilesDir(), name.startsWith("here-") ? "here" : "kept"); d.mkdirs(); return new File(d, name);
   }
   private static String plain(String name) { String n = name == null ? "" : name.replaceAll("[^A-Za-z0-9._ -]", "_").replaceAll("^\\.+", ""); return n.isEmpty() ? "prism-descent" : n.length() > 80 ? n.substring(n.length() - 80) : n; }
 }

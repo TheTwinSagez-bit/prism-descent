@@ -23,11 +23,14 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
 ### Added
 - **An app for Android phones and tablets,** as a file to install (0.5 MB, Android 8 or newer). Players on Android find it as the last card of the main menu, with a page that goes through the installation step by step and names the buttons that Chrome, Android and Play Protect show. The app is a window of its own around this very game: its own icon, the whole screen, the phone's own sheet for Share, pictures among the photos, and Back goes one step back. New versions of the game arrive in it by themselves, and it starts without a connection, the first time too. It asks for no permissions (android/README.md).
-- **The progress comes along:** a button on that page sends what was reached in the browser to the app, which asks before it replaces its own. Inside the app every save is kept a second time at once, in a file that is part of the player's own Android backup.
+- **The progress comes along:** a button on that page sends what was reached in the browser to the app, which asks once, before it replaces its own. Inside the app every save is kept a second time at once, in a file that is part of the player's own Android backup.
 - The address of the game with `?android` at the end opens the page with the steps.
 
 ### Fixed
-- **Play is on the first screen of the menu** on phones held sideways in Chrome and as a guest on wide iPhones, and on small phones with large text. It was cut or below the edge there.
+- **Play is on the first screen of the menu** on phones held sideways, in the browser and from the Home Screen, at every text size, and on small phones with large text. It was cut or below the edge there.
+- In **Customise** the sliders and the colour field keep clear of the edges of the screen, where a phone's own Back begins: a colour drawn to its end could leave the screen instead.
+- When the site answers with an error of any kind, the copy of the game that the browser has kept is shown, as without a connection. That was so for errors of the server only.
+- A save made by hand can no longer stop Statistics or hold up every start of the game (a mode with an endless name, a theme that names a colour half a million times).
 - The card of the Daily Challenge keeps its distance from the Ranked / Unranked switch at every text size.
 - **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or none at all.
 

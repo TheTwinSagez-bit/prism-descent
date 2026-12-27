@@ -12,12 +12,12 @@ A small app that shows the game's own page (https://thetwinsagez-bit.github.io/p
 
 ## What it does
 
-- **Start:** it opens the live page. Without a connection the page's service worker answers, as in a browser; at a very first start without a connection the copy inside the app does (`assets/index.html`, the page as it was when the app was made).
+- **Start:** it opens the live page. Without a connection, or when the site answers with an error, the page's service worker answers with the page it has kept, as in a browser. Where none is kept yet, the copy inside the app is shown (`assets/index.html`, the page as it was when the app was made): at a very first start without a connection, or when the site has nothing to say for 20 seconds.
 - **The whole screen,** also around the camera's cutout; the page ends above the keyboard.
-- **Back** goes one step back in the game (`Main.goBack`) and leaves the app from the main menu. During a run the edges of the screen belong to the finger that steers.
+- **Back** goes one step back in the game (`Main.goBack`) and leaves the app from the main menu. From Android 12 on one swipe is enough in the menus, although the phone's bars are hidden (`whole()`); before, the first one shows them and the second goes back; bars that a swipe brings go by themselves, and the page does not move for them. During a run the edges of the screen belong to the finger that steers.
 - **Share, pictures, files:** the phone's own sheet, the photos, the Downloads folder. No permission is needed for any of them.
-- **The save** is kept twice: in the page's storage, which a web view writes some seconds late, and at once in a file of the app. That file (`files/kept/`) is all of the app that is in the player's own Android backup.
-- **Links:** a link to another page opens in the browser. `prismdescent://bring?d=…` brings the progress made in the browser; the page asks before it replaces anything.
+- **The save** is kept twice: in the page's storage, which a web view writes some seconds late, and in a file of the app, which is there before the page goes on. That file (`files/kept/`) is all of the app that is in the player's own Android backup.
+- **Links:** a link to another page opens in the browser. `prismdescent://bring?d=…` brings the progress made in the browser; the page asks before it replaces anything, and once only: a window that Android makes anew comes with the same link again, which the app leaves alone.
 - Nothing else: no statistics, no other sites, no advertising. Google's statistics of its web view are switched off.
 
 ## The page and the app
@@ -27,9 +27,9 @@ The page sees the app by the end of the user agent, `PrismDescentApp/1`, and by 
 | Call | |
 |---|---|
 | `ready()` | the game runs: the app takes its start picture away |
-| `share(name, type, base64, text)` | the phone's sheet; true when it opened |
+| `share(name, type, base64, text)` | the phone's sheet; false when the picture could not be handed over |
 | `save(name, type, base64)` | puts a file on the phone and says where: `Download`, `Pictures/Prism Descent`, `ask` (Android 8 and 9: the phone asks for a place), or nothing if it failed |
-| `play(on)` | a run is going on: the edges are for steering |
+| `play(on)` | the edges of the screen belong to the finger on the page: during a run, in photo mode and in a replay |
 | `awake(on)` | the screen stays on (a replay) |
 | `keep(name, text)`, `kept(name)` | the app's own copy. Names that begin with `here-` stay out of the backup |
 | `incoming()` | what another app handed over, once |
@@ -39,7 +39,9 @@ The page offers `PrismBack()` (one step back; false at the menu) and `PrismIncom
 
 What to keep in mind when either side changes:
 
-- **Every version of the page has to work with every version of the app.** The number in the user agent is that of the bridge (`BRIDGE` in `MainActivity.java`). A new call raises it, together with `android:versionCode`, and `App.BRIDGE` in `src/app.js` once the new file is published: from then on an older app offers the update on its menu.
+- **Every version of the page has to work with every version of the app.** The app has one number: `android:versionCode`, `BRIDGE` in `MainActivity.java` (the page sees it at the end of the user agent) and `App.BRIDGE` in `src/app.js`. A new file raises it in all three places, also when it only repairs something, and comes in the same commit: from then on an older app offers the update on its menu.
+- **The page inside an installed app stays as old as the app,** and it can meet a save that a later version of the game has written. It leaves in what it does not know (`App.carry`), but it does not understand it: what is new in the save needs a name of its own. A field that is there keeps its meaning.
+- **The address is fixed in every installed app, and the app trusts whatever page is there.** So the GitHub account must not be renamed or given up while there are installed apps: whoever got its name could show them a page of their own. If the game moves to another address, the old one has to go on serving the game, or a page that offers a new app; an app does not follow a redirect to another site.
 - **No frame of another site inside the app:** `PrismApp` can be seen from every frame of the page. `App.start` therefore keeps ads out of it.
 - In Android's emulator, with a system built for development, the app takes another address of the page (`--es site …`) and lets DevTools in: that is how the tests work. On a phone it is always the live game.
 
@@ -49,13 +51,13 @@ Needs the Android SDK (`ANDROID_HOME`) with `platforms;android-36` and `build-to
 
 ```
 node tools/android.js build out/unsigned.apk
-ANDROID_KEY=key.p12 ANDROID_KEY_PASS=password.txt node tools/android.js sign out/unsigned.apk app/PrismDescent.apk
+ANDROID_KEY=../key/key.p12 ANDROID_KEY_PASS=../key/password.txt node tools/android.js sign out/unsigned.apk app/PrismDescent.apk
 node tools/android.js same app/PrismDescent.apk out/unsigned.apk
 ```
 
-GitHub builds it from the source on every push that touches it (`.github/workflows/android.yml`), compares the published file with it, and tries it in Android's emulator. The same source gives the same files, byte for byte; only `assets/index.html` is the page of the day.
+GitHub builds it from the source on every push to `main` or a branch `wip/android…` that touches it or the page (`.github/workflows/android.yml`), compares the published file with it, checks its signature with Android's own tool, and tries it in Android's emulator. The same source gives the same files, byte for byte; only `assets/index.html` is the page of the day.
 
-**The key is not in this repository and not on GitHub.** The owner has it, with its password. Whoever has both can publish updates in the owner's name; without it no update of the app is possible, and players would have to remove the app and install another one. If a new file is made: raise `android:versionCode` (and `versionName`), sign it with the same key, and correct `App.SIZE` if the size changed (tests/deploy.js checks both).
+**The key is not in this repository and not on GitHub.** The owner has it, with its password. Whoever has both can publish updates in the owner's name; without it no update of the app is possible, and players would have to remove the app and install another one. If a new file is made: raise its number (see above) and `versionName`, sign it with the same key, and correct `App.SIZE` if the size changed (tests/deploy.js checks all of that). The two files of the key stay outside of this folder.
 
 ## Installing it, today and from 2027
 
@@ -67,7 +69,7 @@ Google is about to register all developers of Android apps ([developer verificat
 
 | | |
 |---|---|
-| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, swiped away after a save, offline, a site that fails, large letters, a cutout, the backup on another phone |
+| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, the app ended by the system and opened again, swiped away after a save, offline, a site that fails, large letters, a cutout, the backup on another phone |
 | `node tests/android/install.js <apk> [address]` | a player's way in Chrome: the card, the steps, the download, the questions of Chrome, Android and Play Protect, the installed app, the progress sent over |
 | `node tests/android/old.js <apk>` | Android 8 to 10 with a web view that was never updated: the page says that it is too old; everything the app lends to a page |
 | `node tests/browser.js`, `node tests/layout.js`, `node tests/deploy.js` | the card and the page; what the page does inside the app, with a stand-in for `PrismApp`; the published file |

@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
   const network = fetch(req);
   // Keep writes alive after responding. A storage failure must never discard a good response.
   e.waitUntil(network.then((res) => {
-    if (res.status !== 200 || res.redirected || url.search) return;
+    if (res.status !== 200 || res.redirected || url.search || /no-store/.test(res.headers.get('cache-control'))) return; // (no-store: the copy of the page inside the Android app)
     const copy = res.clone();
     return cache.then((c) => c.put(key, copy));
   }).catch(() => {}));
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (e) => {
           }, 3500);
         });
         const response = await Promise.race([network, slow]);
-        if (response.status >= 500) return (await cached()) || response;
+        if (response.status >= 400) return (await cached()) || response; // (also "not found" and "too many requests": the game that is here is better than a word about it, 2.4.0)
         return response;
       }
       return await network;

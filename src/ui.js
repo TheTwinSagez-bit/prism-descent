@@ -221,7 +221,7 @@ const UI = {
     const c = UI.current;
     Sound.play('back');
     if (UI.modal) { UI.closeModal(); return; }
-    if (c === 'account' && UI.ret) { const r = UI.ret; UI.ret = null; r(); return; }
+    if ((c === 'account' || c === 'android') && UI.ret) { const r = UI.ret; UI.ret = null; r(); return; }
     if (c === 'studio' && UI.Studio && UI.Studio.close) { UI.Studio.close(); return; }
     if (Main.state === 'paused') { if (c === 'pause') Main.resume(); else UI.show('pause'); return; }
     if (Main.state === 'replay') { Replay.close(); return; }
@@ -1084,7 +1084,7 @@ const SCREENS = {
   stats() {
     const S = Save.data.stats, D = Save.data;
     const kv = (rows) => el('div', { class: 'kv' }, rows.map(([k, v]) => el('div', null, el('b', { 'data-fit': /\d/.test(v) ? '' : 'word', text: v }), el('span', { text: k })))); // (a mode's name may take two lines; a number wider than its tile is brought down to it: 12,345,678 at 150 % ran into the next tile and made the page scroll sideways on phones, 2.1.7)
-    const recRows = Object.entries(D.records).sort();
+    const recRows = Object.entries(D.records).filter(([k]) => k.length <= 40).sort(); // (a save made by hand can hold names that no mode has, of any length)
     const last = D.lastRun;
     return UI.wide('Statistics',
       el('h3', { text: 'This session' }),
@@ -1453,7 +1453,7 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Android app') : null,
+          App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => { UI.show('android'); UI.ret = () => UI.show('settings', { tab: 'data' }); } }, App.inside ? 'Update the app' : 'Android app') : null,
           App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })

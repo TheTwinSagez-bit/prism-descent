@@ -3,7 +3,7 @@
   <string name="app">Prism Descent</string>
   <string name="no_web_view">Prism Descent needs “Android System WebView”, a part of Android that is missing or switched off on this phone. Install or update it, or Google Chrome, from the Play Store, then open the game again.</string>
   <string name="not_loaded">The game could not be loaded.</string>
-  <string name="crashed">The game’s window stopped twice in a row. Updating “Android System WebView” and Google Chrome in the Play Store usually helps.</string>
+  <string name="crashed">The game’s window keeps stopping. Updating “Android System WebView” and Google Chrome in the Play Store usually helps.</string>
   <string name="again">Try again</string>
   <string name="nothing_opens">No app on this phone can open that.</string>
   <string name="saved">Saved</string>
