@@ -77,11 +77,12 @@
 `src/race.js` holds all of Challenge a friend: writing a run into a link (`encode`), reading one (`decode`), the share sheet, the kept challenge, the words. Links are read by every later version, so its tables, steps and odds are the format; its head says what may change. `race/index.html` (made by `tools/build.js`) is the page every link leads to: it only has the preview for messages and goes on to the game. `sw.js` answers it itself once the game has been opened.
 
 ## Rolling a release back
-Never by running an old workflow run again, and never by force: every link that was sent leads to `race/`, and a page that is gone is a "Page not found" for a friend.
-1. A new commit on `main` that brings back the old `src/`, `tests/` and `sw.js`, with `VERSION` in `src/util.js` raised above the one that is withdrawn: pages that are open offer an update only to a *newer* version.
-2. Keep `race/index.html`, its line in `tools/site.js` (`FILES`) and its check in `deploy.yml`, also where the old `tools/build.js` does not write that page. In a version without `src/race.js` (2.4.0 and before) a challenge then opens as "Shared seed", with its course.
-3. If `node -e "console.log(require('./tools/simrev').simRev())"` gives another value than before, the server's functions have to know that version first (server/supabase/README.md).
-4. `node tools/build.js`, the tests, push.
+Never by running an old workflow run again, and never by force: every link that was sent leads to `race/`, and a page that is gone is a "Page not found" for a friend. (The steps below were tried in a copy on 2026-12-27, from 2.5.0 back to 2.4.0: build, site, `tests/unit.js` and `tests/deploy.js` of the old version pass, and a challenge opens there as "Shared seed", with its course and mode.)
+1. `OLD` is the last commit on `main` before the release that is withdrawn. `git rm -rq src tests`, then `git checkout OLD -- src tests sw.js tools/build.js`. Without the first command the files that only the newer version has would stay. (`tools/build.js` is shared: look at what else has changed in it since.)
+2. Raise `VERSION` in `src/util.js` above the one that is withdrawn: pages that are open offer an update only to a *newer* version.
+3. Keep `race/index.html`, its line in `tools/site.js` (`FILES`) and its check in `deploy.yml`; an old `tools/build.js` that does not write that page leaves it as it is. Take the tests that the old version does not have (`tests/race.js`, `tests/challenge.js`) out of `ci.yml`.
+4. If `node -e "console.log(require('./tools/simrev').simRev())"` gives another value than before, the server's functions have to know that version first (server/supabase/README.md).
+5. `node tools/build.js`, the tests, push.
 
 ## Resume instructions
 ```bash

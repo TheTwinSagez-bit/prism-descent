@@ -39,5 +39,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      # (the page for Android phones is for Chrome; this engine says that it has no touchscreen, and the page then has a note more)
-      - run: ONLY='^(?!android-)' node -r ./tests/iphone/webkit.js tests/layout.js
+      # (the page for Android phones is for Chrome; this engine says that it has no touchscreen, and the page then has a note more. It has
+      # no Fullscreen button either, which update-offer looks for. WIDE: this Linux has no typeface as phones have)
+      - run: WIDE=1 ONLY='^(?!android-|update-offer)' node -r ./tests/iphone/webkit.js tests/layout.js

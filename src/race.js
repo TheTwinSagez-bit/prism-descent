@@ -115,11 +115,13 @@ const Race = {
   tidy() { if (UI.current === 'menu' && !Race.wait && /[#&]race=/.test(location.hash)) Race.put(null); },
   // from the link (`first`: the first screen of this page, and kept from now on) or from the menu
   open(c, first) {
-    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); const l = Save.data.lastRun; if (!(c.name && c.name === Race.me()) && !(l && l.mode === c.mode && l.score === c.score && l.dist === c.dist)) Race.keep(c); } // (not one's own link, opened to look at it: by the name, or without one by the last run)
+    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); if (!(c.name && c.name === Race.me()) && !Race.sent().includes(hashStr(c.text))) Race.keep(c); } // (not one's own link, opened to look at it)
     c.miss = c.ghost && !Race.fits(c) ? 'gen' : c.ghost ? '' : 'cut'; if (c.miss) c.ghost = null;
     Race.on = c; UI.show('race', { first });
   },
-  keep(c) { Store.set(Race.KEY, { text: c.text, at: c.at, mine: c.mine ? c.mine.text : '' }); },
+  keep(c) { Store.set(Race.KEY, { text: c.text, at: c.at, mine: c.mine ? c.mine.text : '', sent: Race.sent() }); },
+  // the last links that this device has sent, a number for each: a guest's own ones carry no name to know them by
+  sent() { const k = Store.get(Race.KEY); return k && Array.isArray(k.sent) ? k.sent : []; },
   last() { // the last challenge that was opened from a link: for a week
     const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
     const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
@@ -162,6 +164,7 @@ const Race = {
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
+    { const h = hashStr(text.slice(text.lastIndexOf('=') + 1)), k = Store.get(Race.KEY); Store.set(Race.KEY, Object.assign({}, k, { sent: [h, ...Race.sent().filter((x) => x !== h)].slice(0, 12) })); }
     if (App.text(text)) return;
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');

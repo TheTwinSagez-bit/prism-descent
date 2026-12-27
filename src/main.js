@@ -145,7 +145,7 @@ const Main = {
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW(); setTimeout(Newer.look, race && race.why === 'newer' ? 300 : 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
+    Main.registerSW(); setTimeout(Newer.look, 4000);
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that

@@ -66,6 +66,7 @@ const UI = {
   // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
   fitLines(root) {
     UI.fitWords(root);
+    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) col.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards begin below the wallet and the switch: one line, or two)
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
     const pair = (n) => n.closest('.acct-chip, .my-scores .kv > div'); // a line with a neighbour beside it, which may go below
     for (const n of ns) { n.style.fontSize = ''; const c = pair(n); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
@@ -457,8 +458,9 @@ const UI = {
       // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
       G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
       // the score in large digits (results, revive offer, a friend's challenge): in the colour of the text where the accent is pale on its
-      // panel, which lets some of the darkened picture behind it through (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
-      G.big = !K.includes('menuAccent') && low((x) => k(x.menuAccent, Color.mix(x.panel, '#000000', 1 - alpha))) < 3 && low((x) => k(G.text || x.text, x.panel) - k(x.menuAccent, x.panel)) > 0;
+      // panel, which lets some of the picture behind it through, darkened by 45 % (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
+      const on = (x, col) => Math.min(...[x.sky, x.horizon].map((y) => k(col, Color.mix(Color.mix(y, '#000000', 0.45), x.panel, alpha))));
+      G.big = !K.includes('menuAccent') && low((x) => on(x, x.menuAccent)) < 3.5 && low((x) => on(x, G.text || x.text) - on(x, x.menuAccent)) > 0;
       // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
       // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
       // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
@@ -1498,7 +1500,7 @@ const SCREENS = {
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
       window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
-      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ' and the name of your account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
+      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ', and your name if you have an account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
       el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));

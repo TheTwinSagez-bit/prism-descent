@@ -626,9 +626,9 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
 /* the floating switch stays clear of the Daily card (pass 2.1-B2), by 8 px at every text size and under a notch (2.1.8: they touched at
    150 % text): its height, its distance from the top edge and the menu's own edge. In every window, not only the short ones: with the card
-   of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text) */
+   of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text).
+   UI.fitLines puts the measured height here: beside the menu the wallet stands above the switch where the two have no room side by side */
 @media (min-width: 761px) { .menu-right { --rank-h: max(44px, 22.2px + 20.3px * var(--fs)); padding-top: calc(8px + var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
-@media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .menu-right { padding-top: calc(16px + 2 * var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } } /* (the wallet above the switch) */
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -715,6 +715,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-height: 460px) { #hud.race .sub { display: none; } }
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
 @media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: calc(8px * var(--fs)); } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
+@media (max-height: 700px) { .more-text .race-do { display: flex; flex-direction: column; } .more-text .race-help { order: 1; margin: 14px 0 0; } } /* (with larger letters in a small window the button comes first, the three lines of help below it) */
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
 
 /* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */

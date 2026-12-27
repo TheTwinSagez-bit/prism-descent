@@ -20,7 +20,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - How to play has a section about it, and the privacy page says what a link carries. The offline version for children has none of this.
 
 ### Fixed
-- **The large score** (results, revive offer) can be read in the light themes: in eight of the ten it stood in a pale colour on a pale panel (Citrus Pop 1.7:1).
+- **The large score** (results, revive offer) can be read in the light themes: in eight of the ten it stood in a pale colour on a pale panel (Citrus Pop 1.7:1), and with a low Interface opacity in two more themes.
 - **Android tablets held sideways:** with larger text the card of the Daily Challenge lay under the shard counter and the Ranked / Unranked switch, since the card of the app stands below it (2.4.0).
 - The page of the Android app says what to do when Google Play Protect wants to look at the app first ("Scan app"), as it does on Android 17.
 - The badge in the notice of an achievement keeps its size at large text; it was squeezed until the words touched it.

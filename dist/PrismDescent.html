@@ -639,9 +639,9 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
 /* the floating switch stays clear of the Daily card (pass 2.1-B2), by 8 px at every text size and under a notch (2.1.8: they touched at
    150 % text): its height, its distance from the top edge and the menu's own edge. In every window, not only the short ones: with the card
-   of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text) */
+   of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text).
+   UI.fitLines puts the measured height here: beside the menu the wallet stands above the switch where the two have no room side by side */
 @media (min-width: 761px) { .menu-right { --rank-h: max(44px, 22.2px + 20.3px * var(--fs)); padding-top: calc(8px + var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
-@media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .menu-right { padding-top: calc(16px + 2 * var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } } /* (the wallet above the switch) */
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -728,6 +728,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-height: 460px) { #hud.race .sub { display: none; } }
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
 @media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: calc(8px * var(--fs)); } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
+@media (max-height: 700px) { .more-text .race-do { display: flex; flex-direction: column; } .more-text .race-help { order: 1; margin: 14px 0 0; } } /* (with larger letters in a small window the button comes first, the three lines of help below it) */
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
 
 /* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */
@@ -5998,11 +5999,13 @@ const Race = {
   tidy() { if (UI.current === 'menu' && !Race.wait && /[#&]race=/.test(location.hash)) Race.put(null); },
   // from the link (`first`: the first screen of this page, and kept from now on) or from the menu
   open(c, first) {
-    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); const l = Save.data.lastRun; if (!(c.name && c.name === Race.me()) && !(l && l.mode === c.mode && l.score === c.score && l.dist === c.dist)) Race.keep(c); } // (not one's own link, opened to look at it: by the name, or without one by the last run)
+    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); if (!(c.name && c.name === Race.me()) && !Race.sent().includes(hashStr(c.text))) Race.keep(c); } // (not one's own link, opened to look at it)
     c.miss = c.ghost && !Race.fits(c) ? 'gen' : c.ghost ? '' : 'cut'; if (c.miss) c.ghost = null;
     Race.on = c; UI.show('race', { first });
   },
-  keep(c) { Store.set(Race.KEY, { text: c.text, at: c.at, mine: c.mine ? c.mine.text : '' }); },
+  keep(c) { Store.set(Race.KEY, { text: c.text, at: c.at, mine: c.mine ? c.mine.text : '', sent: Race.sent() }); },
+  // the last links that this device has sent, a number for each: a guest's own ones carry no name to know them by
+  sent() { const k = Store.get(Race.KEY); return k && Array.isArray(k.sent) ? k.sent : []; },
   last() { // the last challenge that was opened from a link: for a week
     const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
     const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
@@ -6045,6 +6048,7 @@ const Race = {
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
+    { const h = hashStr(text.slice(text.lastIndexOf('=') + 1)), k = Store.get(Race.KEY); Store.set(Race.KEY, Object.assign({}, k, { sent: [h, ...Race.sent().filter((x) => x !== h)].slice(0, 12) })); }
     if (App.text(text)) return;
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
@@ -7566,6 +7570,7 @@ const UI = {
   // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
   fitLines(root) {
     UI.fitWords(root);
+    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) col.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards begin below the wallet and the switch: one line, or two)
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
     const pair = (n) => n.closest('.acct-chip, .my-scores .kv > div'); // a line with a neighbour beside it, which may go below
     for (const n of ns) { n.style.fontSize = ''; const c = pair(n); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
@@ -7957,8 +7962,9 @@ const UI = {
       // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
       G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
       // the score in large digits (results, revive offer, a friend's challenge): in the colour of the text where the accent is pale on its
-      // panel, which lets some of the darkened picture behind it through (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
-      G.big = !K.includes('menuAccent') && low((x) => k(x.menuAccent, Color.mix(x.panel, '#000000', 1 - alpha))) < 3 && low((x) => k(G.text || x.text, x.panel) - k(x.menuAccent, x.panel)) > 0;
+      // panel, which lets some of the picture behind it through, darkened by 45 % (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
+      const on = (x, col) => Math.min(...[x.sky, x.horizon].map((y) => k(col, Color.mix(Color.mix(y, '#000000', 0.45), x.panel, alpha))));
+      G.big = !K.includes('menuAccent') && low((x) => on(x, x.menuAccent)) < 3.5 && low((x) => on(x, G.text || x.text) - on(x, x.menuAccent)) > 0;
       // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
       // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
       // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
@@ -8998,7 +9004,7 @@ const SCREENS = {
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
       window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
-      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ' and the name of your account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
+      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ', and your name if you have an account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
       el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
@@ -10121,7 +10127,7 @@ const Main = {
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW(); setTimeout(Newer.look, race && race.why === 'newer' ? 300 : 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
+    Main.registerSW(); setTimeout(Newer.look, 4000);
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
