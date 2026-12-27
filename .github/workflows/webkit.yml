@@ -1,6 +1,7 @@
-# The browser and layout suites in WebKit (the engine of Safari and of every browser on an iPhone), as Playwright builds it for
-# Linux. Not Safari itself, and not a phone.
-name: WebKit
+# The game in the two other page engines, as Playwright builds them for Linux: WebKit (Safari's, and that of every browser on an
+# iPhone) and Firefox. The browser and layout suites in the newest of each, and tests/engines.js in older ones: what a phone or
+# a computer has that gets no more updates. Not Safari itself, and not a phone. (xvfb-run: Firefox draws nothing in 3D without a screen)
+name: WebKit and Firefox
 on:
   push:
     branches: ['wip/webkit**']
@@ -14,31 +15,77 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        engine: [webkit, firefox]
         shard: [heavy1, heavy2, rest1, rest2, rest3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      - name: Browser tests (WebKit, ${{ matrix.shard }})
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Browser tests (${{ matrix.engine }}, ${{ matrix.shard }})
         env:
+          ENGINE: ${{ matrix.engine }}
           SHARD: ${{ matrix.shard }}
           # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders),
-          # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and this engine
-          # says that it has no touchscreen, so it is offered no Android app; phones that tell of a mouse and laptops that are folded are
+          # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and these engines
+          # say that they have no touchscreen, so they are offered no Android app; phones that tell of a mouse and laptops that are folded are
           # emulated with Chromium's own tools
-          ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3)'
-        run: node -r ./tests/iphone/webkit.js tests/browser.js
+          SKIP: 'touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3'
+          # (Firefox: no sound card, and its clock for sound stands still; taps cannot be given a time of their own)
+          MORE: '${{ matrix.engine == ''firefox'' && ''|audio: mute key|2\.1\.10 a slow device'' || '''' }}'
+        run: ONLY="^(?!$SKIP$MORE)" ${{ matrix.engine == 'firefox' && 'xvfb-run -a -s "-screen 0 1600x1200x24"' || '' }} node -r ./tests/iphone/webkit.js tests/browser.js
   layout:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      # (the page for Android phones is for Chrome; this engine says that it has no touchscreen, and the page then has a note more. It has
-      # no Fullscreen button either, which update-offer looks for. WIDE: this Linux has no typeface as phones have)
-      - run: WIDE=1 ONLY='^(?!android-|update-offer)' node -r ./tests/iphone/webkit.js tests/layout.js
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.engine }}
+      # (the page for Android phones is for Chrome; these engines say that they have no touchscreen, and the page then has a note more. They
+      # have no Fullscreen button either, which update-offer looks for. WIDE: this Linux has no typeface as phones have, and in Firefox
+      # "Restart from checkpoint" is a little too long for one line on the narrowest phone, which pause-fits asks for)
+      - env:
+          ENGINE: ${{ matrix.engine }}
+          MORE: ${{ matrix.engine == 'firefox' && '|pause-fits' || '' }}
+        run: WIDE=1 ONLY="^(?!android-|update-offer$MORE)" ${{ matrix.engine == 'firefox' && 'xvfb-run -a -s "-screen 0 1600x1200x24"' || '' }} node -r ./tests/iphone/webkit.js tests/layout.js
+  older:
+    name: ${{ matrix.engine }} ${{ matrix.is }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ matrix.v }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: webkit, is: '14.2', v: 1.12.3-focal, ios: '14_4' }
+          - { engine: webkit, is: '15.4', v: 1.22.2-focal, ios: '15_4' }
+          - { engine: webkit, is: '16.0', v: 1.25.2-focal, ios: '16_0' }
+          - { engine: webkit, is: '16.4', v: 1.32.3-focal, ios: '16_4' }
+          - { engine: webkit, is: '17.4', v: 1.40.1-jammy, ios: '17_4' }
+          - { engine: firefox, is: '89', v: 1.12.3-focal }
+          - { engine: firefox, is: '99', v: 1.22.2-focal }
+          - { engine: firefox, is: '111', v: 1.32.3-focal }
+          - { engine: firefox, is: '127', v: 1.45.3-jammy }
+    env:
+      HOME: /root
+      ENGINE: ${{ matrix.engine }}
+      IOS: ${{ matrix.ios }}
+      NODE_PATH: /tmp/pw/node_modules
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - uses: actions/checkout@v4
+      - name: The Playwright that belongs to these browsers
+        run: V=${{ matrix.v }}; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save "playwright@${V%-*}" 2>&1 | tail -2
+      - name: The game in it
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node tests/engines.js /tmp/pictures
+      - name: Pictures for the log
+        if: always()
+        run: cd /tmp/pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
