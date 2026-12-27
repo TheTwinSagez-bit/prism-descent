@@ -89,10 +89,11 @@ const Race = {
   // the name that goes with it: the account's own one, never a default one ("player-0a1b2c3d")
   me() { const n = Online.enabled() && Online.signedIn() ? Race.name(Online.st.name) : ''; return Online.enabled() && Online.defaultForm(n) ? '' : n; },
   // the challenge in an address (with its text), or null when there is none. A messenger may write # as %23, break a long link with
-  // spaces, line breaks or hyphens of its own, turn a hyphen into a dash or add to the link, and a link pasted twice stands twice in one address: the first one that
+  // spaces, line breaks or hyphens of its own, turn a hyphen into a dash or add to the link (every sign beyond
+  // the plain ones is left out; in the address bar it is written out, as %E2%80%93), and a link pasted twice stands twice in one address: the first one that
   // is whole counts, else the best
   find(address) {
-    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|2D|0[AD]|C2%A[0D]|E2%80%(?:8[B-D]|9[0-5])|E2%81%A0|E2%88%92|EF%BB%BF|EF%BC%8D)|[\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212\uff0d]/gi, ''); let best = null;
+    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|2D|0[AD]|[C-F][0-9A-F](?:%[89AB][0-9A-F])+)|[^\x21-\x7e]/gi, ''); let best = null;
     for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: Race.bare(m[1]) }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },

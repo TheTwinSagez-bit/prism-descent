@@ -8,12 +8,12 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Li
 
 ### Fixed: Challenge a friend
 - **The challenge of a long run arrives whole in Apple's Messages.** What makes the links there does not take a very long row of letters and digits for a part of an address, and a challenge was one row of up to 840. From a run of more than about a minute and a half the link ended in the middle: the friend got the course, but no score, no name and no ghost, and nobody was told. A link has hyphens now, which mean nothing. One that arrives cut like that says so and asks for it to be sent again; those of 2.5.0 that arrive whole open as before.
-- **In a race your own sphere keeps its colours.** Wherever the friend's ghost rolled on the same line, as it does in the first seconds of most races, it was drawn over the sphere you steer, which took on its colour in 41 of the 50 themes. The ghost now passes behind it, and its name no longer stands on your sphere while it is right behind you. (The sphere's rim is drawn after its glow, in every run: it is a little purer in colour than it was.)
+- **In a race your own sphere keeps its colours.** Wherever the friend's ghost rolled on the same line, as it does in the first seconds of most races, it was drawn over the sphere you steer, which took on its colour in 41 of the 50 themes. The ghost now passes behind it, and its name no longer stands on your sphere while it is right behind you.
 - **The ring around a ghost is whole,** also that of your own best: its lower part was cut off by the track.
 - **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.
 - **Challenge back** says your name only while you are signed in. It also did after signing out, after deleting the account, and when somebody else had signed in since the race.
 - **A challenge from a newer version of the game** gets that version by itself, once it is there; it took a tap on "Update".
-- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one.
+- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one. And on a computer there is time to read what is said about it.
 - Where a browser takes the phone's share sheet for open that is long gone, Challenge a friend and Share results did nothing any more. Now the link is copied, and the picture is shown.
 - A challenge that is a week old is deleted from the device, not only from the menu.
 
