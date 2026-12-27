@@ -14,7 +14,7 @@ A small app that shows the game's own page (https://thetwinsagez-bit.github.io/p
 
 - **Start:** it opens the live page. Without a connection the page's service worker answers, as in a browser; at a very first start without a connection the copy inside the app does (`assets/index.html`, the page as it was when the app was made).
 - **The whole screen,** also around the camera's cutout; the page ends above the keyboard.
-- **Back** goes one step back in the game (`Main.goBack`) and leaves the app from the main menu. During a run the edges of the screen belong to the finger that steers.
+- **Back** goes one step back in the game (`Main.goBack`) and leaves the app from the main menu. From Android 11 on one swipe is enough in the menus, although the phone's bars are hidden (`whole()`); bars that a swipe brings go by themselves, and the page does not move for them. During a run the edges of the screen belong to the finger that steers.
 - **Share, pictures, files:** the phone's own sheet, the photos, the Downloads folder. No permission is needed for any of them.
 - **The save** is kept twice: in the page's storage, which a web view writes some seconds late, and at once in a file of the app. That file (`files/kept/`) is all of the app that is in the player's own Android backup.
 - **Links:** a link to another page opens in the browser. `prismdescent://bring?d=…` brings the progress made in the browser; the page asks before it replaces anything.

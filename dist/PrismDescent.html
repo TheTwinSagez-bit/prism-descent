@@ -9487,7 +9487,7 @@ SCREENS.android = (o = {}) => {
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn of the file: it does so with every app that does not come from the Play Store. Choose ', say('Download anyway'), ' or ', say('OK'), '.'),
-      step('Open', 'Tap ', say('Open'), ' in the message when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
+      step('Open', 'Tap ', say('Open'), ' in the message when the file is there. If a list of downloads appears, tap ', el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), ' in it. Later you find that list in the browser’s menu (⋮) under ', say('Downloads'), '.'),
       step('Allow', 'Android asks whether your browser may install apps. Choose ', say('Only this time'), '. An older Android offers ', say('Settings'), ' instead: switch on ', say('Allow from this source'), ' there, and go back.'),
       step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '. If it offers to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));

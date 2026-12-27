@@ -3,7 +3,7 @@
 // ONLY=<regex> runs a part of the checks (the first one always runs).
 'use strict';
 const fs = require('fs'), path = require('path'), http = require('http');
-const { APP, adb, sh, quiet, sleep, until, Page, choose, tap, swipe, key, nodes, texts, find, press, front, api, shot, check, first, done } = require('./device');
+const { APP, adb, sh, quiet, sleep, until, Page, choose, home, tap, swipe, key, nodes, texts, find, press, front, api, shot, check, first, done } = require('./device');
 const APK = process.argv[2] || 'app/PrismDescent.apk', ROOT = path.join(__dirname, '..', '..'), SITE = 'http://127.0.0.1:8080/prism-descent/';
 const TYPE = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', apk: 'application/vnd.android.package-archive' };
 const asked = []; let answer = true;
@@ -56,8 +56,16 @@ first(async () => { if (!page) return; if (page.gone || !front().startsWith(APP)
     const out = []; await page.ev(() => { UI.show('settings', { tab: 'data' }); }); await sleep(400); await page.ev(() => { UI.confirm('Sure?', 'Yes'); }); await sleep(300); key('KEYCODE_BACK'); await sleep(500); let s = await page.ev(() => [UI.current, !!UI.modal]); if (s.join() !== 'settings,false') out.push('the question stays, or the screen went: ' + s);
     key('KEYCODE_BACK'); await sleep(500); s = await page.ev(() => UI.current); if (s !== 'menu') out.push('Back from Settings ends at ' + s); key('KEYCODE_BACK'); await sleep(1800); if (front().startsWith(APP)) out.push('Back on the menu stays in the app'); start(); await sleep(1200); s = await page.ev(() => [window.__same, UI.current, document.visibilityState]); if (s.join() !== '1,menu,visible') out.push('it did not come back as it was: ' + s); return out;
   });
-  await check('the gesture from the edge goes back in the menus', async () => {
-    if (v < 29) return true; const out = [], H = await page.ev(() => innerHeight * devicePixelRatio); await page.ev(() => { UI.show('credits'); }); await sleep(700); let i = 0; for (; i < 7 && (await page.ev(() => UI.current)) === 'credits'; i++) { swipe(2, Math.round(H * 0.5), 620, Math.round(H * 0.5), [180, 180, 260, 120][i % 4]); await page.until(() => UI.current !== 'credits', 1500); } const s = await page.ev(() => UI.current); console.log(`     swipes: ${i}`); if (s !== 'menu') out.push('still ' + s); return out; // (the first one shows the phone's bars, the next one goes back)
+  // (each swipe on its own, seconds apart: where the first one only shows the phone's bars, none of them would go back)
+  const bars = () => { const m = [...quiet(() => sh('dumpsys window')).matchAll(/type=(?:ITYPE_)?(status|navigation)_?bars?\b[^\n]*?visible=(true|false)/gi)].slice(0, 2); return m.map((x) => `${x[1].toLowerCase()} ${x[2]}`).join(', '); };
+  await check('one swipe from the edge goes back in the menus, and the phone\'s bars are away again soon after', async () => {
+    const out = [], H = Math.round((await page.ev(() => innerHeight * devicePixelRatio)) / 2), was = await page.ev(() => [innerWidth, innerHeight].join()); let i = 0, went = false;
+    for (; i < 3 && !went; i++) { await page.ev(() => { UI.show('credits'); }); await sleep(i ? 5000 : 3200); swipe(2, H, 620, H, [180, 120, 260][i]); went = await page.until(() => UI.current !== 'credits', 2500); if (went) shot('back-by-a-swipe'); }
+    const s = await page.ev(() => UI.current); if (s !== 'menu') out.push('still ' + s); await sleep(2500); const b = bars(), now = await page.ev(() => [innerWidth, innerHeight].join()); console.log(`     swipes: ${i} · 2.5 s later: ${b || 'nothing said about the bars'}`); shot('back-by-a-swipe-after'); if (/true/.test(b)) out.push('the bars stay: ' + b); if (now !== was) out.push(`the page is ${now}, it was ${was}`); return out;
+  });
+  await check('a swipe from the top brings the phone\'s bars; they go by themselves, and nothing on the page moves', async () => {
+    const out = [], at = () => page.ev(() => [innerWidth, innerHeight, ...['.panel', '#nav-play'].map((q) => Math.round(document.querySelector('#menu ' + q)?.getBoundingClientRect().top ?? document.querySelector(q).getBoundingClientRect().top))].join()), was = await at();
+    swipe(540, 1, 540, 240, 260); await sleep(900); const seen = bars(), now = await at(); shot('bars'); if (now !== was) out.push(`the page moved: ${was} became ${now}`); quiet(() => sh('cmd statusbar collapse')); await sleep(6000); const b = bars(); shot('bars-gone'); console.log(`     ${seen || '?'}, then ${b || '?'}`); if (/true/.test(b)) out.push('the bars stay: ' + b); if ((await at()) !== was) out.push('the page is not as it was: ' + (await at())); return out;
   });
   await check('the keyboard leaves the field in view', async () => {
     const out = [], h = await page.ev(() => innerHeight); await page.ev(() => { UI.show('settings', { tab: 'data' }); }); await sleep(500); await page.tap('#ui textarea'); const up = await until(() => /mInputShown=true/.test(sh('dumpsys input_method')), 8000); if (!up) return 'no keyboard came up'; await page.until((h) => innerHeight < h - 80 || visualViewport.height < h - 80, 15000, h); await sleep(1200); shot('keyboard'); // (a slow machine draws it seconds after it was asked for)
@@ -109,12 +117,20 @@ first(async () => { if (!page) return; if (page.gone || !front().startsWith(APP)
     const b = sh('bmgr backupnow ' + APP); console.log('     ' + b.trim().split('\n').slice(-3).join(' · ')); adb('uninstall', APP); adb('install', APK); await sleep(1500); const token = (/^\s*([0-9a-f]+) :/m.exec(sh('bmgr list sets')) || [])[1]; console.log('     ' + quiet(() => sh(`bmgr restore ${token || 1} ${APP}`)).trim().split('\n').slice(-3).join(' · ')); start(); await menu(); const s = await page.ev(() => [Save.data.wallet.shards, Save.data.progress.xp]); if (was) quiet(() => sh('bmgr transport ' + was)); return say(s.join() === '8080,9000', 'on the other phone: ' + s);
   });
   await check('two apps side by side: the page keeps clear of the bars that stay in view', async () => {
-    if (v < 32) return true; const out = [], shell = 'dumpsys activity service SystemUIService WMShell ', id = (/Task\{\S+ #(\d+)[^}\n]*prismdescent/.exec(sh('dumpsys activity activities')) || [])[1], full = await page.ev(() => innerHeight);
-    for (const c of [`splitscreen moveToSideStage ${id} 1`, `splitscreen moveToStage ${id} 1`]) { quiet(() => sh(shell + c)); if (await page.until((h) => innerHeight < h * 0.8, 5000, full)) break; } await sleep(1500);
-    const h = await page.ev(() => innerHeight); shot('two-apps'); if (!(h < full * 0.8)) { console.log(`     not tried (task ${id}): ` + quiet(() => sh(shell + 'help')).split('\n').filter((l) => /split|stage/i.test(l)).join(' / ').slice(0, 500)); return true; }
+    if (v < 32) return true; const out = [], full = await page.ev(() => innerHeight), half = (ms) => page.until((h) => innerHeight < h * 0.8, ms, full), room = (n) => (n.box[2] - n.box[0]) * (n.box[3] - n.box[1]);
+    // a player's way: another app, ours, the list of the apps used last, the icon above ours, "Split screen", and the other app
+    quiet(() => sh('am start -W -a android.settings.SETTINGS')); await sleep(1500); start(); await menu(); await sleep(800); key('KEYCODE_APP_SWITCH'); await sleep(2500); shot('apps-used-last');
+    const icon = await until(() => nodes().filter((n) => /Prism Descent/.test(n.text + ' ' + n.desc) && n.pkg !== APP).sort((a, b) => room(a) - room(b))[0], 8000); if (icon) { tap(...icon.mid); await sleep(1500); } const item = await find(/^Split screen$/i, 5000);
+    if (item) { tap(...item.mid); await sleep(2500); shot('split-asks'); const other = nodes().filter((n) => /Settings/.test(n.text + ' ' + n.desc)).sort((a, b) => room(b) - room(a))[0]; if (other) tap(...other.mid); await sleep(2500); }
+    let ok = await half(6000); const how = ok ? 'by the list of apps' : 'by command'; if (!ok) console.log('     the list of apps: ' + texts().slice(0, 14).join(' | ').slice(0, 400));
+    if (!ok) { // (Android 12L and 13 take one app alone into half a screen; the later ones want two)
+      await home(2); if (!front().startsWith(APP)) start(); await menu(); const shell = 'dumpsys activity service SystemUIService WMShell ', id = (/Task\{\S+ #(\d+)[^}\n]*prismdescent/.exec(sh('dumpsys activity activities')) || [])[1];
+      for (const c of [`splitscreen moveToSideStage ${id} 1`, `splitscreen moveToStage ${id} 1`]) { quiet(() => sh(shell + c)); if ((ok = await half(5000))) break; }
+    }
+    await sleep(1500); shot('two-apps'); if (!ok) { console.log('     not tried: ' + quiet(() => sh('dumpsys activity activities')).split('\n').filter((l) => /resizeMode|supportsSplit|supportsMultiWindow/i.test(l)).map((l) => l.trim()).join(' / ').slice(0, 300)); start(); await menu(); return true; }
     const w = nodes().filter((n) => /WebView$/.test(n.cls)).map((n) => n.box)[0], bars = [...sh('dumpsys window').matchAll(/type=(statusBars|navigationBars)[^\n]*? frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\][^\n]*?visible=true/g)].map((m) => [m[1], ...m.slice(2, 6).map(Number)]);
-    console.log('     ' + JSON.stringify({ page: w, bars: [...new Map(bars.map((b) => [b[0], b])).values()] })); for (const b of bars) if (w && w[3] > b[2] + 1 && w[1] < b[4] - 1) out.push(`the page (${w}) is under ${b}`);
-    key('KEYCODE_HOME'); await sleep(1000); stop(); start(); await menu(); return [...new Set(out)];
+    console.log('     ' + how + ' ' + JSON.stringify({ page: w, bars: [...new Map(bars.map((b) => [b[0], b])).values()] })); for (const b of bars) if (w && w[3] > b[2] + 1 && w[1] < b[4] - 1) out.push(`the page (${w}) is under ${b}`);
+    await run(); await sleep(1500); shot('two-apps-run'); if ((await page.ev(() => Main.state)) !== 'playing') out.push('no run beside another app'); key('KEYCODE_HOME'); await sleep(1000); stop(); start(); await menu(); return [...new Set(out)];
   });
   await check('no crash and no page error in all of this', () => { const l = quiet(() => sh('logcat -d -b crash')); return [say(!l.includes(APP), l.slice(0, 900)), say(!page.errors.length, page.errors.join('; ').slice(0, 400))]; });
   console.log(quiet(() => sh('logcat -d -s PrismDescent:*')).split('\n').slice(-25).join('\n')); server.close(); done();

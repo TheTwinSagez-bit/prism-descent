@@ -84,7 +84,8 @@ public final class MainActivity extends Activity {
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
-  private boolean playing, untold, taken;
+  private boolean playing, untold, taken, swiped; // (swiped: Back is a gesture on this phone, not a button)
+  private long backAt = -9999;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
   private byte[] toKeep;
@@ -109,12 +110,15 @@ public final class MainActivity extends Activity {
     open(take(getIntent()));
   }
 
-  /** The whole screen. A swipe from its edge shows the system's bars for a moment. */
+  /**
+   * The whole screen. In the menus the back gesture works at once though the system's bars are hidden (from Android 11 on), and bars that a
+   * swipe has brought go by themselves, see room(). During a run, and while a thumb may still be steering after it, a swipe shows them only.
+   */
   @SuppressWarnings("deprecation")
   private void whole() {
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
-      c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+      c.setSystemBarsBehavior(playing ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
       c.hide(WindowInsets.Type.systemBars());
     } else {
       getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -122,6 +126,8 @@ public final class MainActivity extends Activity {
     }
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  private final Runnable calm = this::whole;
+  private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
   private static boolean untold() {
     try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
@@ -136,7 +142,8 @@ public final class MainActivity extends Activity {
     Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
     if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
     if (Build.VERSION.SDK_INT >= 30) {
-      keys = in.getInsets(WindowInsets.Type.ime()).bottom;
+      keys = in.getInsets(WindowInsets.Type.ime()).bottom; swiped = in.getInsets(WindowInsets.Type.systemGestures()).left > 0;
+      if (!part && in.isVisible(WindowInsets.Type.statusBars())) calm(SystemClock.uptimeMillis() - backAt < 1000 ? 300 : 3500);
       if (part) { Insets b = in.getInsets(WindowInsets.Type.systemBars()); r.set(Math.max(r.left, b.left), Math.max(r.top, b.top), Math.max(r.right, b.right), Math.max(r.bottom, b.bottom)); }
     } else {
       // (how high the bar with Back and Home is, only the window itself still says. As high as that it is this bar, which is hidden)
@@ -144,10 +151,10 @@ public final class MainActivity extends Activity {
       if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
     }
     root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
+    // (what the page keeps clear of here already, the web view is not told a second time; nor of bars that are over it for a moment only)
+    if (Build.VERSION.SDK_INT >= 30) return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.systemBars(), Insets.NONE).build();
     if (keys == 0 && !part) return in;
-    // (what the page keeps clear of here already, the web view is not told a second time)
-    if (Build.VERSION.SDK_INT < 30) return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
-    return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(part ? WindowInsets.Type.systemBars() : WindowInsets.Type.navigationBars(), Insets.NONE).build();
+    return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
   }
 
   // ---------- the page ----------
@@ -270,6 +277,7 @@ public final class MainActivity extends Activity {
   /** The page goes back to where the player came from; at its menu the app steps aside and stays as it is. */
   private void back() {
     if (playing && taken) { taken = false; return; }
+    if (swiped) { calm(300); backAt = SystemClock.uptimeMillis(); } // (the gesture has brought the system's bars, too)
     if (web == null || !there) { moveTaskToBack(true); return; }
     final boolean[] told = { false };
     web.evaluateJavascript("(function(){try{return !!(window.PrismBack&&window.PrismBack())}catch(e){return false}})()", (v) -> { if (told[0]) return; told[0] = true; if (!"true".equals(v)) moveTaskToBack(true); });
@@ -338,7 +346,7 @@ public final class MainActivity extends Activity {
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
     /** The game runs. */
-    @JavascriptInterface public void ready() { ui.post(() -> { if (web != null) arrived(); }); }
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; edges(); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {
@@ -372,7 +380,7 @@ public final class MainActivity extends Activity {
     }
 
     /** A run is going on: the edges of the screen are for steering, not for going back. */
-    @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); }); }
+    @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); calm(on ? 0 : 2500); }); }
 
     /** The screen stays on though nobody touches it (a replay). */
     @JavascriptInterface public void awake(boolean on) { ui.post(() -> root.setKeepScreenOn(on)); }
