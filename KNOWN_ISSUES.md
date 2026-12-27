@@ -30,7 +30,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - Two accounts on one device: a crashed run that waits in a tab the browser has put to sleep is sent by another open tab after two minutes, for the player who was signed in at the crash. If somebody else then signs in and ends that run in the first tab, it is sent for them as well (2.1.10; seen only in random tests, 2 of 1,213 sessions with changing accounts).
 - A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
 - At 150 % text on small phones held upright (up to 375×667) the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible). Held sideways every button is on the first screen (2.1.7), except with an ad button on windows under about 270 px high: there Restart ends up to 35 px below it (2.1.6: up to 204 px).
-- At 150 % text the account box of the online version leaves Play under the lower edge of the first screen on a 320×568 phone (top at 522 px signed in, 607 px as a guest) and half under it on 844×390 as a guest. The menu scrolls. (Also in 2.1.7.)
+- At 115 % text in a window 320 px wide and under 475 px high (the browser of a 4-inch phone held upright), up to a third of Play is below the first screen. The menu scrolls. At every other size and text size that was measured Play is whole on it (2.4.0; up to 2.3.1 it was under the edge at 150 % text on 320×568 and half under it on 844×390).
 - Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s (one at a time since 2.3.1).
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
@@ -42,15 +42,17 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 
 ## The Android app (2.4.0, by design)
 - It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
+- **The emulators draw without a graphics card, and there the app's window can stand still for two to seven seconds** when it is left, or when its page has just been loaded again. It waits for Android's own drawing then: 42 of 44 traces of such moments say so, and none has code of the app in it. In 79 rounds that ended the page's process and left the app right after it (Android 12, 13 and 14), Android closed the app three times for that; it opened again with its menu. How long a phone needs was not measured.
 - **Installing it takes several questions,** and Play Protect calls it blocked at first: the app is not from the Play Store, and Google has not seen the developer. That stays so until the owner registers with Google, and from 2027 the way gets longer for apps of developers who are not registered (android/README.md). The page names every button, and offers the browser's own "Add to Home screen" as the way without a file.
 - The app and the browser on the same phone have separate storages. The progress is sent over once, by hand; it does not stay in step. With an account the verified runs and ranks are the same in both.
+- A trackpad on an Android tablet does not count as a mouse where the browser passes it on as a finger (Android 13 and older, or browsers older than Chrome 135; read in Chromium's source, not tried): the tablet is played as with fingers, without the names of the keys. The keys themselves work.
 - Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
 - On Android 10 and 11 Back takes two swipes in the menus, the first one shows the phone's bars: the system does not know the way that newer ones offer.
 - With the web view that Android 11 came with (83), buttons and links in a row stand close together. An update of Android System WebView in the Play Store repairs that.
 - Two apps side by side were seen on Android 13, 16 and 17; in the emulators of the others the tests did not get there.
 - Links to the game open in the browser, from Android 12 on also with the app installed, unless the player chooses otherwise in the phone's settings of the app.
 - An e-mail sign-in link cannot sign the app in (it opens in the browser). A username and a password do.
-- The copy of the page inside the app is as old as the app. It is used only where the site does not answer and nothing is kept for offline play yet: at a very first start without a connection, for example.
+- The copy of the page inside the app is as old as the app. It is used only where the site does not answer, or not within 20 seconds, and nothing is kept for offline play yet: at a very first start without a connection, for example.
 - `PrismApp` can be seen from every frame of the page, so the app shows no ads and no frame of another site, also when an ad provider is connected some day.
 
 ## P0

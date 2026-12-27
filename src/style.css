@@ -431,11 +431,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }
 @media (max-height: 460px) { .modes-grid { align-items: start; } } /* (held sideways each card was as high as the highest of its row, and Play out of view, up to 2.3.0) */
 
-/* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
-@media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
-#app.fingers .nav .key, #app.fingers .nav .btn.play .key, #app.fingers .kbd-only { display: none !important; } /* (as UI.touchOnly() sees it) */
-/* also phones that report hover: a coarse pointer and no fine pointer at all, as UI.touchOnly() (pass BR4) */
-@media (pointer: coarse) and (not (any-pointer: fine)) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
+/* touch-only devices (UI.touchOnly() says which): keyboard shortcut labels and keyboard-only help are hidden */
+#app.fingers .nav .key, #app.fingers .nav .btn.play .key, #app.fingers .kbd-only { display: none !important; }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
   .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
@@ -695,6 +692,6 @@ ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display
 ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
 ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 499px) { .large-text ol.steps > li { padding-left: 14px; } .large-text ol.steps > li > b { display: flex; align-items: center; min-height: calc(28px * var(--fs)); padding-left: calc(28px * var(--fs) + 12px); } } /* (the text below the number, not in a narrow column beside it) */
-ol.steps ~ ul { padding-left: 1.3em; }
+ol.steps ~ ul { padding-left: 1.3em; } ol.steps .file { display: inline-block; max-width: 100%; }
 a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: none; }
 @media (max-width: 560px) { .app-get .btn { flex: 1 0 100%; } }

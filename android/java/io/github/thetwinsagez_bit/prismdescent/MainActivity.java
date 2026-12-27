@@ -84,6 +84,7 @@ public final class MainActivity extends Activity {
   private WebView web;
   private View cover; // what the player sees until the game is there
   private int loads; // how often a page has been asked for
+  private String asked = LIVE; // the last one
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
@@ -206,7 +207,7 @@ public final class MainActivity extends Activity {
   }
 
   private void load(String url) {
-    there = false; loads++;
+    there = false; loads++; asked = url;
     web.loadUrl(url);
     ui.removeCallbacks(slow);
     ui.postDelayed(slow, PATIENCE);
@@ -225,16 +226,18 @@ public final class MainActivity extends Activity {
     w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
     ui.postDelayed(off, 2000);
   }
-  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
+  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; loads++; cover.setVisibility(View.VISIBLE);
+    there = false; final int n = ++loads; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
-    ui.post(() -> { if (web != null) load(site); });
+    // (a link keeps the course it names, but the copy knows no other page. And a page that arrives after all in this very moment stays)
+    final String url = asked.startsWith(site + "race/") ? site : asked;
+    ui.post(() -> { if (web != null && n == loads && !there) load(url); });
   }
   /** The page as it was when the app was built, once: the next time the site is asked again. */
   private WebResourceResponse copy() {
@@ -265,9 +268,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
-    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) fall(e.getErrorCode() + " " + e.getDescription()); }
-    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) fall("status " + r.getStatusCode()); }
-    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) fall("certificate " + e.getPrimaryError()); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError()); }
+    /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
+    private void failed(String why) { if (!fell) fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
@@ -367,8 +372,8 @@ public final class MainActivity extends Activity {
 
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
-    /** The game runs. */
-    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; edges(); if (web != null) arrived(); }); }
+    /** The game runs. (A page that was loaded anew knows nothing of the run or the replay before it: the edges, the bars and the screen are as in the menus again) */
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; calm(0); edges(); root.setKeepScreenOn(false); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {

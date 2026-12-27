@@ -45,7 +45,7 @@ class Page {
   until(f, ms, ...args) { return until(() => this.ev(f, ...args), ms); }
   close() { try { this.w.close(); } catch (e) { /* gone */ } }
   // where an element is on the screen, in the screen's own pixels (the app's page fills the screen)
-  at(sel) { return this.ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), k = devicePixelRatio; return [Math.round((b.left + b.width / 2) * k), Math.round((b.top + b.height / 2) * k)]; }, sel); }
+  at(sel) { return this.ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center' }); /* (at the edge of the screen the phone's own bar can still be in the way) */ const b = e.getBoundingClientRect(), k = devicePixelRatio; return [Math.round((b.left + b.width / 2) * k), Math.round((b.top + b.height / 2) * k)]; }, sel); }
   async tap(sel) { const p = await this.at(sel); if (!p) throw new Error('nothing to tap: ' + sel); await sleep(150); tap(...(await this.at(sel))); await sleep(500); }
 }
 Page.errors = []; // (of every page in a run of the tests, not of the last one only)
@@ -101,6 +101,11 @@ function bright() {
   const f = path.join(os.tmpdir(), 'bright.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
   return Math.round(+execFileSync('convert', [f, '-alpha', 'off', '-colorspace', 'Gray', '-format', '%[fx:maxima*100]', 'info:'], { encoding: 'utf8' }));
 }
+// how much of the screen has this colour, in percent
+function share(rgb) {
+  const f = path.join(os.tmpdir(), 'share.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return +execFileSync('convert', [f, '-alpha', 'off', '-fuzz', '6%', '-fill', '#ff00ff', '-opaque', `rgb(${rgb.join()})`, '-fuzz', '0', '-fill', 'black', '+opaque', '#ff00ff', '-channel', 'R', '-separate', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
+}
 // over everything lies the question of the system what to do with another app that did not answer on this slow machine ("Pixel Launcher isn't responding"): closed, and said so. (Ours is not asked about, but ended)
 const over = () => {
   const m = /mCurrentFocus=Window\{[^}\n]*Application Not Responding: ([\w.:]+)/.exec(quiet(() => sh('dumpsys window'))); if (!m || m[1].startsWith(APP)) return false;
@@ -132,4 +137,4 @@ async function check(name, fn) {
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, inView, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, share, inView, stuck, check, first, done };

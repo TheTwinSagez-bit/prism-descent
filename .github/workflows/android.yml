@@ -29,6 +29,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" | tail -1
+      # (the window itself, without Android: every way a start can go)
+      - run: node tests/android/window.js
       - name: Build, and sign with a key made for this run
         run: |
           node tools/android.js build out/unsigned.apk
@@ -59,6 +61,7 @@ jobs:
           path: out
       - run: node tools/android.js same app/PrismDescent.apk out/test.apk
       # by Android's own tool, too: signed by the owner, and not changed since
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" | tail -1
       - run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --print-certs app/PrismDescent.apk | tee out/signed.txt
           grep -q "$(grep -o '[0-9a-f]\{64\}' android/README.md | head -1)" out/signed.txt

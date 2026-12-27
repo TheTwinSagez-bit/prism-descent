@@ -16,7 +16,7 @@ const path = require('path');
       res.setHeader('Content-Type', 'text/html'); return res.end(`<title>${shell}</title>`);
     }
     if (url.searchParams.has('seed')) return; // stalled connection
-    if (url.searchParams.has('course')) { res.writeHead(+url.searchParams.get('course') || 503); return res.end(); }
+    if (url.searchParams.has('course')) { const n = +url.searchParams.get('course') || 503; res.writeHead(n, { 'Content-Type': 'text/html' }); return res.end(`<title>The host says ${n}</title>`); }
     if (url.pathname === '/play/sw.js') {
       res.setHeader('Content-Type', 'application/javascript');
       return res.end(fs.readFileSync(path.join(__dirname, '../sw.js')));
@@ -49,6 +49,9 @@ const path = require('path');
     // a page that is not to be kept is not kept: the copy inside the Android app, which can be older than the one that is here (2.4.0)
     shell = 'Old copy'; plain = 'no-store'; { const r = await page.goto(base, { timeout: 10000 }); assert(r.fromServiceWorker()); assert.equal(await page.title(), 'Old copy'); } await page.waitForTimeout(300);
     shell = 'Game shell'; plain = ''; await open('?course=503');
+    // where no copy is kept (the browser has thrown it away) an error shows what the host has to say, and the next good page is kept again (2.4.0)
+    await page.evaluate(async () => { for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) await c.delete(r); } });
+    { const r = await page.goto(base + '?course=404', { timeout: 10000 }); assert.deepEqual([r.status(), r.fromServiceWorker(), await page.title()], [404, true, 'The host says 404']); } await page.goto(base); await page.waitForTimeout(300);
     await page.context().setOffline(true);
     await open('?seed=offline');
     assert.equal(await page.evaluate(() => fetch('./missing.png').then(() => true, () => false)), false);
@@ -71,7 +74,7 @@ const path = require('path');
     });
     assert.deepEqual(stored, ['<title>New shell</title>', '<title>New shell</title>']);
     await other.context().setOffline(true); await other.goto(kept); assert.equal(await other.title(), 'New shell');
-    console.log('Slow host, 403 to 503, a page not to be kept, offline links, missing assets, cache keys and a new release\'s first copy passed');
+    console.log('Slow host, 403 to 503 with and without a kept copy, a page not to be kept, offline links, missing assets, cache keys and a new release\'s first copy passed');
   } finally {
     if (browser) await browser.close();
     server.closeAllConnections();
