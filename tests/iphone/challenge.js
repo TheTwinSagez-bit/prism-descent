@@ -75,7 +75,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   await forget(); await step('the message as it stands in the conversation, and its card', async () => { await sleep(12000); await H.tree(MESSAGES, ' after sending'); return pic('sent'); });
   // (the simulator's Messages sends the words of such a message, and the card stays away. A link by itself is sent as a card)
   let card = await see(MESSAGES, 'Race my ghost', { by: 'has', wait: 4 }); if (how === 'by Copy and Paste' && !card.found && !LIVE) await step('the link by itself, pasted and sent', async () => {
-    sh('xcrun', ['simctl', 'pbcopy', dev.udid], { input: link }); await sleep(1500); await tap(MESSAGES, 'messageBodyField', { by: 'id' }); await sleep(1000); if (!await paste()) return { bad: 'no Paste' }; await sleep(6000); await pic('link-alone'); const r = await field(MESSAGES), v = String(r.value);
+    sh('xcrun', ['simctl', 'pbcopy', dev.udid], 60000, link); await sleep(1500); await tap(MESSAGES, 'messageBodyField', { by: 'id' }); await sleep(1000); if (!await paste()) return { bad: 'no Paste' }; await sleep(6000); await pic('link-alone'); const r = await field(MESSAGES), v = String(r.value);
     await tap(MESSAGES, 'sendButton', { by: 'id' }); await sleep(12000); await pic('link-sent'); await H.tree(MESSAGES, ' after sending the link alone'); card = await see(MESSAGES, 'Race my ghost', { by: 'has', wait: 6 }); return `in the field: ${/\ufffc/.test(v) ? 'a card' : v === link ? 'the whole link as text' : JSON.stringify(v.slice(0, 200))}; in the conversation: ${card.found ? 'the card “' + card.label + '”' : 'no card'}`; });
 
   // ---- the friend
