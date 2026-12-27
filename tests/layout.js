@@ -142,7 +142,7 @@ function audit(o) {
     while (w.nextNode()) { m = /[^·]*(ahead of|behind|Level with) ghost/.exec(w.currentNode.textContent); if (m) { tn = w.currentNode; break; } }
     if (!m) continue; const rg = document.createRange(); rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length);
     const clip = tn.parentNode === e ? e : tn.parentNode; // the box whose ellipsis could cut it
-    const cut = clip.scrollWidth > clip.clientWidth + 0.5 ? 14 : 0; // an ellipsis takes the end of the box
+    const cut = getComputedStyle(clip).textOverflow === 'ellipsis' && clip.scrollWidth > clip.clientWidth + 0.5 ? 14 : 0; // an ellipsis takes the end of the box (only where the style has one: Firefox rounds the width of the words up)
     const lim = Math.min(e.getBoundingClientRect().right, clip.getBoundingClientRect().right - cut);
     if (rg.getBoundingClientRect().right > lim + 0.5) probs.push('ghost gap cut short: ' + JSON.stringify(e.textContent));
   }
