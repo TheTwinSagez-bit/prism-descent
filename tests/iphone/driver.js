@@ -11,10 +11,10 @@ const sh = (c, a, ms = 120000) => execFileSync(c, a, { encoding: 'utf8', maxBuff
 
 // what runs in the page before the game's own scripts
 const AGENT = `(() => {
-  const pid = PID, ask = window.fetch.bind(window), nap = (ms) => new Promise((f) => setTimeout(f, ms)), wait = window.setTimeout.bind(window), AF = Object.getPrototypeOf(async function () {}).constructor;
+  const pid = PID, load = LOAD, ask = window.fetch.bind(window), nap = (ms) => new Promise((f) => setTimeout(f, ms)), wait = window.setTimeout.bind(window), AF = Object.getPrototypeOf(async function () {}).constructor;
   window.__errs = []; addEventListener('error', (e) => { if (e.message) __errs.push(e.message + ' @' + e.lineno); }); addEventListener('unhandledrejection', (e) => __errs.push('promise: ' + ((e.reason && e.reason.message) || e.reason)));
   let seq = 0; (async () => { for (;;) {
-    let r = null; try { r = await (await ask('/cmd/' + pid + '?after=' + seq, { cache: 'no-store' })).json(); } catch (e) { await new Promise((f) => wait(f, 300)); continue; }
+    let r = null; try { const a = await ask('/cmd/' + pid + '?after=' + seq + '&load=' + load, { cache: 'no-store' }); if (a.status === 410) return; r = await a.json(); } catch (e) { await new Promise((f) => wait(f, 300)); continue; }
     if (!r || !r.id) continue; seq = r.id; let out;
     try { const v = await new AF(r.body)(); out = { v: v === undefined ? null : v }; } catch (e) { out = { e: String(e) + ' ' + String((e && e.stack) || '').slice(0, 300) }; } // (Safari's stack does not name the error)
     let text; try { text = JSON.stringify(out); } catch (e) { text = JSON.stringify({ e: 'the answer cannot be sent: ' + e }); }
@@ -34,17 +34,18 @@ async function start() {
       return r.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${w}x${h}</title><meta name="viewport" content="width=${wide || Math.max(390, w)}"><style>html, body { margin: 0; background: #333; -webkit-text-size-adjust: 100%; } iframe { border: 0; display: block; width: ${w}px; height: ${h}px; }</style></head><body><iframe allow="fullscreen; autoplay; web-share; clipboard-write" src="/p/${P.id}/index.html${rest.replace(/"/g, '&quot;')}"></iframe></body></html>`);
     }
     if (m[1] === 'p') {
-      const f = m[3] || 'index.html'; hits.push(f);
-      if (f === 'index.html') { P.loads++; P.seen = Date.now(); r.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
+      const f = m[3] === 'race/' ? 'race/index.html' : m[3] || 'index.html'; hits.push(f);
+      if (f === 'index.html') { P.loads++; P.seen = Date.now(); for (const w of [...P.waiting]) { clearTimeout(w.timer); P.waiting.delete(w); w.drop(); } r.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
         const init = P.init.map((x) => `try { ${x} } catch (e) { __errs.push('init: ' + e); }`).join('\n'), clear = P.loads === 1 && P.fresh ? 'try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}\n' : '';
-        return r.end(html(P.file).replace(/<head>/i, (h) => h + '<script>' + (AGENT.replace('PID', P.id) + '\n' + clear + init).replace(/<\/script/gi, '<\\/script') + '</script>')); }
-      const file = path.join(ROOT, f); if (!file.startsWith(ROOT) || !/^(manifest\.webmanifest|icons\/|dist\/)/.test(f) || !fs.existsSync(file)) return no(404);
+        return r.end(html(P.file).replace(/<head>/i, (h) => h + '<script>' + (AGENT.replace('PID', P.id).replace('LOAD', P.loads) + '\n' + clear + init).replace(/<\/script/gi, '<\\/script') + '</script>')); }
+      const file = path.join(ROOT, f); if (!file.startsWith(ROOT) || !/^(manifest\.webmanifest|icons\/|dist\/|race\/index\.html$)/.test(f) || !fs.existsSync(file)) return no(404);
       r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); return fs.createReadStream(file).pipe(r);
     }
     if (m[1] === 'cmd') { // answered when there is something to do, or after 20 s with nothing
+      if (+u.searchParams.get('load') < P.loads) return no(410); // (a page opened before: nothing more for it)
       const after = +u.searchParams.get('after') || 0; P.seen = Date.now();
       const give = () => { const c = P.queue.find((x) => x.id > after); if (!c) return false; r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); r.end(JSON.stringify({ id: c.id, body: c.body })); return true; };
-      if (give()) return; const w = { give }; w.timer = setTimeout(() => { P.waiting.delete(w); r.writeHead(200, { 'content-type': 'application/json' }); r.end('{}'); }, 20000); P.waiting.add(w); q.on('close', () => { clearTimeout(w.timer); P.waiting.delete(w); }); return;
+      if (give()) return; const w = { give, drop: () => no(410) }; w.timer = setTimeout(() => { P.waiting.delete(w); r.writeHead(200, { 'content-type': 'application/json' }); r.end('{}'); }, 20000); P.waiting.add(w); q.on('close', () => { clearTimeout(w.timer); P.waiting.delete(w); }); return;
     }
     let body = ''; q.on('data', (d) => { body += d; }); q.on('end', () => { no(200); const i = P.queue.findIndex((x) => x.id === +m[3]); if (i < 0) return; const [c] = P.queue.splice(i, 1); let o; try { o = JSON.parse(body); } catch (e) { o = { e: 'no answer: ' + e.message }; } if ('e' in o) c.no(new Error(o.e)); else c.yes(o.v); });
   });

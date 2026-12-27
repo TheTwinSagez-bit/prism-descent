@@ -13,6 +13,11 @@ on:
       before:
         description: 'Commit of the version to compare the size of letters with (40 digits)'
         default: '6893d06d6c35af0d6cd311e65896f19f1db8d95f'
+      mac:
+        description: 'Which of the free standard machines'
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15-intel]
+        default: macos-26-intel
 permissions:
   contents: read
 jobs:
@@ -29,7 +34,8 @@ jobs:
   safari:
     name: ${{ matrix.what }}
     needs: which
-    runs-on: macos-26-intel
+    # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
+    runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
     timeout-minutes: 50
     strategy:
       fail-fast: false
