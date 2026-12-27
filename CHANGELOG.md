@@ -4,19 +4,20 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 
 ## [2.3.1] — UNRELEASED — Every screen gone through again
 
-No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Two independent audits of 2.3.0, one of every screen and one of playing, found 44 things (no P0 or P1, three P2); two more reviewers tried to refute them and confirmed them all. What came of it is below; finding by finding it is in KNOWN_ISSUES.md.
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Two independent audits of 2.3.0, one of every screen and one of playing, found 44 things (no P0 or P1, three P2); two more reviewers tried to refute them and confirmed them all. Three others then went through the finished version: what they found is put right as well. What came of it is below; finding by finding it is in KNOWN_ISSUES.md.
 
 ### Added
 - **Share results shows the run itself:** its card has a picture of the run, a moment before its end, where a drawn track stood, and can be read in every theme.
 - **A link to the game has a preview** (a title, a line of text and a picture) in the apps that show one. Apple names 1 MB as the most a page may have for Messages, and the game is one page of 1.4 MB: on an iPhone the link may stay without a picture there (KNOWN_ISSUES.md).
-- **After a pause a phone counts 3-2-1** before the run goes on, as a start and a revive do: the pause panel hides the track there. With keys it goes on at once, as before.
+- **After a pause a phone counts 3-2-1** before the run goes on, as a start and a revive do: the pause panel hides the track there. With keys it goes on at once, as before. The number stands above the sphere and the course, which it covered.
 - On a phone the **rank of a best run** stands in the line under the score ("#2 online") as soon as the server has checked it, where that line has room. The ranking itself is further down there.
 
 ### Fixed: while playing
 - The line about the ghost said the opposite of the picture: "Ghost: 12 m behind" while it rolled 12 m in front. It is now "12 m behind ghost" and "12 m ahead of ghost".
+- **After a revive** the camera waits where it will ride: it stood closer, and a finger put on the sphere during the 3-2-1 was beside it at Go.
 - Pop-ups keep clear of the sphere and of the track right in front of it: on a phone held sideways they lay over it in 15 % of the time, now in less than 1 %. A row of shards counts up on one line ("Shard ×4 +25") where it filled four, and a line no longer breaks in two on a phone.
-- Everything that stands over the sky can be read in all 50 themes. Pop-ups, "Best …", the timer, the hint of the countdown and the 3-2-1 had the colour of the sky in some. The speed, the combo and the shard wallet have a dark ground of their own.
-- An unranked run is called that on the play screen, in the pause, on the card and in the text of Share results, with the last run and in Statistics too; only the results said it. A Time Trial gives its length.
+- Everything that stands over the sky can be read in all 50 themes. Pop-ups, "Best …", the timer, the hint of the countdown and the 3-2-1 had the colour of the sky in some. The speed, the combo, the shard wallet and the last ten seconds of a Time Trial have a dark ground of their own.
+- An unranked run is called that on the play screen (also in Daily and Weekly, and beside its best), in the pause, on the card and in the text of Share results, with the last run and in Statistics too; only the results said it. A Time Trial gives its length.
 
 ### Fixed: results
 - **Copy seed link** answers on the button itself ("Link copied"). On a phone its answer was out of view, elsewhere it pushed all buttons down a row under the finger.
@@ -28,19 +29,19 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Tw
 - **Colours of your own are not lost any more.** Changing a second theme wrote over the changes to the first one, without a word. What is not saved yet stands under Your themes (Apply, Save, Discard), and becomes a theme of its own before another one is changed.
 - **Create account** and **Save name** answer above the button. On a phone the answer came below the lower edge, and the button seemed to do nothing.
 - **Game modes** follows the Ranked / Unranked switch: the tag, the record and what does not count are those of the run that Play starts. Race, with a record, starts the kind of run the record is of.
-- **Back** of the phone or the browser leads from a screen to the main menu; it left the game. From the menu it still does.
+- **Back** of a phone or tablet leads from a screen to the main menu; it left the game. From the menu it still does.
 - A choice in Themes and Game modes leaves the list where it is, with its open sections, also after a question (Rename, Delete, Save). It went back to the top each time.
-- A finger that scrolls and begins on a slider leaves the setting as it was, and those that move with it.
+- A finger that scrolls and begins on a slider leaves the setting as it was, and those that move with it. The slider for the text size stays under the finger that pulls it.
 - **Themes** has two cards a row on a phone, and two buttons at its top lead to your own themes and to Import, which came 21 screens further down. An export of more than 50 themes can be imported whole.
 - **Statistics** and **Records** fit on a phone: their tables were cut off at the right, buttons included. There are two tiles a row in Statistics on every phone.
 - The button of the **introduction** is always in view; on a phone it was below the lower edge.
 - The **main menu on a computer** has the Daily card, the last run and the personal best in view, also in a window of 1280 × 720. Notices stand beside the cards.
 - In a small window, as when the game is part of a page on another site, the title is whole and Play is on the first screen.
-- Held sideways, a phone (from 360 px of height on) shows Play for the first modes and the first player of a board without scrolling.
-- **Customisation:** the colour square comes into view when a colour is chosen further down, another tab opens at its top, the tab that is open is the one lit, and the note on readability names what the contrast protection does not reach. The HEX and RGB fields follow the square while it is dragged. Labels stay readable with "Randomise everything", and in a theme whose colours cycle letters keep one colour for the whole turn.
+- Held sideways, a phone shows Play for the first modes (from 360 px of height on) and the first players of an online board without scrolling.
+- **Customisation:** what is pressed stays under the finger: the list moved, and the next tap met another button. **Chase view** works from the main menu too, and on a phone nothing of a paused run lies over the preview. The colour square comes into view when a colour is chosen further down, another tab opens at its top, the tab that is open is the one lit, and the note on readability names what the contrast protection does not reach. The HEX and RGB fields follow the square while it is dragged. Labels stay readable with "Randomise everything", and in a theme whose colours cycle letters keep one colour for the whole turn.
 - **Light themes:** the boxes in the panels are no longer dirty grey, and notes and errors can be read.
 - **Keyboard and gamepad:** Enter on a link or on a section that opens starts no run, choices keep the focus, and Achievements can be scrolled with a gamepad.
-- Smaller things: sections that open have their triangle on phones, Refresh on Online leaderboards answers "Updated" and asks once, an empty filter in Achievements says so, the wallet keeps clear of the menu on tablets with larger text, and a dozen texts are put right.
+- Smaller things: sections that open have their triangle on phones, Refresh on Online leaderboards answers "Updated" and asks once, Ranked and Unranked stay in place in Records, a new player name is on the board at once, hints name the keys you have set, an empty filter in Achievements says so, the wallet keeps clear of the menu on tablets with larger text, and a dozen texts are put right.
 
 ## [2.3.0] — 2026-12-25 — Watch your run again
 
