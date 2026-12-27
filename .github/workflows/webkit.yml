@@ -1,44 +1,38 @@
-# The browser and layout suites in WebKit (the engine of Safari and of every browser on an iPhone), as Playwright builds it for
-# Linux. Not Safari itself, and not a phone.
+# Test branch only: the game in older WebKits (older iPhones), from Playwright's own images
 name: WebKit
 on:
   push:
     branches: ['wip/webkit**']
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  browser:
+  old:
+    name: old (${{ matrix.v }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ matrix.v }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [heavy1, heavy2, rest1, rest2, rest3]
+        include:
+          - { v: 1.12.3-focal, npm: 1.12.3, ios: '14_4' }
+          - { v: 1.16.3-focal, npm: 1.16.3, ios: '15_0' }
+          - { v: 1.22.2-focal, npm: 1.22.2, ios: '15_4' }
+          - { v: 1.27.1-focal, npm: 1.27.1, ios: '16_0' }
+          - { v: 1.32.3-focal, npm: 1.32.3, ios: '16_4' }
+          - { v: 1.40.1-jammy, npm: 1.40.1, ios: '17_4' }
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      - name: Browser tests (WebKit, ${{ matrix.shard }})
+      - run: node --version; ls /ms-playwright; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright@${{ matrix.npm }} 2>&1 | tail -2
+      - name: The game in this WebKit
         env:
-          SHARD: ${{ matrix.shard }}
-          # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders),
-          # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and this engine
-          # says that it has no touchscreen, so it is offered no Android app; phones that tell of a mouse and laptops that are folded are
-          # emulated with Chromium's own tools
-          ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3)'
-        run: node -r ./tests/iphone/webkit.js tests/browser.js
-  layout:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      # (the page for Android phones is for Chrome; this engine says that it has no touchscreen, and the page then has a note more. It has
-      # no Fullscreen button either, which update-offer looks for. WIDE: this Linux has no typeface as phones have)
-      - run: WIDE=1 ONLY='^(?!android-|update-offer)' node -r ./tests/iphone/webkit.js tests/layout.js
+          NODE_PATH: /tmp/pw/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+          IOS: ${{ matrix.ios }}
+        run: node tests/iphone/old.js /tmp/old-pictures
+      - name: Pictures for the log
+        if: always()
+        run: cd /tmp/old-pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
