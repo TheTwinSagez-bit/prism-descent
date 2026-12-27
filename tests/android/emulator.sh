@@ -21,6 +21,12 @@ until [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '
 done
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell svc power stayon true; adb shell input keyevent 82
+# (a slow machine: the system's own apps are late at times, and the question whether to close them would lie over everything)
+adb shell settings put global hide_error_dialogs 1; adb shell settings put secure show_first_crash_dialog_dev_option 0
+# Back is a gesture from the edge, as on most phones today (before the app starts: the switch makes every window anew)
+[ "${API%%.*}" -ge 29 ] && adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
+# the first minute after a start is full of work of its own: until that has died down
+for _ in $(seq 40); do L=$(adb shell cat /proc/loadavg | cut -d. -f1); [ "${L:-9}" -lt 4 ] && break; sleep 3; done; echo "load $(adb shell cat /proc/loadavg | tr -d '\r')"
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $API, $KIND) after $(( $(date +%s) - T0 )) s; build type $(adb shell getprop ro.build.type | tr -d '\r')"
 echo "WebView: $(adb shell dumpsys webviewupdate 2>/dev/null | grep -m1 'Current WebView package' | tr -d '\r')"
 echo "Chrome: $(adb shell dumpsys package com.android.chrome 2>/dev/null | grep -m1 versionName | tr -d '\r ')"

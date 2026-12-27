@@ -54,7 +54,7 @@ a { color: var(--accent); }
 .screen.dim { background: rgba(0, 0, 0, .45); }
 @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
-.panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } @supports not (color: color-mix(in srgb, red, blue)) { .panel { background: var(--panel); border: 1px solid #88888899; } }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
 .screen.center > .wide.top { margin-top: 0; }
 .wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
@@ -87,8 +87,8 @@ p { margin: 0 0 10px; }
 @media (max-width: 360px) { .wide > .head { flex-wrap: wrap; } .wide > .head h2 { flex: 1 1 calc(140px * var(--fs)); max-width: max-content; } .wide > .head > :last-child { margin-left: auto; } }
 
 /* buttons */
-.btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; color: var(--on-btn, var(--text)); }
-.btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--b) 70%, var(--accent) 30%); }
+.btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; color: var(--on-btn, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .btn { border: 1px solid var(--accent); background: var(--b); } }
+.btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--b) 70%, var(--accent) 30%); } @supports not (color: color-mix(in srgb, red, blue)) { .btn:hover { background: var(--b); } }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--accent); color: var(--on-accent, #0b0816); border-color: transparent; }
 .btn.primary:hover { filter: brightness(1.1); }
@@ -130,7 +130,7 @@ p { margin: 0 0 10px; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
 .stat span { display: block; font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
-.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.10) */
+.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } @supports not (color: color-mix(in srgb, red, blue)) { .bar { background: #88888842; } } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.10) */
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 /* (most computer windows are lower than the 1,140 px that one column of buttons needs: personal best and links lay below the edge, up to 2.3.0) */
@@ -150,7 +150,7 @@ p { margin: 0 0 10px; }
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; position: sticky; bottom: max(16px, env(safe-area-inset-bottom)); } /* (at the lower edge of the window, not of a menu that is longer: Daily and Last run lay below it, up to 2.3.0) */
 .menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
 .menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
-.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); }
+.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .menu-cards .card h4 { color: var(--text); } }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
 /* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
@@ -167,10 +167,10 @@ p { margin: 0 0 10px; }
 .card { background: var(--tile, #0003); border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 /* the menu's cards (Daily challenge, Last run, Tip) lie directly on the scene: they keep a panel's fill, without it their
    text was about 2:1 in the first theme (2.1.10). As light as .card itself, so high contrast keeps its black */
-.card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); }
-.card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .card:where(.panel) { background: var(--panel); } }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .card.sel { box-shadow: 0 0 0 2px var(--accent); } }
 .card h3 { margin: 0; }
-.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 11%, transparent); }
+.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 11%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .tag { background: #88888838; } }
 .tag.acc { background: var(--accent); color: var(--on-accent, #0b0816); }
 
 /* tabs */
@@ -178,7 +178,7 @@ p { margin: 0 0 10px; }
 .tabs .btn { min-height: 38px; padding: 6px 14px; }
 
 /* form controls */
-.f { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
+.f { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .f { border-bottom: 1px solid #8888882e; } }
 label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
@@ -254,8 +254,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .tbtn { position: absolute; bottom: var(--tb); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; -webkit-user-select: none; user-select: none; }
 .tleft { left: var(--tl); }
 .tright { right: var(--tr); }
-.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
-.tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); }
+.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); } @supports not (color: color-mix(in srgb, red, blue)) { .tjump { border-color: var(--hud); background: #0006; } }
+.tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); } @supports not (color: color-mix(in srgb, red, blue)) { .tjump:active { background: var(--hud); } }
 .tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
 .tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
@@ -271,7 +271,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 
 /* toasts */
 #toasts { position: absolute; top: max(var(--headbot, 0px), calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)))); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
-.toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; }
+.toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; } @supports not (color: color-mix(in srgb, red, blue)) { .toast { background: var(--panel); border: 1px solid var(--accent); } }
 .toast b { display: block; }
 #toasts .toast.gone { display: none; } /* UI.toastsClear */
 @keyframes toast { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
@@ -303,7 +303,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
 /* the rank stands beside the score: after the name it dropped alone onto a second line ("· #2", 2.1.10) */
-.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv .sc { min-width: 0; padding: 0; background: none; } .my-scores .kv > .long > .sc { grid-column: 1 / -1; } /* (UI.fitLines: the score fits beside its rank; with large text a long one has the line to itself and the rank stands below. It was printed over the last digits) */ .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
+.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv .sc { min-width: 0; padding: 0; background: none; } .my-scores .kv > .long > .sc { grid-column: 1 / -1; } /* (UI.fitLines: the score fits beside its rank; with large text a long one has the line to itself and the rank stands below. It was printed over the last digits) */ .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .my-scores .kv i { color: var(--accent); } } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
 @media (max-width: 480px) { .kv { grid-template-columns: repeat(auto-fill, minmax(min(calc(76px + 34px * var(--fs)), 100%), 1fr)); } } /* (one below the other up to 375 px, up to 2.3.0) */
 .kv div { background: var(--tile, #0003); border-radius: 10px; padding: 8px 10px; }
 .kv b[data-fit="word"] { white-space: normal; line-height: 1.15; padding: .15em 0; } .kv b { display: block; font-size: calc(19px * var(--fs)); white-space: nowrap; } /* a value stays on one line with its unit, brought down to its tile by UI.fitLines */
@@ -318,11 +318,11 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .ach-rw { text-align: right; }
 /* phones: the date or progress and the XP have a line of their own under the text. Beside it they left the name 25 to 120 px (2.1.7) */
 @media (max-width: 560px) { .ach { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; } .ach-rw { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; text-align: left; } }
-.ach.got { background: color-mix(in srgb, var(--accent) 14%, var(--tile, #0003)); }
+.ach.got { background: color-mix(in srgb, var(--accent) 14%, var(--tile, #0003)); } @supports not (color: color-mix(in srgb, red, blue)) { .ach.got { background: var(--tile, #0003); } }
 .ach-ic { color: var(--accent); }
-.ach-ic.locked { color: color-mix(in srgb, var(--text) 42%, transparent); filter: grayscale(1); }
+.ach-ic.locked { color: color-mix(in srgb, var(--text) 42%, transparent); filter: grayscale(1); } @supports not (color: color-mix(in srgb, red, blue)) { .ach-ic.locked { color: var(--text); } }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { th, td { border-bottom: 1px solid #88888833; } }
 th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .scroll { overflow-x: auto; }
 
@@ -391,7 +391,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .dialog .keep { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto 14px; border-radius: 10px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; } /* (held with a finger: Save image) */
 .err { width: min(560px, 100%); }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
-kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--text) 33%, transparent); border-bottom-width: 2px; border-radius: 5px; background: var(--tile2, #0004); }
+kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--text) 33%, transparent); border-bottom-width: 2px; border-radius: 5px; background: var(--tile2, #0004); } @supports not (color: color-mix(in srgb, red, blue)) { kbd { border: 1px solid #888888a8; } }
 .theater .screen.dim { background: transparent; }
 /* theater mode: no HUD during runs, except the pause button (touch players need it) */
 .theater #hud { visibility: hidden; }
@@ -470,13 +470,13 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @container (max-width: 47em) { .rec-table .opt { display: none; } .rec-table .more { display: block; font-size: calc(12px * var(--fs)); opacity: .75; } .scroll > table.rec-table { min-width: 0; } }
 /* phones: a row is a line that wraps. Name (or place and score) with the details below, the best, the button; with large text or in the
    narrowest windows best and button stand on a second line, nothing leaves the screen (2.3.1) */
-@container (max-width: 26em) { .rec-table, .rec-table tbody { display: block; } .rec-table thead { display: none; } .rec-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+@container (max-width: 26em) { .rec-table, .rec-table tbody { display: block; } .rec-table thead { display: none; } .rec-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .rec-table tr { border-bottom: 1px solid #88888833; } }
   .rec-table td:not(.opt) { display: block; padding: 0; border: 0; } .rec-table td:first-child { flex: 0 0 calc(24px * var(--fs)); } .rec-table td:nth-child(2) { flex: 1 1 calc(112px * var(--fs)); min-width: 0; } .rec-table.modes td:first-child { flex: 1 1 calc(86px * var(--fs)); min-width: 0; } .rec-table.modes td:nth-child(2) { flex: none; } .rec-table td:last-child { flex: none; margin-left: auto; } }
 /* the online board on a phone: the score stays in view (pass BX b-2): long names are cut, distance and time hidden */
 .online-board .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media (max-width: 560px) { .online-board .opt { display: none; } .online-board .bname { max-width: 12ch; } } /* wider views show longer names (pass CB b-L9) */
-.streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
-.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); }
+.streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; } @supports not (color: color-mix(in srgb, red, blue)) { .streak { background: #88888870; border: 1px solid var(--accent); } }
+.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .streak.gold { color: var(--text); } }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px), var(--headbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
 /* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
 .inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .nav .inline-toasts { grid-column: 1 / -1; margin: 0; } .inline-toasts:empty { display: none; }
@@ -490,7 +490,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 /* ---- online (1.17): the account line, the online boards, the two-column results */
-.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--tile, #0003); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
+.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--tile, #0003); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; } @supports not (color: color-mix(in srgb, red, blue)) { .acct-chip { border: 1px solid #8888887f; } }
 /* the button stays beside the text while both have room and goes under it before the text is squeezed; the guest's longer text
    needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
 .acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
@@ -549,21 +549,21 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.nav .btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
-.online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
+.nav .btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); } @supports not (color: color-mix(in srgb, red, blue)) { .nav .btn.feature, #menu-update { background: var(--btn); } }
+.online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); } @supports not (color: color-mix(in srgb, red, blue)) { .online-tag { background: #88888870; } }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
 /* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
 .acct-form label.f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
-.online-msg.bad { color: color-mix(in srgb, #ff5a6a 45%, var(--text)); font-weight: 600; } /* (1.7:1 on the light themes, up to 2.3.0) */
+.online-msg.bad { color: color-mix(in srgb, #ff5a6a 45%, var(--text)); font-weight: 600; } @supports not (color: color-mix(in srgb, red, blue)) { .online-msg.bad { color: var(--text); } } /* (1.7:1 on the light themes, up to 2.3.0) */
 .acct-form .online-msg { margin: 0; } .acct-form .online-msg:empty { display: none; }
 .board-table { width: 100%; border-collapse: collapse; }
 .board-table td, .board-table th { padding: 5px 8px; text-align: left; }
 .board-table th, .board-table td:not(.bcell) { white-space: nowrap; } /* "12,345 m" stays on one line now that the name takes the spare room (pass CX b-P3-1) */
 .board-table td:nth-child(3), .board-table th:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
-.board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; }
-.board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; }
+.board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; } @supports not (color: color-mix(in srgb, red, blue)) { .board-table tr.me td { background: #8888887f; } }
+.board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; } @supports not (color: color-mix(in srgb, red, blue)) { .board-table tr.run td { background: #8888883d; } }
 .board-table tr.gap td { opacity: .6; padding: 0 8px; text-align: center; }
 .board-table .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .results.with-online { width: min(1040px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; align-items: start; }
@@ -656,14 +656,14 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rv-pips i.on { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
 .rv-buy .rv-cost { color: inherit; font-weight: 850; white-space: nowrap; }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
-.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed color-mix(in srgb, var(--text) 50%, transparent); }
-.revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); }
+.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed color-mix(in srgb, var(--text) 50%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .revive-panel .nav .btn.rv-buy[disabled] { border: 2px dashed var(--text); } }
+.revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: var(--text); } }
 .revive-panel .nav .btn.rv-buy[disabled] .rv-cost { color: var(--text); } /* the text colour, not gold: gold vanished on the light themes (pass 2.1.4-B5) */
 .hc .revive-panel .nav .btn.rv-buy[disabled] { border-color: #fff; } .hc .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: #fff; }
 .revive-panel .nav #revive-ad, .revive-panel .nav .rv-buy, .revive-panel .nav .rv-wallet { grid-column: 1 / -1; }
 .rv-wallet p { margin: 0 0 4px; opacity: .8; }
 .rv-wallet.short p { opacity: 1; }
-.rv-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; margin: 0 0 6px; }
+.rv-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; margin: 0 0 6px; } @supports not (color: color-mix(in srgb, red, blue)) { .rv-bar { background: #88888852; } }
 .rv-bar i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: linear-gradient(90deg, #ffb84d, #ffd34d); }
 #revive-how { margin: 12px 0 0; }
 #revive-keys { margin: 6px 0 0; }
@@ -687,7 +687,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-width: 760px) and (max-height: 350px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button) */
 @media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav { order: -3; } }
 
-.rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
+.rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } @supports not (color: color-mix(in srgb, red, blue)) { .rank-note { color: var(--text); } } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
 /* Publisher navigation lives outside the run and respects high-contrast themes. */
 #menu .acct-chip { flex-wrap: wrap; }
 #menu .acct-chip .acct-who { flex-basis: min(100%, 110px); overflow-wrap: anywhere; }
@@ -699,7 +699,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 /* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */
 .app-card .btn { justify-self: start; }
 .app-get { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
-.app-note { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); background: var(--tile, #0003); } .app-note .btn { margin-top: 8px; display: flex; }
+.app-note { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); background: var(--tile, #0003); } @supports not (color: color-mix(in srgb, red, blue)) { .app-note { border: 1px solid var(--accent); } } .app-note .btn { margin-top: 8px; display: flex; }
 ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 8px; }
 ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
 ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
@@ -710,7 +710,9 @@ a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: non
 window.PD_STANDALONE = false;
 window.PD_FAMILY = false;
 window.PD_GUIDE = window.PD_FAMILY ? '../' : 'guide/';
-window.PD_LOAD = function (p, f) { var b = document.getElementById('load-bar'); if (b) b.style.width = p + '%'; var t = document.getElementById('load-txt'); if (t) t.textContent = 'Loading ' + p + '%'; };
+window.PD_READ = 0;
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; /* (Chrome up to 85, Safari up to 13) */
+window.PD_LOAD = function (p, f) { window.PD_READ++; var b = document.getElementById('load-bar'); if (b) b.style.width = p + '%'; var t = document.getElementById('load-txt'); if (t) t.textContent = 'Loading ' + p + '%'; };
 window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_BOOT_ERR || '') + (e.message || 'error') + '\n'; });
 </script>
 </head>
@@ -9481,8 +9483,8 @@ SCREENS.android = (o = {}) => {
   kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
-      step('Download', 'Tap ', say('Download the app'), '. Your browser warns about every app that does not come from the Play Store: choose ', say('Download anyway'), '.'),
-      step('Open', 'Tap ', say('Open'), ' when the download is done. Later you find the file under Downloads: PrismDescent.apk.'),
+      step('Download', 'Tap ', say('Download the app'), '. Your browser warns that the file might be harmful: it says so of every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
+      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), ': PrismDescent.apk.'),
       step('Allow', 'The first time, Android asks whether your browser may install apps. Tap ', say('Settings'), ', switch on ', say('Allow from this source'), ', and go back.'),
       step('Install', 'Tap ', say('Install'), ', then ', say('Open'), '. Prism Descent is among your apps from now on.')));
   if (!App.inside && D.progress.xp > 0) {
@@ -10621,8 +10623,14 @@ if (document.readyState !== 'loading') setTimeout(() => { if (!Main.booted) { tr
 
 ;PD_LOAD(100,"main.js");</script>
 <script>
-/* A browser too old for the game cannot read it, and it stood at "Loading …" for good (up to 2.3.1). So this part is written for old ones, too */
-try { if (typeof Main === 'undefined') { var t = document.getElementById('load-txt'); t.style.maxWidth = '32em'; t.style.padding = '0 24px'; t.style.textAlign = 'center'; t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : 'it') + ', then open the game again.'; } } catch (e) { /* the game has said what is wrong itself */ }
+/* A browser too old for the game cannot read all of its 19 parts, and it stood at "Loading …" for good (up to 2.3.1). This part is written for old ones, too */
+if (window.PD_READ < 19) {
+  window.PD_LOAD = function () {}; try { Main.booted = true; } catch (e) { /* (that part is one of the missing) */ }
+  (function (t) {
+    t.style.cssText = 'opacity:1;max-width:30em;padding:0 24px;font-size:16px;line-height:1.5;text-align:center';
+    t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iOS in the Settings' : 'it') + ', then open the game again.';
+  })(document.getElementById('load-txt'));
+}
 </script>
 </body>
 </html>

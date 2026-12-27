@@ -60,9 +60,11 @@ function nodes() {
   }
   return [];
 }
+// (what belongs to the system or to the browser's own frame has an id of the kind package:id/name; what is on a page has not)
+const native = () => nodes().filter((n) => /:id\//.test(n.id));
 const texts = (list = nodes()) => list.filter((n) => n.text || n.desc).map((n) => (n.text || `(${n.desc})`).slice(0, 160));
-const find = (re, ms = 15000) => until(() => nodes().find((n) => re.test(n.text) || re.test(n.desc)), ms, 700);
-const press = async (re, ms) => { const n = await find(re, ms); if (!n) throw new Error(`"${re.source}" is not on the screen: ${texts().join(' | ').slice(0, 500)}`); tap(...n.mid); await sleep(900); return n; };
+const find = (re, ms = 15000, list = nodes) => until(() => list().find((n) => re.test(n.text) || re.test(n.desc)), ms, 500);
+const press = async (re, ms, list = nodes) => { const n = await find(re, ms, list); if (!n) throw new Error(`"${re.source}" is not on the screen: ${texts().join(' | ').slice(0, 500)}`); tap(...n.mid); await sleep(900); return n; };
 const front = () => { const o = quiet(() => sh('dumpsys activity activities')), m = /(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*? ([\w.]+)\/(\S+)/.exec(o); return m ? m[1] + '/' + m[2].replace(/[}\s].*/, '') : '?'; };
 const api = () => +sh('getprop ro.build.version.sdk').trim();
 
@@ -76,13 +78,15 @@ function shot(name) {
 }
 
 // ---- checks ----
-let passed = 0, failed = 0; const bad = [];
+// what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
+let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
+let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { before = f; }; // (first: runs before every check)
 async function check(name, fn) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
-  const t = Date.now(); let r; try { r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
+  const t = Date.now(); let r; try { if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
   const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
-  if (probs.length) shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40));
+  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); }
 }
 const done = () => { console.log(`\nandroid: ${passed} passed, ${failed} failed`); for (const b of bad) console.log('FAILED ' + b); process.exit(failed ? 1 : 0); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, tap, swipe, key, nodes, texts, find, press, front, api, shot, check, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, check, first, done };

@@ -20,6 +20,21 @@ const PREVIEW = '<meta property="og:type" content="website"><meta property="og:s
   `<meta property="og:image" content="${SITE}icons/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
   '<meta property="og:image:alt" content="Prism Descent: a glowing sphere jumps along a neon track, a city at dusk behind it"><meta name="twitter:card" content="summary_large_image">';
 
+// Browsers from before 2023 cannot mix colours (an iPhone that stays on iOS 15, an Android web view that is not updated). They take such a rule
+// for none, and panels and buttons stood on the course without a ground (up to 2.3.1). So a second rule follows each of them, for these browsers
+// alone: with the colour that has the larger share, and a grey in the place of a thin tint.
+const NO_MIX = '@supports not (color: color-mix(in srgb, red, blue))';
+function wholeColours(css) {
+  const split = (s) => { const out = ['']; let deep = 0; for (const c of s) { if (c === '(') deep++; if (c === ')') deep--; if (c === ',' && !deep) out.push(''); else out[out.length - 1] += c; } return out.map((x) => x.trim()); };
+  const plain = (v) => { for (let i; (i = v.indexOf('color-mix(')) >= 0;) {
+    let e = i + 10, deep = 1; while (deep) { if (v[e] === '(') deep++; if (v[e] === ')') deep--; e++; }
+    const [, a, b] = split(v.slice(i + 10, e - 1)), m = /^(.*?)\s+(?:([\d.]+)%|calc\(.*\))$/.exec(a); if (!m) throw new Error('wholeColours: no share in ' + a);
+    const share = m[2] ? +m[2] : 100, second = b.replace(/\s+[\d.]+%$/, '');
+    v = v.slice(0, i) + (share >= (second === 'transparent' ? 40 : 50) ? m[1] : second !== 'transparent' ? second : '#888888' + Math.round(Math.min(100, share * 2) * 2.55).toString(16).padStart(2, '0')) + v.slice(e);
+  } return v; };
+  return css.replace(/([^{}]*)\{([^{}]*color-mix\([^{}]*)\}/g, (rule, sel, body) => `${rule} ${NO_MIX} { ${sel.replace(/\/\*[\s\S]*?\*\//g, '').trim()} { ${body.replace(/\/\*[\s\S]*?\*\//g, '').split(';').filter((d) => d.includes('color-mix(')).map((d) => plain(d).trim()).join('; ')}; } }`);
+}
+
 function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
   const title = family ? 'Prism Descent – Offline version' : 'Prism Descent';
@@ -46,11 +61,11 @@ function edition(family = false) {
   const license = read('vendor/THREE-LICENSE');
   if (license.includes('*/')) throw Error('Invalid three.js licence comment');
   const shell = read('src/shell.html');
-  const css = read('src/style.css');
+  const css = wholeColours(read('src/style.css'));
   const make = (standalone) => shell
     .split('{{VERSION}}').join(version)
     .replace('{{CSS}}', () => css)
-    .replace('{{FAMILY}}', String(family))
+    .replace('{{FAMILY}}', String(family)).split('{{PARTS}}').join(ORDER.length + 1) // (three.js is one, too)
     .replace('{{TITLE}}', title)
     .replace('{{POLICY}}', family ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">` : '')
     .replace('{{STANDALONE}}', standalone ? 'true' : 'false')

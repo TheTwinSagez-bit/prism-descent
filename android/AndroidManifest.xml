@@ -5,7 +5,8 @@
     android:versionCode="1"
     android:versionName="1.0">
 
-  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+  <!-- (made for an older Android, the app would get ACCESS_LOCAL_NETWORK, "nearby devices", from Android 17 without asking for it) -->
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
 
   <!-- the page and the online leaderboards; the vibration of the game. Android asks the player for neither -->
   <uses-permission android:name="android.permission.INTERNET" />

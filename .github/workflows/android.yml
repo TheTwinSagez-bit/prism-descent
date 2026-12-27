@@ -76,3 +76,6 @@ jobs:
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
           node tests/android/${{ matrix.what }}.js out/test.apk
+      - name: What the emulator said
+        if: failure()
+        run: tail -40 /tmp/emulator.txt; adb devices; free -m; sudo dmesg | tail -15

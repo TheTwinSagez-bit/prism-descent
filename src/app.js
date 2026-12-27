@@ -112,8 +112,8 @@ SCREENS.android = (o = {}) => {
   kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
-      step('Download', 'Tap ', say('Download the app'), '. Your browser warns about every app that does not come from the Play Store: choose ', say('Download anyway'), '.'),
-      step('Open', 'Tap ', say('Open'), ' when the download is done. Later you find the file under Downloads: PrismDescent.apk.'),
+      step('Download', 'Tap ', say('Download the app'), '. Your browser warns that the file might be harmful: it says so of every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
+      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), ': PrismDescent.apk.'),
       step('Allow', 'The first time, Android asks whether your browser may install apps. Tap ', say('Settings'), ', switch on ', say('Allow from this source'), ', and go back.'),
       step('Install', 'Tap ', say('Install'), ', then ', say('Open'), '. Prism Descent is among your apps from now on.')));
   if (!App.inside && D.progress.xp > 0) {
