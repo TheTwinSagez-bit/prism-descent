@@ -935,6 +935,18 @@ Two independent reviewers went through the live 2.3.0: one through every screen 
 
 Left as it is (P4): in windows under about 200 px high (an embed of 300×170) the screens behind the menu keep 10 to 16 px for their contents; README.md recommends 800×500 or more. "Restart from checkpoint" (Practice) goes on without 3-2-1. The picker of Customisation comes into view above the list, not under the colour that was chosen. The preview of a link to the game: Apple's note on Messages (TN2444) names 1 MB as the limit for a page, and `index.html` has 1.4 MB, so Messages may show the link without its picture; no message app was tried. Not checked on a real iPhone: whether Safari leaves the page as it is when a paste box is tapped (its letters are 16 px now, as in every other field), and the 3-2-1 and Back with real fingers.
 
+### From the review of the 2.3.1 candidate (2026-12-26)
+
+Before the release three more reviewers took the candidate apart: one checked all 50 findings again and what lies next to them (R1, 16 findings), one read every changed line and tried which faults the new tests would miss (R2, 22), one played it (R3, 15); others then tried to refute what they had found. No P0 or P1; the only P2 was the camera that ran up to the sphere in the new 3-2-1 after a pause (R3-1, found by all three). Repaired before the release, with tests that fail on the candidate:
+
+| | What was wrong in the candidate |
+|---|---|
+| New in it | The camera, the missing first tone and the number over the sphere in the 3-2-1 (R1-5, R2-05, 06, R3-1, 5, 7). "#2 online" under a run that was not that one (R2-02). The HEX field that stood still while the square was dragged (R2-01, R3-3). The keyboard's place lost in Customisation, on Refresh and in Settings, Online (R1-1, 7, 8, R2-03, 10). "Updated" wider than "Refresh" (R2-04). Letters that changed colour in a cycling theme (R2-07). A preview that spoke of a friend's ghost (R2-09, R3-6). The list thrown back after a dialog (R1-4, R2-11). Own themes of one name (R1-14) |
+| Older | The list of Customisation moving under the finger (R1-2). Own colours dropped by saving another, untouched theme (R1-3). The square half out of view below the note on readability (R1-6). The red clock (R1-9), Unranked in Daily and Weekly (R1-10), nobody of a board in view held sideways (R1-11, R2-13), traces of a scroll that began on a slider (R1-13, R2-12), small wrong texts (R1-15, 16). The camera after a revive (R3-2). Chase view from the menu (R3-4). The account screen after signing in and out (R3-8, 10), the board with the old name for 30 s (R3-11), Records jumping (R3-12), the display over the preview (R3-13), the slider for the text size (R3-14) |
+| Tests | 27 faults put in on purpose that no test noticed (R2-T1 to T9): eight tests added |
+
+Left as it is: Customisation opened from the results leads to the main menu, not back to them (R3-15); the browser's Back on a computer leaves the game, as it always did (R1-12: the change log said otherwise).
+
 ## From the review of 2.3.0 (2026-12-25)
 
 One reviewer, on the first candidate (`50b9579`, not published). No P0 or P1: in 48 runs with uneven frames, revives and changed settings the replay was the run at every step, at 576 places the slider was moved to as well, and nothing was booked or sent. All ten findings were fixed before the release, each with a test in `tests/browser.js` that fails when the fault is put back:

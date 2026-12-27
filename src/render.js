@@ -1447,10 +1447,10 @@ const Render = {
     // a replay: centred on what its controls leave free, or they would cover the sphere on a small phone (2.3.0)
     const u = Render.barEl, free = u && u.isConnected && cv ? cv.getBoundingClientRect() : null; if (u && !u.isConnected) Render.barEl = null;
     if (free && free.height > 2) { cam.setViewOffset(free.width, free.height, 0, clamp((free.bottom - u.getBoundingClientRect().top) / 2, 0, free.height / 3), free.width, free.height); return; }
-    if (!v || !v.isConnected || !cv || Render.camMode !== 'showcase') { if (cam.view && cam.view.enabled) cam.clearViewOffset(); if (v && !v.isConnected) Render.viewEl = null; return; }
+    if (!v || !v.isConnected || !cv) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); if (v && !v.isConnected) Render.viewEl = null; return; }
     const r = v.getBoundingClientRect(), c = cv.getBoundingClientRect(), W = c.width, H = c.height;
     if (W < 2 || H < 2 || r.width < 2 || r.height < 2) return;
-    const dx = W / 2 - (r.left - c.left + r.width / 2), dy = H / 2 - (r.top - c.top + r.height / 2);
+    const dx = W / 2 - (r.left - c.left + r.width / 2), dy = H / 2 - (r.top - c.top + r.height / 2) + (Render.camMode === 'follow' ? 0.12 * (H - r.height) : 0); // (behind it the sphere rides below the middle of the picture)
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) { if (cam.view && cam.view.enabled) cam.clearViewOffset(); return; }
     cam.setViewOffset(W, H, dx, dy, W, H);
   },
@@ -1591,8 +1591,10 @@ const Render = {
       // look ahead along the track so curves are visible early (at the height the sphere rides at)
       // sideways the camera follows an anchor: the sphere itself, or part of the way while touch steers (Render.camK)
       const xa = Render.camK >= 0.999 && !Render._tube ? st.x : Render.camAnchor(st.x, Render.camK);
-      const pa = xa === st.x ? Render._p : Track.world(st.s, xa, st.h + PHYS.R, Render._pa || (Render._pa = [0, 0, 0]));
-      const ahead = Track.world(st.s + 14, xa * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
+      // (snap 'ride': placed where it rides at this speed, as far behind as it trails then, not where it stands behind a sphere at rest)
+      const v = view.snap === 'ride' && st.alive ? st.vs : 0, B = v ? Render._rb || (Render._rb = [0, 0, 0, 0, 0, 0, 0, 0, 0]) : null;
+      const pa = xa === st.x && !v ? Render._p : Track.world(st.s - v * Render.followLag, xa, st.h + PHYS.R, Render._pa || (Render._pa = [0, 0, 0]), B); if (B) { fx = B[0]; fy = B[1]; fz = B[2]; ux = B[6]; uy = B[7]; uz = B[8]; }
+      const ahead = Track.world(st.s + 14 - v * Render.aimLag, xa * 0.5, 0.4 + Render.lookH * 0.85, Render._ahead || (Render._ahead = [0, 0, 0]));
       if (st.alive || !view.dead) {
         tx = pa[0] - fx * back + ux * up; ty = pa[1] - fy * back + uy * up + 0.4; tz = pa[2] - fz * back + uz * up;
         lx = ahead[0]; ly = ahead[1]; lz = ahead[2];
