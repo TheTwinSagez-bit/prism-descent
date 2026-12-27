@@ -36,5 +36,7 @@ node tests/layout.js
 # broke numbers over two lines in a wider one (2.1.6). Where the font is not installed nothing is tested, and that is said
 set +e; FONT='"DejaVu Sans"' node tests/layout.js; wide=$?; set -e
 if [ "$wide" = 2 ]; then echo "note: the layout suite in a wider font was SKIPPED (DejaVu Sans is not installed here)"; elif [ "$wide" != 0 ]; then exit "$wide"; fi
+# and in one that takes up the room of the iPhone's own typeface (2.3.1)
+node -r ./tests/iphone/typeface.js tests/layout.js
 node tests/deploy.js
 echo "all tests passed"

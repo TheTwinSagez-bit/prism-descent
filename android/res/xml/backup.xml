@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the player's own Android backup, and a move to a new phone, take the game's progress along and nothing else -->
+<data-extraction-rules>
+  <cloud-backup><include domain="file" path="kept/" /></cloud-backup>
+  <device-transfer><include domain="file" path="kept/" /></device-transfer>
+</data-extraction-rules>

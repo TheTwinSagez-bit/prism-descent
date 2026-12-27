@@ -2,7 +2,21 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.3.1] — UNRELEASED — Every screen gone through again
+## [2.4.0] — UNRELEASED — An app for Android
+
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
+
+### Added
+- **An app for Android phones and tablets,** as a file to install (0.5 MB, Android 8 or newer). Players on Android find it as the last card of the main menu, with a page that goes through the installation step by step and names the buttons that Chrome, Android and Play Protect show. The app is a window of its own around this very game: its own icon, the whole screen, the phone's own sheet for Share, pictures among the photos, and Back goes one step back. New versions of the game arrive in it by themselves, and it starts without a connection, the first time too. It asks for no permissions (android/README.md).
+- **The progress comes along:** a button on that page sends what was reached in the browser to the app, which asks before it replaces its own. Inside the app every save is kept a second time at once, in a file that is part of the player's own Android backup.
+- The address of the game with `?android` at the end opens the page with the steps.
+
+### Fixed
+- **Play is on the first screen of the menu** on phones held sideways in Chrome and as a guest on wide iPhones, and on small phones with large text. It was cut or below the edge there.
+- The card of the Daily Challenge keeps its distance from the Ranked / Unranked switch at every text size.
+- **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or none at all.
+
+## [2.3.1] — 2026-12-27 — Every screen gone through again
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Two independent audits of 2.3.0, one of every screen and one of playing, found 44 things (no P0 or P1, three P2); two more reviewers tried to refute them and confirmed them all. Three others then went through the finished version: what they found is put right as well. What came of it is below; finding by finding it is in KNOWN_ISSUES.md.
 
@@ -24,6 +38,12 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Tw
 - **Screenshot** saves a picture of the run. After a fall it was an empty void with a few towers.
 - The line under the score says nothing twice, and a first run with other Custom rules is called that.
 - Notices stand at the lower edge there, no longer over the rank and the points to the next player.
+
+### Fixed: on an iPhone
+Seen in Safari itself, in Apple's iPhone simulator, where the game was gone through for the first time (KNOWN_ISSUES.md):
+- Held sideways, Safari enlarged long lines of text by itself: the notes in Settings were 21 px high instead of 13, the Credits 24 instead of 16. They keep their size.
+- **Undo** and **Redo** in Customisation were hair-thin hooks there. They are drawn now.
+- The list for the tunnel style is as tall as a finger needs, the hint about the Home Screen no longer touches the button above it, and with large text "Ranked" keeps clear of the title of the revive offer, and "Online · verified" of the heading above it.
 
 ### Fixed: menus
 - **Colours of your own are not lost any more.** Changing a second theme wrote over the changes to the first one, without a word. What is not saved yet stands under Your themes (Apply, Save, Discard), and becomes a theme of its own before another one is changed.

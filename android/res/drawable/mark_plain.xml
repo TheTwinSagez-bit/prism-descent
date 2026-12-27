@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the same in one colour, for phones that tint their icons (Android 13) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="23.6" android:translateY="23.6" android:scaleX="0.95" android:scaleY="0.95">
+    <path android:pathData="M32,8 L56,52 L8,52 Z" android:strokeColor="#ffffff" android:strokeWidth="4" android:strokeLineJoin="round" />
+    <path android:pathData="M30,30 L58,40 L58,46 L31,36 Z M32,42 L58,51 L58,55 L33,47 Z" android:fillColor="#ffffff" />
+    <path android:pathData="M16,45 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" android:fillColor="#ffffff" />
+  </group>
+</vector>

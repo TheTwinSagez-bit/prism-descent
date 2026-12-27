@@ -280,6 +280,8 @@ function audit(o) {
   }
   // waits until the fade-ins of a page or frame are over (a fixed time is not enough on a loaded machine, and a screen on the
   // first frame of its fade-in counts as not shown)
+  // the menu is there, and the loading screen, which lies over it, is gone (on a slow machine that takes longer than the pause the tests made)
+  const ready = (page) => page.waitForFunction(() => { if (typeof UI === 'undefined' || UI.current !== 'menu') return false; const l = document.getElementById('loading'); return l.classList.contains('done') && getComputedStyle(l).opacity === '0'; }, null, { timeout: 30000 });
   const fades = (page) => page.evaluate(() => Promise.all(document.getAnimations().filter((x) => { const t = x.effect && x.effect.getTiming(); return t && t.iterations !== Infinity && !(x.effect.target && x.effect.target.closest && x.effect.target.closest('#toasts, #pops')); /* notifications stay where the view put them; pop-ups are frozen (pass BU2) */ }).map((x) => x.finished.catch(() => {}))));
   const t0 = Date.now();
   for (const V of VIEWS) {
@@ -326,6 +328,8 @@ function audit(o) {
       ['howto', "UI.show('howto')"], ['credits', "UI.show('credits')"], ['tutorial', "UI.show('tutorial',{then:()=>UI.show('menu')})"], ['studio', "Save.data.theme.recent = ['#ff3366', '#33ddff', '#ffee55', '#22cc88', '#aa66ff', '#ff9933', '#ffffff', '#101820']; Save.data.theme.favorites = ['#ff3366', '#33ddff', '#ffee55', '#22cc88', '#aa66ff', '#ff9933']; UI.show('studio'); const t0 = Date.now(); return new Promise(function w(r) { if (document.querySelector('.palette button') || Date.now() - t0 > 5000) r(); else setTimeout(() => w(r), 20); }).then(() => { if (!document.querySelector('.palette button')) throw new Error('studio palette empty after 5 s: the 44 px swatch check would be vacuous (pass CA b)'); })"],
       ['error', "UI.show('error',{msg:'Test message'})"]];
     for (const [label, js, o] of screens) await check(label, new Function(js), o);
+    // as an iPhone's Safari shows it: with the hint about the Home Screen under the buttons (they touched, up to 2.3.0)
+    if (V.touch) await check('settings-data-iphone', () => { const f = UI.iosBrowser; UI.iosBrowser = () => true; UI.installEvt = { prompt() {} }; try { UI.show('settings', { tab: 'data' }); } finally { UI.iosBrowser = f; UI.installEvt = null; } if (!document.getElementById('ios-install')) throw new Error('no hint'); });
     // a menu with a last run (the Last run card) and open mode options
     await check('menu-lastrun', () => { Save.data.lastRun = { mode: 'classic', score: 123456, dist: 4321, time: 95 }; UI.show('menu'); }, { keys: true });
     await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });
@@ -454,7 +458,7 @@ function audit(o) {
     const page = await ctx.newPage();
     await page.addInitScript(() => { delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; });
     await page.goto('file://' + FILE);
-    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await ready(page);
     const r = await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; const m = !!document.getElementById('menu-fullscreen'); Main.startRun('classic'); Main.pause(); const p = [...document.querySelectorAll('#ui button')].some((b) => /Fullscreen/.test(b.textContent)); Main.quitToMenu(); return { m, p }; });
     await ctx.close();
     return r.m || r.p ? ['Fullscreen buttons shown without a Fullscreen API: ' + JSON.stringify(r)] : [];
@@ -467,7 +471,7 @@ function audit(o) {
     const page = await ctx.newPage();
     try { if (phone) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: w < h ? { top: 47, bottom: 34, left: 0, right: 0 } : { top: 0, bottom: 21, left: 47, right: 47 } }); } } catch (e) { /* older Chromium */ }
     await page.goto('file://' + FILE + '?online=local');
-    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await ready(page);
     const probs = [];
     const screens = [["UI.show('menu')", '#nav-account', '#nav-online', '#nav-daily'], ["UI.show('settings', { tab: 'online' })", '#online-signin'], ["UI.show('account')", '#acct-user', '#acct-submit'],
       ["UI.show('account', { tab: 'create' })", '#acct-pass2'], ["UI.show('online')", '#online-play', '.online-board'],
@@ -526,7 +530,7 @@ function audit(o) {
   for (const [w, h, phone] of [[402, 671, 1], [320, 568, 1], [844, 390, 1], [1280, 720, 0], [430, 932, 1], [360, 640, 1]]) await extra(`boards-${w}x${h}`, async () => {
     const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } }), page = await ctx.newPage(), probs = [];
     await page.goto('file://' + FILE + '?online=local');
-    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await ready(page);
     await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.autoPause = () => {};
       Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
       Online.board = async () => [{ name: 'Tester', score: 13930, dist: 9120, time: 171 }, { name: 'Somebody Else', score: 9120, dist: 7120, time: 151 }];
@@ -555,7 +559,7 @@ function audit(o) {
   // narrower: 229 px for the sample); in a wide one (DejaVu Sans: 269) only the room between the rows is checked
   await extra('owner-online-390x651', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
-    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE + '?online=local'); await ready(page);
     const wide = await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); c.font = '600 16px ' + getComputedStyle(document.body).fontFamily; return c.measureText('Online leaderboards · verified').width; }) > 235;
     if (wide && /inter/i.test(FONT)) probs.push('Inter is wider than it was: this check has to be adjusted');
     // (four players on the board of the owner's phone, three for a guest; every further one had pushed the last button 34 px off the screen, 2.3.0)
@@ -581,7 +585,7 @@ function audit(o) {
   // larger text (a computer's window of 1366 × 650: two columns, no scrolling)
   await extra('pause-fits', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     await page.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = UI.toast; UI.toast = () => {}; Object.assign(Save.data.settings.practice, { checkpoints: true, invincible: true });
       window.__paused = (mode, fs) => { if (Main.run) Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Main.startRun(mode, { instant: true, skipTutorial: true, seed: 'PAUSE' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.pause(); }; });
     for (const [mode, fs, note] of [['classic', 1, false], ['classic', 1, true], ['practice', 1, false], ['classic', 1.5, false], ['practice', 1.5, false]]) for (const [w, h] of [[320, 568], [360, 560], [375, 553], [390, 651], [430, 740], [568, 320], [667, 375], [740, 360], [844, 390], [932, 430], ...(fs > 1 ? [[1366, 650]] : [])]) {
@@ -603,7 +607,7 @@ function audit(o) {
   await extra('board-widths', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = []; let n = 0;
     await page.goto('file://' + FILE + '?online=local');
-    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await ready(page);
     await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.autoPause = () => {};
       Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
       Online.st.session = { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester';
@@ -627,7 +631,7 @@ function audit(o) {
   // title is whole beside its three buttons (up to 2.1.9 "Customisa…" at 320 px)
   await extra('headers-small', async () => {
     const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = []; let n = 0, under = 0;
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     await page.evaluate(() => { Save.data.settings.tutorialDone = true; UI.toast = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {}; });
     for (const w of [320, 344, 360, 375]) for (const fs of [1, 1.15, 1.25, 1.5]) { await page.setViewportSize({ width: w, height: 640 });
       const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); const o = [], pen = document.createElement('canvas').getContext('2d');
@@ -647,7 +651,7 @@ function audit(o) {
   // controls (2.3.0). The texts as wide as they get: a run of half an hour, a six-digit score
   for (const [w, h, touch] of [[390, 651, 1], [320, 568, 1], [360, 640, 1], [568, 320, 1], [844, 390, 1], [768, 1024, 1], [1280, 720, 0]]) await extra(`replay-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage(), probs = [];
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 30000 }); // (the loading screen lies over the menu for a moment more)
+    await page.goto('file://' + FILE); await ready(page); // (the loading screen lies over the menu for a moment more)
     await page.evaluate(() => { Render._render = () => {}; Main.loop = () => {}; Main.autoPause = () => {}; UI.toast = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('quit'); Main.run.time = 1799.9; });
     for (const fs of [1, 1.25, 1.5]) for (const hs of [0.75, 1, 1.5]) for (const turned of [0, 1]) {
       await page.evaluate(([fs, hs, turned]) => { const A = Save.data.settings.access; A.textSize = fs; A.hudScale = hs; Main.applySettings(); Replay.open(Main.run, Main.lastSummary); const W = Replay.on; for (let i = 0; i < 20; i++) Main.update(1 / 60); W.still = true; Main.run.bonus = 654321; W.ui = null; if (turned) { W.cam = true; UI.show('replay'); W.ui = null; }
@@ -663,7 +667,7 @@ function audit(o) {
   // of several ends the others move up by its room, on their side of the heading: they jumped over one that stands low
   for (const [w, h, touch, sizes] of [[1280, 720, 0, [1]], [402, 874, 1, [1]], [844, 390, 1, [1, 1.5]], [768, 1024, 1, [1, 1.5]], [1366, 768, 0, [1]], [390, 651, 1, [1, 1.5]], [320, 568, 1, [1, 1.5]], [568, 320, 1, [1, 1.5]]]) await extra(`toasts-head-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE + '?online=local'); await ready(page);
     const r = await page.evaluate(async (sizes) => { const probs = [], T = document.getElementById('toasts'); let n = 0, high = 0, few = 0, ended = 0; Render._render = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
       window.addEventListener('error', (e) => probs.push('an error: ' + e.message)); // (a ResizeObserver that starts over in its own answer)
       const frames = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))), seen = () => [...T.children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
@@ -702,7 +706,7 @@ function audit(o) {
     for (const [w, h, touch] of [[390, 651, 1], [360, 740, 1], [320, 568, 1], [280, 653, 1], [430, 739, 1], [568, 320, 1], [844, 390, 1], [768, 1024, 1], [1280, 720, 0], [1366, 768, 0]]) for (const full of [0, 1]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage();
       if (!full) await page.addInitScript(() => { for (const k of ['requestFullscreen', 'webkitRequestFullscreen']) Object.defineProperty(Element.prototype, k, { value: undefined, configurable: true }); });
-      await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 30000 }); // (the loading screen lies over the menu for a moment)
+      await page.goto('file://' + FILE + '?online=local'); await ready(page); // (the loading screen lies over the menu for a moment)
       const r = await page.evaluate(async ([full, touch]) => { const probs = [], texts = []; let n = 0; Render._render = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {};
         const R = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, all = () => JSON.stringify([...document.querySelectorAll('#menu *:not(#menu-update)')].map(R)), $$ = (q) => document.querySelector('#menu ' + q); if (!!$$('#menu-fullscreen') !== !!full) return { probs: ['the Fullscreen button'], n, texts };
         for (const fs of [1, 1.15, 1.25, 1.5]) for (const inn of [0, 1]) for (const busy of [false, true]) { Save.data.settings.access.textSize = fs; Main.applySettings(); if (inn) { Online.st.session = { sid: 'x', uid: 'u1', access: 'a', refresh: 'r', exp: Date.now() / 1e3 + 9e3 }; Online.st.name = 'TheTwinSagez'; } else Online.st.session = null;
@@ -719,7 +723,7 @@ function audit(o) {
   // Statistics: the mode of the previous run is a name, not a number: it takes two lines rather than letters smaller than its
   // own caption. The account's verified bests: a long score and its rank never lie over each other (review 2.1.11)
   await extra('tiles-large-text', async () => { const probs = []; let n = 0, line = 0;
-    for (const [w, h] of [[390, 651], [320, 568], [360, 640], [430, 932], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    for (const [w, h] of [[390, 651], [320, 568], [360, 640], [430, 932], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); await page.goto('file://' + FILE + '?online=local'); await ready(page);
       const r = await page.evaluate(() => { const probs = []; let n = 0, line = 0; Render._render = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; Online.st.session = { sid: 'x', uid: 'u1', access: 'a', refresh: 'r', exp: Date.now() / 1e3 + 9e3 }; Online.st.name = 'TheTwinSagez'; Online.myAt = Date.now();
         const txt = (e) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }, px = (e) => parseFloat(getComputedStyle(e).fontSize);
         for (const fs of [1, 1.25, 1.5]) { Save.data.settings.access.textSize = fs; Main.applySettings();
@@ -735,7 +739,7 @@ function audit(o) {
   // sideways (667 x 281 with Safari's bars) Play was not on it
   await extra('small-windows', async () => { const probs = []; let n = 0;
     for (const [w, h, name] of [[300, 170], [320, 220], [320, 250], [420, 300], [568, 232], [667, 281], [740, 320], [440, 330], [470, 350], [470, 350, 'TheTwinSagezOfPrisms'], [500, 400], [390, 400], [360, 420], [320, 480]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }), page = await ctx.newPage(), at = `${w}x${h}${name ? ' signed in' : ''}`;
-      await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+      await page.goto('file://' + FILE + '?online=local'); await ready(page);
       if (name) await page.evaluate((name) => { Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; Online.st.session = { sid: 'x', uid: 'u1', access: 'a', refresh: 'r', exp: Date.now() / 1e3 + 9e3 }; Online.st.name = name; UI.show('menu'); }, name);
       await page.waitForTimeout(300); await fades(page); probs.push(...(await page.evaluate(audit, { touch: false, touchOnly: false })).map((x) => at + ': ' + x));
       const r = await page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), g = document.createRange(), word = document.querySelector('.logo .word'); g.selectNodeContents(word); const t = g.getBoundingClientRect(), c = word.getBoundingClientRect(), l = box('.logo'), b = box('.rank-bar.inline'), p = box('#nav-play'), out = [];
@@ -745,12 +749,30 @@ function audit(o) {
         if (p.top < 0 || p.bottom > innerHeight) out.push(`Play is not on the first screen: ${Math.round(p.top)} to ${Math.round(p.bottom)} of ${innerHeight}`); return out; });
       for (const x of r) probs.push(at + ': ' + x); n++; if (SHOTS) await page.screenshot({ path: path.join(OUT, `small-windows-${w}x${h}${name ? '-in' : ''}.png`) }); await ctx.close(); }
     if (n !== 14) probs.push(n + ' windows measured'); return probs; });
+  // ---- 2.4.0: the Android app at the sizes of Android phones and tablets (upright with the browser's bar, whole, sideways) ----
+  // the menu with its last card, the page with the steps (with progress to send, with each of its notes), the question before a
+  // progress is replaced, and Settings > Data in the browser and in the app
+  for (const [w, h] of [[320, 568], [360, 640], [360, 740], [412, 784], [412, 915], [568, 320], [784, 340], [800, 1208], [1280, 728]]) await extra(`android-${w}x${h}`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Mobile Safari/537.36' }), page = await ctx.newPage(), probs = [], errors = []; let n = 0; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('file://' + FILE + '?online=local'); await ready(page);
+    await page.evaluate(() => { Render._render = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; const D = Save.data; D.settings.tutorialDone = true; D.progress.xp = 24500; D.wallet.shards = 1234567; D.records.classic = { best: 1245210, dist: 5210, time: 131, speed: 60, date: 1, seed: 'A' };
+      App.offer = () => true; /* (a copy on the disk offers no app) */ window.__ua = navigator.userAgent; window.__as = (ua, inside) => { Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true }); App.inside = inside; }; });
+    for (const fs of [1, 1.3, 1.5]) for (const [label, js] of [['menu', "UI.show('menu')"], ['page', "UI.show('android')"], ['page, not there yet', "UI.show('android', { missing: true })"], ['page in another app', "__as(__ua.replace('K)', 'K; wv)'), 0); UI.show('android')"], ['page on an iPhone', "__as('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Version/26.0 Mobile/15E148 Safari/604.1', 0); UI.show('android')"],
+      ['question', "UI.show('menu'); UI.confirm(`Take over the progress from your browser? ${App.sum(Save.data)}. It replaces the progress in this app: ${App.sum(Save.data)}.`, 'Take it over', true)"], ['settings', "UI.show('settings', { tab: 'data' })"], ['settings in the app', "App.offer = () => false; __as(__ua + ' PrismDescentApp/1', 1); UI.show('settings', { tab: 'data' })"]]) {
+      await page.evaluate(([fs, js]) => { __as(__ua, 0); App.offer = () => true; if (UI.modal) UI.closeModal(); Save.data.settings.access.textSize = fs; Main.applySettings(); new Function(js)(); }, [fs, js]); await page.waitForTimeout(120); await fades(page);
+      const at = `${label}, text ${fs * 100} %`; probs.push(...(await page.evaluate(audit, { touch: true, touchOnly: true })).map((x) => at + ': ' + x)); n++;
+      if (label === 'menu') { const r = await page.evaluate(() => { const m = document.getElementById('menu'), c = m.querySelector('.app-card'); if (!c) return 'no card'; m.scrollTop = 1e6; const b = c.getBoundingClientRect(), t = c.querySelector('.btn').getBoundingClientRect(); m.scrollTop = 0; return b.bottom > innerHeight + 0.5 ? `the card ends at ${Math.round(b.bottom)} of ${innerHeight}` : t.right > b.right - 8 ? 'the button leaves the card' : ''; }); if (r) probs.push(at + ': ' + r); }
+      if (label === 'page') { const r = await page.evaluate(() => { const out = [], R = (e) => e.getBoundingClientRect(), g = R(document.getElementById('app-load')); if (g.bottom > innerHeight && innerHeight > 500) out.push(`the download is below the edge: ${Math.round(g.bottom)} of ${innerHeight}`);
+          for (const li of document.querySelectorAll('#ui ol.steps > li')) { const c = document.createRange(); c.selectNodeContents(li.lastChild); const q = R(li), t = c.getBoundingClientRect(); if (t.left < q.left + 30 || t.right > q.right - 4) out.push('a step leaves its frame: ' + li.textContent.slice(0, 20)); }
+          if (document.querySelectorAll('#ui ol.steps > li').length !== 5 || document.querySelector('#app-bring[aria-disabled]')) out.push('steps, or no link to send the progress'); return out; }); probs.push(...r.map((x) => at + ': ' + x)); }
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `android-${w}x${h}-${label.replace(/\W+/g, '-')}-${fs * 100}.png`) }); }
+    probs.push(...errors.map((e) => 'page error: ' + e)); await ctx.close(); if (n !== 24) probs.push(n + ' of 24 screens'); return probs; });
   // ---- 2.3.1: what the audit of 2.3.0 found on the screens ----
   // the introduction: its button lay up to two screens below the edge on a phone. It is in view at every size now, the text
   // ends above it (nothing shows below or behind it) and can be scrolled to its end, with a finger, keys and a gamepad
   await extra('intro-button', async () => { const probs = []; let n = 0;
     for (const [w, h, touch] of [[320, 568, 1], [360, 640, 1], [390, 651, 1], [430, 739, 1], [568, 320, 1], [667, 281, 1], [844, 390, 1], [768, 1024, 1], [470, 350, 0], [1280, 720, 0]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch, reducedMotion: 'reduce' }), page = await ctx.newPage();
-      await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+      await page.goto('file://' + FILE); await ready(page);
       for (const fs of [1, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); UI.show('tutorial'); await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); const out = [], R = (e) => e.getBoundingClientRect(), btn = [...document.querySelectorAll('#ui .btn.primary')].pop(), b = R(btn), scr = document.querySelector('#ui .screen'), cards = [...document.querySelectorAll('#ui .card')], last = cards[cards.length - 1];
           if (b.top < 0 || b.bottom > innerHeight + 0.5 || b.height < 43.5) out.push(`the button is at ${Math.round(b.top)}–${Math.round(b.bottom)} of ${innerHeight}`); if (scr.scrollHeight > scr.clientHeight + 1) out.push('the whole screen scrolls'); if (cards.length < 6) out.push(cards.length + ' cards');
           const body = last.closest('.body'); if (!body) return out.concat('no part of its own for the text'); const q = R(body), high = body.clientHeight; if (high < 90) out.push(`${high} px for the text`); if (b.top < q.bottom - 1 && b.bottom > q.top + 1) out.push('the button lies over the text');
@@ -760,7 +782,7 @@ function audit(o) {
     if (n !== 20) probs.push(n + ' of 20 measured'); return probs; });
   // Statistics and Records: the tables were wider than a phone, "Race seed" lay outside, and the list had to be moved sideways
   await extra('tables-fit', async () => { const probs = []; let n = 0; const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     await page.evaluate(() => { const D = Save.data, r = (best) => ({ best, dist: 123456, time: 3754.2, speed: 300, date: Date.now(), seed: 'ABCDEFGH12' }); for (const k of ['classic', 'hardcore', 'timetrial-180', 'rooftop', 'u-timetrial-180', 'precision']) { D.records[k] = r(12345678); D.boards[k] = Array.from({ length: 10 }, (_, i) => Object.assign(r(12345678 - i), { score: 12345678 - i })); } });
     for (const [w, h] of [[320, 568], [360, 640], [390, 651], [430, 739], [560, 800], [700, 900], [568, 320], [844, 390], [768, 1024]]) { await page.setViewportSize({ width: w, height: h });
       for (const fs of [1, 1.25, 1.5]) { const r = await page.evaluate(async (fs) => { const out = []; let n = 0; Save.data.settings.access.textSize = fs; Main.applySettings();
@@ -769,14 +791,14 @@ function audit(o) {
     await ctx.close(); if (n < 54) probs.push(n + ' tables measured'); return probs; });
   // Themes had one card a row on phones (22 screens): two now, one where the text is large, and no name broken inside a word
   await extra('themes-rows', async () => { const probs = []; const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     for (const [w, h] of [[320, 568], [360, 640], [390, 651], [430, 739]]) { await page.setViewportSize({ width: w, height: h });
       for (const fs of [1, 1.25, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); UI.show('themes'); await new Promise((f) => requestAnimationFrame(f)); const c = [...document.querySelectorAll('.themes-grid .theme-card')], top = c[0].getBoundingClientRect().top, cut = []; for (const e of document.querySelectorAll('.themes-grid .nm')) { const t = e.firstChild, words = t.nodeValue.split(' '); let i = 0; for (const word of words) { const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + word.length); if (new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size > 1) cut.push(word); i += word.length + 1; } } return { n: c.length, row: c.filter((x) => Math.abs(x.getBoundingClientRect().top - top) < 1).length, cut }; }, fs);
         if (r.n !== 50 || r.row !== (fs === 1 ? 2 : fs === 1.5 ? 1 : r.row) || r.cut.length) probs.push(`${w}x${h} text ${fs * 100} %: ${JSON.stringify(r)}`); } }
     await ctx.close(); return probs; });
   // the chosen board stands in its row of tabs wherever that row begins (beside Ranked / Unranked on a phone held sideways)
   await extra('tabs-in-view', async () => { const probs = []; let n = 0; const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 }); await page.evaluate(() => { Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; Online.board = async () => []; });
+    await page.goto('file://' + FILE + '?online=local'); await ready(page); await page.evaluate(() => { Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; Online.board = async () => []; });
     for (const [w, h] of [[320, 568], [390, 651], [568, 320], [667, 375], [740, 360], [844, 390]]) { await page.setViewportSize({ width: w, height: h });
       for (const fs of [1, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); const out = [], two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); let n = 0;
           for (const scr of ['online', 'boards']) for (const at of [0, 1, 4, -1]) { UI.show(scr); let all = [...document.querySelectorAll('#ui .tabstrip .btn')]; if (at) { all.at(at).click(); } await two(); const s = document.querySelector('#ui .tabstrip'), on = s.querySelector('.on'), q = s.getBoundingClientRect(), o = on.getBoundingClientRect(); n++; if (o.left < q.left - 1 || o.right > q.right + 1) out.push(`${scr}: "${on.textContent}" at ${Math.round(o.left)}–${Math.round(o.right)}, its row at ${Math.round(q.left)}–${Math.round(q.right)}`); } return { out, n }; }, fs); n += r.n; for (const x of r.out) probs.push(`${w}x${h} text ${fs * 100} %: ${x}`); } }
@@ -784,12 +806,12 @@ function audit(o) {
   // Statistics: two tiles a row on every phone (one below the other up to 375 px); the menu on upright tablets: the wallet and
   // the switch beside the panel, not over its corner, at any text size
   await extra('stats-tiles', async () => { const probs = []; const ctx = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     for (const w of [320, 360, 375, 390, 430]) for (const hc of [false, true]) { await page.setViewportSize({ width: w, height: 651 }); const r = await page.evaluate(async (hc) => { Save.data.settings.access.highContrast = hc; Save.data.stats.dist = 123456789; Main.applySettings(); UI.show('stats'); await new Promise((f) => requestAnimationFrame(f)); return [...document.querySelectorAll('#ui .kv')].map((k) => { const c = [...k.children], y = c[0].getBoundingClientRect().top; return [c.filter((e) => Math.abs(e.getBoundingClientRect().top - y) < 1).length, c.filter((e) => [...e.children].some((x) => x.scrollWidth > x.clientWidth + 1)).length]; }); }, hc);
       if (r.length < 3 || r.some(([row, cut]) => row < 2 || cut)) probs.push(`${w} px${hc ? ', high contrast' : ''}: ${JSON.stringify(r)}`); }
     await ctx.close(); return probs; });
   await extra('menu-corner', async () => { const probs = []; let n = 0; const ctx = await browser.newContext({ viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     for (const [w, h] of [[768, 1024], [800, 1280], [810, 1080], [834, 1112], [1024, 768]]) { await page.setViewportSize({ width: w, height: h });
       for (const fs of [1, 1.2, 1.3, 1.4, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Save.data.wallet = { shards: 1234567, earned: 1234567, spent: 0 }; Main.applySettings(); UI.show('menu'); await new Promise((f) => requestAnimationFrame(f)); const L = document.querySelector('#menu .menu-left').getBoundingClientRect(), out = [], bar = [...document.querySelectorAll('.rank-bar.float > *')].map((e) => [e.className, e.getBoundingClientRect()]).filter((x) => x[1].height); for (const [c, q] of bar) if (q.left < L.right - 0.5 && q.top < L.bottom && q.bottom > L.top) out.push(`${c} lies ${Math.round(L.right - q.left)} px over the panel`); if (bar.length < 2) out.push(bar.length + ' parts in the corner'); return out; }, fs); n++; for (const x of r) probs.push(`${w}x${h} text ${fs * 100} %: ${x}`); } }
     await ctx.close(); if (n !== 25) probs.push(n + ' of 25 measured'); return probs; });
@@ -797,7 +819,7 @@ function audit(o) {
   // personal best. Notices come beside the cards, not over them
   await extra('menu-computers', async () => { const probs = [];
     for (const [w, h, inn] of [[1280, 720, 0], [1280, 720, 1], [1366, 657, 1], [1440, 789, 0], [1536, 730, 0], [1024, 768, 0], [1920, 969, 0], [1920, 1080, 1]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }), page = await ctx.newPage();
-      await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+      await page.goto('file://' + FILE + '?online=local'); await ready(page);
       const r = await page.evaluate(async (inn) => { Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = Online.whoami = async () => {}; if (inn) { Online.st.session = { sid: 'x', uid: 'u1', access: 'a', refresh: 'r', exp: Date.now() / 1e3 + 9e3 }; Online.st.name = 'TheTwinSagez'; } Save.data.lastRun = { mode: 'classic', score: 12345, dist: 1234, time: 75, speed: 40 }; Save.data.records.classic = { best: 98765, dist: 4321, time: 99, date: Date.now(), seed: 'A' };
         UI.show('menu'); await new Promise((f) => requestAnimationFrame(f)); const out = [], R = (e) => e.getBoundingClientRect(), daily = [...document.querySelectorAll('.menu-right .btn')].pop(), pb = [...document.querySelectorAll('#menu .menu-left *')].filter((e) => !e.children.length && /98,765/.test(e.textContent)).pop();
         if (!daily || R(daily).bottom > innerHeight - 8 || R(daily).top < 0) out.push('the Daily card: ' + (daily ? Math.round(R(daily).bottom) : 'none')); if (!pb) out.push('no personal best'); else if (R(pb).bottom > innerHeight && !(innerHeight < 700 && !inn)) out.push('the personal best ends at ' + Math.round(R(pb).bottom));
@@ -807,7 +829,7 @@ function audit(o) {
   // the score block keeps clear of the pause button whatever the line about the ghost says (the button was measured while a
   // long line squeezed it), and the dark grounds of speed and combo do not meet
   await extra('hud-ghost-line', async () => { const probs = []; let n = 0;
-    for (const [w, h] of [[320, 568], [360, 640], [390, 651], [568, 320], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), page = await ctx.newPage(); await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    for (const [w, h] of [[320, 568], [360, 640], [390, 651], [568, 320], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), page = await ctx.newPage(); await page.goto('file://' + FILE); await ready(page);
       for (const hs of [1, 1.3, 1.6]) { const r = await page.evaluate((hs) => { const out = []; let n = 0; Render._render = () => {}; Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.loop = () => {}; Save.data.settings.access.hudScale = hs; Main.applySettings(); if (Main.run) Main.quitToMenu(); Main.startRun('daily', { instant: true }); for (let i = 0; i < 40; i++) Main.update(1 / 60);
           const q = Main.run, H = UI._hud, R = (e) => e.getBoundingClientRect(); q.combo = 5; q.mult = 2.5; q.comboT = 3; q.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null };
           for (const score of [900, 98000, 998500]) for (const d of [4, -25, 125, -1234]) { q.bonus = score; Render.ghost = [q.st.s - d, 0, 0]; UI.updateHud(q, 60); const s = R(H.sbox), p = R(H.rbox), v = R(H.speedo), c = R(H.combo), k = parseFloat(getComputedStyle(UI.hudEl).getPropertyValue('--hs')) || 1; n++; if (s.right > p.left - 5 && s.bottom > p.top && s.top < p.bottom) out.push(`HUD ${hs * 100} %, ${score}, ${d} m: the score ends ${(p.left - s.right).toFixed(1)} px before the pause button`);
@@ -820,7 +842,7 @@ function audit(o) {
   // fitWords bring down to their box, and headlines over 40 px, which the width of the window holds back
   for (const [w, h, touch] of [[402, 874, 1], [1280, 720, 0]]) await extra(`text-grows-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: !!touch, hasTouch: !!touch }), page = await ctx.newPage();
-    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE + '?online=local'); await ready(page);
     const r = await page.evaluate(async () => { const probs = [], two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); let n = 0, screens = 0;
       Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {};
       Online.st.session = { access: 'x', refresh: 'y', exp: 9e15, uid: 'u1', sid: 's1' }; Online.st.name = 'Tester'; Online.my = { 'u-classic': { score: 12341, rank: 4 }, classic: { score: 9000, rank: 12 } };
@@ -842,7 +864,7 @@ function audit(o) {
   // phones 360 to 390 px wide it was cut from 17 letters on ("TheTwinSagezOf…", up to 2.1.10); at 150 % on more sizes
   for (const [w, h] of [[320, 568], [360, 740], [375, 667], [390, 844], [430, 932], [844, 390]]) await extra(`long-name-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), page = await ctx.newPage();
-    await page.goto('file://' + FILE + '?online=local'); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE + '?online=local'); await ready(page);
     const r = await page.evaluate(async () => { const probs = [], two = () => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))); let n = 0; Save.data.settings.tutorialDone = true; Main.autoPause = () => {};
       Online.req = async () => ({ status: 0, data: null }); Online.syncMine = async () => false; Online.flush = async () => {}; Online.whoami = async () => {}; Online.board = async () => []; Online.standing = async () => ({ mine: null, would: 0, next: null, top: [], near: [] });
       Online.st.session = { access: 'x', refresh: 'y', exp: 9e15, uid: 'u1', sid: 's1' };
@@ -857,7 +879,7 @@ function audit(o) {
   // screen and 44 px high at any text size, and without an ad button no text under its normal size (review of 2.1.7, F2)
   await extra('revive-640x280', async () => {
     const ctx = await browser.newContext({ viewport: { width: 640, height: 280 }, isMobile: true, hasTouch: true }), page = await ctx.newPage(), probs = [];
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     for (const fs of [1, 1.5]) for (const ad of [false, true]) {
       const r = await page.evaluate(({ fs, ad }) => { UI.toast = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Save.data.wallet.shards = 3;
         Ads.use(ad ? { name: 'test', rewardReady: () => true, rewarded: async () => false } : null);
@@ -876,7 +898,7 @@ function audit(o) {
   // Restart each on one line and set alike (2.1.10: the first stood on two centred lines beside a left-aligned second)
   for (const [w, h, touch] of [[1280, 720, 0], [1366, 768, 0], [1024, 768, 1], [800, 600, 0]]) await extra(`revive-${w}x${h}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: !!touch }), page = await ctx.newPage();
-    await page.goto('file://' + FILE); await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await page.goto('file://' + FILE); await ready(page);
     const r = await page.evaluate(() => { UI.toast = () => {}; Main.autoPause = () => {}; Save.data.settings.tutorialDone = true; Save.data.wallet.shards = 500; Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run;
       Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60);
       return ['#revive-no', '#revive-restart'].map((q) => { const e = document.querySelector(q), g = document.createRange(); g.selectNodeContents(e); const rs = [...g.getClientRects()], b = e.getBoundingClientRect(), t = g.getBoundingClientRect(); return { lines: new Set(rs.map((x) => Math.round(x.top))).size, off: Math.round((t.left + t.right - b.left - b.right) / 2), px: parseFloat(getComputedStyle(e).fontSize), y: Math.round(b.top) }; }); });
@@ -908,7 +930,7 @@ function audit(o) {
     const page = await ctx.newPage();
     const cdp = await ctx.newCDPSession(page); try { await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } }); } catch (e) { /* older Chromium */ }
     await page.goto('file://' + FILE);
-    await page.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'menu', null, { timeout: 30000 });
+    await ready(page);
     const r = await page.evaluate(() => {
       Save.data.settings.tutorialDone = true; UI.toast = () => {}; Main.toggleDebug();
       const d = document.getElementById('debug'), b = d && d.getBoundingClientRect(), x = d && d.querySelector('.dbg-x');

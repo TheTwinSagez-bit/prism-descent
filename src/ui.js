@@ -71,7 +71,7 @@ const UI = {
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
       const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       const rg = document.createRange(); rg.selectNodeContents(n);
-      for (let k = 0; k < 4 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
+      for (let k = 0; k < 8 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
         const w = rg.getBoundingClientRect().width; if (w <= room + 0.5) break;
         n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
       }
@@ -89,7 +89,7 @@ const UI = {
   fitWords(root) {
     let ns = [...(root || UI.root || document).querySelectorAll('[data-fit="word"]')]; const rg = document.createRange();
     for (const n of ns) if (n.style.fontSize) n.style.fontSize = '';
-    for (let k = 0; k < 4 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
+    for (let k = 0; k < 8 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
       const px = ns.map((n) => {
         const room = n.getBoundingClientRect().width, tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let w = 0;
         while (tw.nextNode()) for (const m of tw.currentNode.data.matchAll(/\S+/g)) { rg.setStart(tw.currentNode, m.index); rg.setEnd(tw.currentNode, m.index + m[0].length); let x = 0; for (const r of rg.getClientRects()) x += r.width; w = Math.max(w, x); }
@@ -367,12 +367,12 @@ const UI = {
     });
   },
   flash(color) {
-    const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
+    const f = el('div', { style: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
   // running as an installed / home-screen app (refinement E1)
   // (display-mode: fullscreen) also matches an ordinary tab in element fullscreen, so it counts only outside that (pass BY b-3)
-  standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
+  standalone() { if (App.inside) return true; try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
   // where an emailed sign-in link cannot finish: it opens in the browser, whose storage this page does not share — the
@@ -383,6 +383,7 @@ const UI = {
     // a Mac Safari "Add to Dock" web app keeps its own storage too (pass CL b-P4)
     const macSafari = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(ua);
     if (macSafari && UI.standalone()) return 'Sign-in links open in Safari, and the Dock app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    if (App.inside) return 'Sign-in links open in your browser, and this app keeps its own storage, so a link cannot sign the app in. Sign in with a username and password instead.';
     let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
     if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
     return '';
@@ -396,13 +397,13 @@ const UI = {
       && top && !window.PD_STANDALONE && !UI.standalone() && /^https?:$/.test(location.protocol);
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
-  canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
+  canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
   touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
   fullscreen() {
-    try {
+    if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       else { const a = $('#app'); const fn = a.requestFullscreen || a.webkitRequestFullscreen; if (!fn) throw new Error('no fullscreen'); const r = fn.call(a); if (r && r.catch) r.catch(() => UI.toast('Fullscreen is not allowed here — open the game in its own tab.')); }
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
@@ -832,7 +833,7 @@ function menuCards() {
       dailyCard(),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
         el('span', { class: 'small muted', text: UI.pieces(UI.lastLabel(lr), fmtNum(lr.dist) + ' m', fmtTime(lr.time)) })) : null,
-      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
+      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })), App.offer() ? App.card() : null);
   }
 
 // Lifetime statistics, grouped. Every tracked counter appears somewhere here.
@@ -1429,14 +1430,14 @@ const SCREENS = {
       const doImport = async (t) => {
         if (!t.trim()) { UI.toast('Paste your exported save into the box first.'); return; } // (it asked whether to replace everything first, up to 2.3.0)
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Main.takeSave(t); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); file.value = ''; }); // (emptied, or choosing the same file again after Cancel did nothing, 2.1.10)
       body.append(
-        el('p', { text: Store.ok ? 'Progress is saved automatically in this browser.' : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
+        el('p', { text: Store.ok ? `Progress is saved automatically in this ${App.inside ? 'app' : 'browser'}.` : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
+          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); if (!ok || !App.inside) UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
           el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(Save.exportText())) ? 'Save data copied' : 'Copy failed') }, 'Copy save data')),
         el('h3', { text: 'Import save' }), txt,
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
@@ -1446,9 +1447,10 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
+          App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Android app') : null,
+          App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
-        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
+        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
@@ -1735,6 +1737,7 @@ function cameraPad(begin, tap) {
 // then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
 // done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
 UI.give = function (name, url, text, done) {
+  if (App.inside) return App.give(name, url, text, done);
   const at = UI.current, load = () => downloadDataURL(name, url);
   const none = () => { if (UI.touchOnly() && UI.current === at && !UI.modal) UI.picture(url, load, () => done('shown')); else done(load() ? 'loaded' : 'blocked'); };
   if (UI.touchOnly()) try {

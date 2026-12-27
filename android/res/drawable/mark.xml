@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the game's mark (icons/icon.svg) as an adaptive icon wants it: everything within the inner 66 of 108 units -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="23.6" android:translateY="23.6" android:scaleX="0.95" android:scaleY="0.95">
+    <path android:pathData="M32,8 L56,52 L8,52 Z" android:strokeColor="#f6f1ff" android:strokeWidth="4" android:strokeLineJoin="round" />
+    <path android:pathData="M30,30 L58,40 L58,46 L31,36 Z" android:fillColor="#ff4fa0" />
+    <path android:pathData="M31,36 L58,46 L58,51 L32,42 Z" android:fillColor="#ffd34d" />
+    <path android:pathData="M32,42 L58,51 L58,55 L33,47 Z" android:fillColor="#36e2d0" />
+    <path android:pathData="M16,45 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" android:fillColor="#ffd34d" />
+  </group>
+</vector>
