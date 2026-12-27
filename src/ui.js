@@ -1441,7 +1441,7 @@ const SCREENS = {
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); file.value = ''; }); // (emptied, or choosing the same file again after Cancel did nothing, 2.1.10)
       body.append(
-        el('p', { text: Store.ok ? `Progress is saved automatically in this ${App.inside ? 'app' : 'browser'}.` : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
+        el('p', { text: Store.ok || App.inside ? `Progress is saved automatically in this ${App.inside ? 'app' : 'browser'}.` : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
         el('div', { class: 'row' },
           el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); if (!ok || !App.inside) UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
           el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(Save.exportText())) ? 'Save data copied' : 'Copy failed') }, 'Copy save data')),

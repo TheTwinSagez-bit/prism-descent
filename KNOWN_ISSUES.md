@@ -56,6 +56,8 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - The app and the browser on the same phone have separate storages. The progress is sent over once, by hand; it does not stay in step. With an account the verified runs and ranks are the same in both.
 - Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
 - On Android 10 and 11 Back takes two swipes in the menus, the first one shows the phone's bars: the system does not know the way that newer ones offer.
+- With the web view that Android 11 came with (83), buttons and links in a row stand close together. An update of Android System WebView in the Play Store repairs that.
+- Two apps side by side were seen on Android 16 and 17; in the emulators of the others the tests did not get there.
 - Links to the game open in the browser, from Android 12 on also with the app installed, unless the player chooses otherwise in the phone's settings of the app.
 - An e-mail sign-in link cannot sign the app in (it opens in the browser). A username and a password do.
 - The copy of the page inside the app is as old as the app. It is used only where the site does not answer and nothing is kept for offline play yet: at a very first start without a connection, for example.

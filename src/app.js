@@ -16,7 +16,7 @@ const App = {
   // that one runs Android apps, but does not install a file)
   android() {
     const ua = navigator.userAgent || ''; if (!(navigator.maxTouchPoints > 0) || /OculusBrowser|Quest|Pico|CrOS|Windows/.test(ua)) return false;
-    return /Android/.test(ua) || (/X11; Linux/.test(ua) && UI.touchOnly());
+    return /Android/.test(ua) || (/X11; Linux/.test(ua) && !!window.matchMedia && matchMedia('(pointer: coarse)').matches); // (a finger is its first pointer: a tablet has a pen or a keyboard with it at times, and a computer with a touchscreen has a mouse)
   },
   // on the game's own page only: not in the one-file copy, and not in another site's frame. Inside the app: when there is a newer one
   offer() {
@@ -57,26 +57,28 @@ const App = {
   // before the save is read
   start() {
     if (!App.inside) return;
-    App.restore(); const write = Save.write, valid = Save.validate; Save.write = () => { const ok = write(); App.keep(); return ok; };
+    App.restore(); const write = Save.write, valid = Save.validate; Save.write = () => { const ok = write(); App.keep(ok); return ok; };
     Save.validate = (o) => { const d = valid(o); if (o && o.v > d.v) d.v = o.v; App.carry(d, o, DEFAULT_SAVE); return d; };
     downloadText = (name, text, type = 'application/json') => App.save(name, type, btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('')));
     downloadDataURL = (name, url) => App.save(name, 'image/png', url.slice(url.indexOf(',') + 1));
     window.PrismBack = () => Main.goBack(); window.PrismIncoming = () => { App.receive(); };
-    Ads.use = () => {}; // no frame of another site in here, also when there are ads some day: it would see PrismApp, too
+    Ads.provider = null; Ads.use = () => {}; // no frame of another site in here, also when there are ads some day: it would see PrismApp, too
   },
   // A web view stores the page's data some seconds late, and an app can be swiped away before that. So the app keeps a copy of the
   // save, at once, which is also part of the player's own Android backup: on a new phone the page's storage is empty, and the copy
-  // is there. Both count the writes, and the one that is further on is used
+  // is there. Both count the writes, and the one that is further on is used; the page's own counts only what it could write
   n: 0,
-  keep() { const raw = Store.mem[SAVE_KEY]; if (!raw) return; Store.set(SAVE_KEY + '-n', ++App.n); App.ask('keep', 'save', App.n + ' ' + raw); },
+  keep(ok) { const raw = Store.mem[SAVE_KEY]; if (!raw) return; App.n++; if (ok) Store.set(SAVE_KEY + '-n', App.n); App.ask('keep', 'save', App.n + ' ' + raw); },
   restore() {
     const k = String(App.ask('kept', 'save') || ''), i = k.indexOf(' '), n = +k.slice(0, i) || 0, have = +Store.get(SAVE_KEY + '-n', 0) || 0; App.n = Math.max(n, have);
-    if (n > have) try { const o = JSON.parse(k.slice(i + 1)); if (o && typeof o === 'object') { Store.set(SAVE_KEY, o); Store.set(SAVE_KEY + '-n', n); } } catch (e) { /* a copy that cannot be read: the page's own */ }
+    let whole = true; try { const raw = Store.raw(SAVE_KEY), o = raw == null || JSON.parse(raw); whole = !!o && (o === true || typeof o === 'object'); } catch (e) { whole = false; }
+    // (no room in the page's storage: this time from memory, and the app keeps what comes)
+    if (n > have || !whole) try { const o = JSON.parse(k.slice(i + 1)); if (o && typeof o === 'object') { if (Store.set(SAVE_KEY, o)) Store.set(SAVE_KEY + '-n', n); else Store.ok = false; } } catch (e) { /* a copy that cannot be read: the page's own */ }
   },
   // The copy of this page inside the app is as old as the app, and it can meet a save that a later version has written: on a new phone, at
   // a first start without a connection. What it does not know in there it leaves in, where a browser's page drops it
   carry(to, from, known) {
-    const is = (x) => !!x && typeof x === 'object' && !Array.isArray(x); if (!is(to) || !is(from)) return;
+    const is = (x) => !!x && typeof x === 'object' && !Array.isArray(x); if (!is(to) || !is(from) || known === DEFAULT_KEYS) return; // (the keys are gone through one by one: an action that is not known has none)
     for (const k of Object.keys(from)) if (!(k in known)) { if (!(k in to)) to[k] = from[k]; } else if (is(known[k]) && Object.keys(known[k]).length) App.carry(to[k], from[k], known[k]);
   },
   // the save has been read, and the window is there
@@ -108,7 +110,7 @@ const App = {
   async receive() {
     if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
     const s = App.ask('incoming'); if (!s) return;
-    if (/^https?:/.test(s)) { if (Main.state === 'menu' || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    if (/^https?:/.test(s)) { if (Main.state === 'menu' || Main.state === 'over' || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
     const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
     let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save' || !o.save || typeof o.save !== 'object' || Array.isArray(o.save)) throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
     if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
@@ -120,7 +122,7 @@ const App = {
 
 // the page with the steps
 SCREENS.android = (o = {}) => {
-  const ua = navigator.userAgent || '', D = Save.data, up = !!App.inside, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t });
+  const ua = navigator.userAgent || '', D = Save.data, up = !!App.inside, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t }), dots = /SamsungBrowser/.test(ua) ? '≡' : '⋮'; // (what the browser's menu looks like)
   const kids = [];
   kids.push(el('p', { text: App.inside ? 'There is a newer version of this app. The game in it is always the newest; the window around it gets better, too. Your progress stays.'
     : 'The game as an app: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
@@ -132,11 +134,11 @@ SCREENS.android = (o = {}) => {
     el('h3', { text: up ? 'How to update it' : 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
-      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (⋮), then ', say('Downloads'), '. In that list, tap ', el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.'),
+      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.'),
       step('Allow', 'Android asks if your browser may install apps. Tap ', say('Settings'), ' and switch on ', say('Allow from this source'), '. No new window? Go back. The newest Android: tap ', say('Only this time'), '.'),
       step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
-  if (!App.inside && D.progress.xp > 0) {
+  if (!App.inside && App.android() && D.progress.xp > 0) {
     const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
     // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
     App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
@@ -148,7 +150,7 @@ SCREENS.android = (o = {}) => {
     'It does not come from the Play Store. Take it from this page only.',
     'If you switched on “Allow from this source”, you can switch it off again afterwards.',
     'On newer Samsung phones, Auto Blocker may stop the installation. Switch it off for that moment under Settings › Security and privacy › Auto Blocker, and on again afterwards.'].map((t) => el('li', { text: t }))));
-  if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen” or “Install app”. It looks much the same and goes on with the progress of this browser.' }),
+  if (!App.inside && App.android() && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (' + dots + '), then “Add to Home screen” or “Install app”. It looks much the same and goes on with the progress of this browser.' }),
     UI.installEvt ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: (e) => { UI.installEvt.prompt(); UI.installEvt = null; e.currentTarget.remove(); } }, 'Install from the browser')) : null);
   return UI.wide('Android app', ...kids);
 };
