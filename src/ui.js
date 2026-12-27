@@ -1195,7 +1195,7 @@ const SCREENS = {
       if (!Input.isTouch()) setTimeout(() => { const u = $('#acct-user'); if (u && UI.current === 'account') UI.focus(u); }, 40);
     };
     // (signed in, or out again: from the top, with the form to sign in and nothing of the last answer in it)
-    SCREENS.live(body, () => { if (Online.signedIn() === was) return; if (was) { mode = 'signin'; msg.textContent = ''; msg.classList.remove('bad'); } was = Online.signedIn(); fill(); if (body.isConnected) body.closest('.body').scrollTop = 0; });
+    SCREENS.live(body, () => { if (Online.signedIn() === was) return; if (was) { mode = 'signin'; msg.textContent = ''; msg.classList.remove('bad'); } was = Online.signedIn(); const here = body.contains(document.activeElement); fill(); if (!body.isConnected) return; body.closest('.body').scrollTop = 0; if (here && was) UI.focus(body.closest('.wide').querySelector('.btn')); /* (on Back: the form that had the keyboard's place is gone) */ });
     return UI.wide('Online account', body);
   },
   // the signed-in player's verified bests on every board (from the server: the same on every device)
