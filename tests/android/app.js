@@ -58,12 +58,14 @@ first(async () => { if (!page) return; if (page.gone || !front().startsWith(APP)
     key('KEYCODE_BACK'); await sleep(500); s = await page.ev(() => UI.current); if (s !== 'menu') out.push('Back from Settings ends at ' + s); key('KEYCODE_BACK'); await sleep(1800); if (front().startsWith(APP)) out.push('Back on the menu stays in the app'); start(); await sleep(1200); s = await page.ev(() => [window.__same, UI.current, document.visibilityState]); if (s.join() !== '1,menu,visible') out.push('it did not come back as it was: ' + s); return out;
   });
   // (each swipe on its own, seconds apart: where the first one only shows the phone's bars, none of them would go back. Android 11 is like that: two, one right after the other)
+  // (below what the screen shows: on a busy machine such a swipe loses its way between the first and the last point, which the page then takes for a tap
+  // at its end; on the Terms, in the middle of the Credits, that opened the browser)
   const edge = (h, ms) => { const one = `input swipe 2 ${h} 620 ${h} ${ms}`; sh(v < 31 ? `${one}; sleep 0.3; ${one}` : one); };
   // (are they in view? The picture says it. What the system writes about its bars is about another window now and then)
   const bars = () => { try { const n = white(); return `${n > 0.3 ? 'in view' : 'away'} (${n.toFixed(2)} % white)`; } catch (e) { return ''; } };
   await check(`${v < 31 ? 'two swipes' : 'one swipe'} from the edge ${v < 31 ? 'go' : 'goes'} back in the menus, and the phone's bars are away again soon after`, async () => {
-    const out = [], H = Math.round((await page.ev(() => innerHeight * devicePixelRatio)) / 2), was = await page.ev(() => [innerWidth, innerHeight].join()); let i = 0, went = false;
-    for (; i < 3 && !went; i++) { await page.ev(() => { UI.show('credits'); }); await sleep(i ? 5000 : 3200); edge(H, [180, 120, 260][i]); went = await page.until(() => UI.current !== 'credits', 2500); if (went) shot('back-by-a-swipe'); }
+    const out = [], H = Math.round((await page.ev(() => innerHeight * devicePixelRatio)) * 0.82), was = await page.ev(() => [innerWidth, innerHeight].join()); let i = 0, went = false;
+    for (; i < 3 && !went; i++) { await page.ev(() => { UI.show('credits'); }); await sleep(i ? 5000 : 3200); edge(H, [260, 180, 420][i]); went = await page.until(() => UI.current !== 'credits', 2500); if (went) shot('back-by-a-swipe'); }
     const s = await page.ev(() => UI.current); if (s !== 'menu') out.push('still ' + s); await sleep(2500); const b = bars(), now = await page.ev(() => [innerWidth, innerHeight].join()); console.log(`     swipes: ${i} · 2.5 s later: ${b || 'nothing said about the bars'}`); shot('back-by-a-swipe-after'); if (/in view/.test(b)) out.push('the bars stay: ' + b); if (now !== was) out.push(`the page is ${now}, it was ${was}`); return out;
   });
   await check('a swipe from the top brings the phone\'s bars; they go by themselves, and nothing on the page moves', async () => {

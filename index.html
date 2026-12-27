@@ -9494,7 +9494,7 @@ const App = {
   async receive() {
     if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
     const s = App.ask('incoming'); if (!s) return;
-    if (/^https?:/.test(s)) { if (Main.state === 'menu' || Main.state === 'over' || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    if (/^https?:/.test(s)) { if (['menu', 'over', 'replay'].includes(Main.state) || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
     const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
     let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save' || !o.save || typeof o.save !== 'object' || Array.isArray(o.save)) throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
     if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
