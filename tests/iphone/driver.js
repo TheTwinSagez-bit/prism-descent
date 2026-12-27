@@ -16,7 +16,7 @@ const AGENT = `(() => {
   let seq = 0; (async () => { for (;;) {
     let r = null; try { r = await (await ask('/cmd/' + pid + '?after=' + seq, { cache: 'no-store' })).json(); } catch (e) { await new Promise((f) => wait(f, 300)); continue; }
     if (!r || !r.id) continue; seq = r.id; let out;
-    try { const v = await new AF(r.body)(); out = { v: v === undefined ? null : v }; } catch (e) { out = { e: String((e && e.stack) || e) }; }
+    try { const v = await new AF(r.body)(); out = { v: v === undefined ? null : v }; } catch (e) { out = { e: String(e) + ' ' + String((e && e.stack) || '').slice(0, 300) }; } // (Safari's stack does not name the error)
     let text; try { text = JSON.stringify(out); } catch (e) { text = JSON.stringify({ e: 'the answer cannot be sent: ' + e }); }
     for (let i = 0; i < 5; i++) { try { await ask('/res/' + pid + '/' + r.id, { method: 'POST', body: text }); break; } catch (e) { await new Promise((f) => wait(f, 200)); } }
   } })();
@@ -30,8 +30,8 @@ async function start() {
     const u = new URL(q.url, 'http://x'), m = /^\/(p|f|cmd|res)\/(\d+)(?:\/(.*))?$/.exec(u.pathname), P = m && pages.get(+m[2]), no = (c, t = '') => { r.writeHead(c, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); r.end(t); };
     if (!m || !P) { hits.push(u.pathname); return no(404, 'nothing here'); }
     if (m[1] === 'f') { // the game in a frame of the size asked for: every media query and unit in it is that size's, the engine and the typefaces are Safari's
-      const [w, h] = P.frame, rest = u.searchParams.get('rest') || ''; r.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
-      return r.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${w}x${h}</title><meta name="viewport" content="width=${Math.max(390, w)}"><style>html, body { margin: 0; background: #333; -webkit-text-size-adjust: 100%; } iframe { border: 0; display: block; width: ${w}px; height: ${h}px; }</style></head><body><iframe allow="fullscreen; autoplay; web-share; clipboard-write" src="/p/${P.id}/index.html${rest.replace(/"/g, '&quot;')}"></iframe></body></html>`);
+      const [w, h, wide] = P.frame, rest = u.searchParams.get('rest') || ''; r.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
+      return r.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${w}x${h}</title><meta name="viewport" content="width=${wide || Math.max(390, w)}"><style>html, body { margin: 0; background: #333; -webkit-text-size-adjust: 100%; } iframe { border: 0; display: block; width: ${w}px; height: ${h}px; }</style></head><body><iframe allow="fullscreen; autoplay; web-share; clipboard-write" src="/p/${P.id}/index.html${rest.replace(/"/g, '&quot;')}"></iframe></body></html>`);
     }
     if (m[1] === 'p') {
       const f = m[3] || 'index.html'; hits.push(f);
@@ -78,7 +78,7 @@ async function simulator(D, dev) {
   if (process.env.TURN) { try { sh('open', ['-a', 'Simulator', '--args', '-CurrentDeviceUDID', dev.udid], 60000); } catch (e) { console.log('the Simulator app: ' + String(e.stderr || e.message).slice(0, 200)); } await sleep(15000); }
   D.turned = async (P) => { const how = () => P.evaluate(() => [innerWidth, innerHeight]); let v = await how(); const ways = [['tell application "Simulator" to activate', 'tell application "System Events" to key code 123 using {command down}'], ['tell application "Simulator" to activate', 'tell application "System Events" to tell process "Simulator" to click menu item "Rotate Left" of menu 1 of menu bar item "Device" of menu bar 1']];
     for (const w of ways) { if (v[0] > v[1]) break; for (const line of w) { try { sh('osascript', ['-e', line], 60000); } catch (e) { console.log('turning: ' + String(e.stderr || e.message).trim().slice(-200)); } await sleep(1500); } await sleep(5000); v = await how(); }
-    console.log(v[0] > v[1] ? `held sideways: ${v.join(' × ')}` : `NOT TURNED: ${v.join(' × ')}`); return v[0] > v[1]; };
+    const safe = await P.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(p); const s = getComputedStyle(p), r = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' '); p.remove(); return r; }); console.log((v[0] > v[1] ? 'held sideways: ' : 'NOT TURNED: ') + v.join(' × ') + ', safe areas ' + safe); return v[0] > v[1]; };
   D.sim = dev; // (a simulator that has just started is busy with itself for a while and refuses: Operation timed out)
   D.openUrl = async (u) => { for (let i = 1; ; i++) try { sh('xcrun', ['simctl', 'openurl', dev.udid, u], 90000); return; } catch (e) { if (i > 9) throw e; console.log(`not opened yet (${i}): ` + String(e.stderr || e.message).split('\n').filter(Boolean).pop()); await sleep(8000); } };
   D.picture = async (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); try { sh('xcrun', ['simctl', 'io', dev.udid, 'screenshot', '--type=png', file], +process.env.PICTURE_MS || 60000); return true; } catch (e) { console.log('no picture: ' + String(e.stderr || e.message).slice(0, 200)); return false; } };
