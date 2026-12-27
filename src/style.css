@@ -268,7 +268,8 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .screen.cd { container-type: size; }
 /* sized from the room left between the top bar and the speedometer (short landscape phones at large HUD scales): the
    digit shrinks, the hint gets smaller and, with no room at all, steps aside (pass BR suite) */
-.cd .count { font-size: min(120px, 20vh, 55cqh); line-height: 1.15; }
+.cd .cnt { flex: 1 1 0; min-height: 0; width: 100%; container-type: size; display: grid; place-items: center; } /* (what the hint leaves: it has two lines in a wide typeface) */
+.cd .count { font-size: min(120px, 20vh, 86cqh); line-height: 1.15; }
 @container (max-height: 150px) { .cd .touch-hint { font-size: 12px; margin-bottom: 4px; } }
 @container (max-height: 66px) { .cd .touch-hint { display: none; } }
 .count { font-size: 120px; font-weight: 900; color: var(--hud); text-shadow: 0 0 5px var(--shade, #000a), 0 0 5px var(--shade, #000a), 0 0 12px var(--shade, #000a), 0 6px 30px var(--shade, #000c); animation: cnt .45s ease-out; } /* (an edge all round: it stands on the course, white in several themes) */
