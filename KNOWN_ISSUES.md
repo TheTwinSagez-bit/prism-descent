@@ -37,16 +37,12 @@ Four independent reviewers with a sceptic each: thirteen findings, one refuted, 
 - **"Sign in / Create account" opens on Sign in.** A returning player on a new device would otherwise land in the wrong form. Whoever has no account is told where to make one (2.5.1).
 - **In Monochrome and Blackout** the friend's ghost has the colour of the own sphere. It is told apart by its transparency, its dark rim and its name.
 - **Held sideways,** when two pop-ups are up at once ("Go!" and "Shard ×4 +25"), the lower one lies over the friend's ghost for about a second (half of it or more in 7 % of the frames of a run).
-- **Phones held sideways beside a notch, larger text, the switch on Unranked:** "Play daily" on its card can end below the edge of the window. 812×325: from 130 % text on by up to 22 px, by up to 54 px when it was played today; at 150 %, only when it was played today: 812×375 by 4 px, 844×340 and 852×340 by 10 px (2.5.0: by up to 59 px). On Ranked, without a Daily streak, it is in view in every window measured. A streak of three days or more has a badge that takes one more line: then it is below the edge on Ranked, too, at 150 % (844×340 and 852×340 by 6 px, 780×360 by 14 px, 812×325 by up to 49 px, 761×320 by 26 px, there from 130 % on), and on Unranked by up to 110 px (812×325, from 115 % on; 812×375 by up to 60 px). The menu scrolls, and Daily Challenge is also a button in the panel.
+- **"Play daily" on a phone held sideways, with larger text:** below the edge of the window in a tenth of the states measured in 2.5.0 and 2.5.1 (with a Daily streak also on Ranked). Repaired in 2.5.2: it is in view in all 1,008 (twelve windows, seven text sizes, both switches, played or not, a streak of 0, 3 and 12 days), but for a very wide typeface at 150 % in a window 325 px high (21 px of it below the edge, with a streak and once played).
 - **The colour square in Firefox:** three tests failed there, because the square held the pointer by a number that only a script had made up. A mouse and a finger were never concerned; the square does without it now.
 
 ### From the two reviews of 2.5.1 before its release (2026-12-27)
-Repaired before the release, but for these (all P4; the next version repairs them):
-- **The light around your own sphere** lies over its shadow since 2.5.1: beside the sphere the shadow is a little paler than before (about 10 of 255).
-- **A long notice on a computer** ("Challenge not loaded …") fades after four seconds like a short one, about two seconds after the loading screen has gone. Its unseen box keeps its place for two seconds more, so a second notice stands lower for that long.
-- **The badge of a Daily streak** can break into two lines within its pill with larger text (also in 2.5.0).
-- **A link with a control character in it** (a line break of a word processor, say), opened by a tap, loses its ghost: "cut short". The score and the course are right.
-- **If the browser's own storage never answers** (never seen, only provoked), the page kept for offline play holds every later visit up.
+Two reviewers with a sceptic each, twice. What was left in 2.5.1 is repaired in 2.5.2 (CHANGELOG). Left as it is:
+- **With the browser's storage out of order and no connection** the page does not open, and the browser goes on loading: there is nothing it could show instead.
 
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.

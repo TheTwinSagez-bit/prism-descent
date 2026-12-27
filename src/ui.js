@@ -257,7 +257,8 @@ const UI = {
   _putToast(t) {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
-    box.append(t); if (box.id === 'toasts') setTimeout(() => { t.remove(); UI.toastsClear(); }, 4200 + Math.max(0, t.textContent.length - 90) * 70); else UI.fitLines(); // (a long one stands longer: that a challenge had arrived cut could be read for 3 s, behind the loading screen. In the panel: its lines may have less room now)
+    const long = Math.max(0, t.textContent.length - 90) * 70; // (a long one stands longer: that a challenge had arrived cut could be read for 3 s, behind the loading screen)
+    box.append(t); if (box.id === 'toasts') { if (long) t.style.animationDuration = 4000 + long + 'ms'; setTimeout(() => { t.remove(); UI.toastsClear(); }, 4200 + long); } else UI.fitLines(); // (in the panel: its lines may have less room now)
     while (box.children.length > 3) box.firstChild.remove();
     if (box.id !== 'toasts') return;
     UI.toastsClear();
@@ -840,10 +841,10 @@ function dailyCard() {
   card.append(info, btn);
   const fill = () => {
     const today = D.daily.date === localDateKey();
-    info.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
-      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' })); info.lastChild.classList.toggle('same', !today);
+    info.replaceChildren(el('h4', { text: 'Daily challenge' }), // (the badge beside the number: with larger letters it took a line of its own below the heading)
+      el('div', { class: 'big' }, today ? fmtNum(D.daily.best) : 'Not played', UI.streakBadge(dailyStreaks(D.daily.history).current)), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' })); info.lastChild.classList.toggle('same', !today);
     // with the switch on Unranked a Daily run goes to the unranked board and does not count here (pass 2.1.2-B3)
-    const note = el('span', { class: 'small rank-note', text: 'Unranked runs do not count for today or the streak.' }); note.hidden = !Save.data.settings.unranked; info.append(note); info.classList.toggle('unr', !note.hidden);
+    const note = el('span', { class: 'small rank-note', text: 'Unranked runs do not count for today or the streak.' }); note.hidden = !Save.data.settings.unranked; info.append(note); info.classList.toggle('days', !!info.querySelector('.streak')); // (it stands below the button, style.css)
   };
   fill(); UI.onDayChange(card, fill, () => localDateKey());
   return card;
@@ -932,7 +933,7 @@ const SCREENS = {
     btn.onclick = () => {
       S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
       for (const t of document.querySelectorAll('#toasts .toast, .inline-toasts .toast')) { const h = t.querySelector('b'); if (h && /^(Unranked|Ranked) play$/.test(h.textContent)) t.remove(); } // the switch's own earlier notice goes (pass 2.1.2-B2)
-      for (const n of document.querySelectorAll('.rank-note')) { n.hidden = !S.unranked; n.parentNode.classList.toggle('unr', S.unranked); }
+      for (const n of document.querySelectorAll('.rank-note')) n.hidden = !S.unranked;
       UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores count toward separate unranked records.' : 'Ranked: 1 revive per run. Scores count toward ranked records.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
