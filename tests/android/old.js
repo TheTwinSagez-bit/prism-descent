@@ -28,7 +28,7 @@ const gotIt = async () => { const g = await find(/^Got it$/i, 4000, native); if 
   });
   if (v < 29) await check('the app is ended while the phone asks where to put a file: the file is written all the same', async () => {
     const pid = () => quiet(() => sh('pidof ' + APP)).trim().split(' ')[0], was = pid(); await page.ev(() => PrismApp.save('prism-ended.json', 'application/json', btoa('{"hello":2}'))); if (!(await find(/^Save$/i, 10000, native))) return 'it does not ask: ' + front();
-    const ended = await until(() => { quiet(() => sh('am kill ' + APP)); return pid() !== was; }, 20000, 1500); shot('ended-behind-the-dialogue'); await press(/^Save$/i, 10000, native); await until(() => front().startsWith(APP), 15000); await sleep(2500); shot('back-from-the-dialogue');
+    const ended = await until(() => { quiet(() => sh('am kill --user 0 ' + APP)); return pid() !== was; }, 20000, 1500); /* (Android 8 knows no app without the user) */ shot('ended-behind-the-dialogue'); await press(/^Save$/i, 10000, native); await until(() => front().startsWith(APP), 15000); await sleep(2500); shot('back-from-the-dialogue');
     const f = sh('ls /sdcard/Download /sdcard 2>/dev/null').split('\n').find((l) => /^prism-ended.*json/.test(l.trim())), t = f && quiet(() => sh(`cat /sdcard/Download/${f.trim()} 2>/dev/null || cat /sdcard/${f.trim()}`)); if (!front().startsWith(APP)) start(PLAIN); await plainly();
     return [say(ended, 'the app was not ended'), say(f, 'no file: ' + sh('ls /sdcard /sdcard/Download')), say((t || '').trim() === '{"hello":2}', 'in it: "' + t + '"')];
   });
