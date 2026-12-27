@@ -541,19 +541,51 @@ const Render = {
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.05, PHYS.R * 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
-    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.visible = false; group.renderOrder = 5;
+    // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
+    const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false; group.renderOrder = 5;
     Render.scene.add(group);
-    Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
+    Render.G = { group, mesh, ring, rim, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
-  _updGhost() {
-    const G = Render.G, g = Render.ghost;
+  // the name over a friend's ghost (race.js): white letters with a dark edge, readable on every theme, the same size at any distance
+  _ghostTag(name) {
+    const G = Render.G; if ((G.name || '') === name) return; G.name = name;
+    if (G.tag) { Render.scene.remove(G.tag); G.tag.material.map.dispose(); G.tag.material.dispose(); G.tag = null; }
+    if (!name) return;
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '700 48px ' + getComputedStyle(document.body).fontFamily;
+    g.font = font; for (let n = name.length; n > 1 && g.measureText(name).width > 330; ) name = name.slice(0, --n).trim() + '…'; // (110 px on the screen at most: a long one lay across the whole course)
+    cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(name, cv.width / 2, 38); g.fillStyle = '#fff'; g.fillText(name, cv.width / 2, 38);
+    const map = new THREE.CanvasTexture(cv); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = -1; /* drawn before the player's sphere with its outline and glow, which it must not cover: it would name the player */ G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
+    Render.scene.add(G.tag);
+  },
+  _updGhost(st) {
+    const G = Render.G, g = Render.ghost, friend = !!Render.ghostName;
+    Render._ghostTag(Render.ghostName || ''); if (G.tag) G.tag.visible = false;
     if (!g || !Track.rowAt(g[0]) || !Track.rowAt(g[0] + 1)) { G.group.visible = false; return; }
     const p = Track.world(g[0], g[1], g[2] + PHYS.R, G.p, G.b), O = Render.origin;
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
     G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
     const c = Render.colors;
-    if (c && G._c !== c.ballGlow) { G._c = c.ballGlow; G.mesh.material.color.set(c.ballGlow); G.ring.material.color.set(c.ballGlow); }
+    // (the own ghost has the colour of the sphere's glow. A friend's has the colour in which the HUD names the score to beat; where a
+    // theme gives the sphere itself that colour, the colour of the score)
+    const col = c && (!friend ? c.ballGlow : c.hudAccent.toLowerCase() !== c.ballPrimary.toLowerCase() ? c.hudAccent : c.score);
+    if (col && G._c !== col) { G._c = col; G.mesh.material.color.set(col); G.ring.material.color.set(col); }
+    // a friend's ghost is what the race is about: more solid than the own one. It fades where it is behind the sphere: there it
+    // rolls between the camera and the player
+    const ds = g[0] - st.s, k = friend ? clamp((ds + 4) / 3, 0, 1) : 1;
+    G.mesh.material.opacity = (friend ? 0.5 : 0.32) * k; G.ring.material.opacity = (friend ? 0.9 : 0.55) * k;
+    G.rim.visible = friend; if (friend) { G.rim.quaternion.copy(Render.camera.quaternion); G.rim.material.opacity = 0.6 * k; }
+    if (!G.tag || Render.H < 240 * Save.data.settings.access.hudScale) return; // (a low window with a large display: the name would lie over the line that says how far away the friend is)
+    // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
+    // far away the friend is). And not while the two spheres are one: it would name the player's own
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    if (a <= 0) return;
+    const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
+    G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);
+    G.tag.position.set(p[0] - O[0] + b[6] * up, p[1] - O[1] + b[7] * up, p[2] - O[2] + b[8] * up);
   },
   _buildSphere() {
     const U = Render.SU = {
@@ -1347,7 +1379,7 @@ const Render = {
     S.glow.position.copy(S.group.position);
     Render.U.ballP.value.copy(S.group.position);
     Render.U.lightAmt.value = S.group.visible && Render.U.depthQ.value ? 0.55 + 0.45 * Render.SU.glowAmt.value : 0;
-    Render._updGhost();
+    Render._updGhost(st);
     const gs = PHYS.R * (3.2 + Render.SU.glowAmt.value * 2.2) * (1 + 0.04 * Math.sin(time * 8));
     S.glow.scale.set(gs, gs, 1);
     // blob shadow on the surface below

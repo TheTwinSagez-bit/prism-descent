@@ -97,6 +97,8 @@ const App = {
   give(name, url, text, done) {
     const data = url.slice(url.indexOf(',') + 1); done((text ? App.ask('share', name, 'image/png', data, text) : App.save(name, 'image/png', data)) ? 'sent' : 'blocked');
   },
+  // a text, or a link, by the phone's own sheet: a web view has none for a page (navigator.share). False in a browser
+  text(t) { return !!App.inside && App.ask('share', '', '', '', t) === true; },
   // during a run the edges of the screen belong to the finger that steers, not to the phone's Back gesture; and where a finger turns the camera
   playing: false,
   tick() { if (App.inside && App.playing !== (Main.playing() || UI.current === 'photo' || UI.current === 'replay')) App.ask('play', App.playing = !App.playing); },
@@ -134,7 +136,7 @@ SCREENS.android = (o = {}) => {
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
       step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('span', { class: 'file' }, el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.')),
       step('Allow', 'Android asks if your browser may install apps. Tap ', say('Settings'), ' and switch on ', say('Allow from this source'), '. No new window? Go back. The newest Android: tap ', say('Only this time'), '.'),
-      step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
+      step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may want to look at a new app: tap ', say('Scan app'), ', then ', say('Install'), '. If it blocks the app instead, tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && App.android() && D.progress.xp > 0) {
     kids.push(el('h3', { text: 'Take your progress with you' }));

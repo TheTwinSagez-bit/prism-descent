@@ -16,6 +16,20 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - New accounts are limited to 10 an hour per caller address (an IPv6 caller by its /64), 30 attempts an hour per caller, and 200 an hour for the whole game (1.17.2). A large class behind one address may still have to wait. Someone with many addresses could fill the game-wide limit for an hour at a time; CAPTCHA (Cloudflare Turnstile, free) on account creation would let the limits be raised. Protecting account creation that way would need an owner account with the CAPTCHA provider and a small change to `create-account`; it is not set up.
 - Names that could pass for the game's staff or developer are reserved from 1.17.2. One account created before then already shows such a name; it is a real player's and is left as it is.
 
+## Challenge a friend (2.5.0, by design)
+
+- **A forged link can show any score.** The game and its format are public, and there is no server behind a challenge. Nothing from a link is booked, recorded or sent to a leaderboard; it is only shown to the one who opens it.
+- **The ghost of a long run ends early.** A link holds 940 characters. From about two and a half to three and a half minutes of a run on, its ghost ends before the run did ("The ghost ends here"); the score to beat is always the whole one. `Race.MAX` can be raised without a new format.
+- **After a change of the course generator, or of a mode's rules,** links sent before keep their course and score, but the ghost stays away, and the first screen says so.
+- **On an iPhone** a link opens in Safari, not in the game on the Home Screen. The two have separate records and sign-ins, so a challenge sent from there may go without a name.
+- **No Daily, Weekly, Custom, Practice or Zen challenges:** the first two are the same course for everybody and have boards of their own, the others have rules a link does not hold, or no score to compare.
+- **`race/` must stay online:** every link that has been sent leads to it, also after a rollback.
+- **A visitor whose connection takes more than 3.5 s** gets the copy that the browser has kept. If that is older than 2.5.0, it shows the course ("Shared seed") without the challenge once.
+- **In the Android app of 2.4.0** a challenge that is opened before the page could ever be loaded (the very first start, without a connection) is dropped without a word: the app opens its built-in copy at the plain address. The next app file should keep the course and the text (`MainActivity.java`, `asked.startsWith(site + "race/")`).
+- **The first screen of a challenge** shows its button Race whole in every window from 360 px on, at every text size. On a phone 320 px wide the lower button can be below the edge with text at 130 % or more, and Race up to 7 px of its height with the longest names (measured in 17 windows; the screen scrolls).
+- **A phone locked at the revive offer of a race:** the best try is kept at that moment. If the run then goes on in another way than was kept (the page was thrown away, or the revive used and less scored by the end), "Your best here" can be higher than the score in the results.
+- **Pop-ups in very low windows** (844×326, 667×331): for about a tenth of the time one lies over the sphere, in a race as in any run (also in 2.4.0).
+
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
 - Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.
@@ -44,7 +58,8 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 ## The Android app (2.4.0, by design)
 - It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
 - **The emulators draw without a graphics card, and there the app's window can stand still for two to seven seconds** when it is left, or when its page has just been loaded again. It waits for Android's own drawing then: 42 of 44 traces of such moments say so, and none has code of the app in it. In 79 rounds that ended the page's process and left the app right after it (Android 12, 13 and 14), Android closed the app three times for that; it opened again with its menu. How long a phone needs was not measured.
-- **Installing it takes several questions,** and Play Protect calls it blocked at first: the app is not from the Play Store, and Google has not seen the developer. That stays so until the owner registers with Google, and from 2027 the way gets longer for apps of developers who are not registered (android/README.md). The page names every button, and offers the browser's own "Add to Home screen" as the way without a file.
+- **Once the app was gone twelve seconds after a start,** in the emulator with Android 13 (2026-12-27), without a crash or a standstill in the system's log; that log was cut too short to say why. It never happened again in 624 starts that were counted afterwards (Android 11 to 17), and in none of them was the screen empty between the start picture and the game. The window before it had left the screen empty for some seconds in 3 of 228. The tests print the system's own reason now, should it happen again.
+- **Installing it takes several questions,** and Play Protect may ask one more: the app is not from the Play Store. In the emulator with Android 17 it asked to scan the published file (2026-12-27: "App scan recommended"), and after "Scan app" said "This app looks safe"; a quarter of an hour later there, and on Android 13, 15 and 16, it asked nothing. The test file, whose key it does not know, it called blocked ("More details", then "Install anyway"); the published one may meet that, too. In 2.4.0 the page has the window with the scan only as "If it wants to scan the app first, let it"; 2.5.0 names its buttons. The questions of the browser and of Android belong to every app from outside a store. From 2027 the way gets longer for apps of developers who are not registered (android/README.md). The page names every button, and offers the browser's own "Add to Home screen" as the way without a file.
 - The app and the browser on the same phone have separate storages. The progress is sent over once, by hand; it does not stay in step. With an account the verified runs and ranks are the same in both.
 - A trackpad on an Android tablet does not count as a mouse where the browser passes it on as a finger (Android 13 and older, or browsers older than Chrome 135; read in Chromium's source, not tried): the tablet is played as with fingers, without the names of the keys. The keys themselves work.
 - Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
@@ -928,6 +943,21 @@ The pause menu still has to be scrolled, at normal text size, at 480x320 by 28 p
 | P4 | Practice on the smallest phones held sideways: "Restart from checkpoint" takes the room of two buttons, which can add a row | 568x320 without a Fullscreen button (iPhone): 28 px to scroll, every button in view (2.1.11: 228 px) |
 | P4 | With 150 % text "Restart from checkpoint" stands on two lines on computers and tablets | the menu has two columns there now and need not be scrolled |
 | P4 | Photo mode opened deep in a fall beside a tight curve, and the camera dragged about wildly: it can move more than 5 m in one frame | 3 of 5,268 simulated drives |
+
+## From the reviews of 2.4.0, before its release (2026-12-27)
+
+Three rounds on three candidates, none of them published: nine independent reviewers, and for each another one who tried to refute what was found. 89 findings, three of which fell. No P0 or P1. All that is not named below as left was repaired, the faults in what the game does each with a test that fails when they are put back (`tests/browser.js` and `tests/layout.js`, "2.4.0"; `tests/android/`):
+
+| Severity | What was wrong in the candidates |
+|---|---|
+| P2 | The link that brings the progress from the browser was asked about again each time Android had ended the app and made it anew: accepted once more, it would have replaced everything played since. A link to a course was opened again in the same way |
+| P3, the app | A save of a newer version of the game was taken apart by an older page inside the app. The question before the progress is replaced took a tap meant for something else. Back by a swipe did nothing in the menus on Android 11 and 16. A slow start showed an empty screen for some seconds. On Android 8 and 9 a file stayed empty when Android ended the app behind its own "save as" |
+| P3, the page | After a link with `?android` the page with the steps opened at every reload. The step "Allow" named the newest Android's window first. A real mouse on an Android tablet never counted in new browsers, and Back during a run left the game with one |
+| P3, documents | The guide for a new app file put the owner's key into the folder of the public repository. The privacy page said nothing of the copy of the save in the app and in the phone's backup |
+| P4 | The rest, among it: links and saves made by hand to do harm, the site answering with an error, words on the page with the steps, buttons without a gap in old browsers, Play cut on phones held sideways, the screen that stayed on after a link was opened out of a replay |
+| Tests | Faults put in on purpose that no test noticed at first, most of them in the app's own window: it has a test of its own now, without a phone (`tests/android/window.js`, 152 cases) |
+
+Left as it is: what stands under "The Android app" above.
 
 ## From the audits of 2.3.0 (2026-12-26)
 

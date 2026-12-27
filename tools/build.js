@@ -8,7 +8,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ORDER = [
   'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'biomes.js', 'physics.js',
-  'render.js', 'modes.js', 'progression.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'app.js', 'main.js',
+  'render.js', 'modes.js', 'progression.js', 'race.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'app.js', 'main.js',
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
@@ -16,9 +16,29 @@ const SCRIPT_END = '<' + '/script';
 // no og:url on purpose: some services put that address in the place of the link that was sent, and its course would be lost.
 const SITE = 'https://thetwinsagez-bit.github.io/prism-descent/';
 const PREVIEW = '<meta property="og:type" content="website"><meta property="og:site_name" content="Prism Descent"><meta property="og:title" content="Prism Descent">' +
-  '<meta property="og:description" content="Roll down an endless neon course and race the ghost of your best run. Free, right in the browser, no account needed.">' +
+  '<meta property="og:description" content="Roll down an endless neon course and race the ghost of your best run, or a friend\'s. Free, right in the browser, no account needed.">' +
   `<meta property="og:image" content="${SITE}icons/preview.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
   '<meta property="og:image:alt" content="Prism Descent: a glowing sphere jumps along a neon track, a city at dusk behind it"><meta name="twitter:card" content="summary_large_image">';
+
+// race/index.html: where a friend's challenge link leads (src/race.js). A page of about 1 KB with a preview of its own: Messages reads the tags
+// of a page of up to 1 MB (Apple's figure; the game has 1.4 MB) and runs no scripts for it. It goes on to the game at once, with the whole link,
+// and leaves no entry in the history
+// (without anything behind the # it says so: the link was cut short on the way, and the game tells the player)
+const GO_ON = "location.replace('../' + location.search + (location.hash || '#race='));";
+const RACE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race my ghost</title>
+${PREVIEW.replace(/(og:title" content=")[^"]*/, '$1Race my ghost').replace(/(og:description" content=")[^"]*/, '$1Same course, same start. Plays in your browser: no download, no account.')}
+<meta name="theme-color" content="#120c2c">
+<style>html { background: #120c2c; color: #fff; font: 18px system-ui, sans-serif; } a { color: inherit; }</style>
+<script>${GO_ON}</script>
+</head>
+<body><noscript><p><a href="../">Prism Descent</a> needs JavaScript.</p></noscript></body>
+</html>
+`;
 
 // Browsers from before 2023 cannot mix colours (an iPhone that stays on iOS 15, an Android web view that is not updated). They take such a rule
 // for none, and panels and buttons stood on the course without a ground (up to 2.3.1). So a second rule follows each of them, for these browsers
@@ -50,6 +70,7 @@ function edition(family = false) {
     // Offline builds contain neither a live backend nor an ad SDK hook, even for ?online=local.
     if (family && f === 'online.js') code = 'const Online = { init() {}, enabled: () => false, submit() {} };';
     if (family && f === 'ads.js') code = 'const Ads = { update() {}, prepareReward() {}, enabled: () => false, canReward: () => false };';
+    if (family && f === 'race.js') code = 'const Race = { take: () => null, can: () => false, last: () => null, other: () => false, done() {}, tidy() {}, wipe() {} };'; // (no challenges there)
     if (family && f === 'app.js') code = 'const App = { inside: 0, offer: () => false, start() {}, ready() {}, tick() {}, awake: () => false, receive() {} };';
     if (family && f === 'save.js') {
       // Keep the original storage key so existing offline players retain progress after the rename.
@@ -84,6 +105,7 @@ function build() {
   const { make, version } = edition();
   fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'index.html'), make(false));
+  fs.mkdirSync(path.join(ROOT, 'race'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'race/index.html'), RACE);
   fs.writeFileSync(path.join(ROOT, 'dist/PrismDescent.html'), make(true));
   // keep the service worker cache name in step with the version
   const swPath = path.join(ROOT, 'sw.js');

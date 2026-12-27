@@ -53,6 +53,7 @@ const Main = {
     Main.booted = true;
     PD_LOAD(100, 'boot');
     App.start(); Save.load();
+    const race = Race.take(); // a friend's challenge in the address (race.js), before Online.init reads it
     const S = Save.data.settings;
     Input.init(S.controls);
     Input.onAction = Main.onAction;
@@ -98,6 +99,7 @@ const Main = {
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
     window.addEventListener('popstate', () => {
+      if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       // guarded again wherever the next back has somewhere to go: everywhere but on the menu (the results stay guarded: the next
@@ -111,8 +113,10 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = cleanSeed(Main.params.get('seed') || '');
-    UI.show('menu'); UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    const seed = race && race.why !== 'broken' ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update)
+    if (race && race.ok) Race.open(race, true); else UI.show('menu');
+    UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
+    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Update in the menu, or open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' You can still play its course: press Play.' : ''), 'Challenge not loaded');
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
@@ -131,7 +135,7 @@ const Main = {
       if (lm && UI.seedLinkable(lm)) { Main.lastMode = lm; Main.pendingSeedMode = lm; if (lm === 'timetrial' && [30, 60, 90, 180].includes(tt)) Save.data.settings.timeTrial = tt; if (UI.current === 'menu') UI.show('menu'); } // the Play button names the link's mode
       // apply a seed link once: a reload or bookmark must not re-queue it or reset the Time Trial duration (pass AL-b)
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
-      UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
+      if (!race) UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed'); // (of a challenge that could not be read, its own notice says it)
     }
     // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
     if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
@@ -141,7 +145,7 @@ const Main = {
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
+    Main.registerSW(); setTimeout(Newer.look, race && race.why === 'newer' ? 300 : 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
@@ -301,22 +305,24 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     Main.guardBack();
-    let seed = opts.seed || null;
+    Race.wait = false; const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
+    let seed = race ? race.seed : opts.seed || null;
     // a shared seed goes only to a mode that can reproduce the course (and to the mode the link names, if it names one)
     if (!seed && Main.pendingSeed && UI.seedLinkable(mode) && (!Main.pendingSeedMode || Main.pendingSeedMode === mode)) { seed = Main.pendingSeed; Main.pendingSeed = null; Main.pendingSeedMode = null; }
     if (!MODES[mode]) mode = 'classic';
     const debugOn = Main.debug && !MODES[mode].competitive;
     Progress.markMode(mode); // playing a mode counts toward Well Rounded even if the run is quit
     if (MODES[mode].competitive) Render.T.corr.visible = false; // the route view never carries into a ranked run
-    Main.run = createRun(mode, S, seed, { debug: debugOn, courseKey: opts.courseKey, unranked: !!S.unranked });
+    Main.run = createRun(mode, race && race.tt ? Object.assign({}, S, { timeTrial: race.tt }) : S, seed, { debug: debugOn, courseKey: opts.courseKey, unranked: race ? !race.ranked : !!S.unranked });
     // the countdown generates no track: the towers' window ahead is generated now, or towers 90–120 m ahead appeared at
     // "Go!" (pass CC a-1); how far ahead the track exists never changes the course or its results
     Track.ensure(Main.run.st.s + Math.max(Main.gfx.dist || 160, Render.viewDist(Main.run.st.vs)) + 40 + Render.midAhead());
     Main.run.mirrored = !!S.controls.invert;
     Ghost.begin(Main.run);
+    if (race) { Main.run.race = race; Main.run.ghost = race.ghost; } Render.ghostName = race ? race.name || 'Friend' : ''; // (never two ghosts: the friend's, not the own best one)
     UI.touchButtons(); // the No-Jump Challenge hides the jump button
     Main.demo = null;
-    Main.lastMode = mode;
+    if (!race) Main.lastMode = mode; // (what Play starts is the player's own choice, not a friend's)
     Render.camMode = 'follow'; Render.resetTrail(); Render.clearParticles();
     Main._snap = true; Main.acc = 0; Main.deadT = 0; Main.deadClock = 0; Main.timeScale = 1;
     // held steering keys stay held across an instant restart (keyup / blur already clear stale keys) (pass Z)
@@ -335,13 +341,14 @@ const Main = {
     const mode = Main.run ? Main.run.mode : Main.lastMode;
     const seed = sameSeed && Main.run ? Main.run.seed : null;
     const courseKey = sameSeed && Main.run ? Main.run.courseKey : undefined; // Same seed replays the same Custom course: same course best
+    const race = Main.run ? Main.run.race : null; // a challenge goes on, however it is started again (R, Space, pause, the revive offer)
     // restarting during the death animation: the run still counts (record, ghost, daily, stats, XP)
     if (Main.run && (Main.state === 'dying' || Main.state === 'revive') && !Main.run.over) {
       const run = Main.run, sum = Main.book(run, run.st.cause); Main.lastSummary = sum; try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // the optional online side never costs a run its results (pass CS b-P4-7)
       if (sum.newBest) { Sound.play('record'); UI.toast('New best: ' + fmtNum(sum.score)); }
     }
     if (Main.run && !Main.run.over && (Main.state === 'playing' || Main.state === 'paused') && Main.run.mode !== 'practice' && Main.run.mode !== 'zen' && !Main.run.debugUsed) Progress.stat('restarts'); // R or the pause menu
-    Main.startRun(mode, { seed, courseKey, instant: true, skipTutorial: true });
+    Main.startRun(mode, { seed, courseKey, race, instant: true, skipTutorial: true });
   },
   // a Practice run with checkpoints can go back to its last one, also after a crash (from the results screen)
   canCheckpoint() { const r = Main.run; return !!(r && r.mode === 'practice' && r.checkpoints && r.cps.length); },
@@ -434,7 +441,7 @@ const Main = {
     Main.state = 'over';
     Main.lastSummary = sum;
     try { Online.submit(run, sum.score); } catch (e) { Log.err(e, 'online submit'); } // a ranked Daily run is queued for the online board (does nothing when online play is off)
-    if (sum.newBest) Sound.play('record');
+    if (run.race ? sum.score > run.race.score : sum.newBest) Sound.play('record');
     UI.hud(false);
     UI.show('results', { run, sum });
   },
@@ -483,6 +490,7 @@ const Main = {
     } catch (e) { Log.err(e, 'park'); }
     finally { Save.data = own; Object.assign(Session, keep); Object.assign(Progress, { onUnlock, onLevel }); Object.assign(run, { over: false, result, shardDebt, xpGiven }); }
     if (!sum) return;
+    Race.done(run); // (goes on after all: only a better score takes its place)
     try { online = Online.hold(run, sum.score); } catch (e) { Log.err(e, 'park online'); }
     run.parks = { ids: (run.parks ? run.parks.ids : []).concat(id), sum, xp, online };
     Main._parked = { online, text: Store.raw(SAVE_KEY), own };
@@ -521,7 +529,7 @@ const Main = {
   book(run, result) {
     Main.unpark(); Main.syncSave();
     const P = Main.booked() ? run.parks : null; run.parks = null;
-    run.over = true; run.result = result;
+    run.over = true; run.result = result; Race.done(run);
     if (!P) return Progress.finishRun(run);
     // booked by another page: this one has seen it end, so the next start of the game has nothing to say about it; and a
     // practice run that goes on from its checkpoint has had these points of experience. For the online board it is queued
@@ -606,6 +614,7 @@ const Main = {
       if (st === 'revive') return true; // on the offer Space / Enter do nothing unless a button was chosen with Tab (pass 2.1.2-A4)
       if (st === 'replay') { if (scr !== 'replay' || UI.modal) return false; return Replay.toggle(); } // hold it, or let it go on
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
+      if (st === 'menu' && scr === 'race') return Race.go();
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
       if (scr === 'tutorial' && !UI.modal) { const b = UI.root.querySelector('.tut-foot .btn'); if (b) { b.click(); return true; } } // (with a touchscreen nothing has the focus, and the keys did nothing here, up to 2.3.1)
       if (st === 'paused' && scr === 'pause') return Main.resume();
@@ -978,10 +987,10 @@ const Main = {
   ghostPos() {
     const R0 = Main.run;
     // hidden once the run has crashed: the world moves on during the death animation and the ghost would stand still (pass AY)
-    if (!(R0 && R0.ghost && R0.st.alive && Save.data.settings.gfx.ghost !== false && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
+    if (!(R0 && R0.ghost && R0.st.alive && (R0.race || Save.data.settings.gfx.ghost !== false) && ['countdown', 'playing', 'paused'].includes(Main.state))) return null;
     const gp = Main._gp || (Main._gp = [0, 0, 0]);
     // a record longer than the recording cap (10 min) went on past its last sample: hide it rather than park it (pass AW)
-    if (!Ghost.at(R0.ghost, R0.st.t, gp) && R0.ghost.n >= Ghost.MAX_SAMPLES) return null;
+    if (!Ghost.at(R0.ghost, R0.st.t, gp) && (R0.ghost.cut || R0.ghost.n >= Ghost.MAX_SAMPLES)) return null; // (cut: a challenge of a run too long for a link)
     return gp;
   },
   // ------------------------------------------------------------ developer tools

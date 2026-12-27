@@ -48,11 +48,16 @@ const say = (cond, text) => (cond ? '' : text); let page, steps = ''; const pres
   await check('allow the browser to install apps, then install', async () => {
     const out = []; let n = await find(/^(Settings|Only this time)$/, 5000, native); if (n) pressed.push(n.text); if (n && /Only/.test(n.text)) { tap(...n.mid); await sleep(2500); show('allowed-once'); } else if (n) { tap(...n.mid); await sleep(2500); show('allow'); n = (await until(() => native().find((x) => /switch/i.test(x.cls)), 8000)) || (await find(/Allow from this source/i, 3000)); if (n) { tap(...n.mid); await sleep(1500); show('allowed'); } else out.push('no switch: ' + texts().join(' | ').slice(0, 300)); if (!(await find(/^(Install|Update)$/, 2500, native))) { key('KEYCODE_BACK'); await sleep(2500); } show('back-from-settings'); } else console.log('     not asked for it');
     const install = async () => { n = await find(/^(Install|Update)$/, 10000, native); if (!n) return 'no Install: ' + texts().join(' | ').slice(0, 400); tap(...n.mid); await sleep(3000); show('installing');
-    // Play Protect has not seen the app before. Its large button gives up; the way on is behind "More details": on newer phones the last
-    // line of a text there, not a button of its own (tried from the bottom of the text upwards)
-    let line = 0;
+    // Play Protect has not seen the app before. Either it recommends a scan (seen first on Android 17 with the published file, 2026-12-27): "Scan app", and when it
+    // calls the app safe, "Install". Or it calls the app blocked: its large button gives up; the way on is behind "More details": on newer phones the last line of a
+    // text there, not a button of its own (tried from the bottom of the text upwards)
+    let line = 0; const words = (l) => l.map((x) => x.text || x.desc).filter(Boolean).join(' | ').slice(0, 300);
     for (let i = 0; i < 9 && !quiet(() => sh('pm path ' + APP)); i++) {
       const list = (await until(() => { const l = native(); return l.some((x) => /Play Protect|Install anyway|More details|Scan app/i.test(x.text + x.desc)) && l; }, i ? 8000 : 20000)) || []; if (!list.length) break; const pick = (re) => list.find((x) => re.test(x.text) || re.test(x.desc));
+      const scan = pick(/^Scan app$/i); if (scan) {
+        console.log(`     pressed "${scan.text}"`); pressed.push(scan.text); tap(...scan.mid); await sleep(2500); show('scanning'); const t0 = Date.now(), end = await until(() => { const l = native(); return l.some((x) => /^(Install|Don.t install|Got it|OK|More details)$/i.test(x.text)) && !l.some((x) => /^Scanning/i.test(x.text)) && l; }, 180000, 1500);
+        show('scanned'); console.log(`     after ${((Date.now() - t0) / 1000).toFixed(0)} s: ` + words(end || native())); const go = end && end.find((x) => /^Install$/i.test(x.text)); if (go) { console.log('     pressed "Install"'); pressed.push(go.text); tap(...go.mid); await sleep(3000); show('play-protect-' + i); break; } continue;
+      }
       const w = list.find((x) => /\s(Install anyway|Install without scanning)$/i.test(x.text)), m = pick(/^Install anyway$/i) || pick(/^Install without scanning$/i) || (w && line < 5 && { text: /(\S+ (anyway|without scanning))$/i.exec(w.text)[1], mid: [w.box[0] + 90, w.box[3] - 16 - 18 * line++] }) || pick(/^More details/i) || pick(/^(Scan app|OK|Got it)$/i); if (!m) { show('play-protect-' + i); break; } console.log(`     pressed "${m.text || m.desc}" at ${m.mid.map(Math.round)}` + (m === w || !w ? '' : ' of the text in ' + w.box)); pressed.push(m.text || m.desc); tap(...m.mid); await sleep(3000); show('play-protect-' + i);
     }
     return ''; }, there = (ms) => until(() => quiet(() => sh('pm path ' + APP)), ms); let why = await install(), ok = !why && await there(30000);

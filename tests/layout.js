@@ -308,15 +308,15 @@ function audit(o) {
     const touchOnly = env.coarse && env.hoverNone;
     const check = async (label, setup, o = {}) => {
       await page.evaluate(() => { if (UI._hud) UI._hud.pops.textContent = ''; });
-      if (setup) await page.evaluate(setup);
-      if (o.screen) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
+      let wrong = ''; if (setup) try { await page.evaluate(setup); } catch (e) { wrong = String(e.message).split('\n')[0]; } // (counted, and the other checks go on)
+      if (o.screen && !wrong) await page.waitForFunction((n) => UI.current === n, o.screen, { timeout: 20000 });
       // let fade-ins finish (endless animations such as the new-best pulse are skipped)
       await page.waitForTimeout(60);
       // notifications slide in over their first 0.32 s (20 px from the right): measure them where they settle, not mid-slide,
       // which depended on machine load (seen once: 667x375 toast-pops-busy 'notification off screen', v1.13.3)
       await page.evaluate(() => { for (const t of document.querySelectorAll('#toasts .toast')) for (const a of t.getAnimations()) if (a.currentTime < 400) a.currentTime = 400; });
       await fades(page);
-      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline, first: o.first });
+      const probs = await page.evaluate(audit, { touch: V.touch, touchOnly, wantKeys: !V.touch && o.keys, hud: !!o.hud, toasts: o.toasts || 0, maxInline: o.maxInline, first: o.first }); if (wrong) probs.unshift(wrong);
       const id = `${V.name} ${label}`;
       if (SHOTS) await page.screenshot({ path: path.join(OUT, id.replace(/[^\w.-]+/g, '_') + '.png') });
       if (probs.length) { fail++; failures.push(id + ':\n    ' + probs.slice(0, 12).join('\n    ') + (probs.length > 12 ? `\n    … ${probs.length - 12} more` : '')); }
@@ -393,6 +393,25 @@ function audit(o) {
     // screen (2.1.6 let it grow to 14 % of the width on a sideways phone: no check had a short score at this text size)
     await check('results-short-text150', new Function("Main.quitToMenu(); Main.startRun('classic', { instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; Main.endRun('finish'); UI.show('results', { run, sum: { score: 1914, newBest: true, prevBest: 0, dist: 1114, time: 75, maxSpeed: 40, xp: 120, level: 3, levelUp: false, nearMisses: 2, perfects: 1, shards: 12, bestCombo: 3, last: { score: 1234 } } });"), { keys: true, screen: 'results' });
     await page.evaluate(() => { Main.quitToMenu(); Save.data.settings.access.hudScale = 1; Save.data.settings.access.textSize = 1; Main.applySettings(); });
+    // 2.5.0 a friend's challenge: the first screen of a new player and of one who comes back, the run, its results lost and won, the
+    // row in the menu; a name of twenty letters and scores of six digits, at 150 % text too
+    for (const fs of [1, 1.5]) {
+      const sfx = fs > 1 ? '-text150' : '';
+      await page.evaluate((fs) => { Main.quitToMenu(); Save.data.settings.access.textSize = fs; Main.applySettings(); Main.autoPause = () => {}; window.__last = Race.last;
+        window.__race = (mine) => { const pts = []; for (let i = 0; i < 900; i++) pts.push(4 + i * 1.5, 1, 0); return { ok: true, mode: 'timetrial', seed: 'LAYOUT', tt: 180, gen: Ghost.gen(), ph: '0', score: 654321, dist: 1300, steps: 10800, time: 90, revives: 0, ranked: true, day: 1, name: 'Alexandria-the-Great', lost: false,
+          text: '', miss: '', mine: mine ? { score: mine, text: '' } : null, ghost: { pts, n: 900, endT: null, cut: false } }; }; }, fs);
+      await check('race-first' + sfx, () => { Save.data.settings.tutorialDone = false; Race.on = __race(0); UI.show('race'); Save.data.settings.tutorialDone = true; }, fs > 1 ? {} : { first: '#race-go' });
+      await check('race-again' + sfx, () => { Race.on = __race(412345); UI.show('race'); }, fs > 1 ? {} : { first: '#race-go' });
+      await check('race-roof' + sfx, () => { Save.data.settings.tutorialDone = false; Race.on = Object.assign(__race(0), { mode: 'rooftop', tt: 0 }); UI.show('race'); Save.data.settings.tutorialDone = true; }, fs > 1 ? {} : { first: '#race-go' });
+      await check('race-hud' + sfx, () => { Race.on = __race(0); Main.startRun('timetrial', { race: Race.on, instant: true }); for (let i = 0; i < 60; i++) Main.update(1 / 60); UI.updateHud(Main.run, 60); }, { hud: true });
+      await check('race-lost' + sfx, () => { const on = Online.enabled; Online.enabled = () => true; Main.run.bonus = 412345; Main.endRun('finish'); Online.enabled = on; if (!document.getElementById('res-off')) throw Error('no word about the leaderboards'); }, { keys: true, screen: 'results', first: '#res-retry' });
+      await check('race-won' + sfx, () => { Main.restart(false); for (let i = 0; i < 60; i++) Main.update(1 / 60); Main.run.bonus = 712345; Main.endRun('finish'); }, { keys: true, screen: 'results', first: '#race-send' });
+      await page.evaluate(() => { Main.quitToMenu(); Save.data.wallet.shards = 500; Race.on = Object.assign(__race(0), { name: 'WWWWWWWWWWWWWWWWWWWW' }); Main.startRun('timetrial', { race: Race.on, instant: true }); for (let i = 0; i < 30; i++) Main.update(1 / 60); const run = Main.run; run.bonus = 123456; run.shards = 0; Physics._die(run.st, Main.ev, 'crash'); Main.die(run, 'crash', [0, 0, 0]); for (let i = 0; i < 200 && Main.state === 'dying'; i++) Main.update(1 / 60); });
+      await check('race-revive' + sfx, () => { const e = document.querySelector('.rv-score .muted'), p = e.closest('.panel').getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(e); if (!/short of/.test(e.textContent) || g.getBoundingClientRect().right > p.right - 8 || e.closest('.panel').scrollWidth > e.closest('.panel').clientWidth + 1) throw Error('the name leaves the panel: ' + Math.round(g.getBoundingClientRect().right) + ' of ' + Math.round(p.right)); }, { screen: 'revive', first: V.h <= 500 || fs === 1 ? '#revive .nav .btn' : null });
+      await page.evaluate(() => { Main.declineRevive(); Main.quitToMenu(); document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+      await check('race-menu' + sfx, () => { Main.quitToMenu(); Race.last = () => __race(0); UI.show('menu'); }, { keys: true });
+      await page.evaluate(() => { Race.last = __last; Race.on = null; Save.data.settings.access.textSize = 1; Main.applySettings(); });
+    }
     await check('confirm', () => { Main.quitToMenu(); UI.show('settings', { tab: 'data' }); UI.confirm('Erase everything? This cannot be undone.', 'Erase'); });
     await page.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
     // the revive offer (2.1.7: no check showed it): with a rewarded ad on offer and too few shards, and with enough of them.
@@ -834,6 +853,17 @@ function audit(o) {
     for (const [w, h] of [[768, 1024], [800, 1280], [810, 1080], [834, 1112], [1024, 768]]) { await page.setViewportSize({ width: w, height: h });
       for (const fs of [1, 1.2, 1.3, 1.4, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Save.data.wallet = { shards: 1234567, earned: 1234567, spent: 0 }; Main.applySettings(); UI.show('menu'); await new Promise((f) => requestAnimationFrame(f)); const L = document.querySelector('#menu .menu-left').getBoundingClientRect(), out = [], bar = [...document.querySelectorAll('.rank-bar.float > *')].map((e) => [e.className, e.getBoundingClientRect()]).filter((x) => x[1].height); for (const [c, q] of bar) if (q.left < L.right - 0.5 && q.top < L.bottom && q.bottom > L.top) out.push(`${c} lies ${Math.round(L.right - q.left)} px over the panel`); if (bar.length < 2) out.push(bar.length + ' parts in the corner'); return out; }, fs); n++; for (const x of r) probs.push(`${w}x${h} text ${fs * 100} %: ${x}`); } }
     await ctx.close(); if (n !== 25) probs.push(n + ' of 25 measured'); return probs; });
+  // the cards at the right begin 8 px below the wallet and the switch, however many there are: with the card of the Android app they are as
+  // tall as a tablet held sideways, and the Daily card lay under the switch from 130 % text on (up to 2.4.0). What has no room is scrolled to
+  await extra('menu-cards-corner', async () => { const probs = []; let n = 0; const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage();
+    await page.goto('file://' + FILE); await ready(page); await page.evaluate(() => { Render._render = () => {}; });
+    for (const [w, h] of [[761, 540], [761, 601], [800, 650], [860, 640], [861, 640], [1024, 600], [1024, 650], [1024, 768], [1280, 720], [1280, 800], [1366, 768]]) { await page.setViewportSize({ width: w, height: h });
+      const r = await page.evaluate(async () => { const out = []; let n = 0; for (const app of [true, false]) for (const last of [null, { mode: 'timetrial', score: 1234567, dist: 12345, time: 754, speed: 40, date: 1, k: 'x', dev: false }]) for (const fs of [1, 1.15, 1.25, 1.3, 1.5]) {
+          App.offer = () => app; Save.data.lastRun = last; Save.data.wallet = { shards: 1234567, earned: 1234567, spent: 0 }; Save.data.settings.access.textSize = fs; Main.applySettings(); UI.show('menu'); await new Promise((f) => requestAnimationFrame(f)); n++;
+          const R = (e) => e.getBoundingClientRect(), c = R(document.querySelector('.menu-cards')), at = `text ${fs * 100} %${app ? ', app' : ''}${last ? ', last run' : ''}: `, m = document.getElementById('menu'); for (const e of document.querySelectorAll('.rank-bar.float > *')) { const q = R(e); if (q.height && q.right > c.left - 8 && c.top < q.bottom + 7.5) out.push(at + `the cards begin ${Math.round(c.top - q.bottom)} px below ${e.className}`); }
+          m.scrollTop = 1e6; const b = R(document.querySelector('.menu-cards')).bottom; m.scrollTop = 0; if (b > innerHeight - 8) out.push(at + `the last card cannot be reached: ${Math.round(b)} of ${innerHeight}`); if (document.querySelectorAll('.menu-cards > *').length < 2) out.push(at + 'no cards'); } return { out, n }; });
+      n += r.n; for (const x of r.out) probs.push(`${w}x${h} ${x}`); }
+    await ctx.close(); if (n !== 220) probs.push(n + ' of 220 measured'); return probs; });
   // the menu on computers: the Daily card and the last run lay below the edge of most laptop windows, and so did the
   // personal best. Notices come beside the cards, not over them
   await extra('menu-computers', async () => { const probs = [];
@@ -851,10 +881,11 @@ function audit(o) {
     for (const [w, h] of [[320, 568], [360, 640], [390, 651], [568, 320], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), page = await ctx.newPage(); await page.goto('file://' + FILE); await ready(page);
       for (const hs of [1, 1.3, 1.6]) { const r = await page.evaluate((hs) => { const out = []; let n = 0; Render._render = () => {}; Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.loop = () => {}; Save.data.settings.access.hudScale = hs; Main.applySettings(); if (Main.run) Main.quitToMenu(); Main.startRun('daily', { instant: true }); for (let i = 0; i < 40; i++) Main.update(1 / 60);
           const q = Main.run, H = UI._hud, R = (e) => e.getBoundingClientRect(); q.combo = 5; q.mult = 2.5; q.comboT = 3; q.ghost = { pts: new Float32Array(9), n: 3, score: 1, dist: 1, endT: null };
-          for (const score of [900, 98000, 998500]) for (const d of [4, -25, 125, -1234]) { q.bonus = score; Render.ghost = [q.st.s - d, 0, 0]; UI.updateHud(q, 60); const s = R(H.sbox), p = R(H.rbox), v = R(H.speedo), c = R(H.combo), k = parseFloat(getComputedStyle(UI.hudEl).getPropertyValue('--hs')) || 1; n++; if (s.right > p.left - 5 && s.bottom > p.top && s.top < p.bottom) out.push(`HUD ${hs * 100} %, ${score}, ${d} m: the score ends ${(p.left - s.right).toFixed(1)} px before the pause button`);
+          for (const who of ['', 'Admin', 'WWWWWWWWWWWWWWWWWWWW']) for (const score of [900, 98000, 998500]) for (const d of [4, -25, 125, -1234]) { q.race = who ? { name: who, score: 654321 } : null; q.raceBy = q.racePast = true; q.bonus = score; Render.ghost = [q.st.s - d, 0, 0]; UI.updateHud(q, 60); const s = R(H.sbox), p = R(H.rbox), v = R(H.speedo), c = R(H.combo), k = parseFloat(getComputedStyle(UI.hudEl).getPropertyValue('--hs')) || 1; n++; if (s.right > p.left - 5 && s.bottom > p.top && s.top < p.bottom) out.push(`HUD ${hs * 100} %, ${score}, ${d} m${who && ', ' + who}: the score ends ${(p.left - s.right).toFixed(1)} px before the pause button`);
+            if (who) { const g = H.mode.querySelector('.g'), m = H.mode.querySelector('.m'), at = `HUD ${hs * 100} %, ${score}, ${d} m, ${who}: `; if (!UI.hudEl.classList.contains('stack') || !g || !m || !R(m).width) out.push(at + 'no line under the score'); else { if (g.scrollWidth > g.clientWidth + 1 || R(g).right > innerWidth || R(g).left < 0) out.push(at + 'the metres are cut'); if (m.clientWidth < Math.min(m.scrollWidth - 1, 69)) out.push(at + `${m.clientWidth} px of the name`); if (R(m).right > innerWidth || R(m).left < 0) out.push(at + 'the name leaves the window'); } }
             if (c.right > v.left - 14 * k && c.bottom > v.top - 14 * k && c.top < v.bottom) out.push(`HUD ${hs * 100} %: the grounds of combo and speed meet`); } return { out: [...new Set(out)], n }; }, hs); n += r.n; for (const x of r.out) probs.push(`${w}x${h} ${x}`); }
       await ctx.close(); }
-    if (n !== 180) probs.push(n + ' of 180 measured'); return probs; });
+    if (n !== 540) probs.push(n + ' of 540 measured'); return probs; });
   // every text grows with the text size: the same elements at 100 and at 150 %, on every screen. (Up to 2.1.10 the captions in
   // the tiles of the results, Statistics and the online account, the names of themes and the buttons of the materials and
   // trails kept their 10 to 14 px: large numbers over tiny words.) Left out: texts that UI.fitLines /

@@ -317,6 +317,18 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     for (const u of ['dist/PrismDescent.html', 'guide/play/index.html']) ok(!/(og|twitter):/.test(fs.readFileSync(path.join(SITE, u), 'utf8').slice(0, 20000)), u);
   });
 
+  await t('2.5.0 race/, where a friend\'s challenge leads: a small page with a preview of its own that hands the whole link on to the game and leaves no entry behind, also where the game was opened before, and without a connection then', async () => {
+    const f = fs.readFileSync(path.join(SITE, 'race/index.html'), 'utf8'), g = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), tag = (html, n) => (new RegExp(`<meta (?:property|name)="${n}" content="([^"]*)">`).exec(html) || [])[1];
+    ok(f.length < 4096 && tag(f, 'og:title') === 'Race my ghost' && /^Same course, same start\./.test(tag(f, 'og:description')) && tag(f, 'og:description').length < 100, f.slice(0, 900)); for (const n of ['og:site_name', 'og:type', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card']) ok(tag(f, n) && tag(f, n) === tag(g, n), n + ' as on the game\'s page: ' + tag(f, n));
+    ok(!/og:url|canonical|http-equiv/.test(f), 'no other address in it, no refresh'); ok(f.match(/https?:\/\/[^"]*/g).every((u) => u.startsWith('https://thetwinsagez-bit.github.io/prism-descent/')), 'only the site\'s own address');
+    const c = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await c.newPage(); watch(p, 'race'); await p.goto(SITE_URL); await p.waitForFunction(ready, null, { timeout: 20000 }); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await p.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 10000 });
+    const n = await p.evaluate(() => history.length), q = '?seed=FGR2C&mode=classic#race=10VpJl90nOR3bTZI4FUTY7fEF9njU6MDG5Xst23aslHI2z7mfa8BghMaC0V2UanIZYlRtrYobLoIXo4KLJTCF9boeCkCAGiyIu0qysPjcOVXf37pliXpmt1RXDr3wHqIiNMSlDVulL7RqbBbkTK2qW0yzFhsUG77mT9oAuOX1pA2xidMrtPHAMT6Q8Fr3XPdsklk017Y5PAjFABMdMv2PdPYPB9zHhuq7GBzYilbTfq9bMmJU2NPoaN1yEkRDqDNii3HLPWmxI';
+    await p.goto(SITE_URL + 'race/' + q); await p.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'race', null, { timeout: 20000 }); ok(p.url() === SITE_URL + q, p.url().slice(0, 120)); ok(await p.evaluate(() => history.length) === n + 1, 'an entry of its own'); ok(/2,266/.test(await p.evaluate(() => UI.root.innerText)), 'the challenge');
+    // without a connection, too: the game's own copy answers for race/ (which is not kept itself)
+    await p.goto('about:blank'); await c.setOffline(true); await p.goto(SITE_URL + 'race/' + q); await p.waitForFunction(() => typeof UI !== 'undefined' && UI.current === 'race', null, { timeout: 20000 }); ok(p.url() === SITE_URL + q && /2,266/.test(await p.evaluate(() => UI.root.innerText)), 'without a connection: ' + p.url().slice(0, 120)); await c.setOffline(false);
+    ok(!(await p.evaluate(async () => (await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)))).flat())).some((u) => /race|seed/.test(u)), 'kept in the offline copy'); await c.close();
+  });
+
   await t('no console errors in any context', async () => { ok(!errs.length, errs.slice(0, 4).join(' | ')); });
 
   await browser.close(); site.close(); host.close();

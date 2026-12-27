@@ -38,6 +38,13 @@
 - [ ] Rotating the phone mid-run keeps the game working.
 - [ ] The ▲ jump button: one jump per tap, comfortable to reach with the thumb while steering, never scrolls or zooms the page.
 
+**Challenge a friend (2.5.0), in the messengers people use** (Messages, WhatsApp, Instagram, Discord, mail)
+- [ ] After a Classic run: *Challenge a friend*, send it to yourself. The message has one line of text and the link, and the link is blue to its very end.
+- [ ] A card "Race my ghost" with a picture appears (it needs a connection and a moment).
+- [ ] A tap opens "Can you beat …?" with the score. After *Race* the other ghost is there from the start, with its name when it is near.
+- [ ] *Copy* in the share sheet, pasted into another app: text and link are whole.
+- [ ] Lose once, win once: *Challenge back* opens the share sheet, and its link opens the same course.
+
 **Google Sites**
 - [ ] Embed the live URL as described in README → *Google Sites* and publish.
 - [ ] On the published page: click into the game, then arrow keys steer and ↑ / Space jump without scrolling the page; clicking outside pauses.
@@ -65,6 +72,16 @@
 2. Work through the hardware checklist above and note results here.
 3. Rooftop balance from playtest notes: `TUNNEL_PLANS` (variant tiers / sizes) and `Builder.tunnelRun` in `track.js`, `ROOF` / `SHORTCUT` / `ROOF_DIST` scoring in `modes.js`.
 4. Balance from playtest notes: `TRACK_DEFAULTS` in `track.js`, steering constants in `physics.js`, mode profiles in `modes.js`.
+
+## Challenge links (2.5.0)
+`src/race.js` holds all of Challenge a friend: writing a run into a link (`encode`), reading one (`decode`), the share sheet, the kept challenge, the words. Links are read by every later version, so its tables, steps and odds are the format; its head says what may change. `race/index.html` (made by `tools/build.js`) is the page every link leads to: it only has the preview for messages and goes on to the game. `sw.js` answers it itself once the game has been opened.
+
+## Rolling a release back
+Never by running an old workflow run again, and never by force: every link that was sent leads to `race/`, and a page that is gone is a "Page not found" for a friend.
+1. A new commit on `main` that brings back the old `src/`, `tests/` and `sw.js`, with `VERSION` in `src/util.js` raised above the one that is withdrawn: pages that are open offer an update only to a *newer* version.
+2. Keep `race/index.html`, its line in `tools/site.js` (`FILES`) and its check in `deploy.yml`, also where the old `tools/build.js` does not write that page. In a version without `src/race.js` (2.4.0 and before) a challenge then opens as "Shared seed", with its course.
+3. If `node -e "console.log(require('./tools/simrev').simRev())"` gives another value than before, the server's functions have to know that version first (server/supabase/README.md).
+4. `node tools/build.js`, the tests, push.
 
 ## Resume instructions
 ```bash

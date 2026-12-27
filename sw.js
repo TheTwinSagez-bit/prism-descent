@@ -1,5 +1,5 @@
 // Service worker: offline play after the first visit. Network-first for the page so updates arrive.
-const CACHE = 'prism-descent-2.4.0';
+const CACHE = 'prism-descent-2.5.0';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'];
 // (asked from the server, not from the browser's own cache: that one can still hold the old page, which was then the one kept for offline play)
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
@@ -11,6 +11,11 @@ const paths = new Map(ASSETS.map((asset) => [new URL(asset, self.registration.sc
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // The page of a friend's link only goes on to the game (tools/build.js): done here, so a challenge opens without a connection, too.
+  if (req.mode === 'navigate' && url.pathname === new URL('race/', self.registration.scope).pathname) {
+    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (location.hash || '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    return;
+  }
   const asset = paths.get(url.pathname);
   if (!asset) return;
   const page = asset === './' || asset === './index.html';
