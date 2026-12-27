@@ -540,8 +540,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-height: 460px) and (min-width: 560px) { .wide > .body > .rank-tabs { float: left; margin-right: 18px; margin-top: 0; } .wide > .body > .rank-tabs + .tabstrip { margin-top: 0; min-width: min(100%, calc(270px * var(--fs))); } .wide > .body > .rank-tabs + .tabstrip + * { clear: both; } }
 /* (with room for the focus ring, which the scrolling row cut off at the top and the left) */
 @media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .wide > .body > .seg.tabstrip { max-width: none; padding: 5px; margin-top: -5px; margin-left: -5px; margin-right: -5px; } }
-/* (Safari puts what is wider than the room beside a float below it, and counts the margins of less than nothing as width: the modes stood
-   on a line of their own on an iPhone held sideways, and one player less was in view, up to 2.3.0) */
+/* (WebKit, the engine of Safari, puts what is wider than the room beside a float below it, and counts negative margins as width: held
+   sideways the modes stood on a line of their own there, and two players less were in view, up to 2.3.0) */
 @media (max-height: 460px) and (min-width: 560px) and (pointer: coarse) { .wide > .body > .rank-tabs { margin-right: 13px; } .wide > .body > .rank-tabs + .seg.tabstrip { margin-left: 0; margin-right: 0; } }
 .tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
