@@ -363,6 +363,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .lockbtn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #fff3; background: var(--tile2, #0004); }
 .lockbtn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .picker { display: grid; gap: 10px; padding: 10px; border-radius: 10px; background: var(--tile2, #0004); margin: 8px 0; }
+.picker input[data-role=hex] { width: 100%; }
 .sv { position: relative; height: 150px; border-radius: 8px; cursor: crosshair; touch-action: none; }
 .sv canvas { width: 100%; height: 100%; border-radius: 8px; display: block; }
 .sv .dot { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
@@ -631,16 +632,16 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (min-width: 500px) and (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
-@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
+@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + max(56px, var(--rank-h, 0px) + 8px)); } }
 /* the Daily card is in view there now: the notices stand beside the cards, over the scene; where it is too narrow for that, one at a time */
 @media (min-width: 1200px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top))); right: calc(max(16px, env(safe-area-inset-right)) + 340px + 16px); } }
 @media (min-width: 761px) and (max-width: 1199px) { #toasts.below-rank .toast:not(:last-child) { display: none; } }
 #toasts.low { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
-@media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
+@media (min-width: 761px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 436px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px))); } } @media (min-width: 1200px) { .rank-bar.float { max-width: 340px; } } /* (with larger text the wallet and the switch are wider than the room beside the menu, or on a computer than the cards, beside which the notices stand: one below the other. Up to 2.3.0 they hung over the menu, on phones held sideways up to 2.5.0: 436 px are the menu and a gap of 16) */
 /* the floating switch stays clear of the Daily card (pass 2.1-B2), by 8 px at every text size and under a notch (2.1.8: they touched at
    150 % text): its height, its distance from the top edge and the menu's own edge. In every window, not only the short ones: with the card
    of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text).
-   UI.fitLines puts the measured height here: beside the menu the wallet stands above the switch where the two have no room side by side */
+   UI.fitLines puts the measured height here: the wallet stands below the switch where the two have no room side by side */
 @media (min-width: 761px) { .menu-right { --rank-h: max(44px, 22.2px + 20.3px * var(--fs)); padding-top: calc(8px + var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
@@ -723,7 +724,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .res-rival { max-width: 48%; }
 .res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
-#res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
+.res-two { flex: 1 1 0; min-width: fit-content; display: flex; flex-wrap: wrap; gap: 8px; } .res-two .btn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (the two smaller buttons of the results: together beside the big one, or together below it. One by one the last had a line of its own and was the widest of the three: Challenge a friend, and after a race Main menu, in 2.5.0) */
+.race-help.res-tip { margin: 8px 0 0; padding: 8px 12px; }
 /* a phone held sideways: the race's fourth line under the score pushed the pop-ups on to the sphere. How far ahead the friend is stands there; the metres and seconds are with the results */
 @media (max-height: 460px) { #hud.race .sub { display: none; } }
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
@@ -809,7 +811,7 @@ THE SOFTWARE.
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.5.0';
+const VERSION = '2.5.1';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -4005,7 +4007,10 @@ const Render = {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
     // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
     const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false; group.renderOrder = 5;
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false;
+    // over the player's shadow, trail and glow, and under the player's sphere (4) with its outline (3): in the first seconds both roll on one line, and there
+    // the ghost lay over the sphere that is steered (2.5.0). The group itself has no order: it would count before that of everything else
+    for (const x of [mesh, ring, rim]) x.renderOrder = 2;
     Render.scene.add(group);
     Render.G = { group, mesh, ring, rim, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
@@ -4030,6 +4035,10 @@ const Render = {
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
     G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
+    // ring and rim are larger than the ball: around its middle the track cut them off straight at the bottom. So 0.6 m towards the camera (camPos: of this
+    // frame), further away 8 % of the way, and as much smaller: they look the same from there
+    const C = Render.camPos, dx = C[0] - p[0], dy = C[1] - p[1], dz = C[2] - p[2], f = Math.max(0.08, 0.6 / Math.max(1.2, Math.hypot(dx, dy, dz)));
+    for (const x of [G.ring, G.rim]) { x.position.set(dx * f, dy * f, dz * f); x.scale.setScalar(1 - f); }
     const c = Render.colors;
     // (the own ghost has the colour of the sphere's glow. A friend's has the colour in which the HUD names the score to beat; where a
     // theme gives the sphere itself that colour, the colour of the score)
@@ -4042,8 +4051,9 @@ const Render = {
     G.rim.visible = friend; if (friend) { G.rim.quaternion.copy(Render.camera.quaternion); G.rim.material.opacity = 0.6 * k; }
     if (!G.tag || Render.H < 240 * Save.data.settings.access.hudScale) return; // (a low window with a large display: the name would lie over the line that says how far away the friend is)
     // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
-    // far away the friend is). And not while the two spheres are one: it would name the player's own
-    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    // far away the friend is). And not while the two spheres are one, or the friend's is right behind the player's (seen from the camera the
+    // name stands on top of that one then): it would name the player's own
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), side = clamp(Math.abs(g[1] - st.x) - 1, 0, 1), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 1 + 1.5 * side) / (1 + 0.5 * side), 0, 1) * clamp((14 - ds) / 8, 0, 1);
     if (a <= 0) return;
     const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
     G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);
@@ -4123,6 +4133,7 @@ const Render = {
     S.shadow = new THREE.Mesh(new THREE.CircleGeometry(PHYS.R * 1.15, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     S.shadow.renderOrder = 1;
     S.group = new THREE.Group(); S.group.add(S.mesh); S.group.add(S.outline);
+    S.outline.renderOrder = 3; // (after a ghost, before the sphere)
     Render.scene.add(S.group); Render.scene.add(S.glow); Render.scene.add(S.shadow);
     S.quat = new THREE.Quaternion(); S.axis = new THREE.Vector3();
   },
@@ -5932,7 +5943,10 @@ const Race = {
     try {
       text = String(text == null ? '' : text).slice(0, 4000);
       const v = Race.ABC.indexOf(text[0] || ' '), head = Race.whole(text, 1); if (v < 1 || !head) return { ok: false, why: 'broken' };
-      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
+      // (a text that has lost exactly its first part has the path in its place: longer than the facts can be, 68 characters, or not what these facts are written as)
+      if (v === Race.V && head.length > 80) return { ok: false, why: 'broken' };
+      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (c.mode && c.tt != null) { const io = Race.coder(); Race.facts(io, Object.assign({}, c)); if (io.end() !== head) return { ok: false, why: 'broken' }; }
+      if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
       c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
       const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
       if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
@@ -6007,8 +6021,9 @@ const Race = {
   // the last links that this device has sent, by their first seven characters (V, LL and CCCC: also when the end is lost). A guest's
   // own ones carry no name to know them by
   sent() { const k = Store.get(Race.KEY); return k && Array.isArray(k.sent) ? k.sent : []; },
-  last() { // the last challenge that was opened from a link: for a week
-    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
+  last() { // the last challenge that was opened from a link: for a week, then it goes (what has been sent is still known)
+    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !k.text) return null;
+    if (!(Date.now() - k.at < Race.KEEP)) { Store.set(Race.KEY, { sent: Race.sent() }); return null; }
     const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
   },
   wipe() { Store.del(Race.KEY); },
@@ -6044,14 +6059,17 @@ const Race = {
   invite: (run) => `I scored ${fmtNum(Scoring.score(run))} in Prism Descent. Can you beat it?\n${Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit })}${Race.pack(run)}`,
   reply(c) {
     const a = fmtNum(c.mine.score), b = fmtNum(c.score);
-    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${c.mine.text}`;
+    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${Race.signed(c.mine)}`;
   },
+  // the own run was made into a text when it ended. The name in it goes along only as long as that account is signed in here: not after
+  // signing out, not after the account was deleted, not when somebody else plays on this device since (2.5.1)
+  signed(m) { if (!m.name || m.name === Race.me()) return m.text; const io = Race.coder(); Race.facts(io, Object.assign({}, m, { name: '' })); return m.text[0] + Race.part(io.end()) + m.text.slice(7 + Race.whole(m.text, 1).length); },
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
     { const h = text.slice(text.lastIndexOf('=') + 1).slice(0, 7), k = Store.get(Race.KEY); Store.set(Race.KEY, Object.assign({}, k, { sent: [h, ...Race.sent().filter((x) => x !== h)].slice(0, 12) })); }
     if (App.text(text)) return;
-    if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
+    if (UI.touchOnly() && navigator.share && (await UI.sheet({ text })) !== 'none') return;
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
   sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Challenge back') : null),
@@ -6520,7 +6538,7 @@ const Online = {
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
       }
-      if (r.status === 400 || r.status === 401) return { ok: false, msg: 'Wrong username or password.' };
+      if (r.status === 400 || r.status === 401) return { ok: false, wrong: true, msg: 'Wrong username or password.' };
       if (r.status === 429) return { ok: false, msg: 'Too many attempts. Try again in a few minutes.' };
       return { ok: false, msg: 'The online service could not sign you in. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }
@@ -7571,7 +7589,7 @@ const UI = {
   // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
   fitLines(root) {
     UI.fitWords(root);
-    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) col.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards begin below the wallet and the switch: one line, or two)
+    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) for (const e of [col, document.getElementById('toasts')]) if (e) e.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards, and the notices, begin below the wallet and the switch: one line, or two)
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
     const pair = (n) => n.closest('.acct-chip, .my-scores .kv > div'); // a line with a neighbour beside it, which may go below
     for (const n of ns) { n.style.fontSize = ''; const c = pair(n); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
@@ -7639,7 +7657,7 @@ const UI = {
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
     if ((name === 'results' || name === 'pause' || name === 'menu' || name === 'race') && matchMedia(name === 'menu' || name === 'race' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
+      const main = name === 'results' && panel && (panel.querySelector('.res-tip') || panel.querySelector('.res-main')); // right under Restart / Main menu (pass BX b-0), and the line for somebody new
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'race') panel.querySelector('.race-do').append(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     // (notifications that moved into the panel made it taller: where that brings a scrollbar the fitted lines have less
@@ -8686,6 +8704,7 @@ const SCREENS = {
         if (pw2 && pw.value !== pw2.value) { say({ ok: false, msg: 'The passwords do not match.' }); return; }
         busy = true; submit.disabled = true; msg.textContent = mode === 'create' ? 'Creating the account…' : 'Signing in…'; msg.classList.remove('bad'); UI.into(submit);
         const r = mode === 'create' ? await Online.createAccount(user.value, pw.value) : await Online.signIn(user.value, pw.value);
+        if (r.wrong && mode === 'signin') r.msg += ' No account yet? Choose Create account above.'; // (somebody new fills in the form that is open)
         busy = false; submit.disabled = false; say(r);
         // back to where the sign-in was asked for (the results of a run, the online boards) once it worked
         if (r.ok) { Sound.play('record'); if (UI.ret) setTimeout(() => { if (UI.current === 'account' && UI.ret) UI.back(); }, 900); }
@@ -8995,7 +9014,8 @@ const SCREENS = {
       el('h3', { text: 'Controls' }),
       el('table', { class: 'kbd-only' }, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: `(+ ${UI.keyNames('start')} during a run)` })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
+      UI.touchOnly() ? el('ul', { class: 'race-help' }, touchHints().map((x) => UI.gesture(...x))) : null, // (they stood in the smallest letters of the page, up to 2.5.0)
+      el('p', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Touch: ' + touchHint() + ' ') + 'Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
@@ -9007,7 +9027,7 @@ const SCREENS = {
       window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
       window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Race.me() ? ' and your name' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
-      el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
+      el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆\u00a0${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆\u00a0${Progress.REVIVE_COST.unranked.join('\u00a0/\u00a0')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -9184,6 +9204,11 @@ const SCREENS = {
     const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
     const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', 'aria-describedby': 'res-title res-score res-line' /* (what a screen reader says first: how it went) */, onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
     const back = R ? Race.sendBack(R, big(edge > 0)) : null;
+    const two = (b) => el('div', { class: 'res-two' }, b, menu); // (the two smaller buttons share a line, beside the big one or below it: none of them is ever the widest of the three)
+    // how to jump, for somebody who has never done it, in their first runs: the start of a challenge and the countdown say it once, for a
+    // second and a half, and Restart and Race again begin without a word (2.5.1)
+    const D = Save.data.stats, keys = [...new Set(['start', 'jump'].map(UI.firstKey))].filter(Boolean).join(' or '), how = UI.touchOnly() ? 'Swipe up' : keys && 'Press ' + keys;
+    const tip = how && !run.st.alive && run.P.jump && !run.hops && !D.hops && D.runs < 6 ? el('ul', { class: 'race-help res-tip' }, UI.gesture('jump', how + ' to jump over low hazards and gaps')) : null;
     const left = el('div', { class: 'res-left' },
       R ? el('h2', { 'data-fit': 'word', id: 'res-title', text: edge > 0 ? `You beat ${Race.who(R)}!` : !edge ? 'It’s a draw!' : -edge < R.score * 0.05 ? 'So close!' : 'Not this time', style: { margin: 0 } })
         : el('div', { class: 'row' }, el('h2', { id: 'res-title', text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
@@ -9194,9 +9219,10 @@ const SCREENS = {
         R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       R ? el('div', { class: 'small muted', id: 'res-line', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
-      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
-        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
-          Race.can(run) ? el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend') : null),
+      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, two(again)] : [again, two(back)])
+        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
+          Race.can(run) ? two(el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend')) : menu),
+      tip,
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
@@ -9218,7 +9244,6 @@ const SCREENS = {
   // instead of How to play (two screens on a small phone)
   race() {
     const c = Race.on, m = c.mine, touch = UI.touchOnly(), roofs = c.mode === 'rooftop';
-    const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
       el('div', { class: 'race-what' },
         el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
@@ -9228,8 +9253,8 @@ const SCREENS = {
         // (in the Rooftop Challenge the one who gets further may well lose: somebody who has never played it has to know why, also after the first try)
         m && c.ghost && !roofs ? null : el('p', { class: 'muted', text: [m && c.ghost ? '' : c.ghost ? `Race ${Race.who(c)}’s ghost${roofs ? '' : ' on the same course'}.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.', roofs ? 'The points are on the roofs, not on the ground.' : ''].filter(Boolean).join(' ') })),
       el('div', { class: 'race-do' },
-        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
-          c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
+        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, UI.gesture('steer', touch ? 'Slide a finger to steer' : '← and → to steer'),
+          c.mode === 'nojump' ? null : UI.gesture('jump', touch ? 'Swipe up to jump' : 'Space to jump'), UI.gesture('avoid', 'Avoid striped shapes')),
         el('div', { class: 'nav race-nav' },
           el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', 'aria-describedby': 'race-title race-score', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
           Race.sendBack(c),
@@ -9295,6 +9320,12 @@ function cameraPad(begin, tap) {
 // no such sheet either, nowhere: then the picture is shown, to be held (but not over a run, where the player has gone on by
 // then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
 // done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
+// the sheet itself: 'sent'; 'shut' by the player, or a second tap while it is on its way; or 'none' where it does not open. That is also
+// where the browser still takes a sheet for open that is long gone: it refuses every later call, and the button did nothing any more
+UI.sheet = async function (d) {
+  const t = performance.now(), soon = t - UI._sheetAt < 3000; UI._sheetAt = t;
+  try { await navigator.share(d); return 'sent'; } catch (e) { const n = e && e.name; return n === 'AbortError' || (n === 'InvalidStateError' && soon) ? 'shut' : 'none'; }
+}; UI._sheetAt = -1e9;
 UI.give = function (name, url, text, done) {
   if (App.inside) return App.give(name, url, text, done);
   const at = UI.current, load = () => downloadDataURL(name, url);
@@ -9302,7 +9333,7 @@ UI.give = function (name, url, text, done) {
   if (UI.touchOnly()) try {
     const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const d = { files: [new File([u8], name, { type: 'image/png' })] }; if (text) d.text = text;
-    if (navigator.canShare && navigator.canShare(d)) { navigator.share(d).then(() => done('sent'), (e) => { if (!e || !/^(Abort|InvalidState)Error$/.test(e.name)) none(); }); return; } // (invalid state: a second tap, the sheet is open already)
+    if (navigator.canShare && navigator.canShare(d)) { UI.sheet(d).then((how) => { if (how === 'sent') done('sent'); else if (how === 'none') none(); }); return; }
   } catch (e) { /* no sheet for files */ }
   none();
 };
@@ -9346,11 +9377,14 @@ UI.shareCard = function (run, sum) {
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once
 UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'); if (q) q.textContent = 'Touch: ' + touchHint(); };
-// the one-line touch hint (parts follow the Manual jump / Fast fall settings)
-function touchHint() {
+// a line of help with its sign in front
+UI.gesture = (sign, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${{ steer: 'M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', jump: ICONS.jump, fall: 'M12 21l-7-7h4V3h6v11h4z', avoid: 'M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z' }[sign]}" fill="currentColor"/></svg>` }), text);
+// what a finger does (parts follow the Manual jump / Fast fall settings): gesture by gesture, or in one line
+function touchHints() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return [['steer', 'Slide a finger anywhere to steer'], C.manualJump !== false && !noJump && ['jump', 'Swipe up to jump'], C.fastFall !== false && ['fall', 'Swipe down in the air to fast-fall']].filter(Boolean);
 }
+const touchHint = () => touchHints().map((x) => x[1]).join(' • ') + '.';
 
 ;PD_LOAD(89,"ui.js");</script>
 <script>/* studio.js */
@@ -9624,7 +9658,7 @@ const Studio = {
       // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
       const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
       // (a field with the focus keeps what is typed in it: after a tap on a colour that was HEX, which stood still while the square was dragged)
-      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); try { node.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
       // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
       const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };
@@ -9998,7 +10032,10 @@ const Newer = {
     if (window.PD_STANDALONE || window.PD_FAMILY || !/^https?:$/.test(location.protocol) || window.origin === 'null' || navigator.onLine === false || document.hidden || UI.current !== 'menu' || Date.now() < Newer.next) return;
     Newer.next = Date.now() + 600e3;
     const v = /'prism-descent-(\d+\.\d+\.\d+)'/.exec(await Newer.get('sw.js', 'no-cache'));
-    if (v) { Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); } // (a version that was withdrawn is not offered any longer)
+    if (!v) return;
+    Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); // (a version that was withdrawn is not offered any longer)
+    // a friend's challenge waits for it: then without a tap. Only once: a page that has just been loaded again (and is still the old one) leaves it to the button
+    if (Newer.version && Race.wait && !Newer.auto) { Newer.auto = true; const n = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; if (n && n.type === 'navigate' && Save.write()) Newer.load(); }
   },
   // over the version line, which keeps its place: the answer comes while the menu is open, and nothing may move under a
   // finger that is on its way to Play (up to 47 px on phones in the first draft, review 2.1.11)

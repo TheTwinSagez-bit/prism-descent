@@ -314,7 +314,7 @@ const Online = {
         Online.whoami();
         return { ok: true, msg: 'Signed in.' };
       }
-      if (r.status === 400 || r.status === 401) return { ok: false, msg: 'Wrong username or password.' };
+      if (r.status === 400 || r.status === 401) return { ok: false, wrong: true, msg: 'Wrong username or password.' };
       if (r.status === 429) return { ok: false, msg: 'Too many attempts. Try again in a few minutes.' };
       return { ok: false, msg: 'The online service could not sign you in. Try again later.' };
     } catch (e) { return { ok: false, msg: 'Online service unreachable. Playing offline is unaffected.' }; }

@@ -48,7 +48,10 @@ const Race = {
     try {
       text = String(text == null ? '' : text).slice(0, 4000);
       const v = Race.ABC.indexOf(text[0] || ' '), head = Race.whole(text, 1); if (v < 1 || !head) return { ok: false, why: 'broken' };
-      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
+      // (a text that has lost exactly its first part has the path in its place: longer than the facts can be, 68 characters, or not what these facts are written as)
+      if (v === Race.V && head.length > 80) return { ok: false, why: 'broken' };
+      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (c.mode && c.tt != null) { const io = Race.coder(); Race.facts(io, Object.assign({}, c)); if (io.end() !== head) return { ok: false, why: 'broken' }; }
+      if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
       c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
       const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
       if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
@@ -123,8 +126,9 @@ const Race = {
   // the last links that this device has sent, by their first seven characters (V, LL and CCCC: also when the end is lost). A guest's
   // own ones carry no name to know them by
   sent() { const k = Store.get(Race.KEY); return k && Array.isArray(k.sent) ? k.sent : []; },
-  last() { // the last challenge that was opened from a link: for a week
-    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
+  last() { // the last challenge that was opened from a link: for a week, then it goes (what has been sent is still known)
+    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !k.text) return null;
+    if (!(Date.now() - k.at < Race.KEEP)) { Store.set(Race.KEY, { sent: Race.sent() }); return null; }
     const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
   },
   wipe() { Store.del(Race.KEY); },
@@ -160,14 +164,17 @@ const Race = {
   invite: (run) => `I scored ${fmtNum(Scoring.score(run))} in Prism Descent. Can you beat it?\n${Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit })}${Race.pack(run)}`,
   reply(c) {
     const a = fmtNum(c.mine.score), b = fmtNum(c.score);
-    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${c.mine.text}`;
+    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${Race.signed(c.mine)}`;
   },
+  // the own run was made into a text when it ended. The name in it goes along only as long as that account is signed in here: not after
+  // signing out, not after the account was deleted, not when somebody else plays on this device since (2.5.1)
+  signed(m) { if (!m.name || m.name === Race.me()) return m.text; const io = Race.coder(); Race.facts(io, Object.assign({}, m, { name: '' })); return m.text[0] + Race.part(io.end()) + m.text.slice(7 + Race.whole(m.text, 1).length); },
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
     { const h = text.slice(text.lastIndexOf('=') + 1).slice(0, 7), k = Store.get(Race.KEY); Store.set(Race.KEY, Object.assign({}, k, { sent: [h, ...Race.sent().filter((x) => x !== h)].slice(0, 12) })); }
     if (App.text(text)) return;
-    if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
+    if (UI.touchOnly() && navigator.share && (await UI.sheet({ text })) !== 'none') return;
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
   sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Challenge back') : null),

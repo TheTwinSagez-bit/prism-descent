@@ -350,6 +350,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .lockbtn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #fff3; background: var(--tile2, #0004); }
 .lockbtn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .picker { display: grid; gap: 10px; padding: 10px; border-radius: 10px; background: var(--tile2, #0004); margin: 8px 0; }
+.picker input[data-role=hex] { width: 100%; }
 .sv { position: relative; height: 150px; border-radius: 8px; cursor: crosshair; touch-action: none; }
 .sv canvas { width: 100%; height: 100%; border-radius: 8px; display: block; }
 .sv .dot { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #000; pointer-events: none; }
@@ -618,16 +619,16 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rank-switch .rs-opt.on { opacity: 1; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 760px) { .rank-bar.float { display: none; } .rank-bar.inline { display: flex; } .rank-bar.inline .rs-opt { padding: 3px 8px; } }
 @media (min-width: 500px) and (max-width: 760px) and (max-height: 500px) { .logo .word { font-size: 30px; } .logo svg { width: 48px; height: 48px; } .logo-row { flex-wrap: nowrap; } .rank-bar.inline { flex-shrink: 0; } .rank-bar.inline .rank-switch { font-size: 14px; } .rank-bar.inline .rs-opt { padding: 3px 6px; } } /* a phone held sideways: the switch stays beside the logo, Play on the first screen */
-@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + 56px); } }
+@media (min-width: 761px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)) + max(56px, var(--rank-h, 0px) + 8px)); } }
 /* the Daily card is in view there now: the notices stand beside the cards, over the scene; where it is too narrow for that, one at a time */
 @media (min-width: 1200px) { #toasts.below-rank { top: calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top))); right: calc(max(16px, env(safe-area-inset-right)) + 340px + 16px); } }
 @media (min-width: 761px) and (max-width: 1199px) { #toasts.below-rank .toast:not(:last-child) { display: none; } }
 #toasts.low { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
-@media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
+@media (min-width: 761px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 436px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px))); } } @media (min-width: 1200px) { .rank-bar.float { max-width: 340px; } } /* (with larger text the wallet and the switch are wider than the room beside the menu, or on a computer than the cards, beside which the notices stand: one below the other. Up to 2.3.0 they hung over the menu, on phones held sideways up to 2.5.0: 436 px are the menu and a gap of 16) */
 /* the floating switch stays clear of the Daily card (pass 2.1-B2), by 8 px at every text size and under a notch (2.1.8: they touched at
    150 % text): its height, its distance from the top edge and the menu's own edge. In every window, not only the short ones: with the card
    of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text).
-   UI.fitLines puts the measured height here: beside the menu the wallet stands above the switch where the two have no room side by side */
+   UI.fitLines puts the measured height here: the wallet stands below the switch where the two have no room side by side */
 @media (min-width: 761px) { .menu-right { --rank-h: max(44px, 22.2px + 20.3px * var(--fs)); padding-top: calc(8px + var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
@@ -710,7 +711,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .res-rival { max-width: 48%; }
 .res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
-#res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
+.res-two { flex: 1 1 0; min-width: fit-content; display: flex; flex-wrap: wrap; gap: 8px; } .res-two .btn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (the two smaller buttons of the results: together beside the big one, or together below it. One by one the last had a line of its own and was the widest of the three: Challenge a friend, and after a race Main menu, in 2.5.0) */
+.race-help.res-tip { margin: 8px 0 0; padding: 8px 12px; }
 /* a phone held sideways: the race's fourth line under the score pushed the pop-ups on to the sphere. How far ahead the friend is stands there; the metres and seconds are with the results */
 @media (max-height: 460px) { #hud.race .sub { display: none; } }
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
