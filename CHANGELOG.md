@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.4.0] — UNRELEASED — An app for Android
+## [2.4.0] — 2026-12-27 — An app for Android
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
