@@ -3,18 +3,22 @@
 set -e
 API=$1 KIND=$2 ABI=$3 DEVICE=${4:-pixel_6}; IMG="system-images;android-$API;$KIND;$ABI"
 S="$ANDROID_HOME/cmdline-tools/latest/bin"
+# (both tools have to look for the device in the same folder: GitHub's machines set XDG_CONFIG_HOME, which only one of them follows)
+export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+sorry() { echo "the emulator did not start: $1"; tail -40 /tmp/emulator.txt; exit 1; }
 if [ -e /dev/kvm ] && ! [ -w /dev/kvm ]; then
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
   sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1
 fi
-yes | "$S/sdkmanager" --install "$IMG" emulator platform-tools > /tmp/sdkmanager.txt 2>&1 || { tail -5 /tmp/sdkmanager.txt; exit 1; }
-echo no | "$S/avdmanager" create avd --force -n t -k "$IMG" -d "$DEVICE" > /dev/null
-A=$HOME/.android/avd/t.avd/config.ini; [ -f "$A" ] || A=$HOME/.config/.android/avd/t.avd/config.ini
-printf 'hw.keyboard=no\nhw.ramSize=4096\nhw.cpu.ncore=4\ndisk.dataPartition.size=6G\n' >> "$A"
-nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none > /tmp/emulator.txt 2>&1 &
-export PATH="$ANDROID_HOME/platform-tools:$PATH"
-T0=$(date +%s); timeout 300 adb wait-for-device
-until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; if [ $(( $(date +%s) - T0 )) -gt 420 ]; then echo "the emulator did not start"; tail -20 /tmp/emulator.txt; exit 1; fi; done
+ls -l /dev/kvm || true
+yes 2> /dev/null | "$S/sdkmanager" --install "$IMG" emulator platform-tools > /tmp/sdkmanager.txt 2>&1 || { tail -5 /tmp/sdkmanager.txt; exit 1; }
+echo no | "$S/avdmanager" create avd --force -n t -k "$IMG" -d "$DEVICE" > /tmp/avd.txt 2>&1 || { cat /tmp/avd.txt; exit 1; }
+printf 'hw.keyboard=no\nhw.ramSize=4096\nhw.cpu.ncore=4\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
+nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none > /tmp/emulator.txt 2>&1 &
+E=$!; export PATH="$ANDROID_HOME/platform-tools:$PATH"; T0=$(date +%s)
+until [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  sleep 2; kill -0 $E 2>/dev/null || sorry "it ended"; [ $(( $(date +%s) - T0 )) -lt 420 ] || sorry "seven minutes"
+done
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell svc power stayon true; adb shell input keyevent 82
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') (API $API, $KIND) after $(( $(date +%s) - T0 )) s; build type $(adb shell getprop ro.build.type | tr -d '\r')"
