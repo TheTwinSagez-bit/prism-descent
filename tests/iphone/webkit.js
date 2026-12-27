@@ -23,7 +23,7 @@ const FINGERS = ({ type, pts }) => {
 };
 function wrap(P) {
   const launch = async (type) => {
-    const fx = type.name() === 'firefox', b = await type.launch(fx ? { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true } } : {}), nc = b.newContext.bind(b); let first = true;
+    const fx = type.name() === 'firefox', b = await type.launch(fx ? { headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true } } : {}), nc = b.newContext.bind(b); let first = true;
     b.newContext = async (o = {}) => {
       if (fx) { o = { ...o }; delete o.isMobile; } // (Firefox emulates no phone: only its window and its touch)
       const c = await nc(o), np = c.newPage.bind(c), touch = !!o.hasTouch; if (first) { first = false; console.log(`in ${type.name()} ${b.version()} on ${process.platform}`); }

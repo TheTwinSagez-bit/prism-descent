@@ -31,7 +31,7 @@ jobs:
         env:
           NODE_PATH: /tmp/pw/node_modules
           PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-        run: node tests/iphone/old.js /tmp/old-pictures
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node tests/iphone/old.js /tmp/old-pictures
       - name: Pictures for the log
         if: always()
         run: cd /tmp/old-pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
@@ -55,7 +55,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3)'
-        run: node -r ./tests/iphone/webkit.js tests/browser.js
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node -r ./tests/iphone/webkit.js tests/browser.js
   layout:
     name: firefox-layout
     runs-on: ubuntu-latest
@@ -68,4 +68,4 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps firefox
-      - run: WIDE=1 ONLY='^(?!android-|update-offer)' node -r ./tests/iphone/webkit.js tests/layout.js
+      - run: WIDE=1 ONLY='^(?!android-|update-offer)' xvfb-run -a -s '-screen 0 1600x1200x24' node -r ./tests/iphone/webkit.js tests/layout.js
