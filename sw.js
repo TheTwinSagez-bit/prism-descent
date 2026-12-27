@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   // The page of a friend's link only goes on to the game (tools/build.js): done here, so a challenge opens without a connection, too.
   if (req.mode === 'navigate' && url.pathname === new URL('race/', self.registration.scope).pathname) {
-    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (location.hash || '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (/race(=|%3D)./i.test(location.hash) ? location.hash : '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
     return;
   }
   const asset = paths.get(url.pathname);
@@ -32,7 +32,7 @@ self.addEventListener('fetch', (e) => {
   // Keep writes alive after responding. A storage failure must never discard a good response.
   e.waitUntil(network.then(async (res) => {
     if (res.status !== 200 || res.redirected || url.search || /no-store/.test(res.headers.get('cache-control'))) return; // (no-store: the copy of the page inside the Android app)
-    const copy = res.clone(), c = await cache; if (page && (await foreign(res.clone(), await c.match(key)))) return;
+    const copy = res.clone(), c = await cache; if (page && (await foreign(copy.clone(), await c.match(key)))) return; // (a copy of the copy: the page may have begun to read the answer itself)
     return c.put(key, copy);
   }).catch(() => {}));
   e.respondWith((async () => {

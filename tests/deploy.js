@@ -39,6 +39,8 @@ async function t(name, fn) {
 }
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
 const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'menu' && UI.current === 'menu'";
+// waits for what an async function in the page answers. page.waitForFunction takes its promise for "yes" at once: such a wait checks nothing
+const until = async (p, fn, arg, what, ms = 30000) => { for (const end = Date.now() + ms; !(await p.evaluate(fn, arg)); await new Promise((f) => setTimeout(f, 50))) if (Date.now() > end) throw new Error(what); };
 
 (async () => {
   const site = await serve(SITE);
@@ -316,12 +318,25 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const c = await browser.newContext(), p = await c.newPage(), HOME = `http://127.0.0.1:${srv.address().port}/`;
     try {
       const go = async (what, want) => { await p.goto(HOME); if (want === 'Hotel WiFi') { ok(await p.title() === want, what + ': ' + await p.title()); return; } await p.waitForFunction(ready, null, { timeout: 30000 }).catch(async () => { throw new Error(what + ': ' + await p.title()); }); const v = await p.evaluate(() => VERSION); ok(v === want, what + ': version ' + v); };
-      const kept = (v) => p.waitForFunction(async (v) => { const c = await caches.open('prism-descent-' + v), r = await c.match('./index.html'); return !!r && (await r.text()).includes(`const VERSION = '${v}'`); }, v, { timeout: 30000 });
+      const kept = (v) => until(p, async (v) => { const c = await caches.open('prism-descent-' + v), r = await c.match('./index.html'); return !!r && (await r.text()).includes(`const VERSION = '${v}'`); }, v, 'the page of ' + v + ' was not kept');
       await go('the first visit', V); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f))))); await kept(V);
       portal = true; await go('the filter', 'Hotel WiFi'); await p.waitForTimeout(300); down = true; await go('then without a connection', V); down = false;
       // a new version is out, but its page does not get through: its service worker is not installed, and the one that is there goes on
       live = '99.0.0'; const how = await p.evaluate(async () => { const g = await navigator.serviceWorker.getRegistration(); await g.update().catch(() => {}); for (let i = 0; i < 100 && (g.installing || g.waiting); i++) await new Promise((f) => setTimeout(f, 50)); return [!!g.active, !!g.installing, !!g.waiting].join(); }); ok(how === 'true,false,false', 'the service worker: ' + how); down = true; await go('an update behind the filter, then without a connection', V); down = false;
-      portal = false; await go('a good connection again', '99.0.0'); await p.waitForFunction(async () => (await caches.keys()).join() === 'prism-descent-99.0.0', null, { timeout: 30000 }); await kept('99.0.0'); down = true; await go('the new version without a connection', '99.0.0');
+      portal = false; await go('a good connection again', '99.0.0'); await until(p, async () => (await caches.keys()).join() === 'prism-descent-99.0.0', null, 'the new worker has not taken over'); await kept('99.0.0'); down = true; await go('the new version without a connection', '99.0.0');
+    } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
+  // The page uses up the site's answer while the worker still waits for the browser's storage: a copy taken only then fails, and nothing is kept
+  await t('2.5.1 a visit keeps the page for offline play also where the browser\'s storage answers later than the site', async () => {
+    const late = 'const open0 = caches.open.bind(caches); caches.open = (n) => new Promise((f) => setTimeout(() => open0(n).then(f), 500));\n';
+    const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(SITE, u === '/' ? 'index.html' : u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(u === '/sw.js' ? late + fs.readFileSync(f, 'utf8') : fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const c = await browser.newContext(), p = await c.newPage(), HOME = `http://127.0.0.1:${srv.address().port}/`;
+    try {
+      await p.goto(HOME); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f)))));
+      const gone = await p.evaluate(async () => { let n = 0; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) if (/\/(index\.html)?$/.test(new URL(r.url).pathname)) n += await c.delete(r); } return n; }); ok(gone === 2, 'thrown away: ' + gone);
+      const r = await p.goto(HOME); ok(r.fromServiceWorker(), 'the worker answered'); await until(p, async () => { for (const k of await caches.keys()) { const r = await (await caches.open(k)).match('./index.html'); if (r && (await r.text()).includes("const VERSION = '")) return true; } return false; }, null, 'the page was not kept');
     } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
   });
 
