@@ -2,7 +2,7 @@
 // favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
 'use strict';
 const Studio = {
-  draft: null, cat: 'player', tab: 'colors', target: null, undo: [], redo: [], lastPush: 0, base: null, from: null,
+  draft: null, cat: 'player', tab: 'colors', target: null, undo: [], redo: [], lastPush: -1e9, base: null, from: null,
   hsv: [0, 0, 1], clip: null,
 
   open() {
@@ -14,7 +14,7 @@ const Studio = {
       t.id = 'draft'; t.name = cpSlice(Main.theme.name + ' (edited)', 40); t.base = Main.theme.id;
       Studio.isDraft = Studio.fresh = true; // (fresh: not stored yet, see keepOld)
     } else { Studio.isDraft = t.id === 'draft'; Studio.fresh = false; }
-    Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false; Studio.lastPush = 0; // the first edit always gets its undo step
+    Studio.draft = t; Studio.undo = []; Studio.redo = []; Studio.dirty = false; Studio.lastPush = -1e9; // the first edit always gets its undo step
     Studio.from = Main.state === 'paused' ? 'pause' : 'menu';
     // the picker always starts from the colour as it is now: it kept the last one picked, perhaps another theme's, so the
     // first brightness or hue change jumped to a wrong colour (pass CG b3)
@@ -53,7 +53,7 @@ const Studio = {
   // goes as well, and the built-in theme is no "(edited)" one
   mark() {
     const s = Studio.snapshot(), u = Studio.undo.slice(), r = Studio.redo.slice(), d = Studio.dirty, at = Save.data.theme.current;
-    return () => { if (Studio.snapshot() !== s) return; Studio.undo = u; Studio.redo = r; Studio.lastPush = 0; Studio.updUndo(); if (d || !Studio._pt) return; clearTimeout(Studio._pt); Studio._pt = null; Studio.dirty = false; Main.setTheme(Main.findTheme(at), false); };
+    return () => { if (Studio.snapshot() !== s) return; Studio.undo = u; Studio.redo = r; Studio.lastPush = -1e9; Studio.updUndo(); if (d || !Studio._pt) return; clearTimeout(Studio._pt); Studio._pt = null; Studio.dirty = false; Main.setTheme(Main.findTheme(at), false); };
   },
   same: (a, b) => JSON.stringify([a.colors, a.ranges, a.gradient, a.rainbow]) === JSON.stringify([b.colors, b.ranges, b.gradient, b.rainbow]),
   plain: (t) => Studio.same(t, PRESET_BY_ID[t.base] || PRESETS[0]), // a working copy with the colours of its theme (changed and changed back)
@@ -87,8 +87,8 @@ const Studio = {
     if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
     Studio.lastPush = now; Studio.updUndo();
   },
-  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
-  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = 0; Studio.updUndo(); },
+  doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = -1e9; Studio.updUndo(); },
+  doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = -1e9; Studio.updUndo(); },
   // the Undo / Redo buttons follow the stacks after every edit, picker or not (pass CL b-P3)
   updUndo() {
     const u = Studio.el && Studio.el.querySelector('#st-undo'), r = Studio.el && Studio.el.querySelector('#st-redo');
