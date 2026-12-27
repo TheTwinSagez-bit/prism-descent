@@ -32,17 +32,19 @@ final class Hand: XCTestCase {
     case "activate": app.activate(); return ["state": Int(app.state.rawValue)]
     case "end app": app.terminate(); return ["state": Int(app.state.rawValue)]
     case "state": _ = app.wait(for: .runningForeground, timeout: wait); return ["state": Int(app.state.rawValue)]
-    case "tree": return ["tree": app.debugDescription]
+    case "tree": return ["tree": app.state == .runningForeground ? app.debugDescription : "label: 'not in front, state \(app.state.rawValue)'"]
     case "at": app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: c["x"] as? Double ?? 0, dy: c["y"] as? Double ?? 0)).tap(); return [:]
     default: break
     }
-    // the others are about one element: by its label (the whole of it, a part, its beginning) or by its identifier
+    // the others are about one element: by its label (the whole of it, a part, its beginning) or by its identifier. (Looking into an
+    // app that is not in front ends the whole test after a minute)
+    guard app.wait(for: .runningForeground, timeout: wait) else { return ["found": false, "state": Int(app.state.rawValue)] }
     let text = c["text"] as? String ?? "", by = c["by"] as? String ?? "label"
     let like = by == "id" ? "identifier == %@" : by == "has" ? "label CONTAINS[c] %@" : by == "begins" ? "label BEGINSWITH[c] %@" : "label ==[c] %@"
     let all = app.descendants(matching: kinds[c["kind"] as? String ?? ""] ?? .any), found = text.isEmpty ? all : all.matching(NSPredicate(format: like, text))
     let e = found.element(boundBy: c["nth"] as? Int ?? 0)
     guard e.waitForExistence(timeout: wait) else { return ["found": false] }
-    let f = e.frame, out: [String: Any] = ["found": true, "label": e.label, "id": e.identifier, "value": "\(e.value ?? "")", "count": found.count, "frame": [f.minX, f.minY, f.width, f.height].map { $0.isFinite ? Double($0) : -1 }]
+    let f = e.frame, out: [String: Any] = ["found": true, "label": e.label, "id": e.identifier, "value": "\(e.value ?? "")", "enabled": e.isEnabled, "count": found.count, "frame": [f.minX, f.minY, f.width, f.height].map { $0.isFinite ? Double($0) : -1 }]
     let middle = e.coordinate(withNormalizedOffset: CGVector(dx: c["dx"] as? Double ?? 0.5, dy: c["dy"] as? Double ?? 0.5))
     switch what {
     case "tap": if e.isHittable && c["dx"] == nil && c["dy"] == nil { e.tap() } else { middle.tap() }
