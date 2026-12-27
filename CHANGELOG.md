@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.5.0] — UNRELEASED — Challenge a friend
+## [2.5.0] — 2026-12-27 — Challenge a friend
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 
