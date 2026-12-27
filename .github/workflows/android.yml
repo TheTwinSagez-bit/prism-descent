@@ -76,20 +76,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: '30', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
-          - { api: '31', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
-          - { api: '33', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
-          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
-          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 2 }
-          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 3 }
-          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: old, n: 1 }
-          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: old, n: 2 }
-          - { api: '30', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
-          - { api: '31', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
-          - { api: '34', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
-          - { api: '36', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '30', kind: google_apis, abi: x86_64, what: film, apk: old, n: 1 }
+          - { api: '30', kind: google_apis, abi: x86_64, what: film, apk: test, n: 1 }
+          - { api: '31', kind: google_apis, abi: x86_64, what: film, apk: test, n: 1 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: film, apk: test, n: 1 }
+          - { api: '36', kind: google_apis, abi: x86_64, what: film, apk: test, n: 1 }
+          - { api: '37.2', kind: google_apis, abi: x86_64, what: film, apk: test, n: 1 }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -124,6 +116,7 @@ jobs:
           ONLY: ${{ matrix.only }}
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
+          command -v ffmpeg > /dev/null || { sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg > /dev/null; }; ffmpeg -version | head -1
           try() { ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/{1}.apk', matrix.what, matrix.apk) }}; }
           # (now and then the emulator itself ends on these machines. Then, and only then, once more from the start)
           try && exit 0; "$ANDROID_HOME/platform-tools/adb" devices | grep -q 'device$' && exit 1
