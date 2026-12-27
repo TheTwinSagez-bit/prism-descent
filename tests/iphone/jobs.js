@@ -3,6 +3,8 @@
 'use strict';
 const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'play', run: 'node tests/iphone/play.js' },
+  { what: 'challenge', run: 'node tests/iphone/challenge.js' },
+  { what: 'challenge-live', asked: true, run: 'LIVE=https://thetwinsagez-bit.github.io/prism-descent/ node tests/iphone/challenge.js' }, // (the links lead to the published game: only when asked for)
   { what: 'sizes', run: 'PART=sizes OLD=/tmp/old.html node tests/iphone/screens.js' },
   { what: 'upright', run: 'PART=upright node tests/iphone/screens.js' },
   { what: 'sideways', run: 'PART=sideways node tests/iphone/screens.js' },
@@ -12,5 +14,5 @@ const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'layout-large', run: `FRAMES=1 ONLY='^(402x874|430x932|932x430|tablet-820x1180)$' ${SAFARI}` },
   ...[['edges', '[a-h]'], ['menus', '[i-r]'], ['windows', '[s-z]']].map(([n, l]) => ({ what: 'layout-' + n, run: `FRAMES=1 ONLY='^(?!desktop|tablet)${l}' ${SAFARI}` })), // (the checks with a name of their own; the sizes in no part, 393x852 and those of computers, are the other suites')
 ];
-const m = /only: *([\w -]+)/.exec(process.argv[2] || ''), want = m && m[1].trim().split(/ +/), L = JOBS.filter((j) => !want || want.includes(j.what));
-console.log('what=' + JSON.stringify(L.length ? L : JOBS));
+const m = /only: *([\w -]+)/.exec(process.argv[2] || ''), want = m && m[1].trim().split(/ +/), ALL = JOBS.filter((j) => !j.asked), L = want ? JOBS.filter((j) => want.includes(j.what)) : ALL;
+console.log('what=' + JSON.stringify(L.length ? L : ALL));
