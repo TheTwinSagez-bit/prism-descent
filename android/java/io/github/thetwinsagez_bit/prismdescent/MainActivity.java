@@ -123,14 +123,13 @@ public final class MainActivity extends Activity {
    */
   @SuppressWarnings("deprecation")
   private void whole() {
-    if (Build.VERSION.SDK_INT >= 30) {
-      WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
-      c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
-      c.hide(WindowInsets.Type.systemBars());
-    } else {
-      getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-          | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    }
+    // (Android 11 knows both ways of asking. The edges of the whole screen, see edges(), it gives only to a window that asks in the old one, to others the lower 200 dp)
+    if (Build.VERSION.SDK_INT < 31) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    if (Build.VERSION.SDK_INT < 30) return;
+    WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
+    c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
+    c.hide(WindowInsets.Type.systemBars());
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
@@ -223,25 +222,31 @@ public final class MainActivity extends Activity {
   }
   private final Runnable slow = () -> { if (!there) fall("nothing after " + PATIENCE + " ms"); };
 
-  /** Is it the game that is there, and not an error page or one that only leads on? (Older versions of the game do not call Bridge.ready) */
+  /** Is it the game that is there, and not an error page or one that only leads on (0)? Has it drawn anything yet (2) or not (1)? (Older versions of the game do not call Bridge.ready) */
   private void look(boolean whole) {
     final WebView w = web; if (w == null) return;
-    w.evaluateJavascript("!!document.getElementById('" + (whole ? "app" : "load-txt") + "')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
+    w.evaluateJavascript("document.getElementById('" + (whole ? "app" : "load-txt") + "')?performance.getEntriesByName('first-contentful-paint').length?2:1:0", (v) -> {
+      if (w != web || !"1".equals(v) && !"2".equals(v)) return;
+      if (whole) arrived(); else uncover("2".equals(v) ? 2000 : 15_000);
+    });
   }
-  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
-  private void uncover() {
+  /**
+   * The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. The web view tells (all from Android 8 to 17
+   * do); at the latest after so many milliseconds. A page that has drawn its "Loading" already and is busy now is shown sooner: it says how far it is.
+   */
+  private void uncover(int latest) {
     final WebView w = web; final int n = loads; if (w == null) return;
     final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
     w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
-    ui.postDelayed(off, 2000);
+    ui.postDelayed(off, latest);
   }
-  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
+  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(15_000); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; final int n = ++loads; cover.setVisibility(View.VISIBLE);
+    there = false; ui.removeCallbacks(slow); final int n = ++loads; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
     // (a link keeps the course it names, but the copy knows no other page. And a page that arrives after all in this very moment stays)
@@ -277,17 +282,17 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
-    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
-    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
-    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError()); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription(), q.getUrl()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode(), q.getUrl()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError(), null); }
     /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
-    private void failed(String why) { if (!fell) fall(why); }
+    private void failed(String why, Uri u) { if (fell) return; if (u != null && inside(u)) asked = u.toString(); /* (the page itself may have gone there: a link that came later) */ fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
-      shut(v); fell = false;
+      shut(v); fell = false; if (there) asked = site; // (a link whose page has not arrived yet is not lost)
       // (ended by the system for want of memory: simply again, but not while nobody sees it, and not for ever)
-      if (gone > (d.didCrash() ? 1 : 3)) say(R.string.crashed); else if (seen) open(site); else unopened = true;
+      if (gone > (d.didCrash() ? 1 : 3)) say(R.string.crashed); else if (seen) open(asked); else unopened = true;
       return true;
     }
   }
@@ -344,7 +349,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(site); } }
+  @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(asked); } }
   @Override protected void onStop() { super.onStop(); seen = false; }
   @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
   @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
@@ -359,8 +364,8 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 29 && web != null) web.setSystemGestureExclusionRects(playing ? Collections.singletonList(new Rect(0, 0, web.getWidth(), web.getHeight())) : Collections.emptyList());
   }
   /**
-   * Where the system keeps an edge for itself all the same (Android 11 gives a game a part of it only), its gesture takes the finger away
-   * that steers, and Back follows. During a run that is no wish to stop: see back().
+   * Where the system keeps an edge for itself all the same, its gesture takes the finger away that steers, and Back follows. During a run that
+   * is no wish to stop: see back().
    */
   @Override public boolean dispatchTouchEvent(MotionEvent e) {
     int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;

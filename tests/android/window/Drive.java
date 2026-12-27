@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.os.Build;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.util.Log;
@@ -33,9 +34,10 @@ import java.util.Map;
  */
 public final class Drive {
   static final String SITE = "https://thetwinsagez-bit.github.io/prism-descent/", LINK = SITE + "?seed=ABD&mode=hardcore", RACE = SITE + "race/?seed=ABD";
-  static final String[] ANSWERS = { "the page", "the page after 19 s", "the page after 20 s", "503", "503, and an error with it", "503, and an error 30 ms later", "503, and an error 5 s later", "refused",
+  static final String[] ANSWERS = { "the page", "the page after 19 s", "the page after 20 s", "503", "503 in the moment the patience ends", "503, and an error with it", "503, and an error 30 ms later", "503, and an error 5 s later", "refused",
       "wrong certificate", "wrong certificate, and an error with it", "wrong certificate, and an error 30 ms later", "nothing" };
   static MainActivity app; static String answer; static int bad, all;
+  static int draws; static boolean painted; // how long the page's next picture takes, in ms; has it drawn its loading screen before the app asks?
   static final List<String> loads = new ArrayList<>(); static final Map<WebView, String> shown = new HashMap<>(); static final Handler web = new Handler(null);
 
   static Object get(String name) { try { Field f = MainActivity.class.getDeclaredField(name); f.setAccessible(true); return f.get(app); } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); } }
@@ -61,16 +63,16 @@ public final class Drive {
     Runnable error = () -> w.client.onReceivedError(w, q, new WebResourceError());
     if (a.startsWith("the page")) arrives(w, url, "live", a.contains("19") ? 19_000 : a.contains("20") ? 19_700 : 100);
     if (a.equals("refused")) later(w, 50, error);
-    if (a.startsWith("503")) later(w, 200, () -> w.client.onReceivedHttpError(w, q, new WebResourceResponse(503)));
+    if (a.startsWith("503")) later(w, a.contains("patience") ? 20_000 : 200, () -> w.client.onReceivedHttpError(w, q, new WebResourceResponse(503)));
     if (a.startsWith("wrong")) later(w, 200, () -> w.client.onReceivedSslError(w, new SslErrorHandler(), new SslError()));
     if (a.contains("error")) later(w, a.contains("30 ms") ? 230 : a.contains("5 s") ? 5200 : 200, error);
   }
   static void open(String link, String how) {
-    Handler.Q.clear(); loads.clear(); shown.clear(); Log.L.clear(); AssetManager.lacks = false; answer = how; SystemClock.now += 100_000; app = new MainActivity(); set("gone", 0); set("goneAt", 0L);
+    Handler.Q.clear(); loads.clear(); shown.clear(); Log.L.clear(); AssetManager.lacks = false; answer = how; draws = 60; painted = false; SystemClock.now += 100_000; app = new MainActivity(); set("gone", 0); set("goneAt", 0L);
     WebView.L = (w, what, x, y) -> {
       if (what.equals("load")) answers(w, (String) x);
-      if (what.equals("js")) later(w, 5, () -> { @SuppressWarnings("unchecked") ValueCallback<String> back = (ValueCallback<String>) y; if (back != null) back.onReceiveValue(String.valueOf(shown.containsKey(w))); });
-      if (what.equals("visual")) later(w, 60, () -> ((WebView.VisualStateCallback) y).onComplete((Long) x));
+      if (what.equals("js")) later(w, 5, () -> { @SuppressWarnings("unchecked") ValueCallback<String> back = (ValueCallback<String>) y; if (back != null) back.onReceiveValue(!((String) x).contains("first-contentful-paint") ? "false" : !shown.containsKey(w) ? "0" : painted ? "2" : "1"); });
+      if (what.equals("visual")) later(w, draws, () -> ((WebView.VisualStateCallback) y).onComplete((Long) x));
     };
     if (link != null) app.setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
     app.onCreate(null); front();
@@ -101,6 +103,15 @@ public final class Drive {
       answer = "the page"; is("     and the next page comes from the site", page() == null ? "no page" : page().client.shouldInterceptRequest(page(), new WebResourceRequest(SITE)) == null, true);
     }
     open(null, "refused"); AssetManager.lacks = true; wait(60_000); is("neither the site nor the copy inside: a word about it", view(), "could not be loaded"); answer = "the page"; press(); wait(3000); is("     and its button tries again", view(), "live /");
+
+    open(null, "the page"); draws = 11_000; wait(10_000); is("the page is there, its first picture takes eleven seconds: the start picture until then", view(), "start picture"); wait(2000); is("     and then the page", view(), "live /");
+    open(null, "the page"); draws = 11_000; painted = true; wait(3000); is("the page has drawn its loading screen, and is busy for eleven seconds then: the loading screen is to be seen", view(), "live /");
+    open(null, "the page"); draws = 1_000_000; wait(14_000); is("a web view that never tells: the start picture", view(), "start picture"); wait(2000); is("     but not for ever", view(), "live /");
+    open(null, "the page"); wait(5000); app.onPause(); app.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(LINK))); resume(); page().client.onReceivedError(page(), new WebResourceRequest(LINK), new WebResourceError()); wait(5000); is("a link that comes later, and the site does not answer: the copy inside the app, with the course of the link", view(), "copy /?seed=ABD&mode=hardcore");
+    open(LINK, "the page after 19 s"); wait(5000); answer = "the page"; ends(false); wait(5000); is("the page's process ends before the page of a link is there: that link again", view(), "live /?seed=ABD&mode=hardcore");
+    open(LINK, "the page after 19 s"); wait(5000); answer = "the page"; away(); ends(false); wait(5000); front(); wait(5000); is("     also when nobody looked at that moment", view(), "live /?seed=ABD&mode=hardcore");
+
+    Build.VERSION.SDK_INT = 30; open(null, "the page"); wait(5000); int f = app.getWindow().getDecorView().old; is("Android 11 gives the edges of the whole screen only to a window that asks in the old way: it does, and in the new way, too", ((f & View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) != 0 && (f & View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) != 0) + " " + bars(), "true 2"); Build.VERSION.SDK_INT = 34;
 
     open(null, "the page"); wait(5000); is("in the menus one swipe goes back", bars(), 1); say("play", true); say("awake", true); wait(100); is("in a run, or in a replay, it does not, the edges are the game's, and the screen stays on", bars() + " " + page().excl + " " + lit(), "2 1 true");
     link(LINK); wait(5000); is("     and after another page has come by a link, all is as in the menus", bars() + " " + page().excl + " " + lit(), "1 0 false");
