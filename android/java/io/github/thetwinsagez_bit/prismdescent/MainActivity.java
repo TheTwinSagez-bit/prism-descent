@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -82,6 +83,8 @@ public final class MainActivity extends Activity {
   private FrameLayout root;
   private WebView web;
   private View cover; // what the player sees until the game is there
+  private int loads; // how often a page has been asked for
+  private String asked = LIVE; // the last one
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
@@ -129,7 +132,10 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
   }
-  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
+  // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
+  @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
+  @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
   private final Runnable calm = this::whole;
   private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
@@ -144,7 +150,11 @@ public final class MainActivity extends Activity {
   @SuppressWarnings("deprecation")
   private WindowInsets room(WindowInsets in) {
     Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
-    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
+    if (untold && Build.VERSION.SDK_INT >= 28) {
+      DisplayCutout c = in.getDisplayCutout();
+      if (c == null && !part && Build.VERSION.SDK_INT >= 30 && getDisplay() != null) c = getDisplay().getCutout(); // (a window that was just made anew was not told, once)
+      if (c != null) r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
+    }
     if (Build.VERSION.SDK_INT >= 30) {
       keys = in.getInsets(WindowInsets.Type.ime()).bottom; swiped = in.getInsets(WindowInsets.Type.systemGestures()).left > 0;
       if (!part && in.isVisible(WindowInsets.Type.statusBars())) calm(SystemClock.uptimeMillis() - backAt < 1000 ? 300 : 3500);
@@ -197,7 +207,7 @@ public final class MainActivity extends Activity {
   }
 
   private void load(String url) {
-    there = false;
+    there = false; loads++; asked = url;
     web.loadUrl(url);
     ui.removeCallbacks(slow);
     ui.postDelayed(slow, PATIENCE);
@@ -207,19 +217,27 @@ public final class MainActivity extends Activity {
   /** Is it the game that is there, and not an error page or one that only leads on? (Older versions of the game do not call Bridge.ready) */
   private void look(boolean whole) {
     final WebView w = web; if (w == null) return;
-    w.evaluateJavascript("!!document.getElementById('app')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
+    w.evaluateJavascript("!!document.getElementById('" + (whole ? "app" : "load-txt") + "')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
   }
-  private void uncover() { cover.setVisibility(View.GONE); }
-  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); }
+  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
+  private void uncover() {
+    final WebView w = web; final int n = loads; if (w == null) return;
+    final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
+    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
+    ui.postDelayed(off, 2000);
+  }
+  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; cover.setVisibility(View.VISIBLE);
+    there = false; final int n = ++loads; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
-    ui.post(() -> { if (web != null) load(site); });
+    // (a link keeps the course it names, but the copy knows no other page. And a page that arrives after all in this very moment stays)
+    final String url = asked.startsWith(site + "race/") ? site : asked;
+    ui.post(() -> { if (web != null && n == loads && !there) load(url); });
   }
   /** The page as it was when the app was built, once: the next time the site is asked again. */
   private WebResourceResponse copy() {
@@ -250,9 +268,11 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
-    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) fall(e.getErrorCode() + " " + e.getDescription()); }
-    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) fall("status " + r.getStatusCode()); }
-    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) fall("certificate " + e.getPrimaryError()); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError()); }
+    /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
+    private void failed(String why) { if (!fell) fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
@@ -352,8 +372,8 @@ public final class MainActivity extends Activity {
 
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
-    /** The game runs. */
-    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; edges(); if (web != null) arrived(); }); }
+    /** The game runs. (A page that was loaded anew knows nothing of the run or the replay before it: the edges, the bars and the screen are as in the menus again) */
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; calm(0); edges(); root.setKeepScreenOn(false); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {

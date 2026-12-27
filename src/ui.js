@@ -23,6 +23,9 @@ const UI = {
       if (mq.addEventListener) mq.addEventListener('change', on); else if (mq.addListener) mq.addListener(on); // older Safari (pass X)
     };
     watchDpr();
+    let mouseAt = ''; const moved = (e) => { const at = e.screenX + ' ' + e.screenY; if (e.pointerType !== 'mouse' || at === mouseAt) return; if (!mouseAt) { mouseAt = at; return; } document.removeEventListener('pointermove', moved); UI.mouse = true; UI.touchButtons(); }; document.addEventListener('pointermove', moved); // (see touchOnly)
+    // (a laptop is folded into a tablet, a tablet is put on its keyboard)
+    for (const m of ['(pointer: coarse)', '(hover: none)', '(any-pointer: fine)']) { const q = window.matchMedia && matchMedia(m); if (q && q.addEventListener) q.addEventListener('change', () => UI.touchButtons()); }
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
@@ -399,10 +402,17 @@ const UI = {
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
-  // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
-  // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
+  // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, class .fingers): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
-  touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
+  // On Android the browser's word about a mouse is worth nothing: Samsung's phones tell those older than Chrome 149 of one that they do not have (in old ones their
+  // touchscreen passes for one), and from 149 on a finger comes first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there. A tablet whose
+  // browser asks for pages as a computer does says at least that a finger comes first.
+  mouse: false,
+  touchOnly() {
+    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches, ua = navigator.userAgent, finger = q('(pointer: coarse)');
+    if (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua)) return !(UI.mouse && q('(any-pointer: fine)'));
+    return q('(hover: none) and (pointer: coarse)') || (finger && !q('(any-pointer: fine)'));
+  },
   fullscreen() {
     if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -472,7 +482,7 @@ const UI = {
     tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn || runNoJump);
     tp.classList.toggle('nodrop', !dropBtn);
     tp.hidden = !(UI.showTouch && Main.playing());
-    $('#app').classList.toggle('touchui', !!UI.showTouch);
+    $('#app').classList.toggle('touchui', !!UI.showTouch); $('#app').classList.toggle('fingers', UI.touchOnly());
   },
   // gamepad focus navigation
   padNav(dir, h) {
@@ -1455,7 +1465,7 @@ const SCREENS = {
         el('div', { class: 'row' },
           App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => { UI.show('android'); UI.ret = () => UI.show('settings', { tab: 'data' }); } }, App.inside ? 'Update the app' : 'Android app') : null,
           App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
-          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
+          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, App.offer() ? 'Install from the browser' /* (beside "Android app") */ : 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),

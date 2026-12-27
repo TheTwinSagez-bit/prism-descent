@@ -444,10 +444,8 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @media (min-width: 700px) { .modes-grid > .card:has(details[open]) { grid-column: span 2; } }
 @media (max-height: 460px) { .modes-grid { align-items: start; } } /* (held sideways each card was as high as the highest of its row, and Play out of view, up to 2.3.0) */
 
-/* touch-only devices (no mouse, no hover): keyboard shortcut labels and keyboard-only help are hidden */
-@media (hover: none) and (pointer: coarse) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
-/* also phones that report hover: a coarse pointer and no fine pointer at all, as UI.touchOnly() (pass BR4) */
-@media (pointer: coarse) and (not (any-pointer: fine)) { .nav .key, .nav .btn.play .key, .kbd-only { display: none !important; } }
+/* touch-only devices (UI.touchOnly() says which): keyboard shortcut labels and keyboard-only help are hidden */
+#app.fingers .nav .key, #app.fingers .nav .btn.play .key, #app.fingers .kbd-only { display: none !important; }
 /* phones and tablets: every tappable control is at least 44 px tall (touch-target guideline) */
 @media (pointer: coarse) {
   .btn.sm, .tabs .btn, .seg .btn, .nav .btn { min-height: 44px; } .btn.sm { min-width: 44px; } .lockbtn { width: 44px; height: 44px; } /* (pass BR7) */ /* (pass BQ: the studio undo / redo were 38 px wide) */
@@ -734,7 +732,7 @@ ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display
 ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
 ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
 @media (max-width: 499px) { .large-text ol.steps > li { padding-left: 14px; } .large-text ol.steps > li > b { display: flex; align-items: center; min-height: calc(28px * var(--fs)); padding-left: calc(28px * var(--fs) + 12px); } } /* (the text below the number, not in a narrow column beside it) */
-ol.steps ~ ul { padding-left: 1.3em; }
+ol.steps ~ ul { padding-left: 1.3em; } ol.steps .file { display: inline-block; max-width: 100%; }
 a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: none; }
 @media (max-width: 560px) { .app-get .btn { flex: 1 0 100%; } }
 </style>
@@ -7506,6 +7504,9 @@ const UI = {
       if (mq.addEventListener) mq.addEventListener('change', on); else if (mq.addListener) mq.addListener(on); // older Safari (pass X)
     };
     watchDpr();
+    let mouseAt = ''; const moved = (e) => { const at = e.screenX + ' ' + e.screenY; if (e.pointerType !== 'mouse' || at === mouseAt) return; if (!mouseAt) { mouseAt = at; return; } document.removeEventListener('pointermove', moved); UI.mouse = true; UI.touchButtons(); }; document.addEventListener('pointermove', moved); // (see touchOnly)
+    // (a laptop is folded into a tablet, a tablet is put on its keyboard)
+    for (const m of ['(pointer: coarse)', '(hover: none)', '(any-pointer: fine)']) { const q = window.matchMedia && matchMedia(m); if (q && q.addEventListener) q.addEventListener('change', () => UI.touchButtons()); }
     // UI sounds
     document.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('.btn')) Sound.play('hover'); });
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.btn,.sw,.theme-card')) Sound.play('click'); }, true);
@@ -7882,10 +7883,17 @@ const UI = {
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
   canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
-  // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
-  // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
+  // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, class .fingers): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
-  touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
+  // On Android the browser's word about a mouse is worth nothing: Samsung's phones tell those older than Chrome 149 of one that they do not have (in old ones their
+  // touchscreen passes for one), and from 149 on a finger comes first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there. A tablet whose
+  // browser asks for pages as a computer does says at least that a finger comes first.
+  mouse: false,
+  touchOnly() {
+    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches, ua = navigator.userAgent, finger = q('(pointer: coarse)');
+    if (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua)) return !(UI.mouse && q('(any-pointer: fine)'));
+    return q('(hover: none) and (pointer: coarse)') || (finger && !q('(any-pointer: fine)'));
+  },
   fullscreen() {
     if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -7955,7 +7963,7 @@ const UI = {
     tp.classList.toggle('zones', !steerBtns); tp.classList.toggle('nojump', !jumpBtn || runNoJump);
     tp.classList.toggle('nodrop', !dropBtn);
     tp.hidden = !(UI.showTouch && Main.playing());
-    $('#app').classList.toggle('touchui', !!UI.showTouch);
+    $('#app').classList.toggle('touchui', !!UI.showTouch); $('#app').classList.toggle('fingers', UI.touchOnly());
   },
   // gamepad focus navigation
   padNav(dir, h) {
@@ -8938,7 +8946,7 @@ const SCREENS = {
         el('div', { class: 'row' },
           App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => { UI.show('android'); UI.ret = () => UI.show('settings', { tab: 'data' }); } }, App.inside ? 'Update the app' : 'Android app') : null,
           App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
-          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
+          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, App.offer() ? 'Install from the browser' /* (beside "Android app") */ : 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
@@ -9885,10 +9893,10 @@ const App = {
   async receive() {
     if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
     const s = App.ask('incoming'); if (!s) return;
-    if (/^https?:/.test(s)) { if (Main.state === 'menu' || Main.state === 'over' || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    if (/^https?:/.test(s)) { if (['menu', 'over', 'replay'].includes(Main.state) || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
     const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
     let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save' || !o.save || typeof o.save !== 'object' || Array.isArray(o.save)) throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
-    if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
+    if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.${['menu', 'over', 'replay'].includes(Main.state) ? '' : ' The run that waits here ends.'}`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
     const t = Save.data.settings.access.textSize; Main.takeSave(text); // (the phone's own large letters stay, where the browser's save has none)
     if (t > 1 && Save.data.settings.access.textSize === 1) { Save.data.settings.access.textSize = t; Save.write(); Main.applySettings(); }
     UI.show('menu'); UI.toast('Your progress from the browser is here.'); Sound.play('achieve');
@@ -9903,21 +9911,26 @@ SCREENS.android = (o = {}) => {
     : 'The game as an app: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
   if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not installed yet. Install it first, then send your progress once more.' }));
   // the browser inside another app (a link opened from a message) often cannot download anything
-  if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
+  if (!App.inside && App.android() && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
   else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
-  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: App.inside ? null : 'PrismDescent.apk' /* (the app gives the address to the browser, which says what is wrong if anything is) */, onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } else if (document.fullscreenElement || document.webkitFullscreenElement) UI.fullscreen(); /* (the browser's messages and its menu are needed now) */ } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: up ? 'How to update it' : 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
-      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.'),
+      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('span', { class: 'file' }, el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.')),
       step('Allow', 'Android asks if your browser may install apps. Tap ', say('Settings'), ' and switch on ', say('Allow from this source'), '. No new window? Go back. The newest Android: tap ', say('Only this time'), '.'),
       step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && App.android() && D.progress.xp > 0) {
-    const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
-    // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
-    App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
-    kids.push(el('h3', { text: 'Take your progress with you' }), el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+    kids.push(el('h3', { text: 'Take your progress with you' }));
+    // (where the app is not installed yet, the browser loads this page anew: a run that waits would be gone)
+    if (Main.state === 'paused') kids.push(el('p', { text: 'Finish your run first, then send your progress from here.' }));
+    else {
+      const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
+      // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
+      App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+      kids.push(el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.${Online.enabled() && Online.signedIn() ? ' Your account is not sent: sign in again in the app.' : ''}` }), el('div', { class: 'row' }, send));
+    }
   }
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
     'The app asks for no permissions. It shows this game and nothing else.',
@@ -10111,7 +10124,7 @@ const Main = {
     // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
     const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown', 'replay'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
-    const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
+    const alone = UI.aloneAt === UI.shownAt, ret = UI.ret; UI.show(scr, UI.data); UI.ret = ret; /* (where its Back leads) */ if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
   // a save from elsewhere takes the place of this one (Settings → Data; the progress that a browser hands over to the Android
   // app). Throws with the reason when it cannot be read
@@ -10550,6 +10563,7 @@ const Main = {
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && scr === 'race') return Race.go();
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
+      if (scr === 'tutorial' && !UI.modal) { const b = UI.root.querySelector('.tut-foot .btn'); if (b) { b.click(); return true; } } // (with a touchscreen nothing has the focus, and the keys did nothing here, up to 2.3.1)
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;
     }

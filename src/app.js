@@ -110,10 +110,10 @@ const App = {
   async receive() {
     if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
     const s = App.ask('incoming'); if (!s) return;
-    if (/^https?:/.test(s)) { if (Main.state === 'menu' || Main.state === 'over' || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    if (/^https?:/.test(s)) { if (['menu', 'over', 'replay'].includes(Main.state) || await App.asks('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
     const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
     let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save' || !o.save || typeof o.save !== 'object' || Array.isArray(o.save)) throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
-    if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
+    if (!(await App.asks(`Take over the progress from your browser? ${App.sum(D)}. It replaces everything in this app, settings and themes, too: ${App.sum(Save.data)}.${['menu', 'over', 'replay'].includes(Main.state) ? '' : ' The run that waits here ends.'}`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({}))))) return;
     const t = Save.data.settings.access.textSize; Main.takeSave(text); // (the phone's own large letters stay, where the browser's save has none)
     if (t > 1 && Save.data.settings.access.textSize === 1) { Save.data.settings.access.textSize = t; Save.write(); Main.applySettings(); }
     UI.show('menu'); UI.toast('Your progress from the browser is here.'); Sound.play('achieve');
@@ -128,21 +128,26 @@ SCREENS.android = (o = {}) => {
     : 'The game as an app: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
   if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not installed yet. Install it first, then send your progress once more.' }));
   // the browser inside another app (a link opened from a message) often cannot download anything
-  if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
+  if (!App.inside && App.android() && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
   else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
-  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: App.inside ? null : 'PrismDescent.apk' /* (the app gives the address to the browser, which says what is wrong if anything is) */, onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } else if (document.fullscreenElement || document.webkitFullscreenElement) UI.fullscreen(); /* (the browser's messages and its menu are needed now) */ } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: up ? 'How to update it' : 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
-      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.'),
+      step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('span', { class: 'file' }, el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.')),
       step('Allow', 'Android asks if your browser may install apps. Tap ', say('Settings'), ' and switch on ', say('Allow from this source'), '. No new window? Go back. The newest Android: tap ', say('Only this time'), '.'),
       step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && App.android() && D.progress.xp > 0) {
-    const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
-    // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
-    App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
-    kids.push(el('h3', { text: 'Take your progress with you' }), el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+    kids.push(el('h3', { text: 'Take your progress with you' }));
+    // (where the app is not installed yet, the browser loads this page anew: a run that waits would be gone)
+    if (Main.state === 'paused') kids.push(el('p', { text: 'Finish your run first, then send your progress from here.' }));
+    else {
+      const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
+      // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
+      App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+      kids.push(el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.${Online.enabled() && Online.signedIn() ? ' Your account is not sent: sign in again in the app.' : ''}` }), el('div', { class: 'row' }, send));
+    }
   }
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
     'The app asks for no permissions. It shows this game and nothing else.',

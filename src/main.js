@@ -177,7 +177,7 @@ const Main = {
     // the open screen shows, and would change, the save as it was: it is built again (not the results, which are of their own run, nor a form)
     const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown', 'replay'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
-    const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
+    const alone = UI.aloneAt === UI.shownAt, ret = UI.ret; UI.show(scr, UI.data); UI.ret = ret; /* (where its Back leads) */ if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
   // a save from elsewhere takes the place of this one (Settings → Data; the progress that a browser hands over to the Android
   // app). Throws with the reason when it cannot be read
@@ -616,6 +616,7 @@ const Main = {
       if ((st === 'over' && scr === 'results') || st === 'dying') return Main.restart(false);
       if (st === 'menu' && scr === 'race') return Race.go();
       if (st === 'menu' && (scr === 'menu' || scr === null)) return Main.startRun(Main.lastMode || 'classic');
+      if (scr === 'tutorial' && !UI.modal) { const b = UI.root.querySelector('.tut-foot .btn'); if (b) { b.click(); return true; } } // (with a touchscreen nothing has the focus, and the keys did nothing here, up to 2.3.1)
       if (st === 'paused' && scr === 'pause') return Main.resume();
       return false;
     }

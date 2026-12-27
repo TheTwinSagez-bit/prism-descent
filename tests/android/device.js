@@ -4,7 +4,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ADB = process.env.ANDROID_HOME ? path.join(process.env.ANDROID_HOME, 'platform-tools', 'adb') : 'adb';
 const APP = 'io.github.thetwinsagez_bit.prismdescent';
-const adb = (...a) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\r/g, '');
+const call = (a, timeout = 90000) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout, stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\r/g, '');
+// (adb's own server on this machine ends now and then, and the next command finds the emulator "offline" for a moment. It has not run then: once more)
+const adb = (...a) => { try { return call(a); } catch (e) { if (!/device offline/.test(e.message)) throw e; console.log('     (adb had lost the emulator: once more)'); call(['wait-for-device'], 30000); return call(a); } };
 const sh = (c) => adb('shell', c);
 const quiet = (f, other = '') => { try { return f(); } catch (e) { return other; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,7 +31,7 @@ class Page {
     throw new Error('no page: ' + last);
   }
   open(url) {
-    this.n = 0; this.wait = new Map();
+    this.n = 0; this.wait = new Map(); Page.all.push(this);
     return new Promise((res, rej) => {
       const w = this.w = new WebSocket(url); w.onerror = () => rej(new Error('DevTools refused')); w.onclose = () => { this.gone = true; for (const [, f] of this.wait) f({ error: { message: 'the page is gone' } }); this.wait.clear(); };
       w.onopen = () => { this.send('Runtime.enable').then(() => res(), rej); };
@@ -45,10 +47,11 @@ class Page {
   until(f, ms, ...args) { return until(() => this.ev(f, ...args), ms); }
   close() { try { this.w.close(); } catch (e) { /* gone */ } }
   // where an element is on the screen, in the screen's own pixels (the app's page fills the screen)
-  at(sel) { return this.ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), k = devicePixelRatio; return [Math.round((b.left + b.width / 2) * k), Math.round((b.top + b.height / 2) * k)]; }, sel); }
+  at(sel) { return this.ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center' }); /* (at the edge of the screen the phone's own bar can still be in the way) */ const b = e.getBoundingClientRect(), k = devicePixelRatio; return [Math.round((b.left + b.width / 2) * k), Math.round((b.top + b.height / 2) * k)]; }, sel); }
   async tap(sel) { const p = await this.at(sel); if (!p) throw new Error('nothing to tap: ' + sel); await sleep(150); tap(...(await this.at(sel))); await sleep(500); }
 }
 Page.errors = []; // (of every page in a run of the tests, not of the last one only)
+Page.all = []; Page.leave = () => { for (const p of Page.all.splice(0)) p.close(); }; // (nobody looks at the page any more: as long as somebody does, Chromium itself keeps the screen on)
 // an entry of the phone's own file list, until the app is in front again. (To that of Android 11 the taps of the tools are no finger, and it leaves them
 // alone: then a touch on the emulator's own screen)
 const choose = async (re, n) => { for (let i = 0; i < 4 && n; i++) { if (i % 2) await finger(...n.mid); else tap(...n.mid); if (await until(() => front().startsWith(APP), 4000)) return; console.log(`     (no answer to a ${i % 2 ? 'finger' : 'tap'} at ${n.mid}, ${n.cls} in ${n.box})`); await sleep(1500); n = await find(re, 3000); } };
@@ -90,18 +93,51 @@ function white() {
   const f = path.join(os.tmpdir(), 'top.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
   return +execFileSync('convert', [f, '-colorspace', 'Gray', '-gravity', 'North', '-crop', '100%x4%+0+0', '+repage', '-threshold', '80%', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
 }
+// the colour of one point of the screen: [red, green, blue]
+function dot(x, y) {
+  const f = path.join(os.tmpdir(), 'dot.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return [...execFileSync('convert', [f, '-crop', `1x1+${Math.round(x)}+${Math.round(y)}`, '+repage', '-depth', '8', 'rgb:-'])];
+}
+
+// is there anything on the screen at all? The brightest point of it, 0 to 100
+function bright() {
+  const f = path.join(os.tmpdir(), 'bright.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return Math.round(+execFileSync('convert', [f, '-alpha', 'off', '-colorspace', 'Gray', '-format', '%[fx:maxima*100]', 'info:'], { encoding: 'utf8' }));
+}
+// how much of the screen has this colour, in percent
+function share(rgb) {
+  const f = path.join(os.tmpdir(), 'share.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return +execFileSync('convert', [f, '-alpha', 'off', '-fuzz', '6%', '-fill', '#ff00ff', '-opaque', `rgb(${rgb.join()})`, '-fuzz', '0', '-fill', 'black', '+opaque', '#ff00ff', '-channel', 'R', '-separate', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
+}
+// over everything lies the question of the system what to do with another app that did not answer on this slow machine ("Pixel Launcher isn't responding"): closed, and said so. (Ours is not asked about, but ended)
+const over = () => {
+  const m = /mCurrentFocus=Window\{[^}\n]*Application Not Responding: ([\w.:]+)/.exec(quiet(() => sh('dumpsys window'))); if (!m || m[1].startsWith(APP)) return false;
+  const b = nodes().find((n) => /^(Close app|Wait)$/.test(n.text)); if (b) tap(...b.mid); console.log(`     (the system asked about ${m[1]}, which did not answer: ${b ? 'closed' : 'no button to be seen'})`); return true;
+};
+// A page can say "menu" while the screen is black: the live 2.3.1 did so on an Android 11 that was never updated, and the tests, which only asked the page,
+// did not notice. So: has the screen, at the place of a button of the page, the colour that this button has? (upright, one app on the screen)
+async function inView(page, sel, ms = 25000) {
+  const high = +(/x(\d+)/.exec(sh('wm size').split('\n').filter((l) => /size/.test(l)).pop()) || [])[1]; let is = '', at = null;
+  const ok = await until(async () => {
+    at = await page.ev((sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(), d = devicePixelRatio; return [(b.left + 9) * d, (b.top + b.height / 2) * d, innerHeight * d, ...(getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number)]; }, sel); if (!at) return false;
+    const c = dot(at[0], at[1] + Math.max(0, high - at[2])); is = c.join(); const ok = c.every((v, i) => Math.abs(v - at[3 + i]) <= 14); if (!ok) over(); return ok;
+  }, ms, 700);
+  return ok ? '' : at ? `${sel} is not in view: the screen has ${is} where the page has ${at.slice(3).join()}; the brightest point of the screen: ${bright()} of 100` : `the page has no ${sel}`;
+}
 
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
 let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
 let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { before = f; }; // (first: runs before every check)
+// where our own window stood still when the system ended it for not answering
+const stuck = () => quiet(() => sh('f=$(ls -t /data/anr/* | head -1); echo $f; grep -m1 -A 40 \'^"main" prio\' $f')).split('\n').slice(0, 42).join('\n     : ');
 async function check(name, fn) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
-  const t = Date.now(); let r; try { if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
+  const t = Date.now(); let r; try { if (over()) await sleep(1500); if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
   const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
-  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); }
+  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, share, inView, stuck, check, first, done };

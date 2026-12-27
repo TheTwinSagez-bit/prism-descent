@@ -12,7 +12,7 @@ A small app that shows the game's own page (https://thetwinsagez-bit.github.io/p
 
 ## What it does
 
-- **Start:** it opens the live page. Without a connection, or when the site answers with an error, the page's service worker answers with the page it has kept, as in a browser. Where none is kept yet, the copy inside the app is shown (`assets/index.html`, the page as it was when the app was made): at a very first start without a connection, or when the site has nothing to say for 20 seconds.
+- **Start:** it opens the live page. Without a connection, or when the site answers with an error, the page's service worker answers with the page it has kept, as in a browser. Where none is kept yet, the copy inside the app is shown (`assets/index.html`, the page as it was when the app was made): at a very first start without a connection, or when the page has not arrived within 20 seconds.
 - **The whole screen,** also around the camera's cutout; the page ends above the keyboard.
 - **Back** goes one step back in the game (`Main.goBack`) and leaves the app from the main menu. From Android 12 on one swipe is enough in the menus, although the phone's bars are hidden (`whole()`); before, the first one shows them and the second goes back; bars that a swipe brings go by themselves, and the page does not move for them. During a run the edges of the screen belong to the finger that steers.
 - **Share, pictures, files:** the phone's own sheet, the photos, the Downloads folder. No permission is needed for any of them.
@@ -26,7 +26,7 @@ The page sees the app by the end of the user agent, `PrismDescentApp/1`, and by 
 
 | Call | |
 |---|---|
-| `ready()` | the game runs: the app takes its start picture away |
+| `ready()` | the game runs: the app takes its start picture away, once the page is drawn, and forgets what the page before it had said by `play` and `awake` |
 | `share(name, type, base64, text)` | the phone's sheet; false when the picture could not be handed over |
 | `save(name, type, base64)` | puts a file on the phone and says where: `Download`, `Pictures/Prism Descent`, `ask` (Android 8 and 9: the phone asks for a place), or nothing if it failed |
 | `play(on)` | the edges of the screen belong to the finger on the page: during a run, in photo mode and in a replay |
@@ -70,9 +70,10 @@ Google is about to register all developers of Android apps ([developer verificat
 
 | | |
 |---|---|
-| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, the app ended by the system and opened again, swiped away after a save, offline, a site that fails, large letters, a cutout, the backup on another phone |
+| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, the app ended by the system and opened again, swiped away after a save, offline, a site that fails, large letters, two apps side by side, a cutout, a newer file of the app that the browser takes, the backup on another phone |
 | `node tests/android/install.js <apk> [address]` | a player's way in Chrome: the card, the steps, the download, the questions of Chrome, Android and Play Protect, the installed app, the progress sent over |
 | `node tests/android/old.js <apk>` | Android 8 to 10 with a web view that was never updated: the page says that it is too old; everything the app lends to a page |
+| `node tests/android/window.js` | without a phone or an emulator, in a second or two (needs a JDK): `MainActivity.java` itself with stand-ins for Android's classes and a clock that is set by hand. Every way a start can go (a site that is slow, silent, fails twice, or has a wrong certificate; by a link; the copy inside missing), the bars and the screen after a run, the page's process that ends again and again |
 | `node tests/browser.js`, `node tests/layout.js`, `node tests/deploy.js` | the card and the page; what the page does inside the app, with a stand-in for `PrismApp`; the published file |
 
-They need a running emulator (`tests/android/emulator.sh <API> google_apis x86_64` starts one on Linux). GitHub runs them on Android 8 to 17. **No physical phone was used so far.**
+The first three need a running emulator (`tests/android/emulator.sh <API> google_apis x86_64` starts one on Linux). GitHub runs them on Android 8 to 17. **No physical phone was used so far.**
