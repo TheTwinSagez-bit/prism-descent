@@ -16,7 +16,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Tw
 - The line about the ghost said the opposite of the picture: "Ghost: 12 m behind" while it rolled 12 m in front. It is now "12 m behind ghost" and "12 m ahead of ghost".
 - **After a revive** the camera waits where it will ride: it stood closer, and a finger put on the sphere during the 3-2-1 was beside it at Go.
 - Pop-ups keep clear of the sphere and of the track right in front of it: on a phone held sideways they lay over it in 15 % of the time, now in less than 1 %. A row of shards counts up on one line ("Shard ×4 +25") where it filled four, and a line no longer breaks in two on a phone.
-- Everything that stands over the sky can be read in all 50 themes. Pop-ups, "Best …", the timer, the hint of the countdown and the 3-2-1 had the colour of the sky in some. The speed, the combo, the shard wallet and the last ten seconds of a Time Trial have a dark ground of their own.
+- What stands over the sky keeps clear of the sky's colours in all 50 themes. Pop-ups, "Best …", the timer, the hint of the countdown and the 3-2-1 had the colour of the sky in some. The speed, the combo, the shard wallet and the last ten seconds of a Time Trial have a dark ground of their own.
 - An unranked run is called that on the play screen (also in Daily and Weekly, and beside its best), in the pause, on the card and in the text of Share results, with the last run and in Statistics too; only the results said it. A Time Trial gives its length.
 
 ### Fixed: results
@@ -41,7 +41,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Tw
 - **Customisation:** what is pressed stays under the finger: the list moved, and the next tap met another button. **Chase view** works from the main menu too, and on a phone nothing of a paused run lies over the preview. The colour square comes into view when a colour is chosen further down, another tab opens at its top, the tab that is open is the one lit, and the note on readability names what the contrast protection does not reach. The HEX and RGB fields follow the square while it is dragged. Labels stay readable with "Randomise everything", and in a theme whose colours cycle letters keep one colour for the whole turn.
 - **Light themes:** the boxes in the panels are no longer dirty grey, and notes and errors can be read.
 - **Keyboard and gamepad:** Enter on a link or on a section that opens starts no run, choices keep the focus, and Achievements can be scrolled with a gamepad.
-- Smaller things: sections that open have their triangle on phones, Refresh on Online leaderboards answers "Updated" and asks once, Ranked and Unranked stay in place in Records, a new player name is on the board at once, hints name the keys you have set, an empty filter in Achievements says so, the wallet keeps clear of the menu on tablets with larger text, and a dozen texts are put right.
+- Smaller things: sections that open have their triangle on phones, Refresh on Online leaderboards answers "Updated" and asks once, Ranked and Unranked stay in place in Records, a new player name is on the board at once, hints and buttons name the keys you have set, an empty filter in Achievements says so, the wallet keeps clear of the menu on tablets with larger text, and a dozen texts are put right.
 
 ## [2.3.0] — 2026-12-25 — Watch your run again
 

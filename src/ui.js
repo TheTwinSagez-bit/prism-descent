@@ -271,6 +271,7 @@ const UI = {
   // (up to 2.3.0 only the results said Unranked: the play screen, the pause menu and the last run did not)
   lastLabel(L) { const k = /^k:(u-|timetrial)/.test(L.k || '') ? L.k.slice(2) : ''; return k ? Modes.label(k) : MODES[L.mode] ? MODES[L.mode].name : L.mode; },
   // the keys set for some actions, each named once: "↑ / W / Space"
+  firstKey(act) { const c = Save.data.settings.controls.keys[act].find(Boolean); return c ? keyName(c) : ''; }, // (for a label on a button)
   keyNames(...acts) { return [...new Set(acts.flatMap((a) => Save.data.settings.controls.keys[a] || []).filter(Boolean).map(keyName))].join(' / ') || '—'; },
   runLabel(run, sum) { return MODES[run.mode].name + (run.timeLimit ? ` ${run.timeLimit}s` : '') + (run.unranked ? ' · Unranked' : '') + (sum && sum.revives ? ` · ${sum.revives} revive${sum.revives > 1 ? 's' : ''}` : ''); },
   toast(msg, title) {
@@ -858,10 +859,10 @@ const SCREENS = {
     const D = Save.data, L = Progress.levelInfo();
     const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => k !== 'practice' && k !== 'custom' && k !== 'zen' && !k.startsWith('u-')).map(([, r]) => r.best || 0)); // Zen keeps its own record; unranked runs theirs (2.1)
     const nav = [
-      ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), 'Space'],
+      ['play', 'Play', () => Main.startRun(Main.lastMode || 'classic'), UI.firstKey('start')],
       ['daily', 'Daily Challenge', () => Main.startRun('daily')],
       Online.enabled() ? ['online', 'Online leaderboards', () => UI.show('online')] : null,
-      ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), 'C'],
+      ['modes', 'Game modes', () => UI.show('modes')], ['studio', 'Customisation', () => UI.show('studio'), UI.firstKey('customize')],
       ['themes', 'Themes', () => UI.show('themes')], ['achievements', 'Achievements', () => UI.show('achievements')],
       ['stats', 'Statistics', () => UI.show('stats')], ['boards', 'Records', () => UI.show('boards')],
       ['settings', 'Settings', () => UI.show('settings')], ['howto', 'How to play', () => UI.show('howto')], ['credits', 'Credits', () => UI.show('credits')],
@@ -876,7 +877,7 @@ const SCREENS = {
           el('div', { class: 'logo-row' }, el('div', { class: 'logo' }, el('span', { html: LOGO_SVG }), el('div', { class: 'word' }, 'Prism', el('span', null, 'Descent'))), SCREENS.rankSwitch('inline')),
           el('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
             el('div', { class: 'ver-slot' }, el('div', { class: 'ver' }, window.PD_FAMILY ? 'Offline version · ' : null, el('span', { class: 'nb', text: 'v' + VERSION }), window.PD_FAMILY ? null : ` · ${D.theme.current && Main.theme ? Main.theme.name : ''} theme`), Newer.button()),
-            UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen (F)', 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
+            UI.canFullscreen() ? el('button', { class: 'btn sm', id: 'menu-fullscreen', title: 'Fullscreen' + (UI.firstKey('fullscreen') && ` (${UI.firstKey('fullscreen')})`), 'aria-label': 'Toggle fullscreen', onclick: () => UI.fullscreen() }, '⛶ Fullscreen') : null),
           Online.enabled() ? SCREENS.accountChip({ id: 'nav-account' }) : null,
           el('div', { class: 'nav' }, btns),
           el('div', { class: 'menu-stats' },
@@ -1552,7 +1553,7 @@ const SCREENS = {
         el('button', { class: 'btn', id: 'revive-restart', disabled: busy, onclick: () => Main.restart(false) }, 'Restart')),
       // the explanation comes after the buttons, so they stay on the first screen of a small phone at large text (pass 2.1.2-B5)
       el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.dist + 4 - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
-      Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
+      Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: ['Tab chooses a button', UI.firstKey('pause') && UI.firstKey('pause') + ': no thanks', UI.firstKey('restart') && UI.firstKey('restart') + ': restart'].filter(Boolean).join(' · ') })));
   },
   countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() && !Main.cdStill /* (after a pause or a revive they are known, and the course is what matters) */ ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'cnt' }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n)))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
