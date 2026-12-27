@@ -18,6 +18,9 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
+/* An iPhone held sideways enlarges long lines of text by itself, to nearly double ("Automatic starts at Medium…" in Settings).
+   Only there: elsewhere the property would also switch off a text size chosen in the browser's own settings */
+@supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
 #app { position: fixed; inset: 0; overflow: hidden; }

@@ -5660,11 +5660,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   }));
 
   // Seen in Mobile Safari, in Apple's simulator: Undo and Redo were hair-thin hooks there (the characters of another typeface), and
-  // a list was 40 px tall: Safari sets the least height of a list itself (40 px, or 15 where the page gives it a height)
-  await t('2.3.1 as an iPhone shows it: Undo and Redo are drawn, and a list is as tall as a finger needs', () => own(PHONE, '', async (p) => {
+  // a list was 40 px tall: Safari sets the least height of a list itself (40 px, or 15 where the page gives it a height). Held
+  // sideways it enlarged long lines of text by itself; that only its simulator can show (tests/iphone), here is that the rule is there
+  await t('2.3.1 as an iPhone shows it: Undo and Redo are drawn, a list is as tall as a finger needs, text keeps its size', () => own(PHONE, '', async (p) => {
     const r = await p.evaluate(async () => { const o = {}; UI.show('studio'); await nap(60); o.arrows = ['#st-undo', '#st-redo'].map((q) => { const b = document.querySelector(q), s = b.querySelector('svg path'); return [b.textContent.trim(), !!s && s.getTotalLength() > 20 && parseFloat(getComputedStyle(s).strokeWidth) >= 2, b.getAttribute('aria-label')].join(); });
-      UI.show('modes'); await nap(60); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); o.lists = [...document.querySelectorAll('#modes select')].map((e) => { const own = getComputedStyle(e).height; e.style.minHeight = '0'; const auto = (e.style.height = 'auto', e.getBoundingClientRect().height); e.style.height = ''; const h = e.getBoundingClientRect().height; e.style.minHeight = ''; return [Math.round(h), Math.round(auto), own]; }); return o; });
-    ok(r.arrows.join('|') === ',true,Undo|,true,Redo', 'the arrows: ' + JSON.stringify(r)); ok(r.lists.length > 0 && r.lists.every((x) => x[0] >= 44), 'lists without the least height from the page: ' + JSON.stringify(r));
+      UI.show('modes'); await nap(60); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); o.lists = [...document.querySelectorAll('#modes select')].map((e) => { const own = getComputedStyle(e).height; e.style.minHeight = '0'; const auto = (e.style.height = 'auto', e.getBoundingClientRect().height); e.style.height = ''; const h = e.getBoundingClientRect().height; e.style.minHeight = ''; return [Math.round(h), Math.round(auto), own]; });
+      o.size = [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((x) => x instanceof CSSSupportsRule && /-webkit-touch-callout/.test(x.conditionText)).flatMap((x) => [...x.cssRules]).filter((x) => x.selectorText === 'html').map((x) => x.style.webkitTextSizeAdjust).join(); return o; });
+    ok(r.arrows.join('|') === ',true,Undo|,true,Redo', 'the arrows: ' + JSON.stringify(r)); ok(r.lists.length > 0 && r.lists.every((x) => x[0] >= 44), 'lists without the least height from the page: ' + JSON.stringify(r)); ok(r.size === '100%', 'the size of letters: ' + JSON.stringify(r));
   }));
 
   // Another tab of the studio opened in its middle, where the last one had been scrolled to; Refresh gave no sign and sent a
