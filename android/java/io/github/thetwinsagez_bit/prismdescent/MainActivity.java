@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
   }
-  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); if (untold) root.requestApplyInsets(); } }
   private final Runnable calm = this::whole;
   private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
@@ -144,7 +144,11 @@ public final class MainActivity extends Activity {
   @SuppressWarnings("deprecation")
   private WindowInsets room(WindowInsets in) {
     Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
-    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
+    if (untold && Build.VERSION.SDK_INT >= 28) {
+      DisplayCutout c = in.getDisplayCutout();
+      if (c == null && !part && Build.VERSION.SDK_INT >= 30 && getDisplay() != null) c = getDisplay().getCutout(); // (a window that was just made anew was not told, once)
+      if (c != null) r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
+    }
     if (Build.VERSION.SDK_INT >= 30) {
       keys = in.getInsets(WindowInsets.Type.ime()).bottom; swiped = in.getInsets(WindowInsets.Type.systemGestures()).left > 0;
       if (!part && in.isVisible(WindowInsets.Type.statusBars())) calm(SystemClock.uptimeMillis() - backAt < 1000 ? 300 : 3500);
