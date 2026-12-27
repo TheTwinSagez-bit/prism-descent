@@ -23,6 +23,8 @@ const PREVIEW = '<meta property="og:type" content="website"><meta property="og:s
 // race/index.html: where a friend's challenge link leads (src/race.js). A page of about 1 KB with a preview of its own: Messages reads the tags
 // of a page of up to 1 MB (Apple's figure; the game has 1.4 MB) and runs no scripts for it. It goes on to the game at once, with the whole link,
 // and leaves no entry in the history
+// (without anything behind the # it says so: the link was cut short on the way, and the game tells the player)
+const GO_ON = "location.replace('../' + location.search + (location.hash || '#race='));";
 const RACE = `<!doctype html>
 <html lang="en">
 <head>
@@ -32,7 +34,7 @@ const RACE = `<!doctype html>
 ${PREVIEW.replace(/(og:title" content=")[^"]*/, '$1Race my ghost').replace(/(og:description" content=")[^"]*/, '$1Same course, same start. Plays in your browser: no download, no account.')}
 <meta name="theme-color" content="#120c2c">
 <style>html { background: #120c2c; color: #fff; font: 18px system-ui, sans-serif; } a { color: inherit; }</style>
-<script>location.replace('../' + location.search + location.hash);</script>
+<script>${GO_ON}</script>
 </head>
 <body><noscript><p><a href="../">Prism Descent</a> needs JavaScript.</p></noscript></body>
 </html>

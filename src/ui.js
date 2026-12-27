@@ -421,7 +421,7 @@ const UI = {
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
   },
   applyColors(c, r) {
-    const s = document.documentElement.style, G = UI.grounds(c), light = G.light, day = G.day;
+    const s = document.documentElement.style, G = UI.grounds(c, r.uiAlpha), light = G.light, day = G.day;
     s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', G.hud ? c.score : c.hudAccent); s.setProperty('--btn', c.button);
     s.setProperty('--score', c.score); s.setProperty('--speedo', G.speedo ? '#ffffff' : c.speedo); s.setProperty('--combo', G.combo ? '#ffffff' : c.hudAccent); s.setProperty('--text', G.text || c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
@@ -431,18 +431,19 @@ const UI = {
     // over a light sky (the score is dark there): the wallet's gold needs a darker ground, dark letters a light glow (2.0:1 and 1.0:1, up to 2.3.0)
     s.setProperty('--pill', day ? '#000a' : '#0006'); s.setProperty('--shade', day ? '#fffa' : '#000a');
     s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.10)
+    if (G.big) s.setProperty('--big', G.text || c.text); else s.removeProperty('--big');
     s.setProperty('--on-accent', G.accent); s.setProperty('--on-btn', G.btn || G.text || c.text);
     document.documentElement.classList.toggle('dim-accent', G.dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
   // Which colour the letters take on their grounds. In a theme whose colours cycle that is judged once, for the whole turn: by the
   // colour of the moment letters turned from one colour to another and back in every turn (Play and the headings up to 2.1.10)
-  grounds(c) {
-    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P]) : '';
+  grounds(c, alpha = 0.86) {
+    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P, alpha]) : '';
     if (sig && UI._grounds && UI._grounds.sig === sig) return UI._grounds;
     const all = (protect) => Array.from({ length: 24 }, (_, i) => Themes.resolve(T, i / 6 / (T.rainbow.speed || 0.6), protect)), turn = sig ? all(P) : [c];
     const k = Color.contrast, low = (f) => Math.min(...turn.map(f)), dark = (key) => low((x) => k(x[key], '#000000')) < low((x) => k(x[key], '#ffffff')); // (letters that dark stand on a light ground)
-    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, hud: false, speedo: false, combo: false };
+    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, big: false, hud: false, speedo: false, combo: false };
     try {
       // where contrast protection would have to change the text for a part of the turn: one colour for all of it (white, black and back)
       if (P && (K.includes('panel') || K.includes('text')) && Math.min(...all(false).map((x) => k(x.text, x.panel))) < 5) G.text = low((x) => k('#ffffff', x.panel)) >= low((x) => k('#0b0816', x.panel)) ? '#ffffff' : '#0b0816';
@@ -455,6 +456,9 @@ const UI = {
       if (low((x) => k(G.text || x.text, x.button)) < 3) G.btn = low((x) => k('#ffffff', x.button)) >= low((x) => k('#0b0816', x.button)) ? '#ffffff' : '#0b0816';
       // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
       G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
+      // the score in large digits (results, revive offer, a friend's challenge): in the colour of the text where the accent is pale on its
+      // panel, which lets some of the darkened picture behind it through (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
+      G.big = !K.includes('menuAccent') && low((x) => k(x.menuAccent, Color.mix(x.panel, '#000000', 1 - alpha))) < 3 && low((x) => k(G.text || x.text, x.panel) - k(x.menuAccent, x.panel)) > 0;
       // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
       // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
       // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
@@ -615,7 +619,8 @@ const UI = {
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
     // (in a friend's race always: it changed sides whenever it grew by a letter, and what the race is about stands together there)
-    if (H.left.textContent && (L.right > S.left - gap || (Main.run && Main.run.race))) { hud.classList.add('stack'); L = box(H.lbox); }
+    const race = !!(Main.run && Main.run.race); hud.classList.toggle('race', race);
+    if (H.left.textContent && (L.right > S.left - gap || race)) { hud.classList.add('stack'); L = box(H.lbox); }
     if (H.timer.textContent && L.right > S.left - gap) { hud.classList.add('stack', 'stack-t'); L = box(H.lbox); S = box(H.sbox); }
     // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
@@ -645,9 +650,10 @@ const UI = {
       for (let k = parseFloat(hud.style.getPropertyValue('--pbfit')) || 1; two && k > 0.6 && H.pb.clientHeight > parseFloat(getComputedStyle(H.pb).fontSize) * 2.6;) hud.style.setProperty('--pbfit', (k -= 0.1).toFixed(2));
       if (a || b || two) S = box(H.sbox); }
     // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
-    // than being cut (pass BP4); the mode name after it stays one line, cut short
+    // than being cut (pass BP4); the mode name after it stays one line, cut short. A friend's name gets a line of its own where it would
+    // be cut down to a few letters (a large display on a narrow phone: "128 m ahead of .")
     hud.classList.remove('gwrap');
-    if (hud.classList.contains('stack')) { const g = H.mode.querySelector('.g'); if (g && g.scrollWidth > H.mode.clientWidth + 0.5) { hud.classList.add('gwrap'); S = box(H.sbox); } }
+    if (hud.classList.contains('stack')) { const g = H.mode.querySelector('.g'), m = race && H.mode.querySelector('.m'); if (g && (g.scrollWidth > H.mode.clientWidth + 0.5 || (m && m.clientWidth < Math.min(m.scrollWidth - 0.5, 70)))) { hud.classList.add('gwrap'); S = box(H.sbox); } }
     // with touch controls the speedometer and combo sit at the top, each below whatever of the top bar is above it (only
     // what it shares columns with, so in landscape the speedometer stays beside the score); the combo goes under the
     // speedometer if the two would meet (narrow screens at large HUD scales)
@@ -1491,6 +1497,8 @@ const SCREENS = {
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
+      window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
+      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ' and the name of your account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
       el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
@@ -1555,10 +1563,10 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel' + (ad ? ' with-ad' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
       el('div', { class: 'rv-head' },
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
-        el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
+        run.race ? el('span', { class: 'tag', text: Race.mode(run.race) }) /* (it is on no leaderboard) */ : el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
       el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }), el('span', { class: 'sr', text: ' points · ' }),
         el('span', { class: 'muted', text: run.race ? Race.short(run.race, Scoring.score(run)) : `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
-      el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
+      el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? `One revive ${run.race ? 'in this race' : 'per ranked run'}` : `Last revive of this ${run.race ? 'race' : 'run'}`) : `${left} revives left in this ${run.race ? 'race' : 'run'}` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
@@ -1667,17 +1675,17 @@ const SCREENS = {
     // chosen course is on none) and no tag (the mode came with the link)
     const R = run.race, edge = R ? sum.score - R.score : 0, big = (on) => (on ? ' primary big' : '');
     const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
-    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
+    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', 'aria-describedby': 'res-title res-score res-line' /* (what a screen reader says first: how it went) */, onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
     const back = R ? Race.sendBack(R, big(edge > 0)) : null;
     const left = el('div', { class: 'res-left' },
-      R ? el('h2', { 'data-fit': 'word', text: edge > 0 ? `You beat ${Race.who(R)}!` : edge ? 'Not this time' : 'It’s a draw!', style: { margin: 0 } })
-        : el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
+      R ? el('h2', { 'data-fit': 'word', id: 'res-title', text: edge > 0 ? `You beat ${Race.who(R)}!` : !edge ? 'It’s a draw!' : -edge < R.score * 0.05 ? 'So close!' : 'Not this time', style: { margin: 0 } })
+        : el('div', { class: 'row' }, el('h2', { id: 'res-title', text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
       // stand directly in the row of the two scores, see .res-big and .newbest-row there)
       el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', id: 'res-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
         R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
-      R ? el('div', { class: 'small muted', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
+      R ? el('div', { class: 'small muted', id: 'res-line', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
         : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
@@ -1695,27 +1703,28 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
         R ? null : el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => Main.takeScreenshot(run) }, 'Screenshot'), // (of the run, a moment before its end)
-        el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
+        el('span', { class: 'small muted', text: `Seed ${run.seed}` }), R && Online.enabled() ? el('span', { class: 'small muted', id: 'res-off', text: 'Races are not on the online leaderboards.' }) : null),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' + (R ? ' race-over' : window.PD_FAMILY ? '' : ' with-online') }, left, R ? null : SCREENS.resultsOnline(run, sum)));
   },
   // a friend's challenge (race.js): whom and what to beat, and one button. Somebody who has never played gets three lines of help here
   // instead of How to play (two screens on a small phone)
   race() {
-    const c = Race.on, m = c.mine, touch = UI.touchOnly();
+    const c = Race.on, m = c.mine, touch = UI.touchOnly(), roofs = c.mode === 'rooftop';
     const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
       el('div', { class: 'race-what' },
         el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
-        el('h2', { 'data-fit': 'word', text: `Can you beat ${Race.who(c)}?` }),
-        el('div', { class: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
+        el('h2', { 'data-fit': 'word', id: 'race-title', text: `Can you beat ${Race.who(c)}?` }),
+        el('div', { class: 'race-score', id: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
         m ? el('p', { class: 'race-mine', text: m.score > c.score ? `You did, with ${fmtNum(m.score)}.` : `Your best here: ${fmtNum(m.score)}` }) : null,
-        m && c.ghost ? null : el('p', { class: 'muted', text: c.ghost ? `Race ${Race.who(c)}’s ghost on the same course.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.' })),
+        // (in the Rooftop Challenge the one who gets further may well lose: somebody who has never played it has to know why, also after the first try)
+        m && c.ghost && !roofs ? null : el('p', { class: 'muted', text: [m && c.ghost ? '' : c.ghost ? `Race ${Race.who(c)}’s ghost${roofs ? '' : ' on the same course'}.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.', roofs ? 'The points are on the roofs, not on the ground.' : ''].filter(Boolean).join(' ') })),
       el('div', { class: 'race-do' },
         Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
           c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
         el('div', { class: 'nav race-nav' },
-          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
+          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', 'aria-describedby': 'race-title race-score', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
           Race.sendBack(c),
           el('button', { class: 'btn', id: 'race-menu', onclick: () => UI.back() }, 'Main menu')))));
   },

@@ -11,6 +11,11 @@ const paths = new Map(ASSETS.map((asset) => [new URL(asset, self.registration.sc
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // The page of a friend's link only goes on to the game (tools/build.js): done here, so a challenge opens without a connection, too.
+  if (req.mode === 'navigate' && url.pathname === new URL('race/', self.registration.scope).pathname) {
+    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (location.hash || '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    return;
+  }
   const asset = paths.get(url.pathname);
   if (!asset) return;
   const page = asset === './' || asset === './index.html';

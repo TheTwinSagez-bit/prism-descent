@@ -9,6 +9,7 @@
 <meta name="description" content="Prism Descent — an endless downhill arcade game. Steer a rolling sphere down a procedurally generated track and colour every part of the world your way.">
 <meta name="theme-color" content="#120c2c">
 <meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23120c2c'/%3E%3Cpath d='M32 8 56 52H8z' fill='none' stroke='%23f6f1ff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M30 30 58 40v6L31 36z' fill='%23ff4fa0'/%3E%3Cpath d='M31 36 58 46v5L32 42z' fill='%23ffd34d'/%3E%3Cpath d='M32 42 58 51v4L33 47z' fill='%2336e2d0'/%3E%3Ccircle cx='22' cy='45' r='6' fill='%23ffd34d'/%3E%3C/svg%3E">
 
 <style>:root { --sab: env(safe-area-inset-bottom, 0px);
@@ -33,7 +34,7 @@ a { color: var(--accent); }
 
 /* ---------- loading ---------- */
 #loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
-#loading.done { opacity: 0; pointer-events: none; }
+#loading.done { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .4s, visibility 0s .4s; /* (a screen reader still said "Loading 100%", up to 2.4.0) */ }
 .load-logo { display: grid; justify-items: center; gap: 8px; font-weight: 800; font-size: 28px; letter-spacing: .02em; color: #f6f1ff; }
 .load-track { width: min(280px, 70vw); height: 6px; background: #ffffff22; border-radius: 3px; overflow: hidden; }
 #load-bar { height: 100%; width: 0; background: linear-gradient(90deg, #ff4fa0, #ffd34d, #36e2d0); transition: width .2s; }
@@ -59,7 +60,7 @@ a { color: var(--accent); }
 .wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
 .narrow { width: min(460px, 100%); }
 .hc .panel { background: #000; border: 2px solid #fff; }
-.hc .panel { --text: #fff; --on-btn: #fff; --btn: #26263a; --field: #0006; --field-line: #ffffff99; --off: #ffffff2a; --tile: #0003; --tile2: #0004; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
+.hc .panel { --text: #fff; --big: initial; --on-btn: #fff; --btn: #26263a; --field: #0006; --field-line: #ffffff99; --off: #ffffff2a; --tile: #0003; --tile2: #0004; color: #fff; } /* on a light theme the panel text was dark on the black high-contrast panel (pass 2.1.4-B) */
 /* an accent that is dark itself (Whiteout, Snowfield, Arctic Ice, a dark colour of the player's own): the final score, the
    headings and Play were dark on the black panel. UI.applyColors sets the class from the accent's contrast (review 2.1.6-B7) */
 .hc.dim-accent .panel { --accent: #fff; --on-accent: #0b0816; }
@@ -296,7 +297,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 /* the final score is one line, sized to the row it is in: from its character count here (--n, about 0.64 em a character
    in an average heavy font; older browsers without container units keep the first size), and measured by UI.fitLines
    where the device's font is wider (wide-font pass, 2.1.7: an 8-digit score broke in two on tablets and desktops) */
-.big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px)); white-space: nowrap; font-weight: 900; line-height: 1; color: var(--accent); }
+.big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px)); white-space: nowrap; font-weight: 900; line-height: 1; color: var(--big, var(--accent)); }
 /* inside @supports: a declaration with var() is always kept, so without the unit it would give the inherited size, not the rule above (review 2.1.6-B4) */
 @supports (width: 1cqw) { .big-score { font-size: min(calc(64px * var(--fs)), 14vw, var(--bs-h, 999px), max(10px, calc(100cqw / (var(--n, 6) * 0.64)))); } }
 .newbest { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent, #0b0816); font-weight: 800; animation: pulse 1s ease-in-out infinite alternate; }
@@ -636,9 +637,11 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 1199px) { #toasts.below-rank .toast:not(:last-child) { display: none; } }
 #toasts.low { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
-/* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
-   (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 22.2px + 20.3px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
+/* the floating switch stays clear of the Daily card (pass 2.1-B2), by 8 px at every text size and under a notch (2.1.8: they touched at
+   150 % text): its height, its distance from the top edge and the menu's own edge. In every window, not only the short ones: with the card
+   of the Android app the column is as tall as a tablet held sideways (2.4.0: the Daily card lay under the switch at 130 % text) */
+@media (min-width: 761px) { .menu-right { --rank-h: max(44px, 22.2px + 20.3px * var(--fs)); padding-top: calc(8px + var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
+@media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .menu-right { padding-top: calc(16px + 2 * var(--rank-h) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } } /* (the wallet above the switch) */
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -648,8 +651,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rv-head h2 { margin: 0; flex: 1 1 auto; }
 .rv-head .tag.acc { background: transparent; color: var(--text); border: 1px solid var(--accent); } /* readable on every theme (pass 2.1.4-B7) */
 .rv-head .tag { flex: none; margin-top: 4px; }
-.rv-score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
-.rv-score b { font-size: min(calc(46px * var(--fs)), 12.5vw); max-width: 100%; font-weight: 850; line-height: 1; letter-spacing: -.01em; background: linear-gradient(90deg, var(--accent), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rv-score { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; } .rv-score .muted { min-width: 0; overflow-wrap: anywhere; }
+.rv-score b { font-size: min(calc(46px * var(--fs)), 12.5vw); max-width: 100%; font-weight: 850; line-height: 1; letter-spacing: -.01em; background: linear-gradient(90deg, var(--big, var(--accent)), var(--score)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .rv-left { display: flex; align-items: center; gap: 8px; margin: 6px 0 12px; }
 .rv-pips { display: inline-flex; gap: 5px; }
 .rv-pips i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent); opacity: .45; }
@@ -706,7 +709,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .race-logo svg { display: block; width: 26px; height: 26px; }
 .race-panel h2, .race-over h2 { margin: 0; text-wrap: balance; font-size: min(calc(28px * var(--fs)), 8.4vw, 9vh); }
 .race-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; margin: 8px 0; }
-.race-score b { font-size: min(calc(64px * var(--fs)), 17vw); line-height: 1.05; font-weight: 900; color: var(--accent); white-space: nowrap; }
+.race-score b { font-size: min(calc(64px * var(--fs)), 17vw); line-height: 1.05; font-weight: 900; color: var(--big, var(--accent)); white-space: nowrap; }
 .race-score span { opacity: .8; }
 .race-what p { margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .race-what .race-mine { font-weight: 700; margin-bottom: 4px; }
@@ -721,6 +724,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
 #res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
+/* a phone held sideways: the race's fourth line under the score pushed the pop-ups on to the sphere. How far ahead the friend is stands there; the metres and seconds are with the results */
+@media (max-height: 460px) { #hud.race .sub { display: none; } }
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
 @media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: calc(8px * var(--fs)); } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
@@ -3997,9 +4002,11 @@ const Render = {
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.05, PHYS.R * 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
-    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.visible = false; group.renderOrder = 5;
+    // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
+    const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false; group.renderOrder = 5;
     Render.scene.add(group);
-    Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
+    Render.G = { group, mesh, ring, rim, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
   // the name over a friend's ghost (race.js): white letters with a dark edge, readable on every theme, the same size at any distance
   _ghostTag(name) {
@@ -4007,10 +4014,11 @@ const Render = {
     if (G.tag) { Render.scene.remove(G.tag); G.tag.material.map.dispose(); G.tag.material.dispose(); G.tag = null; }
     if (!name) return;
     const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '700 48px ' + getComputedStyle(document.body).fontFamily;
-    g.font = font; cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
+    g.font = font; for (let n = name.length; n > 1 && g.measureText(name).width > 330; ) name = name.slice(0, --n).trim() + '…'; // (110 px on the screen at most: a long one lay across the whole course)
+    cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(name, cv.width / 2, 38); g.fillStyle = '#fff'; g.fillText(name, cv.width / 2, 38);
     const map = new THREE.CanvasTexture(cv); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
-    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = 6; G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
+    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = -1; /* drawn before the player's sphere with its outline and glow, which it must not cover: it would name the player */ G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
     Render.scene.add(G.tag);
   },
   _updGhost(st) {
@@ -4030,10 +4038,11 @@ const Render = {
     // rolls between the camera and the player
     const ds = g[0] - st.s, k = friend ? clamp((ds + 4) / 3, 0, 1) : 1;
     G.mesh.material.opacity = (friend ? 0.5 : 0.32) * k; G.ring.material.opacity = (friend ? 0.9 : 0.55) * k;
-    if (!G.tag) return;
+    G.rim.visible = friend; if (friend) { G.rim.quaternion.copy(Render.camera.quaternion); G.rim.material.opacity = 0.6 * k; }
+    if (!G.tag || Render.H < 240 * Save.data.settings.access.hudScale) return; // (a low window with a large display: the name would lie over the line that says how far away the friend is)
     // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
     // far away the friend is). And not while the two spheres are one: it would name the player's own
-    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp(near - 1.2, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
     if (a <= 0) return;
     const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
     G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);
@@ -5916,7 +5925,7 @@ const Race = {
     return head + t;
   },
   // the text behind "#race=" -> { ok: true, mode, seed, tt, gen, ph, score, dist, steps, time, revives, ranked, day, name, ghost, lost }
-  // (ghost as Ghost.at takes it, or null; lost: there was one, but it did not arrive), or { ok: false, why: 'broken' } (not even the
+  // (ghost as Ghost.at takes it, or null; lost: there was one, but it did not arrive; and text, as far as it was read), or { ok: false, why: 'broken' } (not even the
   // facts are whole), or { ok: false, why: 'newer' } (this page is older than the sender's)
   decode(text) {
     try {
@@ -5926,7 +5935,9 @@ const Race = {
       c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
       const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
       if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
-      return Object.assign({ ok: true }, c);
+      // no name that passes for the game's staff: no account can have one (but "Admin" is the developer's own)
+      if (typeof Online === 'object' && c.name !== 'Admin' && Online.STAFF_RE.test(c.name)) c.name = '';
+      return Object.assign({ ok: true, text: tail == null ? text : text.slice(0, 13 + head.length + tail.length) }, c); // (text: without what a messenger or the sender has written on to it)
     } catch (e) { return { ok: false, why: 'broken' }; }
   },
   part(body) { return Race.ABC[Math.floor(body.length / 62)] + Race.ABC[body.length % 62] + Race.check(Race.ABC[Race.V] + body) + body; },
@@ -5953,7 +5964,7 @@ const Race = {
   // spaces or add to it, and a link pasted twice stands twice in one address: the first one that is whole counts, else the best
   find(address) {
     const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%8B)|\s/gi, ''); let best = null;
-    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign(Race.decode(m[1]), { text: m[1] }); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
+    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: m[1] }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },
   // may its ghost run here? Only on the course it was made on: the same generator and the same rules, as Ghost.begin asks of a stored one
@@ -5963,12 +5974,13 @@ const Race = {
   KEY: SAVE_KEY + '-race', KEEP: 7 * 864e5,
   on: null, // the open one: what decode() returns, and with it text, mine (the own best run on it, as a challenge too) and why there is no ghost (miss)
   text: '', // what this page was opened with
+  wait: false, // it was opened with one of a newer version: the address keeps it until a run is started, for the page after the update or a reload
   // when the page starts, before anything else reads the address (Online.takeRedirect): the challenge in it, or null. It stays there as
   // long as it is open, so a reload, a tab the phone has thrown away and "Open in Safari" in a messenger's own browser all find it
   // again. Only what does not belong to it is taken out (a sign-in behind it, for one). Of a broken one the query stays: its course
   // can still be raced, like that of any seed link
   take() {
-    const c = Race.find(location.href); Race.text = c ? c.text : '';
+    const c = Race.find(location.href); Race.text = c ? c.text : ''; Race.wait = !!c && c.why === 'newer';
     window.addEventListener('hashchange', Race.other);
     if (c) Race.put(c);
     return c;
@@ -5983,10 +5995,10 @@ const Race = {
   // another challenge on the same course differs only behind the #: the browser stays on this page then, and only says so
   other() { const n = Race.find(location.href), is = !!n && n.text !== Race.text; if (is) location.reload(); return is; },
   // the menu is open: the plain address again (also on the entry the browser went back to when a run was left)
-  tidy() { if (UI.current === 'menu' && /[#&]race=/.test(location.hash)) Race.put(null); },
+  tidy() { if (UI.current === 'menu' && !Race.wait && /[#&]race=/.test(location.hash)) Race.put(null); },
   // from the link (`first`: the first screen of this page, and kept from now on) or from the menu
   open(c, first) {
-    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); if (!c.name || c.name !== Race.me()) Race.keep(c); } // (not one's own link, opened to look at it)
+    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); const l = Save.data.lastRun; if (!(c.name && c.name === Race.me()) && !(l && l.mode === c.mode && l.score === c.score && l.dist === c.dist)) Race.keep(c); } // (not one's own link, opened to look at it: by the name, or without one by the last run)
     c.miss = c.ghost && !Race.fits(c) ? 'gen' : c.ghost ? '' : 'cut'; if (c.miss) c.ghost = null;
     Race.on = c; UI.show('race', { first });
   },
@@ -6002,15 +6014,19 @@ const Race = {
     const S = Save.data.settings; if (!S.tutorialDone) { S.tutorialDone = true; Save.touch(); } // (its three lines stood on the screen; How to play stays in the menu)
     Main.startRun(Race.on.mode, { race: Race.on });
   },
-  // each once in a run: the ghost's run is over; the score to beat is passed (UI.updateHud, every frame)
+  // each once in a run: the ghost's run is over; the ghost is overtaken; the score to beat is passed (UI.updateHud, every frame)
   watch(run, score) {
     const c = run.race, g = run.ghost; if (Main.state !== 'playing' || !run.st.alive) return;
     if (g && !run.raceOut) { const end = g.cut ? (g.n - 1) * Ghost.RATE : g.endT; if (end != null && run.st.t >= end) { run.raceOut = true; UI.pop(g.cut ? 'The ghost ends here' : `${Race.Who(c)} crashed!`); } }
+    // the first time the ghost is overtaken, once it has been ahead (not in the first seconds, when the two roll side by side)
+    if (g && !run.raceOut && !run.raceBy && Render.ghost && run.st.t > 3) { const d = run.st.s - Render.ghost[0]; if (d <= -3) run.raceBehind = true; else if (d >= 1 && run.raceBehind) { run.raceBy = true; UI.pop(`You passed ${Race.who(c)}!`); } }
     if (!run.racePast && score > c.score) { run.racePast = true; UI.pop(Race.goal(c, score), true); Sound.play('record'); }
   },
   // a run that is over, or waits on the revive offer of a page the phone may throw away: the best one is kept, ready to be sent
   done(run) {
-    const c = run.race, score = c ? Scoring.score(run) : 0; if (!(score > 0) || (c.mine && c.mine.score >= score) || !Race.can(run)) return;
+    const c = run.race, score = c ? Scoring.score(run) : 0; if (!(score > 0) || !Race.can(run)) return;
+    { const k = Race.last(); if (k && k.text === c.text && k.mine && !(c.mine && c.mine.score >= k.mine.score)) c.mine = k.mine; } // (another tab may have done better meanwhile)
+    if (c.mine && c.mine.score >= score) return;
     try { const text = Race.pack(run), m = Race.decode(text), k = Store.get(Race.KEY); if (!m.ok) return; c.mine = Object.assign(m, { text }); if (k && k.text === c.text) Race.keep(c); } catch (e) { Log.err(e, 'race'); }
   },
 
@@ -6033,7 +6049,7 @@ const Race = {
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
-  sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Send yours back') : null),
+  sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Challenge back') : null),
 
   // ---- the facts. The same lines write (io has no text: every call returns what it was given) and read (it returns what the text says)
   facts(io, c) {
@@ -6168,7 +6184,9 @@ const Race = {
     for (let i = 0; i < len - 1; i++) {
       const from = at[i].filter(Boolean); if (!from.length || (i < far && from.every((f) => f.c > price))) continue; // (a longer piece has passed here for less)
       const go = (t, j, d) => { const w = cn[t](j - i) + (t > 1 ? cd(d) : 0); for (const f of from) { if (t < 2 && f.t === t) continue; const c = f.c + ct[f.t][t] + w, o = at[j][t]; if (!o || c < o.c) { at[j][t] = { c, t, p: f, i: j, d }; if (j > far || (j === far && c < price)) { far = j; price = c; } } } };
-      for (const t of [0, 1]) { const L = t ? V[i] * q : 0; let j = i; while (j + 1 < len && Math.abs(T[j + 1] - L) <= off) j++; for (let k = j; k > i && k > j - 3; k--) go(t, k, 0); }
+      for (const t of [0, 1]) { const L = t ? V[i] * q : 0; let j = i; while (j + 1 < len && Math.abs(T[j + 1] - L) <= off) j++;
+        // (it ends only where writer and reader go on from the same height: on half a step they do not, and the ghost stayed a step beside its path until the next landing)
+        for (let k = j, m = 0; k > i && m < 3; k--) if (V[k] === (t ? V[i] : 0)) { go(t, k, 0); m++; } }
       for (let t = 2; t < 5; t++) for (let j = i + 1, miss = 0; j < len && j - i < (t > 2 ? 24 : 40) && miss < 4; j++) {
         const n = j - i, u = (V[j] - V[i]) / n; let ok = true; for (let m = 1; m < n && ok; m++) ok = Math.abs((V[i] + u * m) * q + Race.BEND[t] / 2 * m * (n - m) - T[i + m]) <= off;
         if (ok) { go(t, j, V[j] - V[i]); miss = 0; } else miss++;
@@ -7903,7 +7921,7 @@ const UI = {
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
   },
   applyColors(c, r) {
-    const s = document.documentElement.style, G = UI.grounds(c), light = G.light, day = G.day;
+    const s = document.documentElement.style, G = UI.grounds(c, r.uiAlpha), light = G.light, day = G.day;
     s.setProperty('--accent', c.menuAccent); s.setProperty('--hud', G.hud ? c.score : c.hudAccent); s.setProperty('--btn', c.button);
     s.setProperty('--score', c.score); s.setProperty('--speedo', G.speedo ? '#ffffff' : c.speedo); s.setProperty('--combo', G.combo ? '#ffffff' : c.hudAccent); s.setProperty('--text', G.text || c.text); s.setProperty('--panel', c.panel);
     s.setProperty('--ui-alpha', r.uiAlpha);
@@ -7913,18 +7931,19 @@ const UI = {
     // over a light sky (the score is dark there): the wallet's gold needs a darker ground, dark letters a light glow (2.0:1 and 1.0:1, up to 2.3.0)
     s.setProperty('--pill', day ? '#000a' : '#0006'); s.setProperty('--shade', day ? '#fffa' : '#000a');
     s.setProperty('--off', light ? '#00000073' : '#ffffff2a'); // a switched-off switch: on a light panel it was white on white (2.1.10)
+    if (G.big) s.setProperty('--big', G.text || c.text); else s.removeProperty('--big');
     s.setProperty('--on-accent', G.accent); s.setProperty('--on-btn', G.btn || G.text || c.text);
     document.documentElement.classList.toggle('dim-accent', G.dim);
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', c.sky);
   },
   // Which colour the letters take on their grounds. In a theme whose colours cycle that is judged once, for the whole turn: by the
   // colour of the moment letters turned from one colour to another and back in every turn (Play and the headings up to 2.1.10)
-  grounds(c) {
-    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P]) : '';
+  grounds(c, alpha = 0.86) {
+    const T = Main.theme, K = (T && T.rainbow && T.rainbow.keys) || [], A = Save.data.settings.access, P = A.contrastProtect || A.highContrast, sig = K.length ? JSON.stringify([T.colors, K, P, alpha]) : '';
     if (sig && UI._grounds && UI._grounds.sig === sig) return UI._grounds;
     const all = (protect) => Array.from({ length: 24 }, (_, i) => Themes.resolve(T, i / 6 / (T.rainbow.speed || 0.6), protect)), turn = sig ? all(P) : [c];
     const k = Color.contrast, low = (f) => Math.min(...turn.map(f)), dark = (key) => low((x) => k(x[key], '#000000')) < low((x) => k(x[key], '#ffffff')); // (letters that dark stand on a light ground)
-    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, hud: false, speedo: false, combo: false };
+    const G = { sig, light: false, day: false, accent: '#0b0816', btn: null, text: null, dim: false, big: false, hud: false, speedo: false, combo: false };
     try {
       // where contrast protection would have to change the text for a part of the turn: one colour for all of it (white, black and back)
       if (P && (K.includes('panel') || K.includes('text')) && Math.min(...all(false).map((x) => k(x.text, x.panel))) < 5) G.text = low((x) => k('#ffffff', x.panel)) >= low((x) => k('#0b0816', x.panel)) ? '#ffffff' : '#0b0816';
@@ -7937,6 +7956,9 @@ const UI = {
       if (low((x) => k(G.text || x.text, x.button)) < 3) G.btn = low((x) => k('#ffffff', x.button)) >= low((x) => k('#0b0816', x.button)) ? '#ffffff' : '#0b0816';
       // high contrast draws panels black: an accent with little contrast against black is replaced by white there (style sheet, review 2.1.6-B7)
       G.dim = low((x) => k(x.menuAccent, '#000000')) < 4.5;
+      // the score in large digits (results, revive offer, a friend's challenge): in the colour of the text where the accent is pale on its
+      // panel, which lets some of the darkened picture behind it through (8 of the ten light themes, up to 2.4.0: 1.7:1 in Citrus Pop)
+      G.big = !K.includes('menuAccent') && low((x) => k(x.menuAccent, Color.mix(x.panel, '#000000', 1 - alpha))) < 3 && low((x) => k(G.text || x.text, x.panel) - k(x.menuAccent, x.panel)) > 0;
       // the texts over the sky (pop-ups, "Best", timer, 3-2-1): the theme's own colour where it can be read there, else that of the
       // score, which each theme chooses for its sky. In 14 of the 50 themes the pop-ups were nearly the colour of the horizon behind
       // them (Prism 2.0:1, Tropical Sunset 1.3:1, up to 2.3.0). A colour that cycles itself stays as it is, here and below
@@ -8097,7 +8119,8 @@ const UI = {
     const R0 = box(app); let L = box(H.lbox), S = box(H.sbox), R = box(H.rbox);
     // the mode / ghost line moves under the score, and the Time Trial timer above it, when they would run into the score
     // (in a friend's race always: it changed sides whenever it grew by a letter, and what the race is about stands together there)
-    if (H.left.textContent && (L.right > S.left - gap || (Main.run && Main.run.race))) { hud.classList.add('stack'); L = box(H.lbox); }
+    const race = !!(Main.run && Main.run.race); hud.classList.toggle('race', race);
+    if (H.left.textContent && (L.right > S.left - gap || race)) { hud.classList.add('stack'); L = box(H.lbox); }
     if (H.timer.textContent && L.right > S.left - gap) { hud.classList.add('stack', 'stack-t'); L = box(H.lbox); S = box(H.sbox); }
     // the score block (score digits, and the mode line when it is under the score) fits between the left column and the
     // pause button: the line is cut short with an ellipsis, the digits shrink down to 45 %
@@ -8127,9 +8150,10 @@ const UI = {
       for (let k = parseFloat(hud.style.getPropertyValue('--pbfit')) || 1; two && k > 0.6 && H.pb.clientHeight > parseFloat(getComputedStyle(H.pb).fontSize) * 2.6;) hud.style.setProperty('--pbfit', (k -= 0.1).toFixed(2));
       if (a || b || two) S = box(H.sbox); }
     // a ghost gap wider than the whole mode line (a narrow phone at a large HUD scale): it wraps onto a second line rather
-    // than being cut (pass BP4); the mode name after it stays one line, cut short
+    // than being cut (pass BP4); the mode name after it stays one line, cut short. A friend's name gets a line of its own where it would
+    // be cut down to a few letters (a large display on a narrow phone: "128 m ahead of .")
     hud.classList.remove('gwrap');
-    if (hud.classList.contains('stack')) { const g = H.mode.querySelector('.g'); if (g && g.scrollWidth > H.mode.clientWidth + 0.5) { hud.classList.add('gwrap'); S = box(H.sbox); } }
+    if (hud.classList.contains('stack')) { const g = H.mode.querySelector('.g'), m = race && H.mode.querySelector('.m'); if (g && (g.scrollWidth > H.mode.clientWidth + 0.5 || (m && m.clientWidth < Math.min(m.scrollWidth - 0.5, 70)))) { hud.classList.add('gwrap'); S = box(H.sbox); } }
     // with touch controls the speedometer and combo sit at the top, each below whatever of the top bar is above it (only
     // what it shares columns with, so in landscape the speedometer stays beside the score); the combo goes under the
     // speedometer if the two would meet (narrow screens at large HUD scales)
@@ -8973,6 +8997,8 @@ const SCREENS = {
         .map((t) => el('li', { text: t }))),
       el('h3', { text: 'Scoring' }),
       el('p', { text: 'You earn a point per metre (Hardcore doubles it). Near misses, perfect landings (from ramps and drops), hurdles (jumping over a hazard), gap jumps, rooftop landings, shards and boosts add bonuses. Chain them within 4 seconds to raise the combo multiplier up to ×5. The bar under the multiplier shows the time left. Shards score at the current multiplier but do not extend the chain.' }),
+      window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
+      window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Online.enabled() ? ' and the name of your account' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
       el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
@@ -9037,10 +9063,10 @@ const SCREENS = {
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow revive-panel' + (ad ? ' with-ad' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'revive-title', 'aria-describedby': 'revive-wallet', tabindex: '-1', 'data-autofocus': '' },
       el('div', { class: 'rv-head' },
         el('h2', { id: 'revive-title', text: cause === 'fall' ? 'Fell! Keep going?' : 'Crashed! Keep going?' }),
-        el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
+        run.race ? el('span', { class: 'tag', text: Race.mode(run.race) }) /* (it is on no leaderboard) */ : el('span', { class: 'tag' + (run.unranked ? '' : ' acc'), text: run.unranked ? 'Unranked' : 'Ranked' })),
       el('div', { class: 'rv-score' }, el('b', { text: fmtNum(Scoring.score(run)) }), el('span', { class: 'sr', text: ' points · ' }),
         el('span', { class: 'muted', text: run.race ? Race.short(run.race, Scoring.score(run)) : `${MODES[run.mode].name}${run.timeLimit ? ` ${run.timeLimit}s` : ''} · ${fmtNum(Math.floor(run.dist))} m` })),
-      el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? 'One revive per ranked run' : 'Last revive of this run') : `${left} revives left in this run` })),
+      el('div', { class: 'rv-left' }, pips, el('span', { class: 'small', text: left === 1 ? (run.reviveMax === 1 ? `One revive ${run.race ? 'in this race' : 'per ranked run'}` : `Last revive of this ${run.race ? 'race' : 'run'}`) : `${left} revives left in this ${run.race ? 'race' : 'run'}` })),
       busy ? el('p', { class: 'small', role: 'status', text: 'Playing the ad…' }) : null,
       el('div', { class: 'nav' },
         ad ? el('button', { class: 'btn primary', id: 'revive-ad', disabled: busy, onclick: () => Main.revive('ad') }, 'Watch an ad to revive') : null,
@@ -9149,17 +9175,17 @@ const SCREENS = {
     // chosen course is on none) and no tag (the mode came with the link)
     const R = run.race, edge = R ? sum.score - R.score : 0, big = (on) => (on ? ' primary big' : '');
     const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
-    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
+    const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', 'aria-describedby': 'res-title res-score res-line' /* (what a screen reader says first: how it went) */, onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
     const back = R ? Race.sendBack(R, big(edge > 0)) : null;
     const left = el('div', { class: 'res-left' },
-      R ? el('h2', { 'data-fit': 'word', text: edge > 0 ? `You beat ${Race.who(R)}!` : edge ? 'Not this time' : 'It’s a draw!', style: { margin: 0 } })
-        : el('div', { class: 'row' }, el('h2', { text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
+      R ? el('h2', { 'data-fit': 'word', id: 'res-title', text: edge > 0 ? `You beat ${Race.who(R)}!` : !edge ? 'It’s a draw!' : -edge < R.score * 0.05 ? 'So close!' : 'Not this time', style: { margin: 0 } })
+        : el('div', { class: 'row' }, el('h2', { id: 'res-title', text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
       // (--n: the length of the score, for the sizes in the style sheet. On a phone the score's box and the new-best row
       // stand directly in the row of the two scores, see .res-big and .newbest-row there)
       el('div', { class: 'res-scores', style: '--n: ' + fmtNum(sum.score).length },
-        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
+        el('div', { class: 'res-final' }, el('span', { class: 'lab', text: 'Final score' }), el('div', { class: 'res-big' }, el('div', { class: 'big-score', id: 'res-score', 'data-fit': '', text: fmtNum(sum.score) })), sum.newBest && !R ? el('div', { class: 'newbest-row' }, el('span', { class: 'newbest' }, 'New personal best!')) : null),
         R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
-      R ? el('div', { class: 'small muted', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
+      R ? el('div', { class: 'small muted', id: 'res-line', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
       R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
         : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
@@ -9177,27 +9203,28 @@ const SCREENS = {
         el('button', { class: 'btn sm', onclick: () => UI.shareCard(run, sum) }, 'Share results'),
         R ? null : el('button', { class: 'btn sm', id: 'res-seed', onclick: async (e) => { const b = e.currentTarget; UI.said(b, (await copyText(`${pageUrl()}?seed=${encodeURIComponent(run.seed)}&mode=${run.mode}${run.timeLimit ? '&tt=' + run.timeLimit : ''}`)) ? 'Link copied' : 'Copy failed'); }, disabled: !UI.seedLinkable(run.mode) }, 'Copy seed link'),
         el('button', { class: 'btn sm', onclick: () => Main.takeScreenshot(run) }, 'Screenshot'), // (of the run, a moment before its end)
-        el('span', { class: 'small muted', text: `Seed ${run.seed}` })),
+        el('span', { class: 'small muted', text: `Seed ${run.seed}` }), R && Online.enabled() ? el('span', { class: 'small muted', id: 'res-off', text: 'Races are not on the online leaderboards.' }) : null),
       el('p', { class: 'small muted kbd-only', style: { marginTop: '10px' } }, 'Press ', el('kbd', { text: keyName(Save.data.settings.controls.keys.start[0]) }), ' or ', el('kbd', { text: keyName(Save.data.settings.controls.keys.restart[0]) }), Main.canCheckpoint() ? ' to restart from the start (R: last checkpoint).' : ' to restart instantly.'));
     return el('div', { class: 'center dim' }, el('div', { class: 'panel results' + (R ? ' race-over' : window.PD_FAMILY ? '' : ' with-online') }, left, R ? null : SCREENS.resultsOnline(run, sum)));
   },
   // a friend's challenge (race.js): whom and what to beat, and one button. Somebody who has never played gets three lines of help here
   // instead of How to play (two screens on a small phone)
   race() {
-    const c = Race.on, m = c.mine, touch = UI.touchOnly();
+    const c = Race.on, m = c.mine, touch = UI.touchOnly(), roofs = c.mode === 'rooftop';
     const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
       el('div', { class: 'race-what' },
         el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
-        el('h2', { 'data-fit': 'word', text: `Can you beat ${Race.who(c)}?` }),
-        el('div', { class: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
+        el('h2', { 'data-fit': 'word', id: 'race-title', text: `Can you beat ${Race.who(c)}?` }),
+        el('div', { class: 'race-score', id: 'race-score' }, el('b', { 'data-fit': '', text: fmtNum(c.score) }), el('span', { text: 'points' })),
         m ? el('p', { class: 'race-mine', text: m.score > c.score ? `You did, with ${fmtNum(m.score)}.` : `Your best here: ${fmtNum(m.score)}` }) : null,
-        m && c.ghost ? null : el('p', { class: 'muted', text: c.ghost ? `Race ${Race.who(c)}’s ghost on the same course.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.' })),
+        // (in the Rooftop Challenge the one who gets further may well lose: somebody who has never played it has to know why, also after the first try)
+        m && c.ghost && !roofs ? null : el('p', { class: 'muted', text: [m && c.ghost ? '' : c.ghost ? `Race ${Race.who(c)}’s ghost${roofs ? '' : ' on the same course'}.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.', roofs ? 'The points are on the roofs, not on the ground.' : ''].filter(Boolean).join(' ') })),
       el('div', { class: 'race-do' },
         Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
           c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
         el('div', { class: 'nav race-nav' },
-          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
+          el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', 'aria-describedby': 'race-title race-score', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
           Race.sendBack(c),
           el('button', { class: 'btn', id: 'race-menu', onclick: () => UI.back() }, 'Main menu')))));
   },
@@ -9921,7 +9948,7 @@ SCREENS.android = (o = {}) => {
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
       step('Open', 'When the file is there, tap ', say('Open'), ' in the message. No message? Tap the browser’s menu (' + dots + '), then ', say('Downloads'), '. In that list, tap ', el('span', { class: 'file' }, el('b', null, 'Prism', el('wbr'), 'Descent', el('wbr'), '.apk'), '.')),
       step('Allow', 'Android asks if your browser may install apps. Tap ', say('Settings'), ' and switch on ', say('Allow from this source'), '. No new window? Go back. The newest Android: tap ', say('Only this time'), '.'),
-      step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
+      step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may want to look at a new app: tap ', say('Scan app'), ', then ', say('Install'), '. If it blocks the app instead, tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && App.android() && D.progress.xp > 0) {
     kids.push(el('h3', { text: 'Take your progress with you' }));
@@ -10062,10 +10089,10 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = race && race.ok ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course)
+    const seed = race && race.why !== 'broken' ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update)
     if (race && race.ok) Race.open(race, true); else UI.show('menu');
     UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
-    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Close this page and open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' Play starts its course.' : ''), 'Challenge not loaded');
+    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Update in the menu, or open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' You can still play its course: press Play.' : ''), 'Challenge not loaded');
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
@@ -10094,7 +10121,7 @@ const Main = {
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
+    Main.registerSW(); setTimeout(Newer.look, race && race.why === 'newer' ? 300 : 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
@@ -10254,7 +10281,7 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     Main.guardBack();
-    const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
+    Race.wait = false; const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
     let seed = race ? race.seed : opts.seed || null;
     // a shared seed goes only to a mode that can reproduce the course (and to the mode the link names, if it names one)
     if (!seed && Main.pendingSeed && UI.seedLinkable(mode) && (!Main.pendingSeedMode || Main.pendingSeedMode === mode)) { seed = Main.pendingSeed; Main.pendingSeed = null; Main.pendingSeedMode = null; }

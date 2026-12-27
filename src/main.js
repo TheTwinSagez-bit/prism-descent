@@ -113,10 +113,10 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = race && race.ok ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course)
+    const seed = race && race.why !== 'broken' ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update)
     if (race && race.ok) Race.open(race, true); else UI.show('menu');
     UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
-    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Close this page and open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' Play starts its course.' : ''), 'Challenge not loaded');
+    if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Update in the menu, or open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' You can still play its course: press Play.' : ''), 'Challenge not loaded');
     if (Online.notice) { UI.toast(Online.notice); Online.notice = ''; } // returning from an email sign-in link
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
@@ -145,7 +145,7 @@ const Main = {
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
-    Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
+    Main.registerSW(); setTimeout(Newer.look, race && race.why === 'newer' ? 300 : 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
   },
   // the page was thrown away with a crashed run waiting (Main.park): said once. (Not when another run has been played since;
   // the mark begins with the time the run was parked.) That it has been told is noted beside the save, not in it: a page that
@@ -305,7 +305,7 @@ const Main = {
     const S = Save.data.settings;
     if (!S.tutorialDone && !opts.skipTutorial) { UI.show('tutorial', { then: () => Main.startRun(mode, Object.assign({}, opts, { skipTutorial: true })) }); return; }
     Main.guardBack();
-    const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
+    Race.wait = false; const race = opts.race || null; // a friend's challenge: its course, its kind of run (ranked or not) and its ghost, whatever is set here
     let seed = race ? race.seed : opts.seed || null;
     // a shared seed goes only to a mode that can reproduce the course (and to the mode the link names, if it names one)
     if (!seed && Main.pendingSeed && UI.seedLinkable(mode) && (!Main.pendingSeedMode || Main.pendingSeedMode === mode)) { seed = Main.pendingSeed; Main.pendingSeed = null; Main.pendingSeedMode = null; }

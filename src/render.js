@@ -541,9 +541,11 @@ const Render = {
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.05, PHYS.R * 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
-    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.visible = false; group.renderOrder = 5;
+    // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
+    const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false; group.renderOrder = 5;
     Render.scene.add(group);
-    Render.G = { group, mesh, ring, p: [0, 0, 0], b: new Array(9).fill(0) };
+    Render.G = { group, mesh, ring, rim, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
   // the name over a friend's ghost (race.js): white letters with a dark edge, readable on every theme, the same size at any distance
   _ghostTag(name) {
@@ -551,10 +553,11 @@ const Render = {
     if (G.tag) { Render.scene.remove(G.tag); G.tag.material.map.dispose(); G.tag.material.dispose(); G.tag = null; }
     if (!name) return;
     const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = '700 48px ' + getComputedStyle(document.body).fontFamily;
-    g.font = font; cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
+    g.font = font; for (let n = name.length; n > 1 && g.measureText(name).width > 330; ) name = name.slice(0, --n).trim() + '…'; // (110 px on the screen at most: a long one lay across the whole course)
+    cv.width = Math.ceil(g.measureText(name).width) + 24; cv.height = 72;
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(name, cv.width / 2, 38); g.fillStyle = '#fff'; g.fillText(name, cv.width / 2, 38);
     const map = new THREE.CanvasTexture(cv); map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
-    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = 6; G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
+    G.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false })); G.tag.renderOrder = -1; /* drawn before the player's sphere with its outline and glow, which it must not cover: it would name the player */ G.tag.center.set(0.5, 0); G.tag.k = cv.width / cv.height;
     Render.scene.add(G.tag);
   },
   _updGhost(st) {
@@ -574,10 +577,11 @@ const Render = {
     // rolls between the camera and the player
     const ds = g[0] - st.s, k = friend ? clamp((ds + 4) / 3, 0, 1) : 1;
     G.mesh.material.opacity = (friend ? 0.5 : 0.32) * k; G.ring.material.opacity = (friend ? 0.9 : 0.55) * k;
-    if (!G.tag) return;
+    G.rim.visible = friend; if (friend) { G.rim.quaternion.copy(Render.camera.quaternion); G.rim.material.opacity = 0.6 * k; }
+    if (!G.tag || Render.H < 240 * Save.data.settings.access.hudScale) return; // (a low window with a large display: the name would lie over the line that says how far away the friend is)
     // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
     // far away the friend is). And not while the two spheres are one: it would name the player's own
-    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp(near - 1.2, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
     if (a <= 0) return;
     const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
     G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);

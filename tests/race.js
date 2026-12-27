@@ -67,11 +67,34 @@ function sent() {
   for (const [name, t, want] of SENT) { const c = Race.decode(t); const got = c.ok ? [c.mode, c.seed, c.tt, c.score, c.dist, c.steps, c.revives, c.ranked, c.day, c.name, c.gen, c.ph, c.lost, c.ghost && c.ghost.n, c.ghost && c.ghost.cut, mark(c.ghost)] : [c.why]; ok('sent once, still read: ' + name, JSON.stringify(got) === want, JSON.stringify(got)); }
 }
 
+// the height: every sample within half a step, wherever the last digits of a number fall. (On half a step, a tunnel's roof at 2.9 m for
+// one, writer and reader went on from different heights, and the ghost stayed a step beside its path until it landed)
+function heights() {
+  const rng = G.RNG('heights'); let worst = 0, at = '', n = 0;
+  for (let k = 0; k < 4000; k++) {
+    const q = Race.STEPS[k % 5][2], T = [0, 0], tiny = () => (rng.next() - 0.5) * (k % 2 ? 4e-13 : 4e-7); let h = 0;
+    while (T.length < 60) { const m = 1 + Math.floor(rng.next() * 9), to = rng.next() < 0.3 ? 0 : Math.round(rng.next() * 30 - 8) * q / 2; for (let i = 1; i <= m; i++) T.push(h + (to - h) * i / m + tiny()); h = to; for (let i = Math.floor(rng.next() * 14); i > 0; i--) T.push(h + tiny()); }
+    const io = Race.coder(); Race.height(io, T.length, q, Float64Array.from(T)); const got = Race.height(Race.coder(io.end()), T.length, q, null); for (let i = 0; i < T.length; i++) { n++; const d = Math.abs(got[i] - T[i]) / q; if (d > worst) { worst = d; at = `column ${k}, sample ${i}`; } }
+  }
+  ok('every height within half a step', worst < 0.5 + 1e-5, `${worst.toFixed(3)} steps off: ${at}`); console.log(`heights: ${n} samples, at most ${worst.toFixed(3)} of a step off`);
+}
+
+// the game around it: the whole link with the longest name an account can have, the names of the game's staff, courses that have changed
+function links() {
+  const RE = eval('({ ' + /STAFF_RE: \{ test: .*?\} \}/.exec(fs.readFileSync(path.join(SRC, 'online.js'), 'utf8'))[0] + ' })').STAFF_RE; let most = 0; ctx.window = { PD_STANDALONE: true }; ctx.Online = { STAFF_RE: RE, enabled: () => true, signedIn: () => true, st: { name: 'WMWMWMWMWMWMWMWMWMWM' }, defaultForm: () => false };
+  for (const r of runs) { const run = asRun(r), l = Race.at({ seed: 'A'.repeat(24), mode: run.mode, tt: run.timeLimit }).length + Race.encode(Object.assign({}, run, { seed: 'A'.repeat(24) }), { name: Race.me(), max: Math.max(400, Race.MAX - Race.at({ seed: 'A'.repeat(24), mode: run.mode, tt: run.timeLimit }).length) }).length, whole = Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit }) + Race.pack(run), c = Race.find(whole); most = Math.max(most, l, whole.length); ok('the whole link of ' + r.name, l <= 940 && whole.length <= 940 && c && c.ok && !c.lost && c.name === 'WMWMWMWMWMWMWMWMWMWM', `${l} ${whole.length}`); }
+  ok('a long run uses the room a link has', most > 900, most); console.log(`links: at most ${most} characters with the address`);
+  const r = asRun(runs[0]), name = (n) => Race.decode(Race.encode(r, { name: n })).name; for (const [a, b] of [['Admin', 'Admin'], ['ADMIN', ''], ['admin2', ''], ['Moderator', ''], ['Prism Descent Team', ''], ['Supp0rt', ''], ['TheTwinSagez', ''], ['Zoe', 'Zoe'], ['Modesty', 'Modesty'], ['Devon', 'Devon']]) ok('a name that passes for the staff: ' + a, name(a) === b, name(a));
+  delete ctx.window; delete ctx.Online;
+  const c = Race.decode(Race.encode(r, {})); ok('its ghost may run here', Race.fits(c)); ok('other rules of the mode: not its ghost', !Race.fits(Object.assign({}, c, { ph: Ghost.paramHash(Object.assign({}, r.P, { speed0: (r.P.speed0 || 0) + 1 })) }))); ok('another course generator: not its ghost', !Race.fits(Object.assign({}, c, { gen: '1.8' })));
+}
+
 function broken() {
   const B = 'https://thetwinsagez-bit.github.io/prism-descent/', r = runs.find((x) => x.name === 'finger-classic-60'), t = Race.encode(asRun(r), { name: 'Admin', day: 20813 }), L = B + '?seed=' + r.seed + '&mode=classic#race=' + t, F = (a) => Race.find(a), same = (c) => c && c.ok && c.score === r.score && c.text === t.slice(0, c.text.length);
   ok('the link as it is', same(F(L))); ok('no challenge', F(B) === null && F(B + '?seed=ABC&mode=classic') === null && F(B + '?course=PC1.abc') === null && F(B + '#embrace=1') === null);
   for (const [n, a] of Object.entries({ '?fbclid at the end': L + '?fbclid=IwAR0abcDEF_123-xyz', '&fbclid at the end': L + '&fbclid=IwAR0abc', 'fbclid in the query': L.replace('#', '&fbclid=IwAR0abc#'), '# as %23': L.replace('#', '%23'), '= as %3D': L.replace('race=', 'race%3D'), 'both': L.replace('#race=', '%23race%3D'), 'twice': L + L, 'twice with a space': L + ' ' + L, 'twice with %20': L + '%20' + L, 'full stop behind': L + '.', 'bracket behind': L + ')', 'text behind': L + '%20Beat%20my%20run', 'line breaks inside': L.replace(/(.{76})/g, '$1%0A'), 'spaces inside': L.replace(/(.{60})/g, '$1 '), 'zero-width space inside': L.slice(0, 300) + '%E2%80%8B' + L.slice(300), 'behind a sign-in': B + '#access_token=abc&refresh_token=def&race=' + t, 'before a sign-in': L + '&access_token=abc&refresh_token=def', 'RACE': L.replace('#race', '#RACE'), 'the query lost': B + '#race=' + t, 'text letters glued on': L + 'abcdef', 'the first of two cut off': L.slice(0, 400) + ' ' + L })) { const c = F(a); ok(n, c && c.ok && c.score === r.score && c.seed === r.seed, JSON.stringify(c && { ok: c.ok, why: c.why })); }
   for (const [n, a] of Object.entries({ 'sign-in': B + '#access_token=abc&expires_in=3600&refresh_token=def&token_type=bearer&type=magiclink', 'sign-in error': B + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid' })) ok(n + ' is no challenge', F(a) === null);
+  for (const x of ['Beat', 'beatme', '0', 'https', L, ' Beat me']) { const c = F(L + x); ok('the same challenge with ' + x.slice(0, 8) + ' glued on', c && c.ok && !c.lost && c.text === t && Race.decode(t + x).text === t, c && c.text.slice(-12)); } { const x = t.slice(0, 200), c = F(B + '#race=' + x); ok('a cut one keeps what has arrived', c.ok && c.lost && c.text === x); }
   // cut off at every place; one letter changed at every place; two swapped: either nothing is taken, or the facts are right and the ghost is said to be lost
   const facts = t.length - Race.whole(t, 7 + Race.whole(t, 1).length).length - 6, still = (c) => c.ok && c.lost && c.ghost === null && c.score === r.score && c.name === 'Admin' && c.seed === r.seed, sum = (list) => { const o = { 'nothing taken': 0, 'score without ghost': 0, 'called newer': 0, WRONG: 0 }; for (const [i, c] of list) o[!c.ok ? (c.why === 'newer' ? 'called newer' : 'nothing taken') : still(c) && i >= facts ? 'score without ghost' : 'WRONG']++; return o; };
   const say = (name, o) => { ok(name, !o.WRONG && !o['called newer'], JSON.stringify(o)); console.log(`${name}: ${JSON.stringify(o)}`); }; console.log(`the facts end after ${facts} of ${t.length} characters`);
@@ -148,5 +171,5 @@ function fuzz() {
   // an address stuffed with challenges that each cost the most time
   { const io = Race.coder(), r = runs[0]; Race.facts(io, { mode: 'classic', seed: 'A', gen: '1.9', ph: '0', score: 1, dist: 1, steps: 72000, revives: 0, ranked: true, day: 1, name: '' }); const p = Race.coder(); p.uni(6001, 6000); p.uni(8, 0); const t = '1' + Race.part(io.end()) + Race.part(p.end()), a = 'x' + ('#race=' + t).repeat(5000); const t0 = now(), c = Race.find(a); const ms = now() - t0; console.log('an address with 5,000 challenges of ten minutes each:', a.length, 'characters,', ms.toFixed(1), 'ms'); ok('a stuffed address', ms < 400, ms); }
 }
-sent(); there(); names(); broken(); fuzz();
+sent(); there(); heights(); names(); links(); broken(); fuzz();
 console.log(`race: ${good} passed, ${bad} failed`); process.exitCode = bad ? 1 : 0;

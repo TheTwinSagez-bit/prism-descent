@@ -42,7 +42,7 @@ const Race = {
     return head + t;
   },
   // the text behind "#race=" -> { ok: true, mode, seed, tt, gen, ph, score, dist, steps, time, revives, ranked, day, name, ghost, lost }
-  // (ghost as Ghost.at takes it, or null; lost: there was one, but it did not arrive), or { ok: false, why: 'broken' } (not even the
+  // (ghost as Ghost.at takes it, or null; lost: there was one, but it did not arrive; and text, as far as it was read), or { ok: false, why: 'broken' } (not even the
   // facts are whole), or { ok: false, why: 'newer' } (this page is older than the sender's)
   decode(text) {
     try {
@@ -52,7 +52,9 @@ const Race = {
       c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
       const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
       if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
-      return Object.assign({ ok: true }, c);
+      // no name that passes for the game's staff: no account can have one (but "Admin" is the developer's own)
+      if (typeof Online === 'object' && c.name !== 'Admin' && Online.STAFF_RE.test(c.name)) c.name = '';
+      return Object.assign({ ok: true, text: tail == null ? text : text.slice(0, 13 + head.length + tail.length) }, c); // (text: without what a messenger or the sender has written on to it)
     } catch (e) { return { ok: false, why: 'broken' }; }
   },
   part(body) { return Race.ABC[Math.floor(body.length / 62)] + Race.ABC[body.length % 62] + Race.check(Race.ABC[Race.V] + body) + body; },
@@ -79,7 +81,7 @@ const Race = {
   // spaces or add to it, and a link pasted twice stands twice in one address: the first one that is whole counts, else the best
   find(address) {
     const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%8B)|\s/gi, ''); let best = null;
-    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign(Race.decode(m[1]), { text: m[1] }); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
+    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: m[1] }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },
   // may its ghost run here? Only on the course it was made on: the same generator and the same rules, as Ghost.begin asks of a stored one
@@ -89,12 +91,13 @@ const Race = {
   KEY: SAVE_KEY + '-race', KEEP: 7 * 864e5,
   on: null, // the open one: what decode() returns, and with it text, mine (the own best run on it, as a challenge too) and why there is no ghost (miss)
   text: '', // what this page was opened with
+  wait: false, // it was opened with one of a newer version: the address keeps it until a run is started, for the page after the update or a reload
   // when the page starts, before anything else reads the address (Online.takeRedirect): the challenge in it, or null. It stays there as
   // long as it is open, so a reload, a tab the phone has thrown away and "Open in Safari" in a messenger's own browser all find it
   // again. Only what does not belong to it is taken out (a sign-in behind it, for one). Of a broken one the query stays: its course
   // can still be raced, like that of any seed link
   take() {
-    const c = Race.find(location.href); Race.text = c ? c.text : '';
+    const c = Race.find(location.href); Race.text = c ? c.text : ''; Race.wait = !!c && c.why === 'newer';
     window.addEventListener('hashchange', Race.other);
     if (c) Race.put(c);
     return c;
@@ -109,10 +112,10 @@ const Race = {
   // another challenge on the same course differs only behind the #: the browser stays on this page then, and only says so
   other() { const n = Race.find(location.href), is = !!n && n.text !== Race.text; if (is) location.reload(); return is; },
   // the menu is open: the plain address again (also on the entry the browser went back to when a run was left)
-  tidy() { if (UI.current === 'menu' && /[#&]race=/.test(location.hash)) Race.put(null); },
+  tidy() { if (UI.current === 'menu' && !Race.wait && /[#&]race=/.test(location.hash)) Race.put(null); },
   // from the link (`first`: the first screen of this page, and kept from now on) or from the menu
   open(c, first) {
-    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); if (!c.name || c.name !== Race.me()) Race.keep(c); } // (not one's own link, opened to look at it)
+    if (first) { const k = Race.last(); c.mine = k && k.text === c.text ? k.mine : null; c.at = Date.now(); const l = Save.data.lastRun; if (!(c.name && c.name === Race.me()) && !(l && l.mode === c.mode && l.score === c.score && l.dist === c.dist)) Race.keep(c); } // (not one's own link, opened to look at it: by the name, or without one by the last run)
     c.miss = c.ghost && !Race.fits(c) ? 'gen' : c.ghost ? '' : 'cut'; if (c.miss) c.ghost = null;
     Race.on = c; UI.show('race', { first });
   },
@@ -128,15 +131,19 @@ const Race = {
     const S = Save.data.settings; if (!S.tutorialDone) { S.tutorialDone = true; Save.touch(); } // (its three lines stood on the screen; How to play stays in the menu)
     Main.startRun(Race.on.mode, { race: Race.on });
   },
-  // each once in a run: the ghost's run is over; the score to beat is passed (UI.updateHud, every frame)
+  // each once in a run: the ghost's run is over; the ghost is overtaken; the score to beat is passed (UI.updateHud, every frame)
   watch(run, score) {
     const c = run.race, g = run.ghost; if (Main.state !== 'playing' || !run.st.alive) return;
     if (g && !run.raceOut) { const end = g.cut ? (g.n - 1) * Ghost.RATE : g.endT; if (end != null && run.st.t >= end) { run.raceOut = true; UI.pop(g.cut ? 'The ghost ends here' : `${Race.Who(c)} crashed!`); } }
+    // the first time the ghost is overtaken, once it has been ahead (not in the first seconds, when the two roll side by side)
+    if (g && !run.raceOut && !run.raceBy && Render.ghost && run.st.t > 3) { const d = run.st.s - Render.ghost[0]; if (d <= -3) run.raceBehind = true; else if (d >= 1 && run.raceBehind) { run.raceBy = true; UI.pop(`You passed ${Race.who(c)}!`); } }
     if (!run.racePast && score > c.score) { run.racePast = true; UI.pop(Race.goal(c, score), true); Sound.play('record'); }
   },
   // a run that is over, or waits on the revive offer of a page the phone may throw away: the best one is kept, ready to be sent
   done(run) {
-    const c = run.race, score = c ? Scoring.score(run) : 0; if (!(score > 0) || (c.mine && c.mine.score >= score) || !Race.can(run)) return;
+    const c = run.race, score = c ? Scoring.score(run) : 0; if (!(score > 0) || !Race.can(run)) return;
+    { const k = Race.last(); if (k && k.text === c.text && k.mine && !(c.mine && c.mine.score >= k.mine.score)) c.mine = k.mine; } // (another tab may have done better meanwhile)
+    if (c.mine && c.mine.score >= score) return;
     try { const text = Race.pack(run), m = Race.decode(text), k = Store.get(Race.KEY); if (!m.ok) return; c.mine = Object.assign(m, { text }); if (k && k.text === c.text) Race.keep(c); } catch (e) { Log.err(e, 'race'); }
   },
 
@@ -159,7 +166,7 @@ const Race = {
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
-  sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Send yours back') : null),
+  sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Challenge back') : null),
 
   // ---- the facts. The same lines write (io has no text: every call returns what it was given) and read (it returns what the text says)
   facts(io, c) {
@@ -294,7 +301,9 @@ const Race = {
     for (let i = 0; i < len - 1; i++) {
       const from = at[i].filter(Boolean); if (!from.length || (i < far && from.every((f) => f.c > price))) continue; // (a longer piece has passed here for less)
       const go = (t, j, d) => { const w = cn[t](j - i) + (t > 1 ? cd(d) : 0); for (const f of from) { if (t < 2 && f.t === t) continue; const c = f.c + ct[f.t][t] + w, o = at[j][t]; if (!o || c < o.c) { at[j][t] = { c, t, p: f, i: j, d }; if (j > far || (j === far && c < price)) { far = j; price = c; } } } };
-      for (const t of [0, 1]) { const L = t ? V[i] * q : 0; let j = i; while (j + 1 < len && Math.abs(T[j + 1] - L) <= off) j++; for (let k = j; k > i && k > j - 3; k--) go(t, k, 0); }
+      for (const t of [0, 1]) { const L = t ? V[i] * q : 0; let j = i; while (j + 1 < len && Math.abs(T[j + 1] - L) <= off) j++;
+        // (it ends only where writer and reader go on from the same height: on half a step they do not, and the ghost stayed a step beside its path until the next landing)
+        for (let k = j, m = 0; k > i && m < 3; k--) if (V[k] === (t ? V[i] : 0)) { go(t, k, 0); m++; } }
       for (let t = 2; t < 5; t++) for (let j = i + 1, miss = 0; j < len && j - i < (t > 2 ? 24 : 40) && miss < 4; j++) {
         const n = j - i, u = (V[j] - V[i]) / n; let ok = true; for (let m = 1; m < n && ok; m++) ok = Math.abs((V[i] + u * m) * q + Race.BEND[t] / 2 * m * (n - m) - T[i + m]) <= off;
         if (ok) { go(t, j, V[j] - V[i]); miss = 0; } else miss++;
