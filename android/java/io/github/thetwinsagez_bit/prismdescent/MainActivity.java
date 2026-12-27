@@ -122,6 +122,7 @@ public final class MainActivity extends Activity {
    */
   @SuppressWarnings("deprecation")
   private void whole() {
+    Log.i(TAG, "WHOLE, playing " + playing);
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
       c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
@@ -131,12 +132,12 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
   }
-  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); Log.i(TAG, "FOCUS " + on); if (on) { whole(); root.requestApplyInsets(); } }
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
   @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
   @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
   private final Runnable calm = this::whole;
-  private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
+  private void calm(int ms) { Log.i(TAG, "CALM " + ms); ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
   private static boolean untold() {
     try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }

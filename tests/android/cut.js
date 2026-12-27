@@ -1,4 +1,4 @@
-// Does the app stay when the system makes its window anew, and what does the screen show meanwhile? node tests/android/gone.js <apk>. (Not part of the usual tests.)
+// ten times the emulated cutout, with what the app is told: node tests/android/cut.js <apk>
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { execFileSync } = require('child_process');
 const { APP, adb, sh, quiet, sleep, until, Page, tap, native, find, front, api, shot } = require('./device');
