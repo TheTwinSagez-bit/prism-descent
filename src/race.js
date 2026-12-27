@@ -8,9 +8,9 @@
 //   #race= V  LL CCCC facts  LL CCCC path      V: version of the format, LL: length, CCCC: check value of V and what follows
 //
 // Between them stand hyphens, which mean nothing (Race.dress): one behind the facts, then one after every 60 characters. Apple's data
-// detector, which makes the links in Messages and Mail, does not take more than about 250 letters and digits in a row for a part of an
-// address: up to 2.5.0 it cut a challenge off right behind "#race", and the friend got the course alone. Whoever reads a text leaves
-// every hyphen out. (2.5.0 reads up to the first one: therefore none stands within the facts)
+// detector, which makes the links in Messages and Mail, takes 600 letters and digits in a row for a part of an address, and 650 no more:
+// it cut a challenge of 2.5.0 off right behind "#race" when the run was longer than about a minute and a half, and the friend got the
+// course alone. Whoever reads a text leaves every hyphen out. (2.5.0 reads up to the first one: therefore none stands within the facts)
 //
 // The facts come first and are checked on their own: a link that lost its end on the way still brings the course and the score to
 // beat, only without the ghost. What a messenger or a second pasted link adds behind it is ignored. The check values find what was
