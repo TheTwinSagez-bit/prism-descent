@@ -4,7 +4,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const ADB = process.env.ANDROID_HOME ? path.join(process.env.ANDROID_HOME, 'platform-tools', 'adb') : 'adb';
 const APP = 'io.github.thetwinsagez_bit.prismdescent';
-const adb = (...a) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\r/g, '');
+const call = (a, timeout = 90000) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout, stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\r/g, '');
+// (adb's own server on this machine ends now and then, and the next command finds the emulator "offline" for a moment. It has not run then: once more)
+const adb = (...a) => { try { return call(a); } catch (e) { if (!/device offline/.test(e.message)) throw e; console.log('     (adb had lost the emulator: once more)'); call(['wait-for-device'], 30000); return call(a); } };
 const sh = (c) => adb('shell', c);
 const quiet = (f, other = '') => { try { return f(); } catch (e) { return other; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,7 +31,7 @@ class Page {
     throw new Error('no page: ' + last);
   }
   open(url) {
-    this.n = 0; this.wait = new Map();
+    this.n = 0; this.wait = new Map(); Page.all.push(this);
     return new Promise((res, rej) => {
       const w = this.w = new WebSocket(url); w.onerror = () => rej(new Error('DevTools refused')); w.onclose = () => { this.gone = true; for (const [, f] of this.wait) f({ error: { message: 'the page is gone' } }); this.wait.clear(); };
       w.onopen = () => { this.send('Runtime.enable').then(() => res(), rej); };
@@ -49,6 +51,7 @@ class Page {
   async tap(sel) { const p = await this.at(sel); if (!p) throw new Error('nothing to tap: ' + sel); await sleep(150); tap(...(await this.at(sel))); await sleep(500); }
 }
 Page.errors = []; // (of every page in a run of the tests, not of the last one only)
+Page.all = []; Page.leave = () => { for (const p of Page.all.splice(0)) p.close(); }; // (nobody looks at the page any more: as long as somebody does, Chromium itself keeps the screen on)
 // an entry of the phone's own file list, until the app is in front again. (To that of Android 11 the taps of the tools are no finger, and it leaves them
 // alone: then a touch on the emulator's own screen)
 const choose = async (re, n) => { for (let i = 0; i < 4 && n; i++) { if (i % 2) await finger(...n.mid); else tap(...n.mid); if (await until(() => front().startsWith(APP), 4000)) return; console.log(`     (no answer to a ${i % 2 ? 'finger' : 'tap'} at ${n.mid}, ${n.cls} in ${n.box})`); await sleep(1500); n = await find(re, 3000); } };
