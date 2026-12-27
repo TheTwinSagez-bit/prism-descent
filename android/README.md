@@ -70,7 +70,7 @@ Google is about to register all developers of Android apps ([developer verificat
 
 | | |
 |---|---|
-| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, the app ended by the system and opened again, swiped away after a save, offline, a site that fails, large letters, a cutout, the backup on another phone |
+| `node tests/android/app.js <apk>` | the installed app with the page of this checkout: first start, steering from the edge, turning, Back, keyboard, pictures, sharing, files, links, the progress from the browser, the app ended by the system and opened again, swiped away after a save, offline, a site that fails, large letters, two apps side by side, a cutout, a newer file of the app that the browser takes, the backup on another phone |
 | `node tests/android/install.js <apk> [address]` | a player's way in Chrome: the card, the steps, the download, the questions of Chrome, Android and Play Protect, the installed app, the progress sent over |
 | `node tests/android/old.js <apk>` | Android 8 to 10 with a web view that was never updated: the page says that it is too old; everything the app lends to a page |
 | `node tests/browser.js`, `node tests/layout.js`, `node tests/deploy.js` | the card and the page; what the page does inside the app, with a stand-in for `PrismApp`; the published file |
