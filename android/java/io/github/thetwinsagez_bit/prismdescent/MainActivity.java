@@ -113,6 +113,7 @@ public final class MainActivity extends Activity {
     whole();
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
     // (what another app has handed over counts once: when the system makes this window anew later on, it comes with the same intent again)
+    ui.post(new Runnable() { long last = SystemClock.uptimeMillis(); @Override public void run() { long now = SystemClock.uptimeMillis(); if (now - last > 450) Log.i(TAG, "STOOD STILL for " + (now - last - 50) + " ms"); last = now; ui.postDelayed(this, 50); } });
     open(take(state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : getIntent()));
   }
 
@@ -200,7 +201,7 @@ public final class MainActivity extends Activity {
     web.setVerticalScrollBarEnabled(false);
     web.setHorizontalScrollBarEnabled(false);
     // holding a finger down belongs to the game; in a text field it stays the way to paste
-    web.setOnLongClickListener(v -> web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
+    web.setOnLongClickListener(v -> { Log.i(TAG, "HELD on " + web.getHitTestResult().getType()); return web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE; });
     web.setHapticFeedbackEnabled(false);
     web.setWebViewClient(new Pages());
     web.setWebChromeClient(new Asks());
@@ -270,6 +271,7 @@ public final class MainActivity extends Activity {
 
   private final class Pages extends WebViewClient {
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) {
+      Log.i(TAG, "LEADS to " + q.getUrl() + ", by a finger " + q.hasGesture());
       if (!q.isForMainFrame() || inside(q.getUrl())) return false;
       if (q.hasGesture()) outside(q.getUrl());
       return true;
@@ -365,7 +367,8 @@ public final class MainActivity extends Activity {
    * that steers, and Back follows. During a run that is no wish to stop: see back().
    */
   @Override public boolean dispatchTouchEvent(MotionEvent e) {
-    int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
+    int a = e.getActionMasked(); if (a != MotionEvent.ACTION_MOVE) Log.i(TAG, "TOUCH " + a + " at " + Math.round(e.getX()) + "," + Math.round(e.getY()) + ", " + (SystemClock.uptimeMillis() - e.getEventTime()) + " ms old, down for " + (e.getEventTime() - e.getDownTime()));
+    if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
     return super.dispatchTouchEvent(e);
   }
 
