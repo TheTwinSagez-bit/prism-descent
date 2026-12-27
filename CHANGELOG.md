@@ -13,7 +13,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Li
 - **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.
 - **Challenge back** says your name only while you are signed in. It also did after signing out, after deleting the account, and when somebody else had signed in since the race.
 - **A challenge from a newer version of the game** gets that version by itself, once it is there; it took a tap on "Update".
-- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run.
+- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run. One that ends within the name of the course no longer offers to play "its course": it was another one.
 - Where a browser takes the phone's share sheet for open that is long gone, Challenge a friend and Share results did nothing any more. Now the link is copied, and the picture is shown.
 - A challenge that is a week old is deleted from the device, not only from the menu.
 
@@ -23,7 +23,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Li
 - Signing in with a name that does not exist says where an account is made.
 
 ### Fixed
-- **Offline play:** a filter on a school's or an office's computers, or the sign-in page of a hotel, can answer at the game's address with a page of its own. That page took the place of the kept copy of the game, until the next good connection. It no longer does.
+- **Offline play:** a filter on a school's or an office's computers, or the sign-in page of a hotel, can answer at the game's address with a page of its own. That page took the place of the kept copy of the game, until the next good connection. It no longer does, nor does a page that broke off on its way.
 - **Phones held sideways with larger text:** the shard counter hung over the edge of the menu, from 110 % text on beside a notch. It stands below the Ranked / Unranked switch where the two have no room side by side, and a notice no longer covers it there. The cards under it are tighter as the text grows, and the note on Unranked is shorter: Play daily was below the edge at 150 %.
 - In How to play the price of a revive stays in one piece, and in Customise the field for a colour's code is as wide as the square below it.
 - The privacy page also says what a challenge leaves on the device of whoever opens it, and that a link tells how many revives were used and whether the run was ranked.
