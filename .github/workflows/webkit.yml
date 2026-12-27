@@ -1,0 +1,42 @@
+# The browser and layout suites in WebKit (the engine of Safari and of every browser on an iPhone), as Playwright builds it for
+# Linux. Not Safari itself, and not a phone.
+name: WebKit
+on:
+  push:
+    branches: ['wip/webkit**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [heavy1, heavy2, rest1, rest2, rest3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
+      - name: Browser tests (WebKit, ${{ matrix.shard }})
+        env:
+          SHARD: ${{ matrix.shard }}
+          # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders),
+          # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and this engine
+          # says that it has no touchscreen, so it is offered no Android app
+          ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 the Android app is offered|leaderboard phase 3)'
+        run: node -r ./tests/iphone/webkit.js tests/browser.js
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
+      # (the page for Android phones is for Chrome; this engine says that it has no touchscreen, and the page then has a note more)
+      - run: ONLY='^(?!android-)' node -r ./tests/iphone/webkit.js tests/layout.js
