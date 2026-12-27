@@ -8575,7 +8575,7 @@ const SCREENS = {
         el('div', { class: 'row' },
           App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => { UI.show('android'); UI.ret = () => UI.show('settings', { tab: 'data' }); } }, App.inside ? 'Update the app' : 'Android app') : null,
           App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
-          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
+          UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, App.offer() ? 'Install from the browser' /* (beside "Android app") */ : 'Install app') : null),
         UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
@@ -9512,9 +9512,9 @@ SCREENS.android = (o = {}) => {
     : 'The game as an app: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
   if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not installed yet. Install it first, then send your progress once more.' }));
   // the browser inside another app (a link opened from a message) often cannot download anything
-  if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
+  if (!App.inside && App.android() && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
   else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Copied' : 'Copy failed'); } }, 'Copy link')));
-  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: App.inside ? null : 'PrismDescent.apk' /* (the app gives the address to the browser, which says what is wrong if anything is) */, onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: App.inside ? null : 'PrismDescent.apk' /* (the app gives the address to the browser, which says what is wrong if anything is) */, onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } else if (document.fullscreenElement || document.webkitFullscreenElement) UI.fullscreen(); /* (the browser's messages and its menu are needed now) */ } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: up ? 'How to update it' : 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser may warn you: it does so with every app that is not from the Play Store. Tap ', say('Download anyway'), ' or ', say('OK'), '.'),
@@ -9523,10 +9523,15 @@ SCREENS.android = (o = {}) => {
       step(up ? 'Update' : 'Install', 'Tap ', say(up ? 'Update' : 'Install'), '. Google Play Protect may stop a new app: tap ', say('More details'), ', not “Got it”, then ', say('Install anyway'), '. If it wants to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), up ? '.' : '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && App.android() && D.progress.xp > 0) {
-    const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
-    // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
-    App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
-    kids.push(el('h3', { text: 'Take your progress with you' }), el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+    kids.push(el('h3', { text: 'Take your progress with you' }));
+    // (where the app is not installed yet, the browser loads this page anew: a run that waits would be gone)
+    if (Main.state === 'paused') kids.push(el('p', { text: 'Finish your run first, then send your progress from here.' }));
+    else {
+      const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
+      // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
+      App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+      kids.push(el('p', { text: `The app keeps its own progress. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+    }
   }
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
     'The app asks for no permissions. It shows this game and nothing else.',

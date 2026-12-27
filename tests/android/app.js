@@ -3,7 +3,7 @@
 // ONLY=<regex> runs a part of the checks (the first one always runs).
 'use strict';
 const fs = require('fs'), path = require('path'), http = require('http');
-const { APP, adb, sh, quiet, sleep, until, Page, choose, home, tap, swipe, key, nodes, texts, find, press, front, api, shot, white, check, first, done } = require('./device');
+const { APP, adb, sh, quiet, sleep, until, Page, choose, home, tap, swipe, key, nodes, texts, find, press, front, api, shot, white, dot, check, first, done } = require('./device');
 const APK = process.argv[2] || 'app/PrismDescent.apk', ROOT = path.join(__dirname, '..', '..'), SITE = 'http://127.0.0.1:8080/prism-descent/';
 const TYPE = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', jpg: 'image/jpeg', svg: 'image/svg+xml', apk: 'application/vnd.android.package-archive' };
 const asked = []; let answer = true;
@@ -151,12 +151,15 @@ first(async () => { if (!page) return; if (page.gone || !front().startsWith(APP)
       await home(2); if (!front().startsWith(APP)) start(); await menu(); const shell = 'dumpsys activity service SystemUIService WMShell ', id = (/Task\{\S+ #(\d+)[^}\n]*prismdescent/.exec(sh('dumpsys activity activities')) || [])[1];
       for (const c of [`splitscreen moveToSideStage ${id} 1`, `splitscreen moveToStage ${id} 1`]) { quiet(() => sh(shell + c)); if ((ok = await half(5000))) break; }
     }
-    // (by command, the other half can be the list of the apps used last with ours in it, or nothing of ours at all: a finger on that half opens it)
-    const [W, H] = (/(\d+)x(\d+)/.exec(sh('wm size').split('\n').filter((l) => /size/.test(l)).pop()) || [0, 1080, 2400]).slice(1).map(Number), seen = async () => !/launcher|recents|quickstep/i.test(front()) && (await page.ev(() => document.visibilityState)) === 'visible' && !!(await half(1500));
+    // (by command, the other half can be the list of the apps used last with ours in it, or nothing of ours at all: a finger on that half opens it. Is the game
+    // in view? The system may say so of a game behind that list: it is when the middle of its window has the colour that the page has just been given)
+    const [W, H] = (/(\d+)x(\d+)/.exec(sh('wm size').split('\n').filter((l) => /size/.test(l)).pop()) || [0, 1080, 2400]).slice(1).map(Number), four = (m) => m.slice(1, 5).map(Number);
+    const frame = () => { const m = /Window\{[^}\n]*prismdescent\/[^}\n]*MainActivity\}:[\s\S]*?\b(?:mF|f)rame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]/.exec(quiet(() => sh('dumpsys window windows'))); return m && four(m); };
+    const seen = async () => { if (!(await half(1500))) return false; await page.ev(() => { const e = document.createElement('div'); e.id = 'seen'; e.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:99999;background:#00ff00'; document.body.append(e); }); await sleep(900); const f = frame(), c = f ? dot((f[0] + f[2]) / 2, (f[1] + f[3]) / 2) : [0, 0, 0]; await page.ev(() => document.getElementById('seen').remove()); return c[1] > 200 && c[0] < 80 && c[2] < 80; };
     await sleep(1500); for (const y of [0.75, 0.25]) { if (!ok || (await seen())) break; tap(Math.round(W / 2), Math.round(H * y)); await sleep(2500); }
     const there = !!ok && (await seen()); shot('two-apps'); if (!there) { console.log(`     NOT TRIED: ${ok ? 'the other half is not ours: ' + front() : 'no way there'} · ` + quiet(() => sh('dumpsys activity activities')).split('\n').filter((l) => /resizeMode|supportsSplit|supportsMultiWindow/i.test(l)).map((l) => l.trim()).join(' / ').slice(0, 300)); key('KEYCODE_HOME'); await sleep(1000); stop(); start(); await menu(); return true; }
     // the window as the system describes it, the bars over it, and the height of the page in it
-    const four = (m) => m.slice(1, 5).map(Number), win = /Window\{[^}\n]*prismdescent\/[^}\n]*MainActivity\}:[\s\S]*?\b(?:mF|f)rame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]/.exec(quiet(() => sh('dumpsys window windows'))), box = win && four(win), high = Math.round(await page.ev(() => innerHeight * devicePixelRatio));
+    const box = frame(), high = Math.round(await page.ev(() => innerHeight * devicePixelRatio));
     const bars = [...new Map([...sh('dumpsys window').matchAll(/type=(?:ITYPE_)?(statusBars|navigationBars|STATUS_BAR|NAVIGATION_BAR)\b[^\n]*? frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\][^\n]*?visible=true/g)].map((m) => [m[1], four(m.slice(1))])).entries()], over = box ? bars.reduce((n, [, b]) => n + Math.max(0, Math.min(box[3], b[3]) - Math.max(box[1], b[1])), 0) : 0;
     console.log('     ' + how + ' ' + JSON.stringify({ window: box, page: high, bars })); if (!box) out.push('the system does not name the window of the app'); else if (high > box[3] - box[1] - over + 3) out.push(`the page is ${high} high, the window goes from ${box[1]} to ${box[3]}, and bars cover ${over} of it`);
     await run(); await sleep(1500); shot('two-apps-run'); if ((await page.ev(() => Main.state)) !== 'playing') out.push('no run beside another app'); key('KEYCODE_HOME'); await sleep(1000); stop(); start(); await menu(); return [...new Set(out)];

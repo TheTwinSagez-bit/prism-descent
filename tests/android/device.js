@@ -90,6 +90,11 @@ function white() {
   const f = path.join(os.tmpdir(), 'top.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
   return +execFileSync('convert', [f, '-colorspace', 'Gray', '-gravity', 'North', '-crop', '100%x4%+0+0', '+repage', '-threshold', '80%', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
 }
+// the colour of one point of the screen: [red, green, blue]
+function dot(x, y) {
+  const f = path.join(os.tmpdir(), 'dot.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return [...execFileSync('convert', [f, '-crop', `1x1+${Math.round(x)}+${Math.round(y)}`, '+repage', '-depth', '8', 'rgb:-'])];
+}
 
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
@@ -104,4 +109,4 @@ async function check(name, fn) {
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, check, first, done };
