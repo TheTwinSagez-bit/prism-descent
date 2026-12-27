@@ -21,9 +21,10 @@ const cut = (s, n) => String(s).split('\n').slice(-n).map((l) => '       ' + l.s
   for (let i = 0; i < 4; i++) { sh('am force-stop ' + APP); await sleep(1500); const t0 = Date.now(), l = []; execFileSync(ADB, ['shell', `am start -n ${APP}/.MainActivity --es site ${SITE}`]); while (Date.now() - t0 < 9000) { const t = Date.now() - t0; l.push((t / 1000).toFixed(1) + ' ' + covered()); await sleep(40); } console.log(`     views ${i + 1}: ` + l.filter((x, k) => !k || x.replace(/^\S+ /, '') !== l[k - 1].replace(/^\S+ /, '')).join(' · ')); await settled(); await sleep(2000); }
   let gone = 0; const CUT = 'com.android.internal.display.cutout.emulation.tall';
   for (let i = 0; i < 2; i++) for (const way of ['enable', 'disable']) {
-    const was = pid(); quiet(() => sh('logcat -c')); sh(`cmd overlay ${way} ${CUT}`); if (i < 2) await film(`the cutout ${way === 'enable' ? 'comes' : 'goes'} (${i + 1})`, 26000); else await sleep(26000);
+    const was = pid(); sh(`cmd overlay ${way} ${CUT}`); if (i < 2) await film(`the cutout ${way === 'enable' ? 'comes' : 'goes'} (${i + 1})`, 26000); else await sleep(26000);
     const now = pid(), f = front(), ok = f.startsWith(APP) && now === was; console.log(`${ok ? 'ok  ' : 'GONE'} ${way} ${i + 1}: process ${was} → ${now || 'none'}, in front: ${f}`);
     if (!ok) { gone++; shot('gone-' + gone); console.log('     free: ' + quiet(() => sh('grep -E "MemAvail|MemFree|SwapFree" /proc/meminfo')).replace(/\s+/g, ' ')); console.log(cut(quiet(() => sh('logcat -d -v time -b main,system,crash,events')).split('\n').filter((l) => /prismdescent|PrismDescent|lowmemory|lmkd|am_kill|am_proc_died|am_crash|am_anr|am_low|AndroidRuntime|FATAL|DEBUG|libc|Killing|died|ActivityTaskManager|wm_|webview|chromium|SystemUI.*(crash|restart)|Watchdog/i.test(l) && !/wm_task_moved|Displayed/.test(l)).join('\n'), 150)); go(); await settled(); await sleep(4000); }
   }
+  console.log(quiet(() => sh('logcat -d -v time -s PrismDescent:*')).split('\n').slice(-120).map((l) => '     # ' + l.trim()).join('\n'));
   console.log(`\nandroid: ${gone} times gone`); server.close(); process.exit(0);
 })().catch((e) => { console.log('stopped: ' + e.stack); shot('stopped'); process.exit(2); });

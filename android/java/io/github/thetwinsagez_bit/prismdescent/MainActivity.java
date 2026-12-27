@@ -220,9 +220,9 @@ public final class MainActivity extends Activity {
   }
   /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
   private void uncover() {
-    final WebView w = web; final int n = loads; if (w == null) return;
+    final WebView w = web; final int n = loads; if (w == null) return; final long t0 = SystemClock.uptimeMillis(); Log.i(TAG, "ASKED " + n + (there ? " game" : " page") + ", since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()));
     final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
-    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
+    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { Log.i(TAG, "DRAWN " + n + (there ? " game" : " page") + " after " + (SystemClock.uptimeMillis() - t0) + " ms, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); off.run(); } });
     ui.postDelayed(off, 2000);
   }
   private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
@@ -263,7 +263,7 @@ public final class MainActivity extends Activity {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
       return packaged && q.isForMainFrame() ? copy() : null;
     }
-    @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
+    @Override public void onPageCommitVisible(WebView v, String url) { Log.i(TAG, "COMMIT, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
     @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) fall(e.getErrorCode() + " " + e.getDescription()); }
     @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) fall("status " + r.getStatusCode()); }
