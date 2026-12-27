@@ -1,0 +1,410 @@
+package io.github.thetwinsagez_bit.prismdescent;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.graphics.Insets;
+import android.graphics.Rect;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import android.util.AtomicFile;
+import android.util.Base64;
+import android.util.Log;
+import android.view.DisplayCutout;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup.LayoutParams;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The game's page in a window of its own. All of the game is that page, so a new version of the game is in the app as soon as
+ * it is published; the copy inside the app is for a first start without a connection. This class adds only what a browser
+ * has and a bare web view lacks: the whole screen, the back gesture, sharing and saving, choosing a file, and links that
+ * belong to other apps. The page knows it by the last word of its user agent (PrismDescentApp/1) and calls Bridge below.
+ */
+public final class MainActivity extends Activity {
+  /** Part of the user agent: what the page may expect of the bridge. Raise it with android:versionCode when the bridge changes. */
+  static final int BRIDGE = 1;
+  private static final String LIVE = "https://thetwinsagez-bit.github.io/prism-descent/", TAG = "PrismDescent";
+  /** In Android's emulator the tests open the page of the build they check, and look into it. On a phone it is always LIVE, also where its system is not a "user" one. */
+  private static final boolean TRIED = !"user".equals(Build.TYPE) && "ranchu".equals(Build.HARDWARE);
+  private static final int CHOOSE = 1, KEEP_AS = 2, PATIENCE = 20_000;
+  private static int gone; private static long goneAt; // how often, and when last, the page's process ended by itself
+
+  private final Handler ui = new Handler(Looper.getMainLooper());
+  private final ExecutorService files = Executors.newSingleThreadExecutor();
+  private final Map<String, String> kept = new ConcurrentHashMap<>();
+  private String site = LIVE;
+  private FrameLayout root;
+  private WebView web;
+  private View cover; // what the player sees until the game is there
+  private boolean there; // the game's page has arrived
+  private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
+  private volatile boolean packaged; // the next page comes from the app itself
+  private boolean playing, untold, taken;
+  private volatile String incoming = "";
+  private ValueCallback<Uri[]> chosen;
+  private byte[] toKeep;
+
+  // ---------- the window ----------
+  @Override protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    if (TRIED && getIntent().getStringExtra("site") != null) site = getIntent().getStringExtra("site");
+    untold = untold();
+    root = new FrameLayout(this);
+    setContentView(root);
+    Window w = getWindow();
+    if (Build.VERSION.SDK_INT >= 28) {
+      WindowManager.LayoutParams p = w.getAttributes();
+      p.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+      w.setAttributes(p);
+    }
+    if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+    root.setOnApplyWindowInsetsListener((v, in) -> room(in));
+    whole();
+    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+    open(take(getIntent()));
+  }
+
+  /** The whole screen. A swipe from its edge shows the system's bars for a moment. */
+  @SuppressWarnings("deprecation")
+  private void whole() {
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
+      c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+      c.hide(WindowInsets.Type.systemBars());
+    } else {
+      getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+          | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+  }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
+  private static boolean untold() {
+    try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
+  }
+
+  /**
+   * The page ends above the keyboard, and beside the system's bars where they stay in view: two apps side by side, a window on a desktop.
+   * Of the camera's cutout it is told by the web view itself, or it begins below it where the web view does not.
+   */
+  @SuppressWarnings("deprecation")
+  private WindowInsets room(WindowInsets in) {
+    Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
+    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
+    if (Build.VERSION.SDK_INT >= 30) {
+      keys = in.getInsets(WindowInsets.Type.ime()).bottom;
+      if (part) { Insets b = in.getInsets(WindowInsets.Type.systemBars()); r.set(Math.max(r.left, b.left), Math.max(r.top, b.top), Math.max(r.right, b.right), Math.max(r.bottom, b.bottom)); }
+    } else {
+      // (how high the bar with Back and Home is, only the window itself still says. As high as that it is this bar, which is hidden)
+      int all = in.getSystemWindowInsetBottom(); WindowInsets w = root.getRootWindowInsets(); keys = w != null && all > w.getStableInsetBottom() ? all : 0;
+      if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
+    }
+    root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
+    if (keys == 0 && !part) return in;
+    // (what the page keeps clear of here already, the web view is not told a second time)
+    if (Build.VERSION.SDK_INT < 30) return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
+    return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(part ? WindowInsets.Type.systemBars() : WindowInsets.Type.navigationBars(), Insets.NONE).build();
+  }
+
+  // ---------- the page ----------
+  private void open(String url) {
+    try { web = new WebView(this); } catch (RuntimeException e) { Log.w(TAG, "no web view", e); say(R.string.no_web_view); return; }
+    if (TRIED) WebView.setWebContentsDebuggingEnabled(true);
+    WebSettings s = web.getSettings();
+    s.setJavaScriptEnabled(true);
+    s.setDomStorageEnabled(true);
+    s.setUseWideViewPort(true);
+    s.setAllowFileAccess(false);
+    s.setAllowContentAccess(false);
+    s.setMediaPlaybackRequiresUserGesture(false);
+    s.setTextZoom(100); // (the game has text sizes of its own and is told the phone's, see Bridge.textSize)
+    s.setUserAgentString(s.getUserAgentString() + " PrismDescentApp/" + BRIDGE);
+    web.setBackgroundColor(getColor(R.color.ink));
+    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    web.setVerticalScrollBarEnabled(false);
+    web.setHorizontalScrollBarEnabled(false);
+    // holding a finger down belongs to the game; in a text field it stays the way to paste
+    web.setOnLongClickListener(v -> web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
+    web.setHapticFeedbackEnabled(false);
+    web.setWebViewClient(new Pages());
+    web.setWebChromeClient(new Asks());
+    // from its second start on, the page is asked for by its service worker
+    ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+      @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest q) { return packaged && inside(q.getUrl()) ? copy() : null; }
+    });
+    web.setDownloadListener((u, agent, how, type, size) -> outside(Uri.parse(u)));
+    web.addJavascriptInterface(new Bridge(), "PrismApp");
+    web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
+    cover = new View(this); cover.setBackgroundResource(R.drawable.start);
+    root.addView(web, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    root.addView(cover, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    load(url);
+  }
+
+  private void load(String url) {
+    there = false;
+    web.loadUrl(url);
+    ui.removeCallbacks(slow);
+    ui.postDelayed(slow, PATIENCE);
+  }
+  private final Runnable slow = () -> { if (!there) fall("nothing after " + PATIENCE + " ms"); };
+
+  /** Is it the game that is there, and not an error page or one that only leads on? (Older versions of the game do not call Bridge.ready) */
+  private void look(boolean whole) {
+    final WebView w = web; if (w == null) return;
+    w.evaluateJavascript("!!document.getElementById('app')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
+  }
+  private void uncover() { cover.setVisibility(View.GONE); }
+  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); }
+
+  /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
+  private void fall(String why) {
+    Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
+    if (web == null) return;
+    there = false; cover.setVisibility(View.VISIBLE);
+    if (fell) { shut(web); say(R.string.not_loaded); return; }
+    fell = packaged = true;
+    ui.post(() -> { if (web != null) load(site); });
+  }
+  /** The page as it was when the app was built, once: the next time the site is asked again. */
+  private WebResourceResponse copy() {
+    packaged = false;
+    try {
+      InputStream page = getAssets().open("index.html");
+      Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store");
+      return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, page);
+    } catch (IOException e) { return null; }
+  }
+  private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; root.setKeepScreenOn(false); }
+
+  /** Is this address the game itself? Everything else belongs to the browser. */
+  private boolean inside(Uri u) {
+    String s = u.toString(); int end = s.length(); for (char c : new char[] { '?', '#' }) { int i = s.indexOf(c); if (i >= 0 && i < end) end = i; }
+    s = s.substring(0, end);
+    return s.equals(site) || s.equals(site + "index.html") || s.equals(site + "race/") || s.equals(site + "race/index.html");
+  }
+
+  private final class Pages extends WebViewClient {
+    @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) {
+      if (!q.isForMainFrame() || inside(q.getUrl())) return false;
+      if (q.hasGesture()) outside(q.getUrl());
+      return true;
+    }
+    @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
+      return packaged && q.isForMainFrame() ? copy() : null;
+    }
+    @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
+    @Override public void onPageFinished(WebView v, String url) { look(true); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) fall(e.getErrorCode() + " " + e.getDescription()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) fall("status " + r.getStatusCode()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) fall("certificate " + e.getPrimaryError()); }
+    @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+      long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
+      Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
+      shut(v); fell = false;
+      if (!d.didCrash() || gone < 2) open(site); else say(R.string.crashed); // (ended by the system for want of memory: simply again)
+      return true;
+    }
+  }
+
+  private final class Asks extends WebChromeClient {
+    @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
+      if (chosen != null) chosen.onReceiveValue(null);
+      chosen = done;
+      try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), CHOOSE); return true; }
+      catch (RuntimeException e) { chosen = null; toast(R.string.nothing_opens); return false; }
+    }
+  }
+
+  private void outside(Uri u) {
+    String s = u.getScheme() == null ? "" : u.getScheme().toLowerCase(java.util.Locale.ROOT);
+    if (!s.equals("https") && !s.equals("http") && !s.equals("mailto")) return;
+    try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (RuntimeException e) { toast(R.string.nothing_opens); }
+  }
+
+  // ---------- back, and what comes from other apps ----------
+  /** The page goes back to where the player came from; at its menu the app steps aside and stays as it is. */
+  private void back() {
+    if (playing && taken) { taken = false; return; }
+    if (web == null || !there) { moveTaskToBack(true); return; }
+    final boolean[] told = { false };
+    web.evaluateJavascript("(function(){try{return !!(window.PrismBack&&window.PrismBack())}catch(e){return false}})()", (v) -> { if (told[0]) return; told[0] = true; if (!"true".equals(v)) moveTaskToBack(true); });
+    ui.postDelayed(() -> { if (!told[0]) { told[0] = true; moveTaskToBack(true); } }, 1500); // (a page that hangs does not hold the player)
+  }
+  @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
+
+  /** What another app hands over: a link to the game is the page to open, anything else waits for the page to ask for it. */
+  private String take(Intent i) {
+    Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
+    if (u == null || u.toString().length() > 500_000) return site;
+    if (inside(u)) return u.toString();
+    if ("prismdescent".equals(u.getScheme())) incoming = u.toString();
+    return site;
+  }
+  @Override protected void onNewIntent(Intent i) {
+    super.onNewIntent(i); setIntent(i);
+    String url = take(i); if (!url.equals(site)) incoming = url; // (the page decides when: a run may be going on)
+    if (web != null && !incoming.isEmpty()) web.evaluateJavascript("window.PrismIncoming&&window.PrismIncoming()", null);
+  }
+
+  @Override protected void onActivityResult(int what, int how, Intent i) {
+    if (what == CHOOSE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(how, i)); chosen = null; }
+    if (what == KEEP_AS) {
+      final byte[] b = toKeep; toKeep = null; final Uri to = i == null ? null : i.getData();
+      if (how == RESULT_OK && to != null && b != null) files.execute(() -> {
+        boolean ok; try (OutputStream o = getContentResolver().openOutputStream(to)) { o.write(b); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
+        final int t = ok ? R.string.saved : R.string.not_saved; ui.post(() -> toast(t));
+      });
+    }
+  }
+
+  @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
+  @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+  @Override protected void onDestroy() {
+    ui.removeCallbacksAndMessages(null); files.shutdown();
+    if (web != null) { root.removeView(web); web.destroy(); web = null; }
+    super.onDestroy();
+  }
+
+  /** The system's back gesture starts at the edges, where a finger that steers often is: during a run they belong to the game. */
+  private void edges() {
+    if (Build.VERSION.SDK_INT >= 29 && web != null) web.setSystemGestureExclusionRects(playing ? Collections.singletonList(new Rect(0, 0, web.getWidth(), web.getHeight())) : Collections.emptyList());
+  }
+  /**
+   * Where the system keeps an edge for itself all the same (Android 11 gives a game a part of it only), its gesture takes the finger away
+   * that steers, and Back follows. During a run that is no wish to stop: see back().
+   */
+  @Override public boolean dispatchTouchEvent(MotionEvent e) {
+    int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
+    return super.dispatchTouchEvent(e);
+  }
+
+  private void toast(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+
+  /** Instead of the game, when there can be none. */
+  private void say(int text) {
+    ui.removeCallbacks(slow);
+    int d = Math.round(getResources().getDisplayMetrics().density * 24);
+    TextView t = new TextView(this); t.setText(text); t.setTextSize(18); t.setTextColor(0xFFF6F1FF); t.setGravity(Gravity.CENTER);
+    Button b = new Button(this); b.setText(R.string.again); b.setOnClickListener((v) -> { root.removeAllViews(); gone = 0; fell = false; open(site); });
+    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER); l.setPadding(d, d, d, d); l.setBackgroundColor(getColor(R.color.ink)); l.addView(t); l.addView(b, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+    root.addView(l, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+  }
+
+  // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
+  private final class Bridge {
+    /** The game runs. */
+    @JavascriptInterface public void ready() { ui.post(() -> { if (web != null) arrived(); }); }
+
+    /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
+    @JavascriptInterface public boolean share(String name, String type, String data, String text) {
+      final Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain");
+      if (text != null && !text.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, text);
+      if (data != null && !data.isEmpty()) {
+        try {
+          Uri u = Lend.put(MainActivity.this, plain(name), Base64.decode(data, Base64.DEFAULT));
+          send.setType(type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).setClipData(ClipData.newRawUri(null, u));
+        } catch (IOException | RuntimeException e) { Log.w(TAG, "share", e); return false; }
+      }
+      ui.post(() -> { try { startActivity(Intent.createChooser(send, null)); } catch (RuntimeException e) { toast(R.string.nothing_opens); } });
+      return true;
+    }
+
+    /** Puts a file on the phone. Returns the folder it is in, "ask" where the system asks the player for one, or "" if it failed. */
+    @JavascriptInterface public String save(String name, String type, String data) {
+      try {
+        final byte[] b = Base64.decode(data, Base64.DEFAULT); final String n = plain(name);
+        if (Build.VERSION.SDK_INT < 29) { // (without asking for a permission, a file gets there only by the system's own dialogue)
+          ui.post(() -> { toKeep = b; try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, n), KEEP_AS); } catch (RuntimeException e) { toast(R.string.not_saved); } });
+          return "ask";
+        }
+        boolean picture = type.startsWith("image/"); String in = picture ? Environment.DIRECTORY_PICTURES + "/Prism Descent" : Environment.DIRECTORY_DOWNLOADS;
+        ContentValues c = new ContentValues(); c.put(MediaStore.MediaColumns.DISPLAY_NAME, n); c.put(MediaStore.MediaColumns.MIME_TYPE, type); c.put(MediaStore.MediaColumns.RELATIVE_PATH, in); c.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri u = getContentResolver().insert(picture ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI, c); if (u == null) return "";
+        try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(b); } catch (IOException | RuntimeException e) { getContentResolver().delete(u, null, null); return ""; }
+        c.clear(); c.put(MediaStore.MediaColumns.IS_PENDING, 0); getContentResolver().update(u, c, null, null);
+        return in;
+      } catch (RuntimeException e) { Log.w(TAG, "save", e); return ""; }
+    }
+
+    /** A run is going on: the edges of the screen are for steering, not for going back. */
+    @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); }); }
+
+    /** The screen stays on though nobody touches it (a replay). */
+    @JavascriptInterface public void awake(boolean on) { ui.post(() -> root.setKeepScreenOn(on)); }
+
+    /**
+     * The web view writes its own storage some seconds late, and an app can be closed before. What is given here is on the phone
+     * at once, and in the player's own Android backup, except names that begin with "here-": those stay on this phone.
+     */
+    @JavascriptInterface public void keep(String name, String text) {
+      if (text == null || text.length() > 4_000_000 || place(name) == null) return;
+      kept.put(name, text);
+      try { files.execute(() -> {
+        AtomicFile f = place(name); FileOutputStream o = null;
+        try { o = f.startWrite(); o.write(text.getBytes(StandardCharsets.UTF_8)); f.finishWrite(o); } catch (IOException e) { Log.w(TAG, "keep", e); if (o != null) f.failWrite(o); }
+      }); } catch (RuntimeException e) { Log.w(TAG, "keep", e); }
+    }
+    @JavascriptInterface public String kept(String name) {
+      AtomicFile f = place(name); if (f == null) return "";
+      String t = kept.get(name); if (t != null) return t;
+      try { return new String(f.readFully(), StandardCharsets.UTF_8); } catch (IOException e) { return ""; }
+    }
+
+    /** What another app handed over (prismdescent:… or a link to the game), once. */
+    @JavascriptInterface public String incoming() { String s = incoming; incoming = ""; return s; }
+
+    /** How large the player wants text on this phone: 1 is normal. */
+    @JavascriptInterface public float textSize() { return getResources().getConfiguration().fontScale; }
+  }
+
+  private AtomicFile place(String name) {
+    if (name == null || !name.matches("[a-z0-9-]{1,40}")) return null;
+    File d = new File(getFilesDir(), name.startsWith("here-") ? "here" : "kept"); d.mkdirs(); return new AtomicFile(new File(d, name));
+  }
+  private static String plain(String name) { String n = name == null ? "" : name.replaceAll("[^A-Za-z0-9._ -]", "_").replaceAll("^\\.+", ""); return n.isEmpty() ? "prism-descent" : n.length() > 80 ? n.substring(n.length() - 80) : n; }
+}

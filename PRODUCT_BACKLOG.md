@@ -4,7 +4,7 @@ Ordered by value to players ÷ cost. Items move to a release in ROADMAP.md when 
 
 Legend: **[G]** gameplay · **[C]** content · **[V]** visual · **[A]** audio · **[U]** UI/UX · **[P]** performance · **[Q]** QA/tooling · effort S/M/L.
 
-## Now (after 2.3.0, 2026-12-25)
+## Now (after 2.3.1, 2026-12-27)
 
 Ordered by value to players ÷ cost.
 

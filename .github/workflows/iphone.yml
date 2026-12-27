@@ -38,8 +38,8 @@ jobs:
           node-version: 22
       - name: What is there
         run: sw_vers; xcodebuild -version; xcrun simctl list devices available | grep -E "iOS|iPhone" | head -40; sudo safaridriver --enable && echo "safaridriver on"
-      - name: The build before (2.3.0), to compare with
-        run: git fetch -q --depth 1 origin 3a862deb0382333c869843d88baae51c5b5afd75 && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
+      - name: The build before (2.3.1), to compare with
+        run: git fetch -q --depth 1 origin 6893d06d6c35af0d6cd311e65896f19f1db8d95f && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
       - name: ${{ matrix.what }}
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
