@@ -814,7 +814,7 @@ const Main = {
     } else {
       st = run.st;
       if (Main.state === 'countdown') {
-        if (Main.cdStill) view.followDt = 0; // (after a pause or a revive the camera stays as far behind as the sphere will have it at Go: it ran up to it and fell back again)
+        if (Main.cdStill) { view.followDt = 0; view.still = true; } // (after a pause or a revive the camera stays as far behind as the sphere will have it at Go: it ran up to it and fell back again; and the trail stays as it was: it shrank to nothing)
         Main.cdT += dt;
         if (Main.cdT >= 0.45) { Main.cdT = 0; Main.cdN--; if (Main.cdN > 0) { UI.show('countdown', { n: Main.cdN }); Sound.play('count'); } else { Main.state = 'playing'; Main.cdStill = false; UI.show(null); UI.pop('Go!', true); Sound.play('go'); } }
       } else if (Main.state === 'playing') {
