@@ -27,6 +27,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -150,6 +152,10 @@ public final class MainActivity extends Activity {
     web.setHapticFeedbackEnabled(false);
     web.setWebViewClient(new Pages());
     web.setWebChromeClient(new Asks());
+    // from its second start on, the page is asked for by its service worker
+    ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+      @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest q) { return packaged && inside(q.getUrl()) ? copy() : null; }
+    });
     web.setDownloadListener((u, agent, how, type, size) -> outside(Uri.parse(u)));
     web.addJavascriptInterface(new Bridge(), "PrismApp");
     web.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> edges());
@@ -184,6 +190,15 @@ public final class MainActivity extends Activity {
     fell = packaged = true;
     ui.post(() -> { if (web != null) load(site); });
   }
+  /** The page as it was when the app was built, once: the next time the site is asked again. */
+  private WebResourceResponse copy() {
+    packaged = false;
+    try {
+      InputStream page = getAssets().open("index.html");
+      Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store");
+      return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, page);
+    } catch (IOException e) { return null; }
+  }
   private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; root.setKeepScreenOn(false); }
 
   /** Is this address the game itself? Everything else belongs to the browser. */
@@ -200,13 +215,7 @@ public final class MainActivity extends Activity {
       return true;
     }
     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
-      if (!packaged || !q.isForMainFrame()) return null;
-      packaged = false; // (the next one asks the site again)
-      try {
-        InputStream page = getAssets().open("index.html");
-        Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-store");
-        return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, page);
-      } catch (IOException e) { return null; }
+      return packaged && q.isForMainFrame() ? copy() : null;
     }
     @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }

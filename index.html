@@ -23,7 +23,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; oversc
 @supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
-#app { position: fixed; inset: 0; overflow: hidden; }
+#app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; } /* (not inset: a browser too old for it is told so on the loading screen) */
 /* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
 #stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -33,7 +33,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 a { color: var(--accent); }
 
 /* ---------- loading ---------- */
-#loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
+#loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
 #loading.done { opacity: 0; pointer-events: none; }
 .load-logo { display: grid; justify-items: center; gap: 8px; font-weight: 800; font-size: 28px; letter-spacing: .02em; color: #f6f1ff; }
 .load-track { width: min(280px, 70vw); height: 6px; background: #ffffff22; border-radius: 3px; overflow: hidden; }
@@ -696,6 +696,15 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .family-link { display: inline-flex; align-items: center; min-height: 32px; vertical-align: middle; color: var(--text); font-weight: 700; text-underline-offset: 3px; }
 .site-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: calc(14px * var(--fs)); text-underline-offset: 4px; }
 .site-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */
+.app-card .btn { justify-self: start; }
+.app-get { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
+.app-note { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); background: var(--tile, #0003); } .app-note .btn { margin-top: 8px; display: flex; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 8px; }
+ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
+ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
+a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: none; }
+@media (max-width: 560px) { .app-get .btn { flex: 1 0 100%; } }
 </style>
 <script>
 window.PD_STANDALONE = false;
@@ -1789,7 +1798,7 @@ const Music = {
   _snare(t) { const ctx = Sound.ctx, s = ctx.createBufferSource(); s.buffer = Sound.noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); s.connect(f); f.connect(g); g.connect(Sound.bus.music); s.start(t, Math.random()); s.stop(t + 0.2); },
 };
 
-;PD_LOAD(51,"audio.js");</script>
+;PD_LOAD(49,"audio.js");</script>
 <script>/* track.js */
 // track.js — endless, seeded, procedural track. Pure logic (no THREE), so tests can run it in Node.
 //
@@ -2949,7 +2958,7 @@ const GEN = {
 
 };
 
-;PD_LOAD(55,"track.js");</script>
+;PD_LOAD(53,"track.js");</script>
 <script>/* biomes.js */
 // biomes.js — scenery biomes along a run (pure logic; Render reads Biomes.at(s)).
 // Biomes: long runs travel through different places. A biome changes the *shape and motion* of the scenery
@@ -3025,7 +3034,7 @@ const Biomes = {
   name(i) { return BIOMES[i] ? BIOMES[i].name : ''; },
 };
 
-;PD_LOAD(59,"biomes.js");</script>
+;PD_LOAD(57,"biomes.js");</script>
 <script>/* physics.js */
 // physics.js — fixed-timestep sphere simulation in track space (pure logic, Node-testable).
 'use strict';
@@ -3410,7 +3419,7 @@ const Bot = {
   },
 };
 
-;PD_LOAD(63,"physics.js");</script>
+;PD_LOAD(61,"physics.js");</script>
 <script>/* render.js */
 // render.js — Three.js presentation: track, obstacles, sphere, trail, particles, sky, skyline, post.
 // Everything is instanced / pooled; per-frame work writes into preallocated buffers.
@@ -5105,7 +5114,7 @@ const Render = {
   },
 };
 
-;PD_LOAD(67,"render.js");</script>
+;PD_LOAD(65,"render.js");</script>
 <script>/* modes.js */
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
@@ -5510,7 +5519,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;PD_LOAD(71,"modes.js");</script>
+;PD_LOAD(69,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
 'use strict';
@@ -5800,7 +5809,7 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
   };
 }
 
-;PD_LOAD(75,"progression.js");</script>
+;PD_LOAD(73,"progression.js");</script>
 <script>/* online.js */
 // Online leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md): the Daily Challenge board and, since 1.17, a
 // board for every other ranked mode (Classic, Hardcore, Time Trial per duration, Rooftop, No-Jump, Precision, Weekly). Entirely optional: playing never needs
@@ -6654,7 +6663,7 @@ const Online = {
   },
 };
 
-;PD_LOAD(79,"online.js");</script>
+;PD_LOAD(77,"online.js");</script>
 <script>/* ads.js */
 // ads.js — the game's side of advertising (2.1), with no ad network in it. Nothing is shown and nothing is loaded
 // unless an integration hands this file an ad provider with Ads.use(provider): a games portal's own SDK (CrazyGames,
@@ -6766,7 +6775,7 @@ const Ads = {
 };
 window.addEventListener('resize', () => { if (Ads.provider) Ads.update(); });
 
-;PD_LOAD(84,"ads.js");</script>
+;PD_LOAD(81,"ads.js");</script>
 <script>/* input.js */
 // input.js — keyboard (remappable), gamepad and touch, merged into one steering value + actions.
 'use strict';
@@ -7099,7 +7108,7 @@ const Haptics = {
   },
 };
 
-;PD_LOAD(88,"input.js");</script>
+;PD_LOAD(84,"input.js");</script>
 <script>/* ui.js */
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
@@ -7475,7 +7484,7 @@ const UI = {
   },
   // running as an installed / home-screen app (refinement E1)
   // (display-mode: fullscreen) also matches an ordinary tab in element fullscreen, so it counts only outside that (pass BY b-3)
-  standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
+  standalone() { if (App.inside) return true; try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
   // where an emailed sign-in link cannot finish: it opens in the browser, whose storage this page does not share — the
@@ -7486,6 +7495,7 @@ const UI = {
     // a Mac Safari "Add to Dock" web app keeps its own storage too (pass CL b-P4)
     const macSafari = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(ua);
     if (macSafari && UI.standalone()) return 'Sign-in links open in Safari, and the Dock app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    if (App.inside) return 'Sign-in links open in your browser, and this app keeps its own storage, so a link cannot sign the app in. Sign in with a username and password instead.';
     let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
     if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
     return '';
@@ -7499,13 +7509,13 @@ const UI = {
       && top && !window.PD_STANDALONE && !UI.standalone() && /^https?:$/.test(location.protocol);
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
-  canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
+  canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
   touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
   fullscreen() {
-    try {
+    if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       else { const a = $('#app'); const fn = a.requestFullscreen || a.webkitRequestFullscreen; if (!fn) throw new Error('no fullscreen'); const r = fn.call(a); if (r && r.catch) r.catch(() => UI.toast('Fullscreen is not allowed here — open the game in its own tab.')); }
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
@@ -7935,7 +7945,7 @@ function menuCards() {
       dailyCard(),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
         el('span', { class: 'small muted', text: UI.pieces(UI.lastLabel(lr), fmtNum(lr.dist) + ' m', fmtTime(lr.time)) })) : null,
-      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
+      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })), App.offer() ? App.card() : null);
   }
 
 // Lifetime statistics, grouped. Every tracked counter appears somewhere here.
@@ -8532,14 +8542,14 @@ const SCREENS = {
       const doImport = async (t) => {
         if (!t.trim()) { UI.toast('Paste your exported save into the box first.'); return; } // (it asked whether to replace everything first, up to 2.3.0)
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Main.takeSave(t); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); file.value = ''; }); // (emptied, or choosing the same file again after Cancel did nothing, 2.1.10)
       body.append(
-        el('p', { text: Store.ok ? 'Progress is saved automatically in this browser.' : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
+        el('p', { text: Store.ok ? `Progress is saved automatically in this ${App.inside ? 'app' : 'browser'}.` : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
+          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); if (!ok || !App.inside) UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
           el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(Save.exportText())) ? 'Save data copied' : 'Copy failed') }, 'Copy save data')),
         el('h3', { text: 'Import save' }), txt,
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
@@ -8549,9 +8559,10 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
+          App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Android app') : null,
+          App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
-        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
+        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
@@ -8838,6 +8849,7 @@ function cameraPad(begin, tap) {
 // then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
 // done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
 UI.give = function (name, url, text, done) {
+  if (App.inside) return App.give(name, url, text, done);
   const at = UI.current, load = () => downloadDataURL(name, url);
   const none = () => { if (UI.touchOnly() && UI.current === at && !UI.modal) UI.picture(url, load, () => done('shown')); else done(load() ? 'loaded' : 'blocked'); };
   if (UI.touchOnly()) try {
@@ -8893,7 +8905,7 @@ function touchHint() {
   return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }
 
-;PD_LOAD(92,"ui.js");</script>
+;PD_LOAD(88,"ui.js");</script>
 <script>/* studio.js */
 // studio.js — the customisation studio: every colour, gradients, rainbow cycling, locks, undo/redo,
 // favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
@@ -9353,7 +9365,141 @@ const Studio = {
 SCREENS.studio = () => Studio.build();
 UI.Studio = Studio;
 
-;PD_LOAD(96,"studio.js");</script>
+;PD_LOAD(92,"studio.js");</script>
+<script>/* app.js */
+'use strict';
+// ---------- the Android app (2.4.0) ----------
+// android/ holds a small app that shows this very page in a window of its own, so a new version of the game is in it as soon as
+// it is published. In a browser on Android the last card of the menu offers it, with the steps to install it (App.offer). Inside
+// the app (App.inside) this file puts what the app lends to the page (window.PrismApp, android/README.md) in the place of what a
+// browser would do: the phone's share sheet, saving a file, the Back gesture, a screen that stays on.
+const App = {
+  // the file on offer. After a change in android/: raise BRIDGE and BYTES here (tests/deploy.js compares them with the file)
+  FILE: 'app/PrismDescent.apk', ID: 'io.github.thetwinsagez_bit.prismdescent', BRIDGE: 1, BYTES: 451314,
+  // the number of the app's bridge, 0 in a browser
+  inside: (() => { const m = /\bPrismDescentApp\/(\d+)/.exec(navigator.userAgent || ''); return m && window.PrismApp ? +m[1] : 0; })(),
+
+  // an Android phone or tablet with a touchscreen. A tablet's Chrome calls itself a Linux computer. (Not a headset, nor a Chromebook:
+  // that one runs Android apps, but does not install a file)
+  android() {
+    const ua = navigator.userAgent || ''; if (!(navigator.maxTouchPoints > 0) || /OculusBrowser|Quest|Pico|CrOS|Windows/.test(ua)) return false;
+    return /Android/.test(ua) || (/X11; Linux/.test(ua) && UI.touchOnly());
+  },
+  // on the game's own page only: not in the one-file copy, and not in another site's frame. Inside the app: when there is a newer one
+  offer() {
+    if (App.inside) return App.inside < App.BRIDGE;
+    let top = true; try { top = window.top === window; } catch (e) { top = false; }
+    return App.android() && top && !window.PD_STANDALONE && /^https?:$/.test(location.protocol);
+  },
+  card() {
+    return el('div', { class: 'card panel app-card' }, el('h4', { text: 'Android app' }), el('span', { class: 'small', text: App.inside ? 'There is a newer version of this app.' : 'The game as an app on your phone: whole screen, and it starts without a connection, too.' }),
+      el('button', { class: 'btn sm', id: 'menu-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Get the app'));
+  },
+  // what somebody has reached, in one line
+  sum(D) {
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => !/^(practice|custom|zen|u-)/.test(k)).map(([, r]) => r.best || 0));
+    return UI.pieces('Level ' + Modes.level(D.progress.xp), 'best ' + fmtNum(best), fmtNum(D.wallet.shards) + (D.wallet.shards === 1 ? ' shard' : ' shards'));
+  },
+
+  // ---- from the browser into the app: the progress as a link that only the app opens ----
+  async pack(text) {
+    const raw = new TextEncoder().encode(text);
+    try { return 'z' + b64uEncode(new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())); } catch (e) { return 'j' + b64uEncode(raw); }
+  },
+  async unpack(d) {
+    const raw = b64uDecode(d.slice(1)); if (d[0] === 'j') return new TextDecoder().decode(raw); if (d[0] !== 'z') throw new Error('unknown');
+    const from = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await from.read(); if (done) break; n += value.length; if (n > 8e6) { from.cancel(); throw new Error('too large'); } parts.push(value); }
+    return new Blob(parts).text();
+  },
+  // Android passes on links up to a size: a save that is larger goes without the ghosts of the best runs. '' when that does not help
+  async link() {
+    const back = encodeURIComponent(pageUrl() + '?android=missing'), text = Save.exportText();
+    const make = async (t) => `intent://bring?d=${await App.pack(t)}#Intent;scheme=prismdescent;package=${App.ID};S.browser_fallback_url=${back};end`;
+    let l = await make(text); if (l.length > 180000) { const o = JSON.parse(text); o.save.ghosts = {}; l = await make(JSON.stringify(o)); }
+    return l.length > 180000 ? '' : l;
+  },
+
+  // ---- inside the app ----
+  // before the save is read
+  start() {
+    if (!App.inside) return;
+    App.restore(); const write = Save.write; Save.write = () => { const ok = write(); App.keep(); return ok; };
+    downloadText = (name, text, type = 'application/json') => App.save(name, type, btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('')));
+    downloadDataURL = (name, url) => App.save(name, 'image/png', url.slice(url.indexOf(',') + 1));
+    window.PrismBack = () => Main.goBack(); window.PrismIncoming = () => { App.receive(); };
+  },
+  // A web view stores the page's data some seconds late, and an app can be swiped away before that. So the app keeps a copy of the
+  // save, at once, which is also part of the player's own Android backup: on a new phone the page's storage is empty, and the copy
+  // is there. Both count the writes, and the one that is further on is used
+  n: 0,
+  keep() { const raw = Store.mem[SAVE_KEY]; if (!raw) return; Store.set(SAVE_KEY + '-n', ++App.n); PrismApp.keep('save', App.n + ' ' + raw); },
+  restore() {
+    const k = PrismApp.kept('save'), i = k.indexOf(' '), n = +k.slice(0, i) || 0, have = +Store.get(SAVE_KEY + '-n', 0) || 0; App.n = Math.max(n, have);
+    if (n > have) try { const o = JSON.parse(k.slice(i + 1)); if (o && typeof o === 'object') { Store.set(SAVE_KEY, o); Store.set(SAVE_KEY + '-n', n); } } catch (e) { /* a copy that cannot be read: the page's own */ }
+  },
+  // the save has been read, and the window is there
+  ready() {
+    if (!App.inside) return;
+    const t = Math.round(PrismApp.textSize() * 20) / 20; if (Save.status === 'new' && t > 1) { Save.data.settings.access.textSize = Math.min(1.5, t); } // (the phone's own text size, once)
+    PrismApp.ready();
+  },
+  // a file for the player to keep. The app says where it is; true when it is there
+  save(name, type, data) {
+    const at = PrismApp.save(name, type, data);
+    if (at && at !== 'ask') UI.toast('Saved in ' + (at === 'Download' ? 'Downloads' : at.replace('/', ' › '))); // (before Android 10 the phone asks for a place itself)
+    return !!at;
+  },
+  // a picture (UI.give): with a text it goes to somebody, on its own it goes to the player's photos
+  give(name, url, text, done) {
+    const data = url.slice(url.indexOf(',') + 1); done((text ? PrismApp.share(name, 'image/png', data, text) : App.save(name, 'image/png', data)) ? 'sent' : 'blocked');
+  },
+  // during a run the edges of the screen belong to the finger that steers, not to the phone's Back gesture
+  playing: false,
+  tick() { if (App.inside && App.playing !== Main.playing()) PrismApp.play(App.playing = !App.playing); },
+  // what another app has handed over: the progress made in the browser, or a link to the game
+  async receive() {
+    if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
+    const s = PrismApp.incoming(); if (!s) return;
+    if (/^https?:/.test(s)) { if (Main.state === 'menu' || await UI.confirm('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
+    let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save') throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
+    if (await UI.confirm(`Take over the progress from your browser? ${App.sum(D)}. It replaces the progress in this app: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({})))) Main.takeSave(text, 'Your progress is in the app');
+  },
+};
+
+// the page with the steps
+SCREENS.android = () => {
+  const ua = navigator.userAgent || '', D = Save.data, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t });
+  const size = (App.BYTES / 1e6).toFixed(1) + ' MB', kids = [];
+  kids.push(el('p', { text: App.inside ? 'There is a newer version of this app. The game in it is always the newest; the window around it gets better, too. Your progress stays.'
+    : 'Prism Descent as an app on your phone: an icon of its own, the whole screen for the game, and it starts without a connection, too. New versions of the game arrive in it by themselves.' }));
+  if (Main.params.get('android') === 'missing' && !App.gone) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not on this phone yet. Install it first, then send your progress once more.' }));
+  // the browser inside another app (a link opened from a message) often cannot download anything
+  if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl())) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
+  else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: size + ' · Android 8 or newer' })),
+    el('h3', { text: 'How to install it' }),
+    el('ol', { class: 'steps' },
+      step('Download', 'Tap ', say('Download the app'), '. Your browser warns about every app that does not come from the Play Store: choose ', say('Download anyway'), '.'),
+      step('Open', 'Tap ', say('Open'), ' when the download is done. Later you find the file under Downloads: PrismDescent.apk.'),
+      step('Allow', 'The first time, Android asks whether your browser may install apps. Tap ', say('Settings'), ', switch on ', say('Allow from this source'), ', and go back.'),
+      step('Install', 'Tap ', say('Install'), ', then ', say('Open'), '. Prism Descent is among your apps from now on.')));
+  if (!App.inside && D.progress.xp > 0) {
+    const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
+    App.link().then((l) => { if (l) { send.href = l; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+    kids.push(el('h3', { text: 'Take your progress along' }), el('p', { text: `The app has a progress of its own. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+  }
+  kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
+    'The app asks for no permissions. It shows this game and nothing else.',
+    'It does not come from the Play Store. Take it from this page only.',
+    'Some Samsung phones block apps from other places than a store: Settings › Security and privacy › Auto Blocker.'].map((t) => el('li', { text: t }))));
+  if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen”. It looks much the same and goes on with the progress of this browser.' }),
+    UI.installEvt ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: (e) => { UI.installEvt.prompt(); UI.installEvt = null; e.currentTarget.remove(); } }, 'Install from the browser')) : null);
+  return UI.wide('Android app', ...kids);
+};
+
+;PD_LOAD(96,"app.js");</script>
 <script>/* main.js */
 // main.js — boot, state machine, fixed-timestep loop, run events → score / FX / audio.
 'use strict';
@@ -9409,7 +9555,7 @@ const Main = {
     if (Main.booted) return;
     Main.booted = true;
     PD_LOAD(100, 'boot');
-    Save.load();
+    App.start(); Save.load();
     const S = Save.data.settings;
     Input.init(S.controls);
     Input.onAction = Main.onAction;
@@ -9417,6 +9563,7 @@ const Main = {
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
     UI.init(); UI.keepSliders();
     try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
+    App.ready();
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
@@ -9456,12 +9603,9 @@ const Main = {
     window.addEventListener('popstate', () => {
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
-      else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
-      else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3); guarded again only while the run is still over (pass CQ a-P4)
-      else if (Main.state === 'over') Main.quitToMenu();
-      // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
-      else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) { UI.back(); if (UI.current !== 'menu') Main.guardBack(); }
+      // guarded again wherever the next back has somewhere to go: everywhere but on the menu (the results stay guarded: the next
+      // back goes to the menu, pass 2.1.2-A1; only while the run is still over, pass CQ a-P4)
+      if (Main.goBack() && !(Main.state === 'menu' && UI.current === 'menu')) Main.guardBack();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -9492,6 +9636,11 @@ const Main = {
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed');
     }
+    // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
+    if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
+      UI.show('android'); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
+    }
+    App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
@@ -9527,6 +9676,12 @@ const Main = {
     const scr = UI.current; if (!scr || ['results', 'account', 'tutorial', 'countdown', 'replay'].includes(scr)) return;
     if (scr === 'studio') Studio.open();
     const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
+  },
+  // a save from elsewhere takes the place of this one (Settings → Data; the progress that a browser hands over to the Android
+  // app). Throws with the reason when it cannot be read
+  takeSave(text) {
+    Save.importText(text); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */
+    Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
   },
   registerSW() {
     // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
@@ -9606,10 +9761,24 @@ const Main = {
   },
 
   // ------------------------------------------------------------ runs
+  // the phone's Back, a button or a gesture: one step back from where the player is. False when there is nowhere to go back to
+  goBack() {
+    if (Main.playing()) Main.pause();
+    else if (Replay.on) UI.back();
+    else if (Main.state === 'revive') Main.declineRevive(); // No thanks (while an ad plays it stays) (pass 2.1-A5)
+    // during the crash animation the run is not over yet and goes on to its results; a screen opened from the pause menu goes back to it (passes BR1, CS a-F4)
+    else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); }
+    else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) UI.back(); // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3)
+    else if (Main.state === 'over') Main.quitToMenu();
+    // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
+    else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) UI.back();
+    else return false;
+    return true;
+  },
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
-  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
+  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed. (The Android app asks goBack itself)
   guardBack() {
-    try { if (Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
@@ -10038,7 +10207,7 @@ const Main = {
 
   // ------------------------------------------------------------ loop
   loop(now) {
-    requestAnimationFrame(Main.loop);
+    requestAnimationFrame(Main.loop); App.tick();
     let dt = (now - Main.last) / 1000;
     if (!(dt > 0)) return;
     const lim = Main.gfx && Main.gfx.fpsLimit;
@@ -10362,6 +10531,7 @@ const Replay = {
   // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
   awake() {
     const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
+    if (App.inside) { PrismApp.awake(on); return; }
     if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
     navigator.wakeLock.request('screen').then((l) => {
       if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
@@ -10374,7 +10544,7 @@ const Replay = {
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
-  leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake && App.inside) PrismApp.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
   turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
@@ -10450,5 +10620,9 @@ window.addEventListener('DOMContentLoaded', () => { try { Main.boot(); } catch (
 if (document.readyState !== 'loading') setTimeout(() => { if (!Main.booted) { try { Main.boot(); } catch (e) { Log.err(e, 'boot'); } } }, 0);
 
 ;PD_LOAD(100,"main.js");</script>
+<script>
+/* A browser too old for the game cannot read it, and it stood at "Loading …" for good (up to 2.3.1). So this part is written for old ones, too */
+try { if (typeof Main === 'undefined') { var t = document.getElementById('load-txt'); t.style.maxWidth = '32em'; t.style.padding = '0 24px'; t.style.textAlign = 'center'; t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : 'it') + ', then open the game again.'; } } catch (e) { /* the game has said what is wrong itself */ }
+</script>
 </body>
 </html>

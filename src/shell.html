@@ -43,5 +43,9 @@ window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_
 </div>
 {{THREE}}
 {{SCRIPTS}}
+<script>
+/* A browser too old for the game cannot read it, and it stood at "Loading …" for good (up to 2.3.1). So this part is written for old ones, too */
+try { if (typeof Main === 'undefined') { var t = document.getElementById('load-txt'); t.style.maxWidth = '32em'; t.style.padding = '0 24px'; t.style.textAlign = 'center'; t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : 'it') + ', then open the game again.'; } } catch (e) { /* the game has said what is wrong itself */ }
+</script>
 </body>
 </html>

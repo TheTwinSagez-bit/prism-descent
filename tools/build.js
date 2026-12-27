@@ -8,7 +8,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ORDER = [
   'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'biomes.js', 'physics.js',
-  'render.js', 'modes.js', 'progression.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
+  'render.js', 'modes.js', 'progression.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'app.js', 'main.js',
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
@@ -32,6 +32,7 @@ function edition(family = false) {
     // Offline builds contain neither a live backend nor an ad SDK hook, even for ?online=local.
     if (family && f === 'online.js') code = 'const Online = { init() {}, enabled: () => false, submit() {} };';
     if (family && f === 'ads.js') code = 'const Ads = { update() {}, prepareReward() {}, enabled: () => false, canReward: () => false };';
+    if (family && f === 'app.js') code = 'const App = { inside: 0, offer: () => false, start() {}, ready() {}, tick() {}, receive() {} };';
     if (family && f === 'save.js') {
       // Keep the original storage key so existing offline players retain progress after the rename.
       const namespaced = code.replace("const SAVE_KEY = 'prism-descent-save'", "const SAVE_KEY = 'prism-family-save'");
