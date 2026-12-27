@@ -35,7 +35,7 @@ jobs:
     name: ${{ matrix.what }}
     needs: which
     # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
-    runs-on: ${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}
+    runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
     timeout-minutes: 50
     strategy:
       fail-fast: false
