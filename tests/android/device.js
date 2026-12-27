@@ -129,6 +129,10 @@ async function inView(page, sel, ms = 25000) {
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
 let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium|START u0/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
+// The emulator itself has ended (that happens on GitHub's machines now and then): nothing after that can succeed, and adb would wait a minute and a half for it
+// in every check. So the tests stop at once; the workflow then starts an emulator anew
+const there = () => /\t(device|offline)\b/.test(quiet(() => execFileSync(ADB, ['devices'], { encoding: 'utf8', timeout: 20000 }), '\tdevice'));
+const gone = async () => { for (let i = 0; i < 4; i++) { if (there()) return false; await sleep(5000); } return true; };
 let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { before = f; }; // (first: runs before every check)
 // why our own process ended, the last times (from Android 11 on the system keeps that)
 const ends = (n = 3) => quiet(() => sh('dumpsys activity exit-info ' + APP)).split(/ApplicationExitInfo #\d+:/).slice(1, n + 1).map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 330));
@@ -137,7 +141,8 @@ const stuck = () => quiet(() => sh('f=$(ls -t /data/anr/* | head -1); echo $f; g
 async function check(name, fn) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
   const t = Date.now(); let r; try { if (over()) await sleep(1500); if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
-  const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length) { failed++; bad.push(name); } else passed++;
+  const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length && await gone()) await new Promise(() => process.stdout.write(`STOPPED at "${name}" (${passed} passed, ${failed} failed before it): the emulator itself has ended\n`, () => process.exit(1)));
+  if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
   const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.filter((x) => !/\tat |server_recovery_process/.test(x)).slice(-24)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent.*(died|crash)|FATAL|signal/.test(l))) for (const e of ends()) console.log('     ended: ' + e); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
 }
