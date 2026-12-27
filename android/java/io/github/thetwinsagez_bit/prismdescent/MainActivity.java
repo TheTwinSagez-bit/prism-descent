@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
   private FrameLayout root;
   private WebView web;
   private View cover; // what the player sees until the game is there
+  private int loads; // how often a page has been asked for
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
@@ -201,7 +202,7 @@ public final class MainActivity extends Activity {
   }
 
   private void load(String url) {
-    there = false;
+    there = false; loads++;
     web.loadUrl(url);
     ui.removeCallbacks(slow);
     ui.postDelayed(slow, PATIENCE);
@@ -211,16 +212,22 @@ public final class MainActivity extends Activity {
   /** Is it the game that is there, and not an error page or one that only leads on? (Older versions of the game do not call Bridge.ready) */
   private void look(boolean whole) {
     final WebView w = web; if (w == null) return;
-    w.evaluateJavascript("!!document.getElementById('app')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
+    w.evaluateJavascript("!!document.getElementById('" + (whole ? "app" : "load-txt") + "')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
   }
-  private void uncover() { cover.setVisibility(View.GONE); }
+  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. (After five seconds in any case) */
+  private void uncover() {
+    final WebView w = web; final int n = loads; if (w == null) return;
+    final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
+    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
+    ui.postDelayed(off, 5000);
+  }
   private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; cover.setVisibility(View.VISIBLE);
+    there = false; loads++; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
     ui.post(() -> { if (web != null) load(site); });

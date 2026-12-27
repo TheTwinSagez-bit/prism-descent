@@ -19,7 +19,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - **Download standalone HTML** in Settings → Data looks like the other buttons; its words were underlined.
 - **Phones that tell the browser of a mouse they do not have** (Samsung's, in browsers older than Chrome 149): the game took them for computers. They saw the names of keys and the buttons for Jump and Fast fall, and Back during a run left the game. On Android a mouse counts now once it has moved.
 - The card of the Daily Challenge keeps its distance from the Ranked / Unranked switch at every text size.
-- **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or none at all.
+- **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or only black (seen with version 83, which an Android 11 that was never updated still has).
 
 ## [2.3.1] — 2026-12-27 — Every screen gone through again
 

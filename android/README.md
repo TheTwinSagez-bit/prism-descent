@@ -26,7 +26,7 @@ The page sees the app by the end of the user agent, `PrismDescentApp/1`, and by 
 
 | Call | |
 |---|---|
-| `ready()` | the game runs: the app takes its start picture away |
+| `ready()` | the game runs: the app takes its start picture away, once the page is drawn |
 | `share(name, type, base64, text)` | the phone's sheet; false when the picture could not be handed over |
 | `save(name, type, base64)` | puts a file on the phone and says where: `Download`, `Pictures/Prism Descent`, `ask` (Android 8 and 9: the phone asks for a place), or nothing if it failed |
 | `play(on)` | the edges of the screen belong to the finger on the page: during a run, in photo mode and in a replay |
