@@ -98,7 +98,7 @@ p { margin: 0 0 10px; }
 .btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.10) */
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; color: var(--text); }
-.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
+.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); } #st-undo, #st-redo { width: 40px; padding-left: 0; padding-right: 0; } /* (on a touchscreen 44 px: any wider, and the title beside them is cut off on a small phone) */
 .btn[disabled], .btn[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .btn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: var(--tile2, #0004); font-size: 20px; }
