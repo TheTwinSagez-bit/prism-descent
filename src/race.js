@@ -2,16 +2,21 @@
 //
 // THE LINK. The course stays in the query (?seed=…&mode=…), as in every
 // seed link; the text made here goes behind the #, which a browser never sends to a server. It holds the score to beat, the
-// facts of the run, the sender's name and the path of the ghost, in letters and digits only: nothing that a messenger has to
+// facts of the run, the sender's name and the path of the ghost, in letters and digits: nothing that a messenger has to
 // escape, takes for formatting or leaves out of the link.
 //
 //   #race= V  LL CCCC facts  LL CCCC path      V: version of the format, LL: length, CCCC: check value of V and what follows
+//
+// Between them stand hyphens, which mean nothing (Race.dress): one behind the facts, then one after every 60 characters. Apple's data
+// detector, which makes the links in Messages and Mail, does not take more than about 250 letters and digits in a row for a part of an
+// address: up to 2.5.0 it cut a challenge off right behind "#race", and the friend got the course alone. Whoever reads a text leaves
+// every hyphen out. (2.5.0 reads up to the first one: therefore none stands within the facts)
 //
 // The facts come first and are checked on their own: a link that lost its end on the way still brings the course and the score to
 // beat, only without the ghost. What a messenger or a second pasted link adds behind it is ignored. The check values find what was
 // cut off or changed on the way. They do not protect from a forged score: this file is public, and anybody can write a link with
 // any score. So nothing from a link is ever booked, and decode() only returns numbers the game can take.
-// V and the first LL CCCC stay as they are in every version. Every number that both sides use (the tables, the steps, the odds) is
+// V and the first LL CCCC stay as they are in every version, and hyphens mean nothing in any. Every number that both sides use (the tables, the steps, the odds) is
 // part of the format: links that have been sent are read with them. Changing one needs a new V.
 const Race = {
   V: 1, MAX: 940, // characters of a whole link at most: with a line of text beside it a message stays below 1,000
@@ -46,9 +51,12 @@ const Race = {
   // facts are whole), or { ok: false, why: 'newer' } (this page is older than the sender's)
   decode(text) {
     try {
-      text = String(text == null ? '' : text).slice(0, 4000);
+      text = Race.bare(text).slice(0, 4000);
       const v = Race.ABC.indexOf(text[0] || ' '), head = Race.whole(text, 1); if (v < 1 || !head) return { ok: false, why: 'broken' };
-      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
+      // (a text that has lost exactly its first part has the path in its place: longer than the facts can be, 68 characters, or not what these facts are written as)
+      if (v === Race.V && head.length > 80) return { ok: false, why: 'broken' };
+      const c = v > Race.V ? {} : Race.facts(Race.coder(head), {}); if (c.mode && c.tt != null) { const io = Race.coder(); Race.facts(io, Object.assign({}, c)); if (io.end() !== head) return { ok: false, why: 'broken' }; }
+      if (!c.mode || c.tt == null || Race.age(c.gen) > Race.age(Ghost.gen())) return { ok: false, why: 'newer' };
       c.time = c.steps / 120; if (!c.seed || !c.gen || c.steps > 432e4 || c.score > 9999999 || c.dist > c.time * 125 + 1) return { ok: false, why: 'broken' };
       const tail = Race.whole(text, 7 + head.length); c.ghost = null; c.lost = tail !== '';
       if (tail) { const io = Race.coder(tail), len = io.uni(6001), fine = io.uni(8), g = len > 1 && Race.STEPS[fine] ? Race.path(io, len, fine, c) : null; if (g && Race.sane(c, g)) { c.ghost = Object.assign(g, { score: c.score, dist: c.dist }); c.lost = false; } }
@@ -62,6 +70,8 @@ const Race = {
     const n = Race.ABC.indexOf(text[i] || ' ') * 62 + Race.ABC.indexOf(text[i + 1] || ' '), body = text.slice(i + 6, i + 6 + Math.max(0, n));
     return n >= 0 && body.length === n && Race.check(text[0] + body) === text.slice(i + 2, i + 6) ? body : null;
   },
+  bare: (text) => String(text == null ? '' : text).replace(/-/g, ''),
+  dress(text) { const n = 7 + (Race.whole(text, 1) || '').length; return [text.slice(0, n), ...(text.slice(n).match(/.{1,60}/g) || [])].join('-'); },
   check(s) { let h = hashStr(s), t = ''; for (let i = 0; i < 4; i++) { t += Race.ABC[h % 62]; h = Math.floor(h / 62); } return t; },
   age: (gen) => gen.split('.').reduce((n, x, i) => n + x / 1000 ** i, 0), // '1.9' < '1.10' < '2.0'
 
@@ -74,14 +84,16 @@ const Race = {
     const home = window.PD_STANDALONE || !/^https?:$/.test(location.protocol) ? 'https://thetwinsagez-bit.github.io/prism-descent/race/' : new URL('race/', pageUrl()).href;
     return `${home}?seed=${encodeURIComponent(c.seed)}&mode=${c.mode}${c.tt ? '&tt=' + c.tt : ''}#race=`;
   },
-  pack(run) { return Race.encode(run, { name: Race.me(), max: Math.max(400, Race.MAX - Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit }).length) }); },
+  // (without its hyphens, for which room is left)
+  pack(run) { return Race.encode(run, { name: Race.me(), max: Math.max(400, Math.floor((Race.MAX - 1 - Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit }).length) * 60 / 61)) }); },
   // the name that goes with it: the account's own one, never a default one ("player-0a1b2c3d")
   me() { const n = Online.enabled() && Online.signedIn() ? Race.name(Online.st.name) : ''; return Online.enabled() && Online.defaultForm(n) ? '' : n; },
   // the challenge in an address (with its text), or null when there is none. A messenger may write # as %23, break a long link with
-  // spaces or add to it, and a link pasted twice stands twice in one address: the first one that is whole counts, else the best
+  // spaces, line breaks or hyphens of its own or add to it, and a link pasted twice stands twice in one address: the first one that
+  // is whole counts, else the best
   find(address) {
-    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%8B)|\s/gi, ''); let best = null;
-    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: m[1] }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
+    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%(?:8B|9[01])|C2%AD)|[\s\u200b\u00ad\u2010\u2011]/gi, ''); let best = null;
+    for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: Race.bare(m[1]) }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },
   // may its ghost run here? Only on the course it was made on: the same generator and the same rules, as Ghost.begin asks of a stored one
@@ -106,7 +118,7 @@ const Race = {
     try {
       const u = new URL(location.href), q = u.searchParams; if (!c || c.ok) for (const k of ['seed', 'mode', 'tt', 'race']) q.delete(k);
       if (c && c.ok) { q.set('seed', c.seed); q.set('mode', c.mode); if (c.tt) q.set('tt', c.tt); }
-      u.hash = c && c.why !== 'broken' ? 'race=' + c.text : ''; history.replaceState(history.state, '', u.pathname + u.search + u.hash); // (the state stays: a page reloaded in a run finds its mark there, Main.boot)
+      u.hash = c && c.why !== 'broken' ? 'race=' + Race.dress(c.text) : ''; history.replaceState(history.state, '', u.pathname + u.search + u.hash); // (the state stays: a page reloaded in a run finds its mark there, Main.boot)
     } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
   },
   // another challenge on the same course differs only behind the #: the browser stays on this page then, and only says so
@@ -123,8 +135,9 @@ const Race = {
   // the last links that this device has sent, by their first seven characters (V, LL and CCCC: also when the end is lost). A guest's
   // own ones carry no name to know them by
   sent() { const k = Store.get(Race.KEY); return k && Array.isArray(k.sent) ? k.sent : []; },
-  last() { // the last challenge that was opened from a link: for a week
-    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !(Date.now() - k.at < Race.KEEP)) return null;
+  last() { // the last challenge that was opened from a link: for a week, then it goes (what has been sent is still known)
+    const k = Store.get(Race.KEY), read = (t) => { const c = t ? Race.decode(t) : null; return c && c.ok ? Object.assign(c, { text: t }) : null; }; if (!k || !k.text) return null;
+    if (!(Date.now() - k.at < Race.KEEP)) { Store.set(Race.KEY, { sent: Race.sent() }); return null; }
     const c = read(k.text); return c ? Object.assign(c, { at: k.at, mine: read(k.mine) }) : null;
   },
   wipe() { Store.del(Race.KEY); },
@@ -157,17 +170,20 @@ const Race = {
   gap: (c, d) => [d === 0 ? 'Level with' : `${fmtNum(Math.abs(d))} m ${d > 0 ? 'ahead of' : 'behind'}`, Race.who(c)],
   short(c, score) { const d = score - c.score; return d ? `${fmtNum(Math.abs(d))} ${d > 0 ? 'ahead of' : 'short of'} ${Race.who(c)}` : `Level with ${Race.who(c)}`; },
   // the message: what it is about, and the link on a line of its own at the end
-  invite: (run) => `I scored ${fmtNum(Scoring.score(run))} in Prism Descent. Can you beat it?\n${Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit })}${Race.pack(run)}`,
+  invite: (run) => `I scored ${fmtNum(Scoring.score(run))} in Prism Descent. Can you beat it?\n${Race.at({ seed: run.seed, mode: run.mode, tt: run.timeLimit })}${Race.dress(Race.pack(run))}`,
   reply(c) {
     const a = fmtNum(c.mine.score), b = fmtNum(c.score);
-    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${c.mine.text}`;
+    return `${c.mine.score > c.score ? `I beat your ${b} with ${a}. Your turn!` : c.mine.score === c.score ? `I got ${a}, exactly like you. Rematch?` : `I got ${a} against your ${b}. Rematch?`}\n${Race.at(c)}${Race.dress(Race.signed(c.mine))}`;
   },
+  // the own run was made into a text when it ended. The name in it goes along only as long as that account is signed in here: not after
+  // signing out, not after the account was deleted, not when somebody else plays on this device since (2.5.1)
+  signed(m) { if (!m.name || m.name === Race.me()) return m.text; const io = Race.coder(); Race.facts(io, Object.assign({}, m, { name: '' })); return m.text[0] + Race.part(io.end()) + m.text.slice(7 + Race.whole(m.text, 1).length); },
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
     { const h = text.slice(text.lastIndexOf('=') + 1).slice(0, 7), k = Store.get(Race.KEY); Store.set(Race.KEY, Object.assign({}, k, { sent: [h, ...Race.sent().filter((x) => x !== h)].slice(0, 12) })); }
     if (App.text(text)) return;
-    if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
+    if (UI.touchOnly() && navigator.share && (await UI.sheet({ text })) !== 'none') return;
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
   sendBack: (c, cls = '') => (c.mine ? el('button', { class: 'btn' + cls, id: 'race-send', onclick: (e) => Race.send(e.currentTarget, Race.reply(c)) }, 'Challenge back') : null),

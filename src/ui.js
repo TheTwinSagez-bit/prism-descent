@@ -66,7 +66,7 @@ const UI = {
   // so the line is measured where it sits and a wider one is brought down (owner's phone, 2.1.6; wide-font pass, 2.1.7)
   fitLines(root) {
     UI.fitWords(root);
-    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) col.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards begin below the wallet and the switch: one line, or two)
+    { const bar = document.querySelector('.rank-bar.float'), col = document.querySelector('.menu-right'); if (bar && col && bar.offsetHeight) for (const e of [col, document.getElementById('toasts')]) if (e) e.style.setProperty('--rank-h', bar.getBoundingClientRect().height + 'px'); } // (the menu's cards, and the notices, begin below the wallet and the switch: one line, or two)
     const ns = [...(root || UI.root || document).querySelectorAll('[data-fit=""]')];
     const pair = (n) => n.closest('.acct-chip, .my-scores .kv > div'); // a line with a neighbour beside it, which may go below
     for (const n of ns) { n.style.fontSize = ''; const c = pair(n); if (c) c.classList.remove('long'); } // every box at its own width first: one line's fit never moves another's room
@@ -134,7 +134,7 @@ const UI = {
     // (results and pause up to tablet width, where the centred panel meets the floating notifications at the top right)
     if ((name === 'results' || name === 'pause' || name === 'menu' || name === 'race') && matchMedia(name === 'menu' || name === 'race' ? '(max-width: 760px), (max-height: 500px)' : '(max-width: 900px), (max-height: 500px)').matches) {
       const panel = node.querySelector('.panel');
-      const main = name === 'results' && panel && panel.querySelector('.res-main'); // right under Restart / Main menu (pass BX b-0)
+      const main = name === 'results' && panel && (panel.querySelector('.res-tip') || panel.querySelector('.res-main')); // right under Restart / Main menu (pass BX b-0), and the line for somebody new
       if (panel) { UI._inl = el('div', { class: 'inline-toasts', role: 'status' }); if (main) main.after(UI._inl); else if (name === 'race') panel.querySelector('.race-do').append(UI._inl); else if (name === 'menu' && panel.querySelector('#nav-play')) panel.querySelector('#nav-play').after(UI._inl); else panel.prepend(UI._inl); UI._inl.append(...carry); for (const t of [...$('#toasts').children]) { UI._inl.append(t.cloneNode(true)); t.remove(); } }
     }
     // (notifications that moved into the panel made it taller: where that brings a scrollbar the fitted lines have less
@@ -1181,6 +1181,7 @@ const SCREENS = {
         if (pw2 && pw.value !== pw2.value) { say({ ok: false, msg: 'The passwords do not match.' }); return; }
         busy = true; submit.disabled = true; msg.textContent = mode === 'create' ? 'Creating the account…' : 'Signing in…'; msg.classList.remove('bad'); UI.into(submit);
         const r = mode === 'create' ? await Online.createAccount(user.value, pw.value) : await Online.signIn(user.value, pw.value);
+        if (r.wrong && mode === 'signin') r.msg += ' No account yet? Choose Create account above.'; // (somebody new fills in the form that is open)
         busy = false; submit.disabled = false; say(r);
         // back to where the sign-in was asked for (the results of a run, the online boards) once it worked
         if (r.ok) { Sound.play('record'); if (UI.ret) setTimeout(() => { if (UI.current === 'account' && UI.ret) UI.back(); }, 900); }
@@ -1490,7 +1491,8 @@ const SCREENS = {
       el('h3', { text: 'Controls' }),
       el('table', { class: 'kbd-only' }, el('tbody', null, row('Steer left', k('left')), row('Steer right', k('right')), row('Start / restart', k('start')), row('Pause / back', k('pause')),
         row('Jump', k('jump').concat([el('span', { class: 'small muted', text: `(+ ${UI.keyNames('start')} during a run)` })])), row('Restart', k('restart')), row('Fullscreen', k('fullscreen')), row('Mute', k('mute')), row('Customise (from menus)', k('customize')))),
-      el('p', { class: 'small muted', text: 'Touch: ' + touchHint() + ' Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
+      UI.touchOnly() ? el('ul', { class: 'race-help' }, touchHints().map((x) => UI.gesture(...x))) : null, // (they stood in the smallest letters of the page, up to 2.5.0)
+      el('p', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Touch: ' + touchHint() + ' ') + 'Gamepad: stick or D-pad to steer, A or D-pad up to jump.' }),
       el('h3', { text: 'Reading the track' }),
       el('ul', null, ['Striped blocks, pillars and spinning bars are hazards; a pulsing diamond floats above each one.', 'Chevron-marked surfaces are ramps — they launch you. You can still steer in the air, but less.',
         'Cracked tiles collapse just after you roll over them, so keep moving.', 'Glowing pads give a speed boost. Floating shards are worth bonus points.', 'Banked turns lean into the curve; flat curves push you outward.',
@@ -1502,7 +1504,7 @@ const SCREENS = {
       window.PD_FAMILY ? null : el('h3', { text: 'Challenge a friend' }),
       window.PD_FAMILY ? null : el('p', { text: `With the results of a run, Challenge a friend sends it as a link, with your score${Race.me() ? ' and your name' : ''}. Your friend races your ghost on the same course and can challenge you back. Races are not on the online leaderboards.` }),
       el('h3', { text: 'Revives and unranked play' }),
-      el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆ ${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆ ${Progress.REVIVE_COST.unranked.join(' / ')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
+      el('p', { text: `In eligible runs you can spend shards as you collect them. Finish the run to save the rest. Quitting from pause gives up unbanked shards. After a crash or fall, a revive takes you back to the last safe spot. Ranked runs allow one revive (◆\u00a0${Progress.REVIVE_COST.ranked[0]}). Unranked runs have separate records and up to three revives (◆\u00a0${Progress.REVIVE_COST.unranked.join('\u00a0/\u00a0')}). Revives are unavailable in Zen, Practice and Custom or with less than three seconds left in Time Trial.` }),
       el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => UI.show('tutorial', { then: () => UI.show('menu') }) }, 'Show the tutorial again')));
   },
   credits() {
@@ -1679,6 +1681,11 @@ const SCREENS = {
     const raced = R && [edge ? `${fmtNum(Math.abs(edge))} point${Math.abs(edge) === 1 ? '' : 's'} ${edge > 0 ? 'ahead' : 'short'}` : 'Exactly the same score', R.mine && R.mine.score > sum.score ? `Your best here ${fmtNum(R.mine.score)}` : sum.newBest && sum.prevBest ? 'New personal best' : ''].filter(Boolean);
     const again = el('button', { class: 'btn' + big(!R || edge <= 0), id: 'res-retry', 'data-autofocus': '', 'aria-describedby': 'res-title res-score res-line' /* (what a screen reader says first: how it went) */, onclick: () => Main.restart(false) }, R ? 'Race again' : 'Restart'), menu = el('button', { class: 'btn', id: 'res-menu', onclick: () => Main.quitToMenu() }, 'Main menu');
     const back = R ? Race.sendBack(R, big(edge > 0)) : null;
+    const two = (b) => el('div', { class: 'res-two' }, b, menu); // (the two smaller buttons share a line, beside the big one or below it: none of them is ever the widest of the three)
+    // how to jump, for somebody who has never done it, in their first runs: the start of a challenge and the countdown say it once, for a
+    // second and a half, and Restart and Race again begin without a word (2.5.1)
+    const D = Save.data.stats, keys = [...new Set(['start', 'jump'].map(UI.firstKey))].filter(Boolean).join(' or '), how = UI.touchOnly() ? 'Swipe up' : keys && 'Press ' + keys;
+    const tip = how && !run.st.alive && run.P.jump && !run.hops && !D.hops && D.runs < 6 ? el('ul', { class: 'race-help res-tip' }, UI.gesture('jump', how + ' to jump over low hazards and gaps')) : null;
     const left = el('div', { class: 'res-left' },
       R ? el('h2', { 'data-fit': 'word', id: 'res-title', text: edge > 0 ? `You beat ${Race.who(R)}!` : !edge ? 'It’s a draw!' : -edge < R.score * 0.05 ? 'So close!' : 'Not this time', style: { margin: 0 } })
         : el('div', { class: 'row' }, el('h2', { id: 'res-title', text: cause, style: { margin: 0 } }), el('span', { class: 'spacer' }), el('span', { class: 'tag' }, UI.runLabel(run))),
@@ -1689,9 +1696,10 @@ const SCREENS = {
         R ? el('div', { class: 'res-pbbox res-rival' }, el('span', { class: 'lab', text: Race.Who(R) }), el('b', { 'data-fit': '', text: fmtNum(R.score) })) : recorded ? el('div', { class: 'res-pbbox' + (sum.newBest ? ' new' : '') }, el('span', { class: 'lab' }, el('span', { class: 'lab-long', text: 'Personal ' }), 'best'), el('b', { 'data-fit': '', text: best ? fmtNum(best) : '—' }), el('span', { class: 'small muted', text: 'on this device' })) : null),
       R ? el('div', { class: 'small muted', id: 'res-line', text: UI.pieces(...raced) }) : el('div', { class: 'small muted', id: 'res-line' }, pbText, compare ? el('span', { class: 'cmp' }, ' · ' + compare) : null),
       // primary actions first, so Restart is always on screen (phones included); they never wait for the online board
-      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, again, menu] : [again, back, menu])
-        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null, menu,
-          Race.can(run) ? el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend') : null),
+      R ? el('div', { class: 'row res-main' }, edge > 0 ? [back, two(again)] : [again, two(back)])
+        : el('div', { class: 'row res-main' }, again, Main.canCheckpoint() ? el('button', { class: 'btn', onclick: () => Main.restartCheckpoint() }, 'Restart from checkpoint') : null,
+          Race.can(run) ? two(el('button', { class: 'btn feature', id: 'res-challenge', onclick: (e) => Race.send(e.currentTarget, Race.invite(run)) }, 'Challenge a friend')) : menu),
+      tip,
       el('div', { class: 'kv res-kv' }, kv('Distance', fmtNum(sum.dist) + ' m'), kv('Time', fmtTime(sum.time)), kv('Top speed', Math.floor(sum.maxSpeed * KMH) + ' km/h'),
         kv('Experience', '+' + fmtNum(sum.xp) + (sum.levelUp ? ` · Lv ${sum.level}!` : '')), kv('Near misses', String(sum.nearMisses)), kv('Perfect landings', String(sum.perfects)),
         kv('Shards', String(sum.shards)), kv('Best combo', String(sum.bestCombo)),
@@ -1713,7 +1721,6 @@ const SCREENS = {
   // instead of How to play (two screens on a small phone)
   race() {
     const c = Race.on, m = c.mine, touch = UI.touchOnly(), roofs = c.mode === 'rooftop';
-    const line = (icon, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${icon}" fill="currentColor"/></svg>` }), text);
     return el('div', { class: 'center dim' }, el('div', { class: 'panel narrow race-panel' },
       el('div', { class: 'race-what' },
         el('div', { class: 'race-brand' }, el('span', { class: 'race-logo', html: LOGO_SVG }), el('span', { text: 'Prism Descent' }), el('span', { class: 'spacer' }), el('span', { class: 'tag', text: Race.mode(c) })),
@@ -1723,8 +1730,8 @@ const SCREENS = {
         // (in the Rooftop Challenge the one who gets further may well lose: somebody who has never played it has to know why, also after the first try)
         m && c.ghost && !roofs ? null : el('p', { class: 'muted', text: [m && c.ghost ? '' : c.ghost ? `Race ${Race.who(c)}’s ghost${roofs ? '' : ' on the same course'}.` : c.miss === 'gen' ? 'The courses have changed since then. No ghost this time, just the score.' : 'The link was cut short, so there is no ghost. Same course, same score to beat.', roofs ? 'The points are on the roofs, not on the ground.' : ''].filter(Boolean).join(' ') })),
       el('div', { class: 'race-do' },
-        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, line('M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', touch ? 'Slide a finger to steer' : '← and → to steer'),
-          c.mode === 'nojump' ? null : line(ICONS.jump, touch ? 'Swipe up to jump' : 'Space to jump'), line('M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z', 'Avoid striped shapes')),
+        Save.data.settings.tutorialDone ? null : el('ul', { class: 'race-help' }, UI.gesture('steer', touch ? 'Slide a finger to steer' : '← and → to steer'),
+          c.mode === 'nojump' ? null : UI.gesture('jump', touch ? 'Swipe up to jump' : 'Space to jump'), UI.gesture('avoid', 'Avoid striped shapes')),
         el('div', { class: 'nav race-nav' },
           el('button', { class: 'btn primary big', id: 'race-go', 'data-autofocus': '', 'aria-describedby': 'race-title race-score', onclick: () => Race.go() }, m ? 'Race again' : 'Race'),
           Race.sendBack(c),
@@ -1790,6 +1797,12 @@ function cameraPad(begin, tap) {
 // no such sheet either, nowhere: then the picture is shown, to be held (but not over a run, where the player has gone on by
 // then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
 // done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
+// the sheet itself: 'sent'; 'shut' by the player, or a second tap while it is on its way; or 'none' where it does not open. That is also
+// where the browser still takes a sheet for open that is long gone: it refuses every later call, and the button did nothing any more
+UI.sheet = async function (d) {
+  const t = performance.now(), soon = t - UI._sheetAt < 3000; UI._sheetAt = t;
+  try { await navigator.share(d); return 'sent'; } catch (e) { const n = e && e.name; return n === 'AbortError' || (n === 'InvalidStateError' && soon) ? 'shut' : 'none'; }
+}; UI._sheetAt = -1e9;
 UI.give = function (name, url, text, done) {
   if (App.inside) return App.give(name, url, text, done);
   const at = UI.current, load = () => downloadDataURL(name, url);
@@ -1797,7 +1810,7 @@ UI.give = function (name, url, text, done) {
   if (UI.touchOnly()) try {
     const bin = atob(url.slice(url.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const d = { files: [new File([u8], name, { type: 'image/png' })] }; if (text) d.text = text;
-    if (navigator.canShare && navigator.canShare(d)) { navigator.share(d).then(() => done('sent'), (e) => { if (!e || !/^(Abort|InvalidState)Error$/.test(e.name)) none(); }); return; } // (invalid state: a second tap, the sheet is open already)
+    if (navigator.canShare && navigator.canShare(d)) { UI.sheet(d).then((how) => { if (how === 'sent') done('sent'); else if (how === 'none') none(); }); return; }
   } catch (e) { /* no sheet for files */ }
   none();
 };
@@ -1841,8 +1854,11 @@ UI.shareCard = function (run, sum) {
 
 // Settings → Controls: the touch line follows the Manual jump / Fast fall toggles at once
 UI.touchHintSet = () => { const q = document.querySelector('#ui .touch-hint-set'); if (q) q.textContent = 'Touch: ' + touchHint(); };
-// the one-line touch hint (parts follow the Manual jump / Fast fall settings)
-function touchHint() {
+// a line of help with its sign in front
+UI.gesture = (sign, text) => el('li', null, el('span', { html: `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="${{ steer: 'M7 6l-6 6 6 6v-4h10v4l6-6-6-6v4H7z', jump: ICONS.jump, fall: 'M12 21l-7-7h4V3h6v11h4z', avoid: 'M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z' }[sign]}" fill="currentColor"/></svg>` }), text);
+// what a finger does (parts follow the Manual jump / Fast fall settings): gesture by gesture, or in one line
+function touchHints() {
   const C = Save.data.settings.controls, R = Main.run, noJump = !!(R && R.P && R.P.jump === false); // the No-Jump Challenge (pass BD)
-  return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
+  return [['steer', 'Slide a finger anywhere to steer'], C.manualJump !== false && !noJump && ['jump', 'Swipe up to jump'], C.fastFall !== false && ['fall', 'Swipe down in the air to fast-fall']].filter(Boolean);
 }
+const touchHint = () => touchHints().map((x) => x[1]).join(' • ') + '.';

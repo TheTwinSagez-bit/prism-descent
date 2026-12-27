@@ -1160,5 +1160,14 @@ t('2.1.7 saves: a mute that is only held for an ad is stored and exported as "no
   } finally { G.Save.heldMute = false; G.Save.data = prev; }
 });
 
+// page.waitForFunction takes the promise of an async function for "yes": the wait ends at once and checks nothing. Three new checks of the kept
+// page were blind that way (2.5.1). tests/deploy.js has a helper that really waits (until). tests/publisher.js checks the same thing again after its one
+t('2.5.1 no test waits with an async function, which waits for nothing', () => {
+  const fs = require('fs'), path = require('path'), top = path.join(__dirname, '..'), found = [];
+  const look = (dir) => { for (const f of fs.readdirSync(path.join(top, dir), { withFileTypes: true })) { const g = dir + '/' + f.name; if (f.isDirectory()) { if (!/^(out|\.shots|node_modules)$/.test(f.name)) look(g); } else if (/\.js$/.test(f.name) && g !== 'tests/unit.js') for (const m of fs.readFileSync(path.join(top, g), 'utf8').matchAll(/waitForFunction\(\s*async/g)) found.push(g); } };
+  look('tests'); look('tools');
+  ok(found.join() === 'tests/publisher.js', 'waits with an async function: ' + found.join());
+});
+
 console.log(`unit: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

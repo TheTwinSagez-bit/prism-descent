@@ -2,7 +2,32 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.5.0] — UNRELEASED — Challenge a friend
+## [2.5.1] — UNRELEASED — Challenge a friend, polished
+
+No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Links that were sent before stay as good as they were.
+
+### Fixed: Challenge a friend
+- **In a race your own sphere keeps its colours.** Wherever the friend's ghost rolled on the same line, as it does in the first seconds of most races, it was drawn over the sphere you steer, which took on its colour in 41 of the 50 themes. The ghost now passes behind it, and its name no longer stands on your sphere while it is right behind you.
+- **The ring around a ghost is whole,** also that of your own best: its lower part was cut off by the track.
+- **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.
+- **Challenge back** says your name only while you are signed in. It also did after signing out, after deleting the account, and when somebody else had signed in since the race.
+- **A challenge from a newer version of the game** gets that version by itself, once it is there; it took a tap on "Update".
+- A link that has lost its first part says that it is broken. It asked for a newer version of the game, or, rarely, opened some other run.
+- Where a browser takes the phone's share sheet for open that is long gone, Challenge a friend and Share results did nothing any more. Now the link is copied, and the picture is shown.
+- A challenge that is a week old is deleted from the device, not only from the menu.
+
+### For somebody new
+- **How to jump** stands below the buttons of the results, after the first runs that end in a crash, for whoever has never jumped.
+- **How to play on a phone** shows the gestures one by one, each with its sign. They stood in the smallest and palest text of the page.
+- Signing in with a name that does not exist says where an account is made.
+
+### Fixed
+- **Offline play:** a filter on a school's or an office's computers, or the sign-in page of a hotel, can answer at the game's address with a page of its own. That page took the place of the kept copy of the game, until the next good connection. It no longer does.
+- **Phones held sideways with larger text:** the shard counter hung over the edge of the menu, from 110 % text on beside a notch. It stands below the Ranked / Unranked switch where the two have no room side by side, and a notice no longer covers it there.
+- In How to play the price of a revive stays in one piece, and in Customise the field for a colour's code is as wide as the square below it.
+- The privacy page also says what a challenge leaves on the device of whoever opens it, and that a link tells how many revives were used and whether the run was ranked.
+
+## [2.5.0] — 2026-12-27 — Challenge a friend
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 

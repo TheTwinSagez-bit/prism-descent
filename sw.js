@@ -1,8 +1,15 @@
 // Service worker: offline play after the first visit. Network-first for the page so updates arrive.
-const CACHE = 'prism-descent-2.5.0';
+const CACHE = 'prism-descent-2.5.1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/icon.svg'];
 // (asked from the server, not from the browser's own cache: that one can still hold the old page, which was then the one kept for offline play)
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' })))).then(() => self.skipWaiting())); });
+// (a filter on a school's or an office's computers, or a hotel's sign-in page, can answer at the game's address, with "200 OK": that page is
+// shown, but it never takes the place of a copy of the game. Up to 2.5.0 it did, and offline play was gone until the next good connection)
+const game = async (res) => !!res && (await res.text()).includes("const VERSION = '");
+const foreign = async (res, kept) => !(await game(res)) && (await game(kept));
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'no-cache' }))).then(() => c.match('./index.html')))
+    .then(async (now) => { if (await foreign(now, await caches.match('./index.html'))) throw Error('This is not the game'); return self.skipWaiting(); })); // (caches.match: in the oldest cache first, that of the version before. If it throws, that version and its copy stay)
+});
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('prism-descent-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -13,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   // The page of a friend's link only goes on to the game (tools/build.js): done here, so a challenge opens without a connection, too.
   if (req.mode === 'navigate' && url.pathname === new URL('race/', self.registration.scope).pathname) {
-    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (location.hash || '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    e.respondWith(new Response("<!doctype html><script>location.replace('../' + location.search + (/race(=|%3D)./i.test(location.hash) ? location.hash : '#race='));</script>", { headers: { 'content-type': 'text/html; charset=utf-8' } }));
     return;
   }
   const asset = paths.get(url.pathname);
@@ -23,10 +30,10 @@ self.addEventListener('fetch', (e) => {
   const cache = caches.open(CACHE); cache.catch(() => {}); // storage unavailable: every use below has its own fallback (pass CU a-P4-8)
   const network = fetch(req);
   // Keep writes alive after responding. A storage failure must never discard a good response.
-  e.waitUntil(network.then((res) => {
+  e.waitUntil(network.then(async (res) => {
     if (res.status !== 200 || res.redirected || url.search || /no-store/.test(res.headers.get('cache-control'))) return; // (no-store: the copy of the page inside the Android app)
-    const copy = res.clone();
-    return cache.then((c) => c.put(key, copy));
+    const copy = res.clone(), c = await cache; if (page && (await foreign(copy.clone(), await c.match(key)))) return; // (a copy of the copy: the page may have begun to read the answer itself)
+    return c.put(key, copy);
   }).catch(() => {}));
   e.respondWith((async () => {
     let timer;

@@ -15,7 +15,10 @@ const Newer = {
     if (window.PD_STANDALONE || window.PD_FAMILY || !/^https?:$/.test(location.protocol) || window.origin === 'null' || navigator.onLine === false || document.hidden || UI.current !== 'menu' || Date.now() < Newer.next) return;
     Newer.next = Date.now() + 600e3;
     const v = /'prism-descent-(\d+\.\d+\.\d+)'/.exec(await Newer.get('sw.js', 'no-cache'));
-    if (v) { Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); } // (a version that was withdrawn is not offered any longer)
+    if (!v) return;
+    Newer.version = Newer.after(v[1], VERSION) ? v[1] : ''; Newer.show(); // (a version that was withdrawn is not offered any longer)
+    // a friend's challenge waits for it: then without a tap. Only once: a page that has just been loaded again (and is still the old one) leaves it to the button
+    if (Newer.version && Race.wait && !Newer.auto) { Newer.auto = true; const n = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; if (n && n.type === 'navigate' && Save.write()) Newer.load(); }
   },
   // over the version line, which keeps its place: the answer comes while the menu is open, and nothing may move under a
   // finger that is on its way to Play (up to 47 px on phones in the first draft, review 2.1.11)

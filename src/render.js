@@ -543,7 +543,10 @@ const Render = {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(PHYS.R, 20, 14), m);
     // a dark rim around a friend's: in some themes the ghost is as light as the track and differs from it in the hue alone (Prism, 1.06:1), which not everybody sees
     const rim = new THREE.Mesh(new THREE.RingGeometry(PHYS.R * 1.25, PHYS.R * 1.36, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
-    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false; group.renderOrder = 5;
+    const group = new THREE.Group(); group.add(mesh); group.add(ring); group.add(rim); group.visible = false;
+    // over the player's shadow, trail and glow, and under the player's sphere (4) with its outline (3): in the first seconds both roll on one line, and there
+    // the ghost lay over the sphere that is steered (2.5.0). The group itself has no order: it would count before that of everything else
+    for (const x of [mesh, ring, rim]) x.renderOrder = 2;
     Render.scene.add(group);
     Render.G = { group, mesh, ring, rim, p: [0, 0, 0], b: new Array(9).fill(0) };
   },
@@ -568,6 +571,10 @@ const Render = {
     G.group.visible = true;
     G.group.position.set(p[0] - O[0], p[1] - O[1], p[2] - O[2]);
     G.ring.quaternion.copy(Render.camera.quaternion); // faces the camera as posed last frame: no lookAt to a point 400 m off at a rebase (pass CL a-P4)
+    // ring and rim are larger than the ball: around its middle the track cut them off straight at the bottom. So 0.6 m towards the camera (camPos: of this
+    // frame), further away 8 % of the way, and as much smaller: they look the same from there
+    const C = Render.camPos, dx = C[0] - p[0], dy = C[1] - p[1], dz = C[2] - p[2], f = Math.max(0.08, 0.6 / Math.max(1.2, Math.hypot(dx, dy, dz)));
+    for (const x of [G.ring, G.rim]) { x.position.set(dx * f, dy * f, dz * f); x.scale.setScalar(1 - f); }
     const c = Render.colors;
     // (the own ghost has the colour of the sphere's glow. A friend's has the colour in which the HUD names the score to beat; where a
     // theme gives the sphere itself that colour, the colour of the score)
@@ -580,8 +587,9 @@ const Render = {
     G.rim.visible = friend; if (friend) { G.rim.quaternion.copy(Render.camera.quaternion); G.rim.material.opacity = 0.6 * k; }
     if (!G.tag || Render.H < 240 * Save.data.settings.access.hudScale) return; // (a low window with a large display: the name would lie over the line that says how far away the friend is)
     // only near the player: further ahead it stood where the course comes from, over the opening of the next obstacle (the display says how
-    // far away the friend is). And not while the two spheres are one: it would name the player's own
-    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 2.5) / 1.5, 0, 1) * clamp((14 - ds) / 8, 0, 1);
+    // far away the friend is). And not while the two spheres are one, or the friend's is right behind the player's (seen from the camera the
+    // name stands on top of that one then): it would name the player's own
+    const near = Math.hypot(ds, g[1] - st.x, g[2] - st.h), side = clamp(Math.abs(g[1] - st.x) - 1, 0, 1), a = clamp((near - 1) / 0.8, 0, 1) * clamp((ds + 1 + 1.5 * side) / (1 + 0.5 * side), 0, 1) * clamp((14 - ds) / 8, 0, 1);
     if (a <= 0) return;
     const b = G.b, up = PHYS.R * 1.4, h = 48 / (Render.camera.projectionMatrix.elements[5] * Render.H); // 24 px high, the letters 16
     G.tag.visible = true; G.tag.material.opacity = a; G.tag.scale.set(h * G.tag.k, h, 1);
@@ -661,6 +669,7 @@ const Render = {
     S.shadow = new THREE.Mesh(new THREE.CircleGeometry(PHYS.R * 1.15, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     S.shadow.renderOrder = 1;
     S.group = new THREE.Group(); S.group.add(S.mesh); S.group.add(S.outline);
+    S.outline.renderOrder = 3; // (after a ghost, before the sphere)
     Render.scene.add(S.group); Render.scene.add(S.glow); Render.scene.add(S.shadow);
     S.quat = new THREE.Quaternion(); S.axis = new THREE.Vector3();
   },

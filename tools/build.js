@@ -24,7 +24,7 @@ const PREVIEW = '<meta property="og:type" content="website"><meta property="og:s
 // of a page of up to 1 MB (Apple's figure; the game has 1.4 MB) and runs no scripts for it. It goes on to the game at once, with the whole link,
 // and leaves no entry in the history
 // (without anything behind the # it says so: the link was cut short on the way, and the game tells the player)
-const GO_ON = "location.replace('../' + location.search + (location.hash || '#race='));";
+const GO_ON = "location.replace('../' + location.search + (/race(=|%3D)./i.test(location.hash) ? location.hash : '#race='));";
 const RACE = `<!doctype html>
 <html lang="en">
 <head>

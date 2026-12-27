@@ -39,6 +39,8 @@ async function t(name, fn) {
 }
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
 const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'menu' && UI.current === 'menu'";
+// waits for what an async function in the page answers. page.waitForFunction takes its promise for "yes" at once: such a wait checks nothing
+const until = async (p, fn, arg, what, ms = 30000) => { for (const end = Date.now() + ms; !(await p.evaluate(fn, arg)); await new Promise((f) => setTimeout(f, 50))) if (Date.now() > end) throw new Error(what); };
 
 (async () => {
   const site = await serve(SITE);
@@ -72,7 +74,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     ok(A.intact, 'the file is not as it was signed: no phone would install it: ' + j); ok(/^[0-9a-f]{64}$/.test(A.certificate) && read('android/README.md').includes(A.certificate), 'signed with another key than the one in android/README.md: ' + j);
     { const b = Buffer.from(fs.readFileSync(path.join(SITE, 'app', 'PrismDescent.apk'))), bad = [0.3, 0.6, 0.999].map((k) => { const c = Buffer.from(b); c[Math.floor(c.length * k)] ^= 1; try { return require('../tools/android').intact(c); } catch (e) { return false; } }); ok(!bad.some(Boolean), 'a changed file is not noticed: ' + bad); }
     ok(A.package === of(/ID: '([^']+)'/, app) && A.package === of(/package="([^"]+)"/, man) && String(A.versionCode) === of(/versionCode="(\d+)"/, man) && A.versionName === of(/versionName="([^"]+)"/, man) && A.minSdk === 26 && !A.debuggable, 'another app or version than android/ describes: ' + j); ok(!A.game, 'declared as a game: from Android 15 on it is held at 60 pictures a second');
-    { const own = fs.readFileSync(path.join(SITE, 'guide', 'privacy.html'), 'utf8'); ok(/The Android app .*backup/.test(own) && /clear the app’s storage/.test(own), 'the privacy page does not say what the app keeps'); ok(/A challenge link carries one run: its course, path, score, time and day, and your display name if you are signed in\. It goes only to the people you send it to\./.test(own), 'the privacy page says nothing of a challenge link'); }
+    { const own = fs.readFileSync(path.join(SITE, 'guide', 'privacy.html'), 'utf8'); ok(/The Android app .*backup/.test(own) && /clear the app’s storage/.test(own), 'the privacy page does not say what the app keeps'); ok(/A challenge link carries one run: its course, path, score, time, day and revives, whether it was ranked, and your display name if you are signed in\. It goes only to the people you send it to\. The last challenge you opened stays in your browser for about a week, with your best run on it\. The game also keeps short codes there to recognise the links you sent\./.test(own), 'the privacy page says nothing of a challenge link, or of what stays of it'); }
     ok(A.permissions.join() === 'android.permission.INTERNET,android.permission.VIBRATE', 'it asks for ' + A.permissions); ok((A.bytes / 1e6).toFixed(1) + ' MB' === of(/SIZE: '([^']+)'/, app), 'its size: ' + j);
     { const n = [A.bridge, A.versionCode, of(/BRIDGE: (\d+)/, app), of(/int BRIDGE = (\d+)/, java)].map(Number); ok(n[0] > 0 && n.every((x) => x === n[0]), 'one number, in the file, in its manifest, in the page that offers it, and in the source: ' + n); } ok(/^\d+\.\d+\.\d+$/.test(A.page || '') && A.files['classes.dex'], 'no page or no program in it: ' + j);
   });
@@ -303,6 +305,54 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
       ok(s.v === NEW && !s.shown && s.mark === 0 && w === 77, 'updated, with the save: ' + JSON.stringify(s) + ' ' + w); ok(!perr.length, perr.join(' | '));
       // the offline version for children and the downloaded file ask nobody
       for (const u of [SITE_URL + 'guide/play/', 'file://' + path.join(SITE, 'dist', 'PrismDescent.html')]) { const q = await c.newPage(); await q.goto(u); await q.waitForFunction(ready, null, { timeout: 30000 }); const x = await q.evaluate(async () => { UI.show('menu'); await Newer.look(); return [Newer.next, document.querySelector('#menu-update').hidden]; }); ok(x[0] === 0 && x[1], u + ' asked ' + JSON.stringify(x)); await q.close(); }
+    } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
+  // A filter on a school's computers, or a hotel's sign-in page, answers at the game's address with a page of its own and "200 OK". It was kept in
+  // place of the game: without a connection that page opened, until the next good visit (up to 2.5.0)
+  await t('2.5.1 somebody else\'s page at the game\'s address is shown, but never kept in place of the game, neither on a visit nor when a new version is installed; a new version of the game is kept', async () => {
+    const page0 = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), sw0 = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), V = /const VERSION = '([\d.]+)'/.exec(page0)[1], WIFI = '<!doctype html><title>Hotel WiFi</title><p>Please sign in'; let live = V, portal = false, down = false;
+    const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' }); r.end(body); }; if (down) return r.destroy();
+      if (u === '/sw.js') return send('text/javascript', sw0.replace('prism-descent-' + V, 'prism-descent-' + live)); if (u === '/' || u === '/index.html') return portal ? send('text/html', WIFI) : send('text/html; charset=utf-8', page0.replace(`VERSION = '${V}'`, `VERSION = '${live}'`));
+      const f = path.join(SITE, u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } send(TYPES[path.extname(f)] || 'application/octet-stream', fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const c = await browser.newContext(), p = await c.newPage(), HOME = `http://127.0.0.1:${srv.address().port}/`;
+    try {
+      const go = async (what, want) => { await p.goto(HOME); if (want === 'Hotel WiFi') { ok(await p.title() === want, what + ': ' + await p.title()); return; } await p.waitForFunction(ready, null, { timeout: 30000 }).catch(async () => { throw new Error(what + ': ' + await p.title()); }); const v = await p.evaluate(() => VERSION); ok(v === want, what + ': version ' + v); };
+      const kept = (v) => until(p, async (v) => { const c = await caches.open('prism-descent-' + v), r = await c.match('./index.html'); return !!r && (await r.text()).includes(`const VERSION = '${v}'`); }, v, 'the page of ' + v + ' was not kept');
+      await go('the first visit', V); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f))))); await kept(V);
+      portal = true; await go('the filter', 'Hotel WiFi'); await p.waitForTimeout(300); down = true; await go('then without a connection', V); down = false;
+      // a new version is out, but its page does not get through: its service worker is not installed, and the one that is there goes on
+      live = '99.0.0'; const how = await p.evaluate(async () => { const g = await navigator.serviceWorker.getRegistration(); await g.update().catch(() => {}); for (let i = 0; i < 100 && (g.installing || g.waiting); i++) await new Promise((f) => setTimeout(f, 50)); return [!!g.active, !!g.installing, !!g.waiting].join(); }); ok(how === 'true,false,false', 'the service worker: ' + how); down = true; await go('an update behind the filter, then without a connection', V); down = false;
+      portal = false; await go('a good connection again', '99.0.0'); await until(p, async () => (await caches.keys()).join() === 'prism-descent-99.0.0', null, 'the new worker has not taken over'); await kept('99.0.0'); down = true; await go('the new version without a connection', '99.0.0');
+    } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
+  // The page uses up the site's answer while the worker still waits for the browser's storage: a copy taken only then fails, and nothing is kept
+  await t('2.5.1 a visit keeps the page for offline play also where the browser\'s storage answers later than the site', async () => {
+    const late = 'const open0 = caches.open.bind(caches); caches.open = (n) => new Promise((f) => setTimeout(() => open0(n).then(f), 500));\n';
+    const srv = http.createServer((q, r) => { const u = q.url.split('?')[0], f = path.join(SITE, u === '/' ? 'index.html' : u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+      r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(u === '/sw.js' ? late + fs.readFileSync(f, 'utf8') : fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const c = await browser.newContext(), p = await c.newPage(), HOME = `http://127.0.0.1:${srv.address().port}/`;
+    try {
+      await p.goto(HOME); await p.waitForFunction(ready, null, { timeout: 30000 }); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f)))));
+      const gone = await p.evaluate(async () => { let n = 0; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) if (/\/(index\.html)?$/.test(new URL(r.url).pathname)) n += await c.delete(r); } return n; }); ok(gone === 2, 'thrown away: ' + gone);
+      const r = await p.goto(HOME); ok(r.fromServiceWorker(), 'the worker answered'); await until(p, async () => { for (const k of await caches.keys()) { const r = await (await caches.open(k)).match('./index.html'); if (r && (await r.text()).includes("const VERSION = '")) return true; } return false; }, null, 'the page was not kept');
+    } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
+  });
+
+  // A friend's challenge from a newer version waits in the address: the page gets that version by itself, once
+  await t('2.5.1 a challenge that needs a newer version: the page loads it without a tap and keeps the challenge; where the old page comes again it does not go round in circles, and the button is there', async () => {
+    const page0 = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), sw0 = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), V = /const VERSION = '([\d.]+)'/.exec(page0)[1], NEW = '99.0.0'; let stuck = false, first = true, pages = 0;
+    const srv = http.createServer((q, r) => { const u = q.url.split('?')[0]; if (u === '/sw.js') { r.writeHead(200, { 'content-type': 'text/javascript' }); return r.end(sw0.replace('prism-descent-' + V, 'prism-descent-' + NEW)); }
+      if (u === '/') { const nav = q.headers['sec-fetch-mode'] === 'navigate', old = nav && (first || stuck); if (nav) { first = false; pages++; } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return r.end(old ? page0 : page0.replace(`VERSION = '${V}'`, `VERSION = '${NEW}'`)); }
+      const f = path.join(SITE, u); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
+    await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const c = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), HOME = `http://127.0.0.1:${srv.address().port}/`;
+    try {
+      const p = await c.newPage(); await p.goto(HOME); await p.waitForFunction(ready, null, { timeout: 30000 }); const text = await p.evaluate(() => { const v = Race.V; Race.V = 2; const x = '2' + Race.part('abc'); Race.V = v; return x; }); await p.close();
+      for (stuck of [false, true]) { first = true; pages = 0; const q = await c.newPage(); await q.goto(HOME + '?seed=BLUEFOX7&mode=classic#race=' + text); const want = stuck ? V : NEW;
+        await q.waitForFunction((want) => typeof Main !== 'undefined' && Main.state === 'menu' && VERSION === want && performance.getEntriesByType('navigation')[0].type === 'reload' && document.getElementById('loading').classList.contains('done'), want, { timeout: 40000 }).catch(async () => { throw new Error(`${stuck ? 'the old page again' : 'the new version'}: ${pages} pages, ` + await q.evaluate(() => VERSION + ' ' + performance.getEntriesByType('navigation')[0].type)); });
+        await q.waitForTimeout(1500); const s = await q.evaluate(() => ({ button: !document.querySelector('#menu-update').hidden, busy: Newer.busy, hash: location.hash.slice(0, 7), said: /It needs the newest version/.test(document.body.textContent) })), j = JSON.stringify(s) + ' ' + pages + ' pages';
+        ok(pages === 2 && s.button === stuck && !s.busy && s.hash === '#race=2' && s.said, (stuck ? 'the old page came again: ' : 'updated: ') + j); await q.close(); }
     } finally { await c.close(); srv.closeAllConnections(); srv.close(); }
   });
 

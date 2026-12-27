@@ -41,6 +41,8 @@ function there() { // and back: the facts, and a ghost beside the one that was r
     const t0 = now(), t = Race.encode(asRun(r), { name: 'Admin', day: 20813 }), c = Race.decode(t), g = c.ghost, e = g ? apart(r, g) : [9, 9, 9], fine = Race.coder(Race.whole(t, 7 + Race.whole(t, 1).length)); fine.uni(6001); const level = fine.uni(8), lim = [[0.16, 0.06, 0.06], [0.26, 0.23, 0.08], [0.41, 0.5, 0.11], [0.71, 0.5, 0.15], [1.01, 0.6, 0.21]][level];
     ok('there and back: ' + r.name, c.ok && !c.lost && c.mode === r.mode && c.seed === r.seed && c.tt === (r.tt || 0) && c.score === r.score && c.dist === Math.floor(r.dist) && Math.abs(c.time - r.time) < 1e-5 && c.revives === r.revives && c.ranked === !r.unranked && c.name === 'Admin' && c.day === 20813 && Race.fits(c), JSON.stringify(c).slice(0, 200));
     ok('the ghost of ' + r.name, g && e.every((x, j) => x <= lim[j]) && (r.t < 120 ? level === Race.FINE : level >= Race.FINE) && (g.cut ? r.t > 150 && g.n > 1500 : g.n === r.n && (g.endT === null) === (r.endT === null)), JSON.stringify([level, e.map((x) => x.toFixed(2)), g && g.n, r.n])); ok('short: ' + r.name, t.length <= 840, t.length);
+    // (exactly the facts are missing: the path in their place is no challenge, and not one of a newer version either. In 2.5.0 one in 25 was read as some other run)
+    { const x = Race.decode(t[0] + t.slice(7 + Race.whole(t, 1).length)); ok('without its first part: ' + r.name, !x.ok && x.why === 'broken', JSON.stringify(x).slice(0, 200)); }
     console.log('  ' + r.name.padEnd(22), (r.t.toFixed(0) + ' s').padStart(6), (t.length + ' characters').padStart(15), ' off by at most', e.map((x) => x.toFixed(2)).join(' / '), 'm (s / x / h)', g && g.cut ? ` ghost of the first ${((g.n - 1) / 10).toFixed(0)} s` : '', ` ${(now() - t0).toFixed(0)} ms`);
   }
   const r = runs[0], none = Race.decode(Race.encode(Object.assign(asRun(r), { ghostRec: null }), {})); ok('a run without a ghost', none.ok && !none.lost && none.ghost === null && none.score === r.score && none.name === '');
@@ -77,6 +79,34 @@ function heights() {
     const io = Race.coder(); Race.height(io, T.length, q, Float64Array.from(T)); const got = Race.height(Race.coder(io.end()), T.length, q, null); for (let i = 0; i < T.length; i++) { n++; const d = Math.abs(got[i] - T[i]) / q; if (d > worst) { worst = d; at = `column ${k}, sample ${i}`; } }
   }
   ok('every height within half a step', worst < 0.5 + 1e-5, `${worst.toFixed(3)} steps off: ${at}`); console.log(`heights: ${n} samples, at most ${worst.toFixed(3)} of a step off`);
+}
+
+// LINKS=<file>: the messages the game makes of these runs go there, for the test on a Mac (tests/iphone/detect.js), and that is all
+if (process.env.LINKS) {
+  ctx.window = { PD_STANDALONE: true }; ctx.Online = { enabled: () => true, signedIn: () => true, st: { name: 'Admin' }, defaultForm: () => false };
+  fs.writeFileSync(process.env.LINKS, JSON.stringify(runs.map((r) => ({ name: r.name, text: Race.invite(asRun(r)) })))); console.log(`links: ${runs.length} written`); process.exit(0);
+}
+
+// Apple's data detector, which makes the links in Messages, takes 213 letters and digits in a row for a part of an address, and 306 no
+// more. A challenge was one row of up to 840: its link ended right behind "#race", and the friend got the course alone (up to 2.5.0)
+function hyphens() {
+  ctx.window = { PD_STANDALONE: true }; ctx.Online = { STAFF_RE: { test: () => false }, enabled: () => true, signedIn: () => true, st: { name: 'WMWMWMWMWMWMWMWMWMWM' }, defaultForm: () => false }; let row = 0, most = 0, bare = 0;
+  for (const r of runs) for (const seed of [r.seed, 'A'.repeat(24)]) {
+    const run = Object.assign(asRun(r), { seed }), said = Race.invite(run), link = said.split('\n')[1], text = link.split('#race=')[1], plain = text.replace(/-/g, ''), rows = text.match(/[^-]+/g).map((x) => x.length), c = Race.find(link), d = Race.decode(plain); row = Math.max(row, ...rows); most = Math.max(most, link.length); bare = Math.max(bare, plain.length);
+    ok('no long row of letters in the link of ' + r.name, Math.max(...rows) <= 80 && /^[0-9A-Za-z]+(-[0-9A-Za-z]+)*$/.test(text), rows.join()); ok('the whole link of ' + r.name + ' with its hyphens', link.length <= 940, link.length);
+    ok('the hyphens mean nothing: ' + r.name, c.ok && !c.lost && c.text === plain && c.seed === seed && c.score === r.score && c.name === 'WMWMWMWMWMWMWMWMWMWM' && JSON.stringify(Race.decode(text)) === JSON.stringify(d) && JSON.stringify(d.ghost.pts) === JSON.stringify(c.ghost.pts), c.why);
+    // 2.5.0 read up to the first hyphen: course, score, time and name must be whole there
+    { const c = Race.decode(text.split('-')[0]); ok('a page of 2.5.0 reads the facts: ' + r.name, c.ok && c.lost && c.score === r.score && c.seed === seed && c.name.length === 20, JSON.stringify(c)); }
+    // Challenge back, and the address the page is given
+    { const mine = Object.assign(Race.decode(plain), { text: plain }), back = Race.reply(Object.assign({}, c, { mine })), t = back.split('#race=')[1]; ok('Challenge back has them too: ' + r.name, Race.bare(t) === plain && Math.max(...t.match(/[^-]+/g).map((x) => x.length)) <= 80, t); }
+  }
+  ok('a long run uses the room a link has', most > 920, most); console.log(`hyphens: at most ${row} letters and digits in a row, a link has ${most} characters at most, ${bare} of them the text without its hyphens`);
+  // what 2.5.0 sent has none, and is read as before
+  const old = '10VpJl90nOR3bTZI4FUTY7fEF9njU6MDG5Xst23aslHI2z7mfa8BghMaC0V2UanIZYlRtrYobLoIXo4KLJTCF9boeCkCAGiyIu0qysPjcOVXf37pliXpmt1RXDr3wHqIiNMSlDVulL7RqbBbkTK2qW0yzFhsUG77mT9oAuOX1pA2xidMrtPHAMT6Q8Fr3XPdsklk017Y5PAjFABMdMv2PdPYPB9zHhuq7GBzYilbTfq9bMmJU2NPoaN1yEkRDqDNii3HLPWmxI'; { const c = Race.find('https://thetwinsagez-bit.github.io/prism-descent/race/?seed=FGR2C&mode=classic#race=' + old); ok('a link that 2.5.0 has sent', c && c.ok && !c.lost && c.ghost && c.text === old && Race.bare(Race.dress(old)) === old, JSON.stringify(c && { ok: c.ok, why: c.why, lost: c.lost })); }
+  // hyphens that a messenger adds, changes or takes away
+  const link = Race.invite(asRun(runs[1])).split('\n')[1], [at, t] = link.split('#race='), whole = (a) => { const c = Race.find(a); return c && c.ok && !c.lost && c.score === runs[1].score; };
+  for (const [n, a] of Object.entries({ 'taken away': at + '#race=' + t.replace(/-/g, ''), 'doubled': at + '#race=' + t.replace(/-/g, '--'), 'one after every 30 letters': at + '#race=' + t.replace(/(.{30})/g, '$1-'), 'soft hyphens': at + '#race=' + t.replace(/(.{25})/g, '$1\u00ad'), 'soft hyphens, written out': at + '#race=' + t.replace(/(.{25})/g, '$1%C2%AD'), 'typographic ones': at + '#race=' + t.replace(/-/g, '\u2010'), 'typographic ones, written out': at + '#race=' + t.replace(/-/g, '%E2%80%91'), 'one at the end': link + '-', 'a line break behind each': at + '#race=' + t.replace(/-/g, '-%0A') })) ok('hyphens ' + n, whole(a));
+  delete ctx.window; delete ctx.Online;
 }
 
 // the game around it: the whole link with the longest name an account can have, the names of the game's staff, courses that have changed
@@ -171,5 +201,5 @@ function fuzz() {
   // an address stuffed with challenges that each cost the most time
   { const io = Race.coder(), r = runs[0]; Race.facts(io, { mode: 'classic', seed: 'A', gen: '1.9', ph: '0', score: 1, dist: 1, steps: 72000, revives: 0, ranked: true, day: 1, name: '' }); const p = Race.coder(); p.uni(6001, 6000); p.uni(8, 0); const t = '1' + Race.part(io.end()) + Race.part(p.end()), a = 'x' + ('#race=' + t).repeat(5000); const t0 = now(), c = Race.find(a); const ms = now() - t0; console.log('an address with 5,000 challenges of ten minutes each:', a.length, 'characters,', ms.toFixed(1), 'ms'); ok('a stuffed address', ms < 400, ms); }
 }
-sent(); there(); heights(); names(); links(); broken(); fuzz();
+sent(); there(); heights(); names(); hyphens(); links(); broken(); fuzz();
 console.log(`race: ${good} passed, ${bad} failed`); process.exitCode = bad ? 1 : 0;

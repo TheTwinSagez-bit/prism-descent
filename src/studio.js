@@ -268,7 +268,7 @@ const Studio = {
       // the undo step is added at the first change, so a tap that changes nothing adds none and keeps redo (pass CC b-P4)
       const go = (e) => { const r = node.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); if (node._snap && Studio.get() !== Studio.base) { Studio.record(node._snap); node._snap = null; } };
       // (a field with the focus keeps what is typed in it: after a tap on a colour that was HEX, which stood still while the square was dragged)
-      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); node.setPointerCapture(e.pointerId); go(e); e.preventDefault(); });
+      node.addEventListener('pointerdown', (e) => { const f = document.activeElement; if (f === hexIn || rgbIn.includes(f)) f.blur(); node._snap = Studio.snapshot(); try { node.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ } go(e); e.preventDefault(); });
       node.addEventListener('pointermove', (e) => { if (node.hasPointerCapture(e.pointerId)) go(e); });
       // a tap that changes nothing is no edit (pass CB b-S1); a cancelled drag keeps (and commits) what it changed (pass CC b-P4)
       const end = () => { node._snap = null; if (Studio.get() !== Studio.base) Studio.commit(); };
