@@ -9,13 +9,23 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 ### Added: Challenge a friend
 - **Challenge a friend**, with the results of Classic, Hardcore, Time Trial, Rooftop, No-Jump and Precision runs, ranked and unranked. It makes a link and opens the phone's share sheet; on a computer the link is copied. A friend who opens it races the ghost of that run on the same course, in the browser, without an account or a download.
 - **The first screen of a friend** asks one question ("Can you beat Admin?", with the score) and has one big button, Race. Somebody who has never played finds on it how to steer and to jump, instead of the introduction.
-- **In the race** the display says what there is to beat and where the other one is ("Beat 4,509", "16 m behind Admin"). The ghost has a colour of its own and, near the player, its name. The score passed and the end of the ghost's run are called out. The own best ghost stays away.
-- **The results** say who has won, with both scores. **Send yours back** sends the best own try with its ghost, as a challenge in return. Race again starts the same race.
+- **In the race** the display says what there is to beat and where the other one is ("Beat 4,509", "16 m behind Admin"). The ghost has a colour of its own with a dark rim and, near the player, its name. Overtaking it, passing its score and the end of its run are called out, each once. The own best ghost stays away.
+- **The results** say who has won, with both scores ("You beat Admin!", "So close!", "It’s a draw!"). **Challenge back** sends the best own try with its ghost, as a challenge in return. Race again starts the same race.
+- In the Rooftop Challenge the first screen says that the points are on the roofs, not on the ground.
 - The last challenge stands in the main menu under Play until it is beaten, for a week at most.
-- The whole run is in the link: the course, the score and the path of the ghost, in 940 characters at most. No server is behind it. Nothing from a link is counted, recorded or sent to a leaderboard, whatever score it claims.
+- The whole run is in the link: the course, the score and the path of the ghost, in 940 characters at most. No server is behind it. What a link says is shown and nothing more: it is never recorded or sent anywhere, whatever score it claims. The player's own run in a race counts on this device as any other does (records, level, shards), but not for the online leaderboards.
+- A link that lost its end on the way still brings the course and the score to beat; one that lost more says so. Once the game has been opened on a device, a challenge opens there without a connection, too.
 - The name in it is the one of your account for the leaderboards. Signed out, or with a name the game has given, it says "your friend".
 - The link shows its own preview in messages ("Race my ghost"). It leads to a page of 1 KB (`race/`), which goes on to the game.
-- The offline version for children has none of this.
+- How to play has a section about it, and the privacy page says what a link carries. The offline version for children has none of this.
+
+### Fixed
+- **The large score** (results, revive offer) can be read in the light themes: in eight of the ten it stood in a pale colour on a pale panel (Citrus Pop 1.7:1).
+- **Android tablets held sideways:** with larger text the card of the Daily Challenge lay under the shard counter and the Ranked / Unranked switch, since the card of the app stands below it (2.4.0).
+- The page of the Android app says what to do when Google Play Protect wants to look at the app first ("Scan app"), as it does on Android 17.
+- The badge in the notice of an achievement keeps its size at large text; it was squeezed until the words touched it.
+- A screen reader no longer finds "Loading 100%" in the running game, and on the results it says at once how the run went.
+- The preview that messages show for a link to the game speaks of a friend's ghost, too.
 
 ## [2.4.0] — 2026-12-27 — An app for Android
 

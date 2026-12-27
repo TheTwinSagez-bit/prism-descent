@@ -25,6 +25,10 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - **No Daily, Weekly, Custom, Practice or Zen challenges:** the first two are the same course for everybody and have boards of their own, the others have rules a link does not hold, or no score to compare.
 - **`race/` must stay online:** every link that has been sent leads to it, also after a rollback.
 - **A visitor whose connection takes more than 3.5 s** gets the copy that the browser has kept. If that is older than 2.5.0, it shows the course ("Shared seed") without the challenge once.
+- **In the Android app of 2.4.0** a challenge that is opened before the page could ever be loaded (the very first start, without a connection) is dropped without a word: the app opens its built-in copy at the plain address. The next app file should keep the course and the text (`MainActivity.java`, `asked.startsWith(site + "race/")`).
+- **The first screen of a challenge** shows its button Race whole in every window from 360 px on, at every text size. On a phone 320 px wide the lower button can be below the edge with text at 130 % or more, and Race up to 7 px of its height with the longest names (measured in 17 windows; the screen scrolls).
+- **A phone locked at the revive offer of a race:** the best try is kept at that moment. If the run then goes on in another way than was kept (the page was thrown away, or the revive used and less scored by the end), "Your best here" can be higher than the score in the results.
+- **Pop-ups in very low windows** (844×326, 667×331): for about a tenth of the time one lies over the sphere, in a race as in any run (also in 2.4.0).
 
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
