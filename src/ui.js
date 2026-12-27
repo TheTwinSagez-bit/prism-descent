@@ -1554,7 +1554,7 @@ const SCREENS = {
       el('p', { class: 'small muted', id: 'revive-how', text: `A revive goes on from the last safe spot, ${fmtNum(Math.max(1, Math.round(run.dist + 4 - run.st.lastSafe.s)))} m back: that ground is ridden again. Shards from this run are saved when the run ends.` }),
       Input.isTouch() ? null : el('p', { class: 'small muted', id: 'revive-keys', text: 'Tab chooses a button · Esc: no thanks · R: restart' })));
   },
-  countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() && !Main.cdStill /* (after a pause or a revive they are known, and the course is what matters) */ ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n))); },
+  countdown(d) { return el('div', { class: 'center cd', style: { pointerEvents: 'none', flexDirection: 'column' } }, Input.isTouch() && !Main.cdStill /* (after a pause or a revive they are known, and the course is what matters) */ ? el('div', { class: 'touch-hint' }, touchHint()) : null, el('div', { class: 'cnt' }, el('div', { class: 'count', 'aria-live': 'assertive' }, String(d.n)))); },
   // the online side of the results: rank, the top 10, the player's place with the runs around it and the points to the
   // next one. Built at once with a loading line and filled in when the board arrives; nothing waits for it (Retry works
   // at once). Every number comes from the server's board or this run's own score (said as not verified).
