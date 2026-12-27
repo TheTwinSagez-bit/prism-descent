@@ -748,7 +748,10 @@ function audit(o) {
         for (const e of document.querySelectorAll('.nav .btn')) { const q = document.createRange(); q.selectNodeContents(e.firstChild); const u = [...q.getClientRects()]; if (u.some((x) => Math.abs(x.left - u[0].left) > 1)) out.push('the lines of ' + e.id + ' do not start at the same place'); }
         if (p.top < 0 || p.bottom > innerHeight) out.push(`Play is not on the first screen: ${Math.round(p.top)} to ${Math.round(p.bottom)} of ${innerHeight}`); return out; });
       for (const x of r) probs.push(at + ': ' + x); n++; if (SHOTS) await page.screenshot({ path: path.join(OUT, `small-windows-${w}x${h}${name ? '-in' : ''}.png`) }); await ctx.close(); }
-    if (n !== 14) probs.push(n + ' windows measured'); return probs; });
+    // (in the lowest windows Play comes first of all, with large letters, too)
+    for (const [w, h] of [[320, 200], [360, 220], [360, 240], [600, 180]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); await page.goto('file://' + FILE + '?online=local'); await ready(page);
+      for (const fs of [1, 1.3, 1.5]) { const r = await page.evaluate(async (fs) => { Save.data.settings.access.textSize = fs; Main.applySettings(); UI.show('menu'); await new Promise((f) => setTimeout(f, 60)); const b = document.getElementById('nav-play').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom * 10) / 10, innerHeight]; }, fs); n++; if (r[0] < 0 || r[1] > r[2]) probs.push(`${w}x${h} at ${Math.round(fs * 100)} %: Play from ${r[0]} to ${r[1]}`); } await ctx.close(); }
+    if (n !== 26) probs.push(n + ' windows measured'); return probs; });
   // ---- 2.4.0: a phone's own Back begins at the edges of the screen: what a finger drags sideways stays clear of them ----
   await extra('edges-clear', async () => { const probs = []; let n = 0;
     for (const [w, h] of [[320, 568], [360, 740], [390, 651], [430, 739], [844, 390]]) { const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' }), page = await ctx.newPage(); await page.goto('file://' + FILE + '?online=local'); await ready(page);

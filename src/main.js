@@ -117,7 +117,7 @@ const Main = {
     if (Save.status === 'recovered') UI.toast('Your save data was damaged and has been reset.' + (Save.backedUp ? ' A backup copy was kept.' : ''), 'Save recovered');
     Save.tellFull(); // a write refused while the save was loaded
     if (document.hidden) document.addEventListener('visibilitychange', Main.tellParked, { once: true }); else Main.tellParked(); // (a tab opened in the background: when it is looked at)
-    if (Save.status === 'unavailable') UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
+    if (Save.status === 'unavailable' && !App.inside) UI.toast('Browser storage is unavailable — progress will not be kept after you close this page.', 'Storage off');
     const course = Main.params.get('course');
     if (course) {
       try { const r = CourseCode.decode(course); Object.assign(Save.data.settings.custom, r.custom, { name: r.name }); Save.touch(); UI.toast(`“${r.name || 'Untitled course'}” is ready under Game modes, in Custom.`, 'Shared course'); }

@@ -16,6 +16,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - In **Customise** the sliders and the colour field keep clear of the edges of the screen, where a phone's own Back begins: a colour drawn to its end could leave the screen instead.
 - When the site answers with an error of any kind, the copy of the game that the browser has kept is shown, as without a connection. That was so for errors of the server only.
 - A save made by hand can no longer stop Statistics or hold up every start of the game (a mode with an endless name, a theme that names a colour half a million times).
+- **Download standalone HTML** in Settings → Data looks like the other buttons; its words were underlined.
 - The card of the Daily Challenge keeps its distance from the Ranked / Unranked switch at every text size.
 - **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or none at all.
 

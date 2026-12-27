@@ -13,13 +13,13 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
-  <!-- (taskAffinity: up to Android 10, another app could otherwise put a window of its own among those of this one) -->
+  <!-- (taskAffinity: up to Android 10, another app could otherwise put a window of its own among those of this one.
+        No appCategory="game": from Android 15 on the system holds games at 60 pictures a second, whatever the screen can do) -->
   <application
       android:label="@string/app"
       android:taskAffinity=""
       android:icon="@mipmap/icon"
       android:theme="@style/Game"
-      android:appCategory="game"
       android:allowBackup="true"
       android:dataExtractionRules="@xml/backup"
       android:fullBackupContent="@xml/backup_before_12"

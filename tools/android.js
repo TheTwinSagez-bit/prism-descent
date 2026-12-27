@@ -94,7 +94,7 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const PAGE = 'assets/index.html';
 function facts(file) {
   const b = fs.readFileSync(file), S = signer(b), list = unzip(b), m = elements(list.find((f) => f.name === 'AndroidManifest.xml').data), one = (n) => (m.find((e) => e.name === n) || { at: {} }).at, p = list.find((f) => f.name === PAGE), dex = list.find((f) => f.name === 'classes.dex'), app = dex && /PrismDescentApp\/(\d+)/.exec(dex.data.toString('latin1'));
-  return { bridge: app ? +app[1] : 0, bytes: b.length, sha256: sha(b), certificate: S && sha(S.cert), intact: intact(b), package: one('manifest').package, versionCode: one('manifest').versionCode, versionName: one('manifest').versionName, minSdk: one('uses-sdk').minSdkVersion, targetSdk: one('uses-sdk').targetSdkVersion, debuggable: one('application').debuggable === true,
+  return { bridge: app ? +app[1] : 0, bytes: b.length, sha256: sha(b), certificate: S && sha(S.cert), intact: intact(b), package: one('manifest').package, versionCode: one('manifest').versionCode, versionName: one('manifest').versionName, minSdk: one('uses-sdk').minSdkVersion, targetSdk: one('uses-sdk').targetSdkVersion, debuggable: one('application').debuggable === true, game: 'appCategory' in one('application'),
     permissions: m.filter((e) => /^uses-permission/.test(e.name)).map((e) => e.at.name).sort(), page: p && (/const VERSION = '([^']+)'/.exec(p.data.toString()) || [])[1], files: Object.fromEntries(list.map((f) => [f.name, sha(f.data)])) };
 }
 function same(a, b) {

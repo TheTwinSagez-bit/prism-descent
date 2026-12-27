@@ -51,7 +51,7 @@ if (window.PD_READ < {{PARTS}}) {
   window.PD_LOAD = function () {}; try { Main.booted = true; } catch (e) { /* (that part is one of the missing) */ }
   (function (t) {
     t.style.cssText = 'opacity:1;max-width:30em;padding:0 24px;font-size:16px;line-height:1.5;text-align:center';
-    t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iOS in the Settings' : 'it') + ', then open the game again.';
+    t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/SamsungBrowser|Firefox|OPR|EdgA/.test(navigator.userAgent) ? 'it, or open this page in an up-to-date Chrome' : /Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iOS in the Settings' : 'it') + ', then open the game again.';
   })(document.getElementById('load-txt'));
 }
 </script>

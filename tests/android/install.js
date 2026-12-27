@@ -44,7 +44,7 @@ const say = (cond, text) => (cond ? '' : text); let page, steps = ''; const pres
   });
   await check('allow the browser to install apps, then install', async () => {
     const out = []; let n = await find(/^(Settings|Only this time)$/, 5000, native); if (n) pressed.push(n.text); if (n && /Only/.test(n.text)) { tap(...n.mid); await sleep(2500); show('allowed-once'); } else if (n) { tap(...n.mid); await sleep(2500); show('allow'); n = (await until(() => native().find((x) => /switch/i.test(x.cls)), 8000)) || (await find(/Allow from this source/i, 3000)); if (n) { tap(...n.mid); await sleep(1500); show('allowed'); } else out.push('no switch: ' + texts().join(' | ').slice(0, 300)); if (!(await find(/^(Install|Update)$/, 2500, native))) { key('KEYCODE_BACK'); await sleep(2500); } show('back-from-settings'); } else console.log('     not asked for it');
-    n = await find(/^(Install|Update)$/, 10000, native); if (!n) return out.concat('no Install: ' + texts().join(' | ').slice(0, 400)); tap(...n.mid); await sleep(3000); show('installing');
+    const install = async () => { n = await find(/^(Install|Update)$/, 10000, native); if (!n) return 'no Install: ' + texts().join(' | ').slice(0, 400); tap(...n.mid); await sleep(3000); show('installing');
     // Play Protect has not seen the app before. Its large button gives up; the way on is behind "More details": on newer phones the last
     // line of a text there, not a button of its own (tried from the bottom of the text upwards)
     let line = 0;
@@ -52,7 +52,11 @@ const say = (cond, text) => (cond ? '' : text); let page, steps = ''; const pres
       const list = (await until(() => { const l = native(); return l.some((x) => /Play Protect|Install anyway|More details|Scan app/i.test(x.text + x.desc)) && l; }, i ? 8000 : 20000)) || []; if (!list.length) break; const pick = (re) => list.find((x) => re.test(x.text) || re.test(x.desc));
       const w = list.find((x) => /\s(Install anyway|Install without scanning)$/i.test(x.text)), m = pick(/^Install anyway$/i) || pick(/^Install without scanning$/i) || (w && line < 5 && { text: /(\S+ (anyway|without scanning))$/i.exec(w.text)[1], mid: [w.box[0] + 90, w.box[3] - 16 - 18 * line++] }) || pick(/^More details/i) || pick(/^(Scan app|OK|Got it)$/i); if (!m) { show('play-protect-' + i); break; } console.log(`     pressed "${m.text || m.desc}" at ${m.mid.map(Math.round)}` + (m === w || !w ? '' : ' of the text in ' + w.box)); pressed.push(m.text || m.desc); tap(...m.mid); await sleep(3000); show('play-protect-' + i);
     }
-    const ok = await until(() => quiet(() => sh('pm path ' + APP)), 30000); await sleep(1500); show('installed'); if (!ok) out.push('it is not installed'); return out;
+    return ''; }, there = (ms) => until(() => quiet(() => sh('pm path ' + APP)), ms); let why = await install(), ok = !why && await there(30000);
+    // (a phone that was set up just now renews its own Play Store meanwhile: Play Protect's question goes away with it, and the installer waits for an answer
+    // that nobody gives. Then once more from the list of downloads, as a player would)
+    if (!why && !ok) { console.log('     nothing comes of it, once more: ' + texts(native()).join(' | ').slice(0, 200)); show('stuck'); const c = await find(/^Cancel$/, 2000, native); if (c) { tap(...c.mid); await sleep(1500); } for (const p of ['com.android.settings', 'com.google.android.packageinstaller', 'com.android.packageinstaller']) quiet(() => sh('am force-stop ' + p)); sh(`am start ${CH}/com.google.android.apps.chrome.Main`); await sleep(2000); await byList(); why = await install(); ok = !why && await there(90000); }
+    await sleep(1500); show('installed'); if (why) out.push(why); else if (!ok) out.push('it is not installed'); return out;
   });
   await check('the installed app opens', async () => { if (!quiet(() => sh('pm path ' + APP))) return 'it is not there'; const n = await find(/^Open$/, 6000, native); if (n) tap(...n.mid); else { console.log('     no Open'); sh(`am start -W -n ${APP}/.MainActivity`); } await sleep(9000); const g = await find(/^Got it$/, 4000, native); if (g) { tap(...g.mid); await sleep(1500); } show('the-app'); return say(front().startsWith(APP), 'in front: ' + front()); });
   await check('later the file is in the browser\'s menu under Downloads', async () => {

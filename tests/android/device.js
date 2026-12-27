@@ -85,6 +85,12 @@ function shot(name) {
   try { execFileSync('convert', [f, '-resize', '540x960>', '-quality', '72', j]); console.log(`PICTURE ${path.basename(f, '.png')}\n${fs.readFileSync(j).toString('base64').replace(/.{1,2000}/g, '$&\n')}END`); } catch (e) { console.log('picture ' + f); }
 }
 
+// how much of the uppermost strip of the screen is white, in percent: the phone's clock and signs are, the sky of the game is not
+function white() {
+  const f = path.join(os.tmpdir(), 'top.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  return +execFileSync('convert', [f, '-colorspace', 'Gray', '-gravity', 'North', '-crop', '100%x4%+0+0', '+repage', '-threshold', '80%', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
+}
+
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
 let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
@@ -98,4 +104,4 @@ async function check(name, fn) {
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, check, first, done };
