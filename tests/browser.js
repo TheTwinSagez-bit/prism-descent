@@ -5832,6 +5832,10 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const out = []; for (const signed of [false, true]) { await p.evaluate((on) => { Online.st.session = on ? { access: 'x', refresh: 'y', exp: Date.now() + 1e9, uid: 'u1', sid: 's1' } : null; }, signed); for (const [w, h] of [[844, 390], [844, 340], [667, 375]]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => UI.show('online', { key: 'classic' })); out.push(Object.assign({ at: `${w}x${h}${signed ? ' signed in' : ''}` }, await look())); } }
     await p.setViewportSize({ width: 390, height: 651 }); await p.waitForTimeout(150); const up = await look(); ok(out.every((x) => x.see >= 1 && x.below && x.best) && out[0].see >= 2, JSON.stringify(out)); ok(!up.below && up.see >= 3, 'turned: ' + JSON.stringify(up));
   }));
+  await t('2.4.0 the badge of an achievement keeps clear of its words, also at the largest text on the smallest phone', () => own({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true }, '', async (p) => {
+    const r = await p.evaluate(async () => { Save.data.settings.access.textSize = 1.5; Main.applySettings(); run('classic', {}, 30); Main.endRun('finish'); for (const a of ACH) UI.toastAch(a); await nap(60); // (the longest names are among them)
+      return [...document.querySelectorAll('.toast')].filter((e) => e.querySelector('svg') && e.offsetWidth).map((e) => { const i = e.querySelector('svg').getBoundingClientRect(), w = e.querySelector('b').getBoundingClientRect(), b = e.getBoundingClientRect(); return [Math.round(w.left - i.right), Math.round(b.right - w.right)]; }); });
+    ok(r.length && r.every(([gap, end]) => gap >= 8 && end >= 0), JSON.stringify(r)); }));
   await t('no console errors overall', async () => { ok(!errors.length, errors.slice(0, 5).join(' | ')); });
 
   await browser.close();
