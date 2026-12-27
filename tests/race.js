@@ -87,8 +87,9 @@ if (process.env.LINKS) {
   fs.writeFileSync(process.env.LINKS, JSON.stringify(runs.map((r) => ({ name: r.name, text: Race.invite(asRun(r)) })))); console.log(`links: ${runs.length} written`); process.exit(0);
 }
 
-// Apple's data detector, which makes the links in Messages, takes 213 letters and digits in a row for a part of an address, and 306 no
-// more. A challenge was one row of up to 840: its link ended right behind "#race", and the friend got the course alone (up to 2.5.0)
+// Apple's data detector, which makes the links in Messages, takes 600 letters and digits in a row for a part of an address, and 650 no
+// more (tests/iphone/detect.js). A challenge was one row of up to 840: that of a run of more than about a minute and a half ended right
+// behind "#race", and the friend got the course alone (up to 2.5.0)
 function hyphens() {
   ctx.window = { PD_STANDALONE: true }; ctx.Online = { STAFF_RE: { test: () => false }, enabled: () => true, signedIn: () => true, st: { name: 'WMWMWMWMWMWMWMWMWMWM' }, defaultForm: () => false }; let row = 0, most = 0, bare = 0;
   for (const r of runs) for (const seed of [r.seed, 'A'.repeat(24)]) {

@@ -841,9 +841,9 @@ function dailyCard() {
   const fill = () => {
     const today = D.daily.date === localDateKey();
     info.replaceChildren(el('h4', null, 'Daily challenge', UI.streakBadge(dailyStreaks(D.daily.history).current)),
-      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' }));
+      el('div', { class: 'big', text: today ? fmtNum(D.daily.best) : 'Not played' }), el('span', { class: 'small muted', text: today ? `Today's best · ${D.daily.attempts || 0} attempt${(D.daily.attempts || 0) === 1 ? '' : 's'}` : 'Same course for everyone today' })); info.lastChild.classList.toggle('same', !today);
     // with the switch on Unranked a Daily run goes to the unranked board and does not count here (pass 2.1.2-B3)
-    const note = el('span', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for today or the streak.' }); note.hidden = !Save.data.settings.unranked; info.append(note);
+    const note = el('span', { class: 'small rank-note', text: 'Unranked runs do not count for today or the streak.' }); note.hidden = !Save.data.settings.unranked; info.append(note); info.classList.toggle('unr', !note.hidden);
   };
   fill(); UI.onDayChange(card, fill, () => localDateKey());
   return card;
@@ -932,7 +932,7 @@ const SCREENS = {
     btn.onclick = () => {
       S.unranked = !S.unranked; Save.touch(); for (const b of document.querySelectorAll('.rank-switch')) if (b._fill) b._fill(); Sound.play('click');
       for (const t of document.querySelectorAll('#toasts .toast, .inline-toasts .toast')) { const h = t.querySelector('b'); if (h && /^(Unranked|Ranked) play$/.test(h.textContent)) t.remove(); } // the switch's own earlier notice goes (pass 2.1.2-B2)
-      for (const n of document.querySelectorAll('.rank-note')) n.hidden = !S.unranked;
+      for (const n of document.querySelectorAll('.rank-note')) { n.hidden = !S.unranked; n.parentNode.classList.toggle('unr', S.unranked); }
       UI.toast(S.unranked ? 'Unranked: up to 3 revives per run. Scores count toward separate unranked records.' : 'Ranked: 1 revive per run. Scores count toward ranked records.', S.unranked ? 'Unranked play' : 'Ranked play');
     };
     fill();
@@ -956,7 +956,7 @@ const SCREENS = {
         };
         const tick = () => { const ms = Modes.msToMidnight(); cd.textContent = `Next course in ${Math.floor(ms / 3600000)}h ${Math.floor(ms / 60000) % 60}m ${Math.floor(ms / 1000) % 60}s`; };
         fill(); tick(); UI.onDayChange(box, fill, () => localDateKey(), tick);
-        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for today or the streak.' }));
+        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Unranked runs do not count for today or the streak.' }));
       }
       if (m === 'weekly') {
         const cd = el('span', { class: 'tag' }), box = el('div'), W = D.weekly;
@@ -967,7 +967,7 @@ const SCREENS = {
         };
         const tick = () => { const ms = Modes.msToNextWeek(); cd.textContent = `Next course in ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 3600000) % 24}h ${Math.floor(ms / 60000) % 60}m`; };
         fill(); tick(); UI.onDayChange(box, fill, () => isoWeekKey(), tick);
-        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Switch on Unranked: runs do not count for this week.' }));
+        opts.append(box); if (unr) opts.append(el('p', { class: 'small rank-note', text: 'Unranked runs do not count for this week.' }));
       }
       if (m === 'practice') {
         const P = S.practice;
@@ -1800,7 +1800,7 @@ function cameraPad(begin, tap) {
 // the sheet itself: 'sent'; 'shut' by the player, or a second tap while it is on its way; or 'none' where it does not open. That is also
 // where the browser still takes a sheet for open that is long gone: it refuses every later call, and the button did nothing any more
 UI.sheet = async function (d) {
-  const t = performance.now(), soon = t - UI._sheetAt < 3000; UI._sheetAt = t;
+  const t = performance.now(), soon = t - UI._sheetAt < 3000; if (!soon) UI._sheetAt = t; // (from the call that was taken, not from the last tap: somebody who taps on and on waited for ever)
   try { await navigator.share(d); return 'sent'; } catch (e) { const n = e && e.name; return n === 'AbortError' || (n === 'InvalidStateError' && soon) ? 'shut' : 'none'; }
 }; UI._sheetAt = -1e9;
 UI.give = function (name, url, text, done) {

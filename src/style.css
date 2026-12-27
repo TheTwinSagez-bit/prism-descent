@@ -140,6 +140,9 @@ p { margin: 0 0 10px; }
 .menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
+/* a phone held sideways with larger text: the cards get tighter as it grows (as they are at 100 %), and on Unranked the note stands alone:
+   Play daily was below the edge of the window */
+@media (max-height: 560px) and (min-width: 761px) { .menu-cards .card { padding: calc(26px - 12px * var(--fs)) 16px; gap: calc(12px - 6px * var(--fs)); } .menu-cards .card .big { line-height: calc(1.95 - 0.5 * var(--fs)); } .unr > .same { display: none; } }
 /* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
 @media (max-width: 760px) {
   .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
