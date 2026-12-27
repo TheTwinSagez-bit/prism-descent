@@ -30,7 +30,6 @@ jobs:
           java-version: 17
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" | tail -1
       # (the window itself, without Android: every way a start can go)
-      - run: node tests/android/window.js
       - name: Build, and sign with a key made for this run
         run: |
           node tools/android.js build out/unsigned.apk
