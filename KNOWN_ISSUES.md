@@ -39,6 +39,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - An unranked Daily or Weekly run is compared with one device record across all days and weeks (as Classic is); the ranked ones keep a record per day or week.
 - With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
 - "Keep going?" and the results after a crash take no tap in their first half second (2.1.10), so a very quick answer there is not counted; the buttons look the same during that time.
+- Samsung phones whose browser is older than about 2024 call their touchscreen a mouse. The names of keys and the buttons for them are gone there since 2.4.0, but buttons and sliders have a computer's size (36 px high, not 44), and three sliders in Customise end at the edge of the screen. Everything can be used. (Also in 2.3.1; seen with Chromium set to give such answers, on no phone.)
 
 ## The Android app (2.4.0, by design)
 - It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
