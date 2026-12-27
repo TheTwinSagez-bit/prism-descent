@@ -2,8 +2,18 @@
 name: Android
 on:
   push:
-    branches: ['wip/android**']
+    branches: [main, 'wip/android**']
+    # the app shows the live page: every new version of the page is tried in it, too
+    paths: [index.html, 'android/**', 'app/**', tools/android.js, 'tests/android/**', .github/workflows/android.yml]
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Parts, e.g. "install 37.2" or "app" (nothing: all)'
+        default: ''
+      live:
+        description: 'The published file and the live game instead of this checkout (for install)'
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,6 +37,21 @@ jobs:
         with:
           name: app
           path: out/test.apk
+  # is the file on offer what the source builds to?
+  published:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: out
+      - run: node tools/android.js same app/PrismDescent.apk out/test.apk
   emulator:
     needs: build
     strategy:
@@ -39,6 +64,7 @@ jobs:
           - { api: '33', kind: google_apis, abi: x86_64, what: app }
           - { api: '31', kind: google_apis, abi: x86_64, what: app }
           - { api: '30', kind: google_apis, abi: x86_64, what: app }
+          - { api: '30', kind: google_apis, abi: x86_64, what: old }
           - { api: '29', kind: google_apis, abi: x86_64, what: old }
           - { api: '28', kind: google_apis, abi: x86_64, what: old }
           - { api: '26', kind: google_apis, abi: x86_64, what: old }
@@ -50,10 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # a commit message with e.g. "(only: install 37.2)" or "(only: app)" picks some of the parts
+      # a commit message with e.g. "(only: install 37.2)" or "(only: app)" picks some of the parts. A push to main tries the new page in two of them
       - id: pick
         env:
-          SAID: ${{ github.event.head_commit.message }}
+          SAID: "${{ github.event_name == 'workflow_dispatch' && format('(only: {0})', inputs.only) || github.ref == 'refs/heads/main' && '(only: app 36 33)' || github.event.head_commit.message }}"
           WHAT: ${{ matrix.what }}
           API: ${{ matrix.api }}
         run: |
@@ -79,7 +105,7 @@ jobs:
         if: steps.pick.outputs.go == 'yes'
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
-          node tests/android/${{ matrix.what }}.js out/test.apk
+          ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/test.apk', matrix.what) }}
       - name: What the emulator said
         if: failure()
-        run: tail -40 /tmp/emulator.txt; adb devices; free -m; sudo dmesg | tail -15
+        run: tail -40 /tmp/emulator.txt; "$ANDROID_HOME/platform-tools/adb" devices; free -m; sudo dmesg | tail -15

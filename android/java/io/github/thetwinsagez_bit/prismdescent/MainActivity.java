@@ -20,6 +20,7 @@ import android.util.Base64;
 import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
 import android.view.Window;
@@ -81,7 +82,7 @@ public final class MainActivity extends Activity {
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
-  private boolean playing, untold;
+  private boolean playing, untold, taken;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
   private byte[] toKeep;
@@ -107,13 +108,10 @@ public final class MainActivity extends Activity {
     open(take(getIntent()));
   }
 
-  /**
-   * The whole screen. A swipe from its edge shows the system's bars for a moment. Android 11 knows the newer way already, but goes by
-   * the older one when it decides how much of the edges belongs to a game (edges): asked the newer way, it leaves the player 200 dp.
-   */
+  /** The whole screen. A swipe from its edge shows the system's bars for a moment. */
   @SuppressWarnings("deprecation")
   private void whole() {
-    if (Build.VERSION.SDK_INT >= 31) {
+    if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
       c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
       c.hide(WindowInsets.Type.systemBars());
@@ -134,7 +132,7 @@ public final class MainActivity extends Activity {
     int keys, all = in.getSystemWindowInsetBottom(); Rect hole = new Rect();
     if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); hole.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
     if (Build.VERSION.SDK_INT >= 30) keys = in.getInsets(WindowInsets.Type.ime()).bottom;
-    else keys = all > root.getHeight() / 6 ? all : 0; // (as high as that, it is not the bar with Back and Home)
+    else keys = all > in.getStableInsetBottom() ? all : 0; // (as high as that, it is the bar with Back and Home, which is hidden)
     root.setPadding(hole.left, hole.top, hole.right, Math.max(keys, hole.bottom));
     if (keys == 0 || Build.VERSION.SDK_INT < 30) return keys == 0 ? in : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
     return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.navigationBars(), Insets.NONE).build();
@@ -259,6 +257,7 @@ public final class MainActivity extends Activity {
   // ---------- back, and what comes from other apps ----------
   /** The page goes back to where the player came from; at its menu the app steps aside and stays as it is. */
   private void back() {
+    if (playing && taken) { taken = false; return; }
     if (web == null || !there) { moveTaskToBack(true); return; }
     final boolean[] told = { false };
     web.evaluateJavascript("(function(){try{return !!(window.PrismBack&&window.PrismBack())}catch(e){return false}})()", (v) -> { if (told[0]) return; told[0] = true; if (!"true".equals(v)) moveTaskToBack(true); });
@@ -302,6 +301,14 @@ public final class MainActivity extends Activity {
   /** The system's back gesture starts at the edges, where a finger that steers often is: during a run they belong to the game. */
   private void edges() {
     if (Build.VERSION.SDK_INT >= 29 && web != null) web.setSystemGestureExclusionRects(playing ? Collections.singletonList(new Rect(0, 0, web.getWidth(), web.getHeight())) : Collections.emptyList());
+  }
+  /**
+   * Where the system keeps an edge for itself all the same (Android 11 gives a game a part of it only), its gesture takes the finger away
+   * that steers, and Back follows. During a run that is no wish to stop: see back().
+   */
+  @Override public boolean dispatchTouchEvent(MotionEvent e) {
+    int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
+    return super.dispatchTouchEvent(e);
   }
 
   private void toast(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }

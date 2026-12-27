@@ -1,8 +1,8 @@
 // Builds the Android app from android/ (no Gradle, nothing downloaded): node tools/android.js <command>
 //   build <out.apk>            compile, link, pack: the app without a signature. Needs the Android SDK (ANDROID_HOME)
 //   sign <in.apk> <out.apk>    sign it with the owner's key: ANDROID_KEY (a .p12 file) and ANDROID_KEY_PASS (a file with its password)
-//   same <a.apk> <b.apk>       do both hold the same files, byte for byte? (the signature is not one of them)
-//   facts <app.apk>            what is in it, as JSON: size, files, SHA-256, the certificate's SHA-256
+//   same <a.apk> <b.apk>       do both hold the same files, byte for byte? (without the signature, and without the page: that is the one of the day)
+//   facts <app.apk>            what is in it, as JSON: size, files, SHA-256, the certificate's SHA-256, what its manifest says
 // The published file is app/PrismDescent.apk. How a new one is made, and who holds the key: android/README.md
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib'), crypto = require('crypto'), { execFileSync } = require('child_process');
@@ -71,11 +71,29 @@ function certificate(b) {
     p += 8 + n; }
   return null;
 }
+// the manifest inside a finished file (Android's binary XML): [{ name, at: { attribute: value } }]
+function elements(b) {
+  const strings = [], out = []; const len = (p, wide) => (wide ? (b.readUInt16LE(p) & 0x8000 ? [((b.readUInt16LE(p) & 0x7fff) << 16) | b.readUInt16LE(p + 2), 4] : [b.readUInt16LE(p), 2]) : b[p] & 0x80 ? [((b[p] & 0x7f) << 8) | b[p + 1], 2] : [b[p], 1]);
+  for (let p = b.readUInt16LE(2); p < b.length; p += b.readUInt32LE(p + 4)) {
+    const type = b.readUInt16LE(p);
+    if (type === 1) { const n = b.readUInt32LE(p + 8), utf8 = b.readUInt32LE(p + 16) & 0x100, start = p + b.readUInt32LE(p + 20); for (let i = 0; i < n; i++) { let q = start + b.readUInt32LE(p + 28 + i * 4), l = len(q, !utf8); q += l[1]; if (utf8) { l = len(q); q += l[1]; } strings.push(utf8 ? b.toString('utf8', q, q + l[0]) : b.toString('utf16le', q, q + l[0] * 2)); } }
+    if (type === 0x102) { const e = { name: strings[b.readUInt32LE(p + 20)], at: {} }; for (let i = 0, q = p + 36; i < b.readUInt16LE(p + 28); i++, q += 20) { const kind = b[q + 15], v = b.readUInt32LE(q + 16); e.at[strings[b.readUInt32LE(q + 4)]] = kind === 3 ? strings[v] : kind === 0x12 ? v !== 0 : v; } out.push(e); }
+  }
+  return out;
+}
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
-function facts(file) { const b = fs.readFileSync(file), c = certificate(b); return { bytes: b.length, sha256: sha(b), certificate: c && sha(c), files: Object.fromEntries(unzip(b).map((f) => [f.name, sha(f.data)])) }; }
-function same(a, b) { const x = facts(a).files, y = facts(b).files, all = [...new Set([...Object.keys(x), ...Object.keys(y)])].sort(), no = all.filter((n) => x[n] !== y[n]); if (no.length) { console.log('different: ' + no.join(', ')); return false; } console.log(`the same ${all.length} files`); return true; }
+const PAGE = 'assets/index.html';
+function facts(file) {
+  const b = fs.readFileSync(file), c = certificate(b), list = unzip(b), m = elements(list.find((f) => f.name === 'AndroidManifest.xml').data), one = (n) => (m.find((e) => e.name === n) || { at: {} }).at, p = list.find((f) => f.name === PAGE);
+  return { bytes: b.length, sha256: sha(b), certificate: c && sha(c), package: one('manifest').package, versionCode: one('manifest').versionCode, versionName: one('manifest').versionName, minSdk: one('uses-sdk').minSdkVersion, targetSdk: one('uses-sdk').targetSdkVersion, debuggable: one('application').debuggable === true,
+    permissions: m.filter((e) => /^uses-permission/.test(e.name)).map((e) => e.at.name).sort(), page: p && (/const VERSION = '([^']+)'/.exec(p.data.toString()) || [])[1], files: Object.fromEntries(list.map((f) => [f.name, sha(f.data)])) };
+}
+function same(a, b) {
+  const x = facts(a), y = facts(b), all = [...new Set([...Object.keys(x.files), ...Object.keys(y.files)])].filter((n) => n !== PAGE).sort(), no = all.filter((n) => x.files[n] !== y.files[n]);
+  console.log(no.length ? 'different: ' + no.join(', ') : `the same ${all.length} files; the page inside is that of ${x.page} and of ${y.page}`); return !no.length;
+}
 
-module.exports = { unzip, zip, facts, certificate, same };
+module.exports = { unzip, zip, facts, certificate, elements, same };
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);
   try {

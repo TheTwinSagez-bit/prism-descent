@@ -772,7 +772,7 @@ THE SOFTWARE.
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.3.1';
+const VERSION = '2.4.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -9430,6 +9430,7 @@ const App = {
     downloadText = (name, text, type = 'application/json') => App.save(name, type, btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('')));
     downloadDataURL = (name, url) => App.save(name, 'image/png', url.slice(url.indexOf(',') + 1));
     window.PrismBack = () => Main.goBack(); window.PrismIncoming = () => { App.receive(); };
+    Ads.use = () => {}; // no frame of another site in here, also when there are ads some day: it would see PrismApp, too
   },
   // A web view stores the page's data some seconds late, and an app can be swiped away before that. So the app keeps a copy of the
   // save, at once, which is also part of the player's own Android backup: on a new phone the page's storage is empty, and the copy
@@ -9459,6 +9460,8 @@ const App = {
   // during a run the edges of the screen belong to the finger that steers, not to the phone's Back gesture
   playing: false,
   tick() { if (App.inside && App.playing !== Main.playing()) PrismApp.play(App.playing = !App.playing); },
+  // the screen stays on though nobody touches it. False in a browser, which has a way of its own
+  awake(on) { if (App.inside) PrismApp.awake(on); return !!App.inside; },
   // what another app has handed over: the progress made in the browser, or a link to the game
   async receive() {
     if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
@@ -9483,10 +9486,10 @@ SCREENS.android = (o = {}) => {
   kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
-      step('Download', 'Tap ', say('Download the app'), '. Your browser warns that the file might be harmful: it says so of every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
+      step('Download', 'Tap ', say('Download the app'), '. Your browser may warn of the file: it does so with every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
       step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
       step('Allow', 'Android asks whether your browser may install apps. Choose ', say('Only this time'), '. An older Android offers ', say('Settings'), ' instead: switch on ', say('Allow from this source'), ' there, and go back.'),
-      step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '.'),
+      step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '. If it offers to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && D.progress.xp > 0) {
     const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
@@ -9495,6 +9498,7 @@ SCREENS.android = (o = {}) => {
   }
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
     'The app asks for no permissions. It shows this game and nothing else.',
+    'It keeps your progress on the phone, and in the phone’s own backup where that is switched on.',
     'It does not come from the Play Store. Take it from this page only.',
     'On newer Samsung phones, Auto Blocker may stop the installation. Switch it off for that moment under Settings › Security and privacy › Auto Blocker, and on again afterwards.'].map((t) => el('li', { text: t }))));
   if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen”. It looks much the same and goes on with the progress of this browser.' }),
@@ -10534,7 +10538,7 @@ const Replay = {
   // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
   awake() {
     const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
-    if (App.inside) { PrismApp.awake(on); return; }
+    if (App.awake(on)) return;
     if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
     navigator.wakeLock.request('screen').then((l) => {
       if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
@@ -10547,7 +10551,7 @@ const Replay = {
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
-  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake && App.inside) PrismApp.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake) App.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
   turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },

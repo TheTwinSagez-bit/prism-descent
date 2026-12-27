@@ -16,7 +16,8 @@ const server = http.createServer((q, r) => {
 const dev = sh('getprop ro.build.type').trim() !== 'user', show = (name) => { shot(name); console.log(`     [${front()}] ` + texts(native()).join(' | ').slice(0, 900)); };
 const still = () => page.ev(() => { Main.loop = () => {}; });
 // a finger on something of the page: where the page is on the screen, and where that is on the page
-const touch = async (sel) => { const w = nodes().filter((n) => /WebView$/.test(n.cls)).sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]))[0]; if (!w) throw new Error('no page on the screen'); const p = await page.at(sel); if (!p) throw new Error('not on the page: ' + sel); tap(w.box[0] + p[0], w.box[1] + p[1]); await sleep(900); };
+// (the browser tells of its page only some time after it was asked for the first time)
+const touch = async (sel) => { const w = await until(() => nodes().filter((n) => /WebView$/.test(n.cls)).sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]))[0], 25000, 1500); if (!w) throw new Error('no page on the screen'); const p = await page.at(sel); if (!p) throw new Error('not on the page: ' + sel); tap(w.box[0] + p[0], w.box[1] + p[1]); await sleep(900); };
 const say = (cond, text) => (cond ? '' : text); let page, steps = ''; const pressed = [];
 
 (async () => {
@@ -41,10 +42,12 @@ const say = (cond, text) => (cond ? '' : text); let page, steps = ''; const pres
   await check('allow the browser to install apps, then install', async () => {
     const out = []; let n = await find(/^(Settings|Only this time)$/, 5000, native); if (n) pressed.push(n.text); if (n && /Only/.test(n.text)) { tap(...n.mid); await sleep(2500); show('allowed-once'); } else if (n) { tap(...n.mid); await sleep(2500); show('allow'); n = (await until(() => native().find((x) => /switch/i.test(x.cls)), 8000)) || (await find(/Allow from this source/i, 3000)); if (n) { tap(...n.mid); await sleep(1500); show('allowed'); } else out.push('no switch: ' + texts().join(' | ').slice(0, 300)); if (!(await find(/^(Install|Update)$/, 2500, native))) { key('KEYCODE_BACK'); await sleep(2500); } show('back-from-settings'); } else console.log('     not asked for it');
     n = await find(/^(Install|Update)$/, 10000, native); if (!n) return out.concat('no Install: ' + texts().join(' | ').slice(0, 400)); tap(...n.mid); await sleep(3000); show('installing');
-    // Play Protect has not seen the app before. Its large button gives up; the way on is behind "More details"
-    for (let i = 0; i < 5 && !quiet(() => sh('pm path ' + APP)); i++) {
+    // Play Protect has not seen the app before. Its large button gives up; the way on is behind "More details": on newer phones the last
+    // line of a text there, not a button of its own (tried from the bottom of the text upwards)
+    let line = 0;
+    for (let i = 0; i < 9 && !quiet(() => sh('pm path ' + APP)); i++) {
       const list = (await until(() => { const l = native(); return l.some((x) => /Play Protect|Install anyway|More details|Scan app/i.test(x.text + x.desc)) && l; }, i ? 8000 : 20000)) || []; if (!list.length) break; const pick = (re) => list.find((x) => re.test(x.text) || re.test(x.desc));
-      const m = pick(/^Install anyway$/i) || pick(/^Install without scanning$/i) || pick(/^More details/i) || pick(/^(Scan app|OK|Got it)$/i); if (!m) { show('play-protect-' + i); break; } console.log(`     pressed "${m.text || m.desc}"`); pressed.push(m.text || m.desc); tap(...m.mid); await sleep(3000); show('play-protect-' + i);
+      const w = list.find((x) => /\s(Install anyway|Install without scanning)$/i.test(x.text)), m = pick(/^Install anyway$/i) || pick(/^Install without scanning$/i) || (w && line < 5 && { text: /(\S+ (anyway|without scanning))$/i.exec(w.text)[1], mid: [w.box[0] + 90, w.box[3] - 16 - 18 * line++] }) || pick(/^More details/i) || pick(/^(Scan app|OK|Got it)$/i); if (!m) { show('play-protect-' + i); break; } console.log(`     pressed "${m.text || m.desc}" at ${m.mid.map(Math.round)}` + (m === w || !w ? '' : ' of the text in ' + w.box)); pressed.push(m.text || m.desc); tap(...m.mid); await sleep(3000); show('play-protect-' + i);
     }
     const ok = await until(() => quiet(() => sh('pm path ' + APP)), 30000); await sleep(1500); show('installed'); if (!ok) out.push('it is not installed'); return out;
   });

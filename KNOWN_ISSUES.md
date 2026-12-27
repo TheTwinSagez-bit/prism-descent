@@ -40,6 +40,16 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
 - "Keep going?" and the results after a crash take no tap in their first half second (2.1.10), so a very quick answer there is not counted; the buttons look the same during that time.
 
+## The Android app (2.4.0, by design)
+- It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
+- **Installing it takes several questions,** and Play Protect calls it blocked at first: the app is not from the Play Store, and Google has not seen the developer. That stays so until the owner registers with Google, and from 2027 the way gets longer for apps of developers who are not registered (android/README.md). The page names every button, and offers the browser's own "Add to Home screen" as the way without a file.
+- The app and the browser on the same phone have separate storages. The progress is sent over once, by hand; it does not stay in step. With an account the verified runs and ranks are the same in both.
+- Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
+- Links to the game open in the browser, from Android 12 on also with the app installed, unless the player chooses otherwise in the phone's settings of the app.
+- An e-mail sign-in link cannot sign the app in (it opens in the browser). A username and a password do.
+- The copy of the page inside the app is as old as the app. It is used only at a very first start without a connection.
+- `PrismApp` can be seen from every frame of the page, so the app shows no ads and no frame of another site, also when an ad provider is connected some day.
+
 ## P0
 | # | Issue | Evidence | Status |
 |---|---|---|---|

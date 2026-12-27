@@ -14,8 +14,10 @@ ls -l /dev/kvm || true
 yes 2> /dev/null | "$S/sdkmanager" --install "$IMG" emulator platform-tools > /tmp/sdkmanager.txt 2>&1 || { tail -5 /tmp/sdkmanager.txt; exit 1; }
 echo no | "$S/avdmanager" create avd --force -n t -k "$IMG" -d "$DEVICE" > /tmp/avd.txt 2>&1 || { cat /tmp/avd.txt; exit 1; }
 printf 'hw.keyboard=no\nhw.ramSize=4096\nhw.cpu.ncore=4\ndisk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
+# (a system with the Play Store lets in only the key it is started with: that key has to be there before)
+export PATH="$ANDROID_HOME/platform-tools:$PATH"; adb start-server > /dev/null 2>&1 || true; for _ in 1 2 3 4 5; do [ -s "$ANDROID_USER_HOME/adbkey.pub" ] && break; sleep 1; done
 nohup "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none > /tmp/emulator.txt 2>&1 &
-E=$!; export PATH="$ANDROID_HOME/platform-tools:$PATH"; T0=$(date +%s)
+E=$!; T0=$(date +%s)
 until [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
   sleep 2; kill -0 $E 2>/dev/null || sorry "it ended"; [ $(( $(date +%s) - T0 )) -lt 420 ] || sorry "seven minutes"
 done

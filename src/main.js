@@ -1028,7 +1028,7 @@ const Replay = {
   // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
   awake() {
     const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
-    if (App.inside) { PrismApp.awake(on); return; }
+    if (App.awake(on)) return;
     if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
     navigator.wakeLock.request('screen').then((l) => {
       if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
@@ -1041,7 +1041,7 @@ const Replay = {
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
-  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake && App.inside) PrismApp.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake) App.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
   turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
