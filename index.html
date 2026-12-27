@@ -724,7 +724,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .res-rival { max-width: 48%; }
 .res-rival .lab { font-size: calc(13px * var(--fs)); text-transform: none; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
-.res-two { flex: 1 1 0; min-width: fit-content; display: flex; flex-wrap: wrap; gap: 8px; } .res-two .btn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (the two smaller buttons of the results: together beside the big one, or together below it. One by one the last had a line of its own and was the widest of the three: Challenge a friend, and after a race Main menu, in 2.5.0) */
+.res-two { flex: 1 1 0; min-width: -moz-fit-content; min-width: fit-content; display: flex; flex-wrap: wrap; gap: 8px; } .res-two .btn { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (the two smaller buttons of the results: together beside the big one, or together below it. One by one the last had a line of its own and was the widest of the three: Challenge a friend, and after a race Main menu, in 2.5.0) */
 .race-help.res-tip { margin: 8px 0 0; padding: 8px 12px; }
 /* a phone held sideways: the race's fourth line under the score pushed the pop-ups on to the sphere. How far ahead the friend is stands there; the metres and seconds are with the results */
 @media (max-height: 460px) { #hud.race .sub { display: none; } }
@@ -5966,7 +5966,7 @@ const Race = {
     return n >= 0 && body.length === n && Race.check(text[0] + body) === text.slice(i + 2, i + 6) ? body : null;
   },
   bare: (text) => String(text == null ? '' : text).replace(/-/g, ''),
-  dress(text) { const n = 7 + (Race.whole(text, 1) || '').length; return [text.slice(0, n), ...(text.slice(n).match(/.{1,60}/g) || [])].join('-'); },
+  dress(text) { text = Race.bare(text); const n = 7 + (Race.whole(text, 1) || '').length; return [text.slice(0, n), ...(text.slice(n).match(/.{1,60}/g) || [])].join('-'); },
   check(s) { let h = hashStr(s), t = ''; for (let i = 0; i < 4; i++) { t += Race.ABC[h % 62]; h = Math.floor(h / 62); } return t; },
   age: (gen) => gen.split('.').reduce((n, x, i) => n + x / 1000 ** i, 0), // '1.9' < '1.10' < '2.0'
 

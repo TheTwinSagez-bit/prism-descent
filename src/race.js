@@ -71,7 +71,7 @@ const Race = {
     return n >= 0 && body.length === n && Race.check(text[0] + body) === text.slice(i + 2, i + 6) ? body : null;
   },
   bare: (text) => String(text == null ? '' : text).replace(/-/g, ''),
-  dress(text) { const n = 7 + (Race.whole(text, 1) || '').length; return [text.slice(0, n), ...(text.slice(n).match(/.{1,60}/g) || [])].join('-'); },
+  dress(text) { text = Race.bare(text); const n = 7 + (Race.whole(text, 1) || '').length; return [text.slice(0, n), ...(text.slice(n).match(/.{1,60}/g) || [])].join('-'); },
   check(s) { let h = hashStr(s), t = ''; for (let i = 0; i < 4; i++) { t += Race.ABC[h % 62]; h = Math.floor(h / 62); } return t; },
   age: (gen) => gen.split('.').reduce((n, x, i) => n + x / 1000 ** i, 0), // '1.9' < '1.10' < '2.0'
 

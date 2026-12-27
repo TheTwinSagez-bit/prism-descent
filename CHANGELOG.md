@@ -7,6 +7,7 @@ All notable changes. Versions follow semver; the in-game version is `VERSION` in
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Links that were sent before stay as good as they were.
 
 ### Fixed: Challenge a friend
+- **A challenge arrives whole in Apple's Messages.** What makes the links there does not take a very long row of letters and digits for a part of an address, and a challenge was one row of up to 840. After a run of more than about half a minute the link ended in the middle: the friend got the course, but no score, no name and no ghost, and nobody was told. A link has hyphens now, which mean nothing. One that arrives cut like that says so and asks for it to be sent again; those of 2.5.0 that arrive whole open as before.
 - **In a race your own sphere keeps its colours.** Wherever the friend's ghost rolled on the same line, as it does in the first seconds of most races, it was drawn over the sphere you steer, which took on its colour in 41 of the 50 themes. The ghost now passes behind it, and its name no longer stands on your sphere while it is right behind you.
 - **The ring around a ghost is whole,** also that of your own best: its lower part was cut off by the track.
 - **Results:** Restart, or Race again, is the widest of the three buttons on every screen, and Main menu comes last. On larger phones Challenge a friend was wider, after a race Main menu, and on a phone held sideways Main menu lay where Restart had ended before.

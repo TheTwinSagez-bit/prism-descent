@@ -39,7 +39,7 @@
 - [ ] The ▲ jump button: one jump per tap, comfortable to reach with the thumb while steering, never scrolls or zooms the page.
 
 **Challenge a friend (2.5.0), in the messengers people use** (Messages, WhatsApp, Instagram, Discord, mail)
-- [ ] After a Classic run: *Challenge a friend*, send it to yourself. The message has one line of text and the link, and the link is blue to its very end.
+- [ ] After a Classic run: *Challenge a friend*, send it to yourself. The message has one line of text and the link, and the link is blue to its very end (up to 2.5.0 it ended behind `#race` in Messages).
 - [ ] A card "Race my ghost" with a picture appears (it needs a connection and a moment).
 - [ ] A tap opens "Can you beat …?" with the score. After *Race* the other ghost is there from the start, with its name when it is near.
 - [ ] *Copy* in the share sheet, pasted into another app: text and link are whole.
@@ -75,6 +75,8 @@
 
 ## Challenge links (2.5.0)
 `src/race.js` holds all of Challenge a friend: writing a run into a link (`encode`), reading one (`decode`), the share sheet, the kept challenge, the words. Links are read by every later version, so its tables, steps and odds are the format; its head says what may change. `race/index.html` (made by `tools/build.js`) is the page every link leads to: it only has the preview for messages and goes on to the game. `sw.js` answers it itself once the game has been opened.
+
+No link may have more than 80 letters and digits in a row (`Race.dress` puts the hyphens in, `Race.bare` takes them out, and whoever reads a link leaves all of them out). Apple's data detector, which makes the links in Messages and Mail, cuts an address off before a longer row than it likes: 213 were fine, 306 were not. 2.5.0 had one row of up to 840. `tests/race.js` keeps to the limit; `tests/iphone/detect.js` asks Apple's detector itself, on a Mac, about the messages the game makes of fourteen runs. Run it again whenever the form of a link changes, and only ever with links the game itself has made: with made-up ones it found nothing wrong.
 
 What is drawn over what (three.js draws see-through objects by the `renderOrder` of their group first, then by their own): the friend's name has -1, trail and glow 0, the shadow 1, a ghost's ball, ring and rim 2 in a group without an order, the outline of the own sphere 3, the sphere 4. So a ghost lies over the trail and under the own sphere, and the name under both. The ring and the rim of a ghost are moved towards the camera (`Render._updGhost`), or the track cuts them off.
 

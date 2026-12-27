@@ -19,6 +19,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 ## Challenge a friend (2.5.0, by design)
 
 - **A forged link can show any score.** The game and its format are public, and there is no server behind a challenge. Nothing from a link is booked, recorded or sent to a leaderboard; it is only shown to the one who opens it.
+- **A challenge that was sent with 2.5.0 through Apple's Messages** has to be sent again, unless the run was shorter than about half a minute: its link ended right behind `#race`, and what stood behind it cannot be brought back. With 2.5.0 the friend saw the course alone ("Shared seed"); 2.5.1 says "The link is incomplete. Ask your friend to send it again." (Found with Apple's own data detector on macOS 26 and in the simulator of iOS 26.5: 213 letters and digits in a row were taken for a part of the address, 306 were not. From 2.5.1 on there are 80 at most.)
 - **The ghost of a long run ends early.** A link holds 940 characters. From about two and a half to three and a half minutes of a run on, its ghost ends before the run did ("The ghost ends here"); the score to beat is always the whole one. `Race.MAX` can be raised without a new format.
 - **After a change of the course generator, or of a mode's rules,** links sent before keep their course and score, but the ghost stays away, and the first screen says so.
 - **On an iPhone** a link opens in Safari, not in the game on the Home Screen. The two have separate records and sign-ins, so a challenge sent from there may go without a name.

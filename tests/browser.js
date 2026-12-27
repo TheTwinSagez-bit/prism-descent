@@ -25,12 +25,12 @@ const SHARD = process.env.SHARD || '';
 if (SHARD && !/^(heavy[12]?|rest[123]?)$/.test(SHARD)) { console.log('SHARD must be heavy, heavy1, heavy2, rest, rest1, rest2 or rest3'); process.exit(2); }
 let blockNow = 1; const block = (n) => { blockNow = n; };
 const inShard = (name) => /^heavy/.test(SHARD) ? HEAVY.test(name) && (SHARD === 'heavy' || (SHARD === 'heavy2') === HEAVY2.test(name)) : !HEAVY.test(name) && (SHARD === 'rest' || SHARD === 'rest' + blockNow || /^tutorial shows/.test(name));
-let settle = async () => {}, where = async () => ''; // (set once the suite's first page is there)
+let settle = async () => {}, where = async () => '', running = 'loading'; // (set once the suite's first page is there; the test at work)
 async function t(name, fn) {
   if (ONLY && !ONLY.test(name) && !/^boot:/.test(name)) return;
   // boot and the final console-error check run in every shard (each shard is its own browser: pass CK a-P3)
   if (SHARD && !/^boot:|^no console errors overall$/.test(name) && !inShard(name)) return;
-  const t0 = Date.now();
+  const t0 = Date.now(); running = name;
   // the long rendered simulations (thousands of software-rendered frames) took 50-95 s here and over 150 s on the CI
   // runner, where the first timeout left its script running in the page and the next ones timed out behind it (v1.15.1)
   const lim = HEAVY.test(name) ? Math.max(LIMIT, 600000) : LIMIT; // the diamonds' pixel test also passed 150 s there (CI on 42c5ae4)
@@ -42,7 +42,8 @@ async function t(name, fn) {
   const t1 = Date.now(); await settle(); if (Date.now() - t1 > 2000) log(`     (what this test drew took ${Date.now() - t1} ms longer)`);
 }
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
-const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL/i;
+// (the last one is Firefox's: three.js makes an empty texture to draw into while the flip of the picture before it is still set)
+const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automatic fallback to software WebGL|Alpha-premult and y-flip are deprecated for non-DOM-Element uploads/i;
 
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
@@ -62,8 +63,8 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   const page = await ctx.newPage();
   const errors = [];
   const watch = (p) => {
-    p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !IGNORE.test(m.text())) errors.push(m.type() + ': ' + m.text()); });
-    p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !IGNORE.test(m.text())) errors.push(`during "${running}": ${m.type()}: ${m.text()}`); });
+    p.on('pageerror', (e) => errors.push(`during "${running}": pageerror: ${e.message}`));
   };
   watch(page);
   // A test can send thousands of frames to the graphics within a second. Without a graphics card they are drawn for up to a
