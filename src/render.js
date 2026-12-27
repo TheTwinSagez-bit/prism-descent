@@ -669,7 +669,7 @@ const Render = {
     S.shadow = new THREE.Mesh(new THREE.CircleGeometry(PHYS.R * 1.15, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     S.shadow.renderOrder = 1;
     S.group = new THREE.Group(); S.group.add(S.mesh); S.group.add(S.outline);
-    S.outline.renderOrder = 3; // (after a ghost, before the sphere)
+    S.outline.renderOrder = 3; S.glow.renderOrder = 3.5; // (after a ghost, before the sphere. The glow over the outline, as ever: it lights a sphere of glass or wire from inside)
     Render.scene.add(S.group); Render.scene.add(S.glow); Render.scene.add(S.shadow);
     S.quat = new THREE.Quaternion(); S.axis = new THREE.Vector3();
   },

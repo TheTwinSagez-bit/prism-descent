@@ -257,7 +257,7 @@ const UI = {
   _putToast(t) {
     const box = UI._inl && UI._inl.isConnected ? UI._inl : $('#toasts');
     for (const o of box.children) if (o.textContent === t.textContent) o.remove();
-    box.append(t); if (box.id === 'toasts') setTimeout(() => { t.remove(); UI.toastsClear(); }, 4200); else UI.fitLines(); // (in the panel: its lines may have less room now)
+    box.append(t); if (box.id === 'toasts') setTimeout(() => { t.remove(); UI.toastsClear(); }, 4200 + Math.max(0, t.textContent.length - 90) * 70); else UI.fitLines(); // (a long one stands longer: that a challenge had arrived cut could be read for 3 s, behind the loading screen. In the panel: its lines may have less room now)
     while (box.children.length > 3) box.firstChild.remove();
     if (box.id !== 'toasts') return;
     UI.toastsClear();
@@ -1800,8 +1800,8 @@ function cameraPad(begin, tap) {
 // the sheet itself: 'sent'; 'shut' by the player, or a second tap while it is on its way; or 'none' where it does not open. That is also
 // where the browser still takes a sheet for open that is long gone: it refuses every later call, and the button did nothing any more
 UI.sheet = async function (d) {
-  const t = performance.now(), soon = t - UI._sheetAt < 3000; if (!soon) UI._sheetAt = t; // (from the call that was taken, not from the last tap: somebody who taps on and on waited for ever)
-  try { await navigator.share(d); return 'sent'; } catch (e) { const n = e && e.name; return n === 'AbortError' || (n === 'InvalidStateError' && soon) ? 'shut' : 'none'; }
+  const t = performance.now(), last = UI._sheetAt; UI._sheetAt = t;
+  try { await navigator.share(d); return 'sent'; } catch (e) { const n = e && e.name; if (n === 'InvalidStateError') UI._sheetAt = last; /* (refused: it opened none. Somebody who taps on and on would wait for ever) */ return n === 'AbortError' || (n === 'InvalidStateError' && t - last < 3000) ? 'shut' : 'none'; }
 }; UI._sheetAt = -1e9;
 UI.give = function (name, url, text, done) {
   if (App.inside) return App.give(name, url, text, done);
