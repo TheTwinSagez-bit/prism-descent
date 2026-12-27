@@ -69,6 +69,8 @@ public final class MainActivity extends Activity {
   /** Part of the user agent: what the page may expect of the bridge. Raise it with android:versionCode when the bridge changes. */
   static final int BRIDGE = 1;
   private static final String LIVE = "https://thetwinsagez-bit.github.io/prism-descent/", TAG = "PrismDescent";
+  /** In Android's emulator the tests open the page of the build they check, and look into it. On a phone it is always LIVE, also where its system is not a "user" one. */
+  private static final boolean TRIED = !"user".equals(Build.TYPE) && "ranchu".equals(Build.HARDWARE);
   private static final int CHOOSE = 1, KEEP_AS = 2, PATIENCE = 20_000;
   private static int gone; private static long goneAt; // how often, and when last, the page's process ended by itself
 
@@ -90,8 +92,7 @@ public final class MainActivity extends Activity {
   // ---------- the window ----------
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
-    // in the emulator the tests open the page of the build they check. A phone that is sold has a "user" system: always LIVE
-    if (!"user".equals(Build.TYPE) && getIntent().getStringExtra("site") != null) site = getIntent().getStringExtra("site");
+    if (TRIED && getIntent().getStringExtra("site") != null) site = getIntent().getStringExtra("site");
     untold = untold();
     root = new FrameLayout(this);
     setContentView(root);
@@ -141,7 +142,7 @@ public final class MainActivity extends Activity {
   // ---------- the page ----------
   private void open(String url) {
     try { web = new WebView(this); } catch (RuntimeException e) { Log.w(TAG, "no web view", e); say(R.string.no_web_view); return; }
-    if (!"user".equals(Build.TYPE)) WebView.setWebContentsDebuggingEnabled(true);
+    if (TRIED) WebView.setWebContentsDebuggingEnabled(true);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -213,7 +214,7 @@ public final class MainActivity extends Activity {
   private boolean inside(Uri u) {
     String s = u.toString(); int end = s.length(); for (char c : new char[] { '?', '#' }) { int i = s.indexOf(c); if (i >= 0 && i < end) end = i; }
     s = s.substring(0, end);
-    return s.equals(site) || s.equals(site + "index.html") || s.startsWith(site + "race/") && !s.contains("..");
+    return s.equals(site) || s.equals(site + "index.html") || s.equals(site + "race/") || s.equals(site + "race/index.html");
   }
 
   private final class Pages extends WebViewClient {

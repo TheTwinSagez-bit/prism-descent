@@ -105,7 +105,10 @@ jobs:
         if: steps.pick.outputs.go == 'yes'
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
-          ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/test.apk', matrix.what) }}
+          try() { ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/test.apk', matrix.what) }}; }
+          # (now and then the emulator itself ends on these machines. Then, and only then, once more from the start)
+          try && exit 0; "$ANDROID_HOME/platform-tools/adb" devices | grep -q 'device$' && exit 1
+          echo "the emulator itself has ended: once more"; tail -5 /tmp/emulator.txt; sudo dmesg | tail -5; bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }} && try
       - name: What the emulator said
         if: failure()
         run: tail -40 /tmp/emulator.txt; "$ANDROID_HOME/platform-tools/adb" devices; free -m; sudo dmesg | tail -15

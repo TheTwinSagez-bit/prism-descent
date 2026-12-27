@@ -41,7 +41,7 @@ What to keep in mind when either side changes:
 
 - **Every version of the page has to work with every version of the app.** The number in the user agent is that of the bridge (`BRIDGE` in `MainActivity.java`). A new call raises it, together with `android:versionCode`, and `App.BRIDGE` in `src/app.js` once the new file is published: from then on an older app offers the update on its menu.
 - **No frame of another site inside the app:** `PrismApp` can be seen from every frame of the page. `App.start` therefore keeps ads out of it.
-- On systems built for development (emulators) the app takes another address of the page (`--es site …`) and lets DevTools in. A phone that is sold has a `user` system: there it is always the live game.
+- In Android's emulator, with a system built for development, the app takes another address of the page (`--es site …`) and lets DevTools in: that is how the tests work. On a phone it is always the live game.
 
 ## Making the file
 
@@ -72,4 +72,4 @@ Google is about to register all developers of Android apps ([developer verificat
 | `node tests/android/old.js <apk>` | Android 8 to 10 with a web view that was never updated: the page says that it is too old; everything the app lends to a page |
 | `node tests/browser.js`, `node tests/layout.js`, `node tests/deploy.js` | the card and the page; what the page does inside the app, with a stand-in for `PrismApp`; the published file |
 
-They need a running emulator or a phone with USB debugging (`tests/android/emulator.sh <API> google_apis x86_64` starts one on Linux). GitHub runs them on Android 8 to 17. **No physical phone was used so far.**
+They need a running emulator (`tests/android/emulator.sh <API> google_apis x86_64` starts one on Linux). GitHub runs them on Android 8 to 17. **No physical phone was used so far.**
