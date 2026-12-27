@@ -9486,8 +9486,8 @@ SCREENS.android = (o = {}) => {
   kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
-      step('Download', 'Tap ', say('Download the app'), '. Your browser may warn of the file: it does so with every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
-      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
+      step('Download', 'Tap ', say('Download the app'), '. Your browser may warn of the file: it does so with every app that does not come from the Play Store. Choose ', say('Download anyway'), ' or ', say('OK'), '.'),
+      step('Open', 'Tap ', say('Open'), ' in the message when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
       step('Allow', 'Android asks whether your browser may install apps. Choose ', say('Only this time'), '. An older Android offers ', say('Settings'), ' instead: switch on ', say('Allow from this source'), ' there, and go back.'),
       step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '. If it offers to scan the app first, let it.'),
       step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));
@@ -9502,7 +9502,7 @@ SCREENS.android = (o = {}) => {
     'It keeps your progress on the phone, and in the phone’s own backup where that is switched on.',
     'It does not come from the Play Store. Take it from this page only.',
     'On newer Samsung phones, Auto Blocker may stop the installation. Switch it off for that moment under Settings › Security and privacy › Auto Blocker, and on again afterwards.'].map((t) => el('li', { text: t }))));
-  if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen”. It looks much the same and goes on with the progress of this browser.' }),
+  if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen” or “Install app”. It looks much the same and goes on with the progress of this browser.' }),
     UI.installEvt ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: (e) => { UI.installEvt.prompt(); UI.installEvt = null; e.currentTarget.remove(); } }, 'Install from the browser')) : null);
   return UI.wide('Android app', ...kids);
 };
