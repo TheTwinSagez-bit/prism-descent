@@ -11,12 +11,13 @@ let good = 0, bad = 0, seen = 0; const say = (k, name, v) => console.log(`${k} $
 const step = async (name, fn) => { const t = Date.now(); try { const v = await fn(); if (v === false || (v && v.bad)) { bad++; say('FAIL', name, v && v.bad); } else { good++; say('ok  ', name, v === undefined || v === true ? `${Math.round((Date.now() - t) / 100) / 10} s` : v); } return v; } catch (e) { bad++; say('FAIL', name, String(e.message).slice(0, 700)); return null; } };
 const same = (got, want) => { if (got === want) return `${want.length} characters, all the same`; let i = 0; while (i < got.length && got[i] === want[i]) i++; return { bad: `${got.length} instead of ${want.length} characters, the first other one at ${i}: "${got.slice(Math.max(0, i - 20), i + 40)}" instead of "${want.slice(Math.max(0, i - 20), i + 40)}"` }; };
 
-// Xcode's test in the simulator, and the way to ask it for something
-async function hand(dev) {
+// Xcode's test in the simulator, and the way to ask it for something. (On a slow Mac Apple's runner gives up now and then before the test
+// begins, "Timed out while loading Accessibility": then once more. It is built by then and comes sooner)
+async function hand(dev, left = 2) {
   fs.rmSync(BOX, { recursive: true, force: true }); fs.mkdirSync(BOX, { recursive: true }); let said = '', over = null, n = 0;
   const X = spawn('xcodebuild', ['test', '-project', path.join(__dirname, 'hand', 'Hand.xcodeproj'), '-scheme', 'Hand', '-destination', 'id=' + dev.udid, '-derivedDataPath', '/tmp/pd-hand-build', '-parallel-testing-enabled', 'NO', 'CODE_SIGNING_ALLOWED=NO'], { stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [X.stdout, X.stderr]) s.on('data', (d) => { said = (said + d).slice(-20000); }); X.on('exit', (c) => { over = c === null ? 'ended' : c; });
-  const t = Date.now(); while (!fs.existsSync(BOX + '/ready')) { if (over !== null || Date.now() - t > 900000) { console.log(said.split('\n').slice(-60).join('\n')); throw new Error('the hand did not come: ' + over); } await sleep(500); }
+  const t = Date.now(); while (!fs.existsSync(BOX + '/ready')) { if (over !== null || Date.now() - t > 900000) { const why = (said.match(/Failed to initialize for UI testing[^{\n]*|Testing failed:[^{]{0,200}/) || [''])[0]; if (left && over !== null && /initialize for UI testing/.test(why)) { console.log(`     after ${Math.round((Date.now() - t) / 1000)} s: ${why}. Once more`); return hand(dev, left - 1); } console.log(said.split('\n').slice(-60).map((l) => l.slice(0, 400)).join('\n')); throw new Error('the hand did not come: ' + over + ' ' + why); } await sleep(500); }
   console.log(`     the hand is there after ${Math.round((Date.now() - t) / 1000)} s`);
   const ask = async (c, ms = 120000 + 1000 * (c.wait || 10)) => { const i = ++n, t1 = Date.now(), f = `${BOX}/${i}.out`; fs.writeFileSync(`${BOX}/${i}.new`, JSON.stringify(c)); fs.renameSync(`${BOX}/${i}.new`, `${BOX}/${i}.cmd`); while (!fs.existsSync(f)) { if (over !== null) { console.log(said.split('\n').slice(-40).join('\n')); throw new Error('the hand is gone: ' + over); } if (Date.now() - t1 > ms) throw new Error('the hand gave no answer: ' + JSON.stringify(c)); await sleep(50); } return JSON.parse(fs.readFileSync(f, 'utf8')); };
   const tree = async (app, what = '') => { const r = await ask({ app, do: 'tree' }), L = String(r.tree || '').split('\n').filter((l) => /label: '|identifier: '|value: /.test(l)).map((l) => l.replace(/0x[0-9a-f]+, /g, '').trim().slice(0, 230)); console.log(`     what ${app} shows${what}:\n` + L.slice(0, 160).map((l) => '       ' + l).join('\n')); };
@@ -37,7 +38,8 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
 (async () => {
   const D = await start(), dev = pick(process.env.DEVICE || 'iPhone 17e', process.env.IOS) || pick('iPhone 16e'); await simulator(D, dev);
   const P = D.page([], true), pic = async (n) => { await sleep(1500); const f = `c${String(++seen).padStart(2, '0')}-${n}`; if (await D.picture(path.join(OUT, f + '.png'))) return f; };
-  const clip = () => sh('xcrun', ['simctl', 'pbpaste', dev.udid]).replace(/\n$/, ''); let H = null, sent = '', link = '';
+  // (the first time the Mac gets to see the simulator's clipboard late: empty after 1.5 s, and whole in Messages two minutes later)
+  const clip = async () => { let t = ''; for (let i = 0; i < 30 && !t; i++) { t = sh('xcrun', ['simctl', 'pbpaste', dev.udid]).replace(/\n$/, ''); if (!t) await sleep(1000); } return t; }; let H = null, sent = '', link = '';
   await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); }); if (!H) { await D.close(); process.exit(1); }
   const sheet = () => see(SAFARI, 'Copy', { wait: 90 });
   const tap = async (app, text, o = {}) => { const r = await H.ask(Object.assign({ app, do: 'tap', text }, o)); if (!r.found) { await H.tree(app, ' (no "' + text + '")'); throw new Error('nothing to tap: ' + text); } return r; };
@@ -52,7 +54,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   await step('Safari’s own tip is closed', async () => { const r = await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 10 }); if (!r.found) return 'there is none'; const c = await see(SAFARI, 'Close', { kind: 'button', wait: 2 }); if (c.found) await tap(SAFARI, 'Close', { kind: 'button' }); else await H.ask({ app: SAFARI, do: 'at', x: 195, y: 700 }); await sleep(1500); return !(await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 1 })).found; });
   let inSheet = false; // (one tap: if it opened nothing, that would be a fault)
   await step('Challenge a friend opens Apple’s share sheet', async () => { await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); const t = Date.now(), r = await sheet(); await pic('share-sheet'); if (!r.found) { await H.tree(SAFARI, ' instead of the sheet'); return { bad: 'no sheet with Copy' }; } inSheet = (await see(SAFARI, 'Messages', { wait: 2 })).found; return `${Math.round((Date.now() - t) / 1000)} s after the tap${inSheet ? '' : ' (without Messages in this simulator)'}`; });
-  await step('Copy in the sheet: text and link are whole', async () => { await tap(SAFARI, 'Copy'); await sleep(1500); const r = same(clip(), sent); if (r.bad) await pic('after-copy'); return r; });
+  await step('Copy in the sheet: text and link are whole', async () => { await tap(SAFARI, 'Copy'); await sleep(1500); const r = same(await clip(), sent); if (r.bad) await pic('after-copy'); return r; });
 
   // ---- Messages. A simulator can send nothing, but its Messages has two conversations with numbers of its own, and what is sent in one of
   // them stands there like any other. (An address of the kind sms: leads to a message for "No Name", which cannot be sent)
@@ -72,7 +74,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
 
   // ---- the friend
   await step('a tap on the link opens the challenge in Safari', async () => {
-    const was = P.loads; let hit = null; for (const [text, o] of [['race', { by: 'has', kind: 'link' }], ['race=', { by: 'has' }], ['beat it', { by: 'has' }], ['ghost', { by: 'has' }], ['prism', { by: 'has', kind: 'button' }]]) { const r = await see(MESSAGES, text, Object.assign({ wait: 4 }, o)); if (r.found) { hit = await tap(MESSAGES, text, o); console.log('     tapped: ' + JSON.stringify(hit).slice(0, 300)); break; } }
+    const was = P.loads; let hit = null; for (const [text, o] of [['race', { by: 'has', kind: 'link' }], ['race=', { by: 'has' }], ['beat it', { by: 'has' }], ['ghost', { by: 'has' }], ['prism', { by: 'has', kind: 'button' }]]) { const r = await see(MESSAGES, text, Object.assign({ wait: 4 }, o)); if (r.found) { hit = r; const [x, y, w, h] = r.frame, a = Math.max(y, 170), b = Math.min(y + h, 540), at = [w > 300 ? 240 : x + w / 2, (a + b) / 2]; /* (a long message is higher than the screen: its middle lies above it, and a finger put there touched nothing) */ await H.ask({ app: MESSAGES, do: 'at', x: at[0], y: at[1] }); console.log('     tapped at ' + at.map(Math.round) + ': ' + JSON.stringify(r).slice(0, 300)); break; } }
     if (!hit) { await D.openUrl(link); console.log('     no link to tap: opened by its address instead'); }
     if (LIVE) { await H.ask({ app: SAFARI, do: 'state', wait: 30 }); const s = await see(SAFARI, 'Can you beat Admin?', { by: 'has', wait: 120 }); await pic('friend'); await H.tree(SAFARI, ' to the friend'); const g = await see(SAFARI, 'Admin’s ghost', { by: 'has', wait: 3 }); return s.found && g.found ? 'Can you beat Admin? … Race Admin’s ghost' : { bad: [s.found, g.found] }; }
     for (let i = 0; i < 240 && P.loads === was; i++) await sleep(250); let by = hit; if (P.loads === was) { by = null; await pic('not-opened'); await H.tree(MESSAGES, ' after the tap'); await D.openUrl(link); for (let i = 0; i < 240 && P.loads === was; i++) await sleep(250); } await P.until(READY, undefined, 300000); await P.evaluate(QUIET, null, 60000); await pic('friend');
@@ -80,7 +82,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   if (!LIVE) {
     await step('Race: the ghost is there', async () => { await tap(SAFARI, 'Race', { kind: 'button' }); await P.until("Main.state === 'countdown' || Main.state === 'playing'", undefined, 20000); const r = await P.evaluate(RIDE, { to: 9 }, 120000); await pic('race'); return r.ghost ? r : { bad: r }; });
     await step('the results of the race', async () => { const r = await P.evaluate(RIDE, { to: 12, end: true }, 120000); await P.until("UI.current === 'results'"); await pic('race-results'); return r.score + ' | ' + await P.evaluate(() => UI.root.innerText.replace(/\s+/g, ' ').slice(0, 160)); });
-    await step('Challenge back: Copy in the sheet brings the reply whole', async () => { await greet(SAFARI); await tap(SAFARI, 'Challenge back', { kind: 'button' }); await sheet(); await pic('share-back'); await tap(SAFARI, 'Copy'); await sleep(1500); return same(clip(), await P.evaluate(() => Race.reply(Race.on))); });
+    await step('Challenge back: Copy in the sheet brings the reply whole', async () => { await greet(SAFARI); await tap(SAFARI, 'Challenge back', { kind: 'button' }); await sheet(); await pic('share-back'); await tap(SAFARI, 'Copy'); await sleep(1500); return same(await clip(), await P.evaluate(() => Race.reply(Race.on))); });
     await step('no error in the page', async () => { const e = await P.evaluate(() => __errs); return e.length ? { bad: e } : true; });
   }
   await H.end(); await D.close(); console.log(`challenge: ${good} ok, ${bad} failed (${dev.name}, iOS ${dev.ios}, simulator${LIVE ? ', links to the published game' : ''}; Messages ${how || 'without a message'})`); process.exit(bad ? 1 : 0);
