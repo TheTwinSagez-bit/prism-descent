@@ -30,12 +30,14 @@ jobs:
           java-version: 17
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" | tail -1
       # (the window itself, without Android: every way a start can go)
+      - run: node tests/android/window.js
       - name: Build, and sign with a key made for this run
         run: |
           node tools/android.js build out/unsigned.apk
           keytool -genkeypair -keystore out/test.p12 -storetype PKCS12 -storepass testtest -alias test -keyalg RSA -keysize 2048 -validity 1000 -dname CN=test 2> /dev/null
           echo testtest > out/pass
           ANDROID_KEY=out/test.p12 ANDROID_KEY_PASS=out/pass node tools/android.js sign out/unsigned.apk out/test.apk 2>&1 | grep -v "^WARNING"
+          cp android/java/io/github/thetwinsagez_bit/prismdescent/MainActivity.java out/new.txt; cp tests/android/old-window.txt android/java/io/github/thetwinsagez_bit/prismdescent/MainActivity.java; node tools/android.js build out/old-unsigned.apk; ANDROID_KEY=out/test.p12 ANDROID_KEY_PASS=out/pass node tools/android.js sign out/old-unsigned.apk out/old.apk 2>&1 | grep -v "^WARNING"; cp out/new.txt android/java/io/github/thetwinsagez_bit/prismdescent/MainActivity.java; cmp out/test.apk out/old.apk || true
           node tools/android.js facts out/test.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/test.apk
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 out/test.apk | tail -1
@@ -43,7 +45,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: app
-          path: out/test.apk
+          path: |
+            out/test.apk
+            out/old.apk
   # is the file on offer what the source builds to?
   published:
     if: false
@@ -66,15 +70,26 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --print-certs app/PrismDescent.apk | tee out/signed.txt
           grep -q "$(grep -o '[0-9a-f]\{64\}' android/README.md | head -1)" out/signed.txt
   emulator:
+    name: emulator (${{ matrix.api }}, ${{ matrix.what }}, ${{ matrix.apk }}, ${{ matrix.n }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: '30', kind: google_apis, abi: x86_64, what: app }
-          - { api: '31', kind: google_apis, abi: x86_64, what: app }
-          - { api: '33', kind: google_apis, abi: x86_64, what: app }
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: app }
+          - { api: '30', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
+          - { api: '31', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
+          - { api: '33', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
+          - { api: '37.2', kind: google_apis, abi: x86_64, what: app, apk: old, n: 1, only: 'first start|opened anew|needs long for its first' }
+          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 2 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 3 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: old, n: 1 }
+          - { api: '33', kind: google_apis, abi: x86_64, what: opens, apk: old, n: 2 }
+          - { api: '30', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '31', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '34', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '36', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
+          - { api: '37.2', kind: google_apis, abi: x86_64, what: opens, apk: test, n: 1 }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -105,9 +120,11 @@ jobs:
         run: bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }}
       - name: Try it (${{ matrix.what }})
         if: steps.pick.outputs.go == 'yes'
+        env:
+          ONLY: ${{ matrix.only }}
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
-          try() { ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/test.apk', matrix.what) }}; }
+          try() { ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/{1}.apk', matrix.what, matrix.apk) }}; }
           # (now and then the emulator itself ends on these machines. Then, and only then, once more from the start)
           try && exit 0; "$ANDROID_HOME/platform-tools/adb" devices | grep -q 'device$' && exit 1
           echo "the emulator itself has ended: once more"; tail -5 /tmp/emulator.txt; sudo dmesg | tail -5; bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }} && try

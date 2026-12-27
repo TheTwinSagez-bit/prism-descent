@@ -54,6 +54,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -93,7 +94,6 @@ public final class MainActivity extends Activity {
   private long backAt = -9999;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
-  private byte[] toKeep;
 
   // ---------- the window ----------
   @Override protected void onCreate(Bundle state) {
@@ -223,25 +223,31 @@ public final class MainActivity extends Activity {
   }
   private final Runnable slow = () -> { if (!there) fall("nothing after " + PATIENCE + " ms"); };
 
-  /** Is it the game that is there, and not an error page or one that only leads on? (Older versions of the game do not call Bridge.ready) */
+  /** Is it the game that is there, and not an error page or one that only leads on (0)? Has it drawn anything yet (2) or not (1)? (Older versions of the game do not call Bridge.ready) */
   private void look(boolean whole) {
     final WebView w = web; if (w == null) return;
-    w.evaluateJavascript("!!document.getElementById('" + (whole ? "app" : "load-txt") + "')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
+    w.evaluateJavascript("document.getElementById('" + (whole ? "app" : "load-txt") + "')?performance.getEntriesByName('first-contentful-paint').length?2:1:0", (v) -> {
+      if (w != web || !"1".equals(v) && !"2".equals(v)) return;
+      if (whole) arrived(); else uncover("2".equals(v) ? 2000 : 15_000);
+    });
   }
-  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
-  private void uncover() {
+  /**
+   * The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. The web view tells (all from Android 8 to 17
+   * do); at the latest after so many milliseconds. A page that has drawn its "Loading" already and is busy now is shown sooner: it says how far it is.
+   */
+  private void uncover(int latest) {
     final WebView w = web; final int n = loads; if (w == null) return;
     final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
     w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
-    ui.postDelayed(off, 2000);
+    ui.postDelayed(off, latest);
   }
-  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
+  private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(15_000); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
     Log.w(TAG, "the site does not answer (" + why + ")" + (fell ? ", nor does the copy inside the app" : ": the copy inside the app"));
     if (web == null) return;
-    there = false; final int n = ++loads; cover.setVisibility(View.VISIBLE);
+    there = false; ui.removeCallbacks(slow); final int n = ++loads; cover.setVisibility(View.VISIBLE);
     if (fell) { shut(web); say(R.string.not_loaded); return; }
     fell = packaged = true;
     // (a link keeps the course it names, but the copy knows no other page. And a page that arrives after all in this very moment stays)
@@ -277,17 +283,17 @@ public final class MainActivity extends Activity {
     }
     @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
-    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
-    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
-    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError()); }
-    /** (Once the copy inside has been asked for, this is one more word about the address that was given up, however late it comes. The copy itself has the time it needs) */
-    private void failed(String why) { if (!fell) fall(why); }
+    @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription(), q.getUrl()); }
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode(), q.getUrl()); }
+    @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (!there) failed("certificate " + e.getPrimaryError(), null); }
+    /** (Once the copy inside has been asked for, and until it is there, this is one more word about the address that was given up. The copy itself has the time it needs) */
+    private void failed(String why, Uri u) { if (fell) return; if (u != null && inside(u)) asked = u.toString(); /* (the page itself may have gone there: a link that came later) */ fall(why); }
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
       long now = SystemClock.elapsedRealtime(); gone = now - goneAt < 60_000 ? gone + 1 : 1; goneAt = now;
       Log.w(TAG, "the page's process ended" + (d.didCrash() ? " (it crashed), " : ", ") + gone);
-      shut(v); fell = false;
+      shut(v); fell = false; if (there) asked = site; // (a link whose page has not arrived yet is not lost)
       // (ended by the system for want of memory: simply again, but not while nobody sees it, and not for ever)
-      if (gone > (d.didCrash() ? 1 : 3)) say(R.string.crashed); else if (seen) open(site); else unopened = true;
+      if (gone > (d.didCrash() ? 1 : 3)) say(R.string.crashed); else if (seen) open(asked); else unopened = true;
       return true;
     }
   }
@@ -335,16 +341,13 @@ public final class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int what, int how, Intent i) {
     if (what == CHOOSE && chosen != null) { chosen.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(how, i)); chosen = null; }
-    if (what == KEEP_AS) {
-      final byte[] b = toKeep; toKeep = null; final Uri to = i == null ? null : i.getData();
-      if (how == RESULT_OK && to != null && b != null) files.execute(() -> {
-        boolean ok; try (OutputStream o = getContentResolver().openOutputStream(to)) { o.write(b); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
-        final int t = ok ? R.string.saved : R.string.not_saved; ui.post(() -> toast(t));
-      });
-    }
+    if (what == KEEP_AS && how == RESULT_OK && i != null && i.getData() != null) files.execute(() -> {
+      boolean ok; try (OutputStream o = getContentResolver().openOutputStream(i.getData())) { Files.copy(waits(), o); ok = true; } catch (IOException | RuntimeException e) { ok = false; }
+      final int t = ok ? R.string.saved : R.string.not_saved; ui.post(() -> toast(t));
+    });
   }
 
-  @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(site); } }
+  @Override protected void onStart() { super.onStart(); seen = true; if (unopened) { unopened = false; open(asked); } }
   @Override protected void onStop() { super.onStop(); seen = false; }
   @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
   @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
@@ -359,8 +362,8 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 29 && web != null) web.setSystemGestureExclusionRects(playing ? Collections.singletonList(new Rect(0, 0, web.getWidth(), web.getHeight())) : Collections.emptyList());
   }
   /**
-   * Where the system keeps an edge for itself all the same (Android 11 gives a game a part of it only), its gesture takes the finger away
-   * that steers, and Back follows. During a run that is no wish to stop: see back().
+   * Where the system keeps an edge for itself all the same (Android 11 gives a game the lower 200 dp of it, whichever way the window asks), its
+   * gesture takes the finger away that steers, and Back follows. During a run that is no wish to stop: see back().
    */
   @Override public boolean dispatchTouchEvent(MotionEvent e) {
     int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
@@ -402,8 +405,9 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public String save(String name, String type, String data) {
       try {
         final byte[] b = Base64.decode(data, Base64.DEFAULT); final String n = plain(name);
-        if (Build.VERSION.SDK_INT < 29) { // (without asking for a permission, a file gets there only by the system's own dialogue)
-          ui.post(() -> { toKeep = b; try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, n), KEEP_AS); } catch (RuntimeException e) { toast(R.string.not_saved); } });
+        if (Build.VERSION.SDK_INT < 29) { // (without asking for a permission, a file gets there only by the system's own dialogue. The system may end the app behind it: what is to be saved waits in a file)
+          Files.write(waits(), b);
+          ui.post(() -> { try { startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE, n), KEEP_AS); } catch (RuntimeException e) { toast(R.string.not_saved); } });
           return "ask";
         }
         boolean picture = type.startsWith("image/"); String in = picture ? Environment.DIRECTORY_PICTURES + "/Prism Descent" : Environment.DIRECTORY_DOWNLOADS;
@@ -412,7 +416,7 @@ public final class MainActivity extends Activity {
         try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(b); } catch (IOException | RuntimeException e) { getContentResolver().delete(u, null, null); return ""; }
         c.clear(); c.put(MediaStore.MediaColumns.IS_PENDING, 0); getContentResolver().update(u, c, null, null);
         return in;
-      } catch (RuntimeException e) { Log.w(TAG, "save", e); return ""; }
+      } catch (IOException | RuntimeException e) { Log.w(TAG, "save", e); return ""; }
     }
 
     /** A run is going on, or a finger turns the camera: the edges of the screen belong to the page, not to going back. */
@@ -447,6 +451,8 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public float textSize() { return getResources().getConfiguration().fontScale; }
   }
 
+  /** What the player is asked a place for just now, see Bridge.save. */
+  private Path waits() { return new File(getCacheDir(), "to-save").toPath(); }
   private File place(String name) {
     if (name == null || !name.matches("[a-z0-9-]{1,40}")) return null;
     File d = new File(getFilesDir(), name.startsWith("here-") ? "here" : "kept"); d.mkdirs(); return new File(d, name);

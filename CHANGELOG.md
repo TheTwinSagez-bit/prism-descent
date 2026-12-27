@@ -12,13 +12,14 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - The address of the game with `?android` at the end opens the page with the steps.
 
 ### Fixed
-- **Play is on the first screen of the menu** on phones held sideways, in the browser and from the Home Screen, at every text size, and on small phones with large text. It was cut or below the edge there.
+- **Play is on the first screen of the menu** on phones held sideways, in the browser and from the Home Screen, and on small phones held upright, at every text size. It was cut or below the edge there.
 - In **Customise** the sliders and the colour field keep clear of the edges of the screen, where a phone's own Back begins: a colour drawn to its end could leave the screen instead.
 - When the site answers with an error of any kind, the copy of the game that the browser has kept is shown, as without a connection. That was so for errors of the server only.
 - A save made by hand can no longer stop Statistics or hold up every start of the game (a mode with an endless name, a theme that names a colour half a million times).
 - **Download standalone HTML** in Settings → Data looks like the other buttons; its words were underlined.
-- **Phones that tell the browser of a mouse they do not have** (Samsung's, in browsers older than Chrome 149): the game took them for computers. They saw the names of keys and the buttons for Jump and Fast fall, and Back during a run left the game. On Android a mouse counts now once it has moved and as long as it is there, also in newer browsers, for which a finger comes first there even with a mouse in use.
-- A laptop that is folded into a tablet, or a tablet put on its keyboard: the names of the keys go and come at once. And with a touchscreen, Space or Enter goes on from the first explanation, where they did nothing.
+- **Phones that tell the browser of a mouse they do not have** (Samsung's, in browsers older than Chrome 149): the game took them for computers. They saw the names of keys and the buttons for Jump and Fast fall, and Back during a run left the game. On Android a mouse counts now once it has moved and as long as it is there, also in newer browsers, for which a finger comes first there even with a mouse in use. Back pauses the run there in any case.
+- A laptop with a touchscreen that is folded into a tablet during a run: the buttons on the screen go at once and come back with the keyboard. They stayed until the next pause.
+- With a touchscreen and a keyboard, Space or Enter goes on from the first explanation, where they did nothing.
 - The card of the Daily Challenge keeps its distance from the Ranked / Unranked switch at every text size.
 - **Older browsers:** one that is too old for the game says so, and what to update; it stood at "Loading …" for good. Browsers from before 2023 (an iPhone on iOS 15, an Android phone whose web view was never updated) cannot mix colours, and panels and buttons stood on the course without a ground. Those from before 2021 showed every screen as narrow as its longest word, or only black (seen with version 83, which an Android 11 that was never updated still has).
 
