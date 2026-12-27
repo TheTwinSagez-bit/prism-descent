@@ -709,7 +709,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 #nav-race { grid-column: 1 / -1; overflow-wrap: anywhere; } /* (a name of twenty letters at a large text size) */
 #res-challenge { flex: 1 1 auto; padding-left: 10px; padding-right: 10px; } /* (beside Main menu where both fit on a line, else below it: Restart and Main menu keep their places) */
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
-@media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: 8px; } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
+@media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: calc(8px * var(--fs)); } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
 
 /* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */

@@ -145,13 +145,14 @@ async function t(name, fn) {
     const d = await player(Object.assign({ permissions: ['clipboard-read', 'clipboard-write'] }, PHONE)), m = await open(d, B, 'menu'); await ride(m, { seed: 'BTN', secs: 5 }); for (const [why, want] of [['AbortError', 'Challenge a friend'], ['NotAllowedError', 'Link copied']]) { await m.evaluate((w) => { window.refuse = w; }, why); await tap(m, '#res-challenge'); await m.waitForTimeout(200); ok(await m.evaluate(() => document.getElementById('res-challenge').textContent) === want, why); } await d.close();
   });
 
-  await t('in the Android app: it goes out by the phone\'s own sheet, as text alone; a link the phone hands to the app opens the race, also over a run', async () => {
+  await t('in the Android app: it goes out by the phone\'s own sheet, as text alone; a link the phone hands to the app opens the race, from the results at once, over a run after a question', async () => {
     const c = await player(Object.assign({ userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 PrismDescentApp/1' }, PHONE));
     await c.addInitScript(() => { window.sent = []; window.PrismApp = { ready() {}, play() {}, awake() {}, share: (...a) => { sent.push(a); return true; }, save: () => '', textSize: () => 1, keep() {}, kept: () => '', incoming: () => { const s = window.given || ''; window.given = ''; return s; } }; });
     const p = await open(c, B, 'menu'); await as(p, 'Zoe'); const r = await ride(p, { seed: 'BLUEFOX7', secs: 9 }); await tap(p, '#res-challenge'); const got = await p.evaluate(() => [window.sent, window.shared.length, document.getElementById('res-challenge').textContent]);
     ok(got[0].length === 1 && got[0][0].slice(0, 3).join('') === '' && got[0][0][3] === `I scored ${r.score.toLocaleString('en-US')} in Prism Descent. Can you beat it?\n${await from(p)}` && !got[1] && got[2] === 'Challenge a friend', JSON.stringify(got).slice(0, 300));
-    await p.evaluate((l) => { window.given = l; PrismIncoming(); }, link); await p.waitForFunction(() => !!UI.modal); ok(/The run that waits here ends/.test(await text(p)), await text(p)); await Promise.all([p.waitForNavigation(), p.evaluate(() => { [...document.querySelectorAll('.dialog .btn')].find((b) => /Open it/.test(b.textContent)).click(); })]); await ready(p, 'race');
-    ok(/Can you beat Admin/.test(await text(p)) && p.url().startsWith(B) && !/\/race\//.test(p.url()), p.url().slice(0, 100) + ' ' + (await text(p)).slice(0, 200)); await c.close();
+    const there = async (what) => { await ready(p, 'race'); ok(/Can you beat Admin/.test(await text(p)) && p.url().startsWith(B) && !/\/race\//.test(p.url()), what + ': ' + p.url().slice(0, 100) + ' ' + (await text(p)).slice(0, 200)); };
+    await Promise.all([p.waitForNavigation(), p.evaluate((l) => { window.given = l; PrismIncoming(); }, link)]); await there('from the results');
+    await p.evaluate((l) => { Main.startRun('classic', { instant: true, seed: 'WAITS' }); Main.pause(); window.given = l; PrismIncoming(); }, link); await p.waitForFunction(() => !!UI.modal); ok(/The run that waits here ends/.test(await text(p)), await text(p)); await p.waitForTimeout(600); await Promise.all([p.waitForNavigation(), p.evaluate(() => { [...document.querySelectorAll('.dialog .btn')].find((b) => /Open it/.test(b.textContent)).click(); })]); await there('over a run'); await c.close();
   });
 
   await t('the one-file copy sends the public address; the version for children has none of it', async () => {
