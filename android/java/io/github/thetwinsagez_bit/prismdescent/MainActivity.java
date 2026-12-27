@@ -113,7 +113,6 @@ public final class MainActivity extends Activity {
     whole();
     if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
     // (what another app has handed over counts once: when the system makes this window anew later on, it comes with the same intent again)
-    ui.post(new Runnable() { long last = SystemClock.uptimeMillis(); @Override public void run() { long now = SystemClock.uptimeMillis(); if (now - last > 450) Log.i(TAG, "STOOD STILL for " + (now - last - 50) + " ms"); last = now; ui.postDelayed(this, 50); } });
     open(take(state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : getIntent()));
   }
 
@@ -124,7 +123,6 @@ public final class MainActivity extends Activity {
    */
   @SuppressWarnings("deprecation")
   private void whole() {
-    Log.i(TAG, "WHOLE, playing " + playing);
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
       c.setSystemBarsBehavior(playing || Build.VERSION.SDK_INT < 31 ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE : WindowInsetsController.BEHAVIOR_DEFAULT);
@@ -134,7 +132,7 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
   }
-  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); Log.i(TAG, "FOCUS " + on); if (on) { whole(); root.requestApplyInsets(); } }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
   @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
   @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
@@ -148,7 +146,7 @@ public final class MainActivity extends Activity {
     whole();
   }
   private final Runnable calm = this::whole;
-  private void calm(int ms) { Log.i(TAG, "CALM " + ms); ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
+  private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
   private static boolean untold() {
     try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
@@ -175,7 +173,6 @@ public final class MainActivity extends Activity {
       int all = in.getSystemWindowInsetBottom(); WindowInsets w = root.getRootWindowInsets(); keys = w != null && all > w.getStableInsetBottom() ? all : 0;
       if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
     }
-    if (Build.VERSION.SDK_INT >= 30) Log.i(TAG, "ROOM in " + (in.getDisplayCutout() == null ? null : in.getDisplayCutout().getSafeInsetTop()) + ", display " + (getDisplay() == null ? "none" : getDisplay().getCutout() == null ? null : getDisplay().getCutout().getSafeInsetTop()) + ", untold " + untold + ", part " + part + ", keys " + keys + " -> " + r.top + " (was " + root.getPaddingTop() + ") " + Integer.toHexString(System.identityHashCode(root)));
     root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
     // (what the page keeps clear of here already, the web view is not told a second time; nor of bars that are over it for a moment only)
     if (Build.VERSION.SDK_INT >= 30) return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.systemBars(), Insets.NONE).build();
@@ -201,7 +198,7 @@ public final class MainActivity extends Activity {
     web.setVerticalScrollBarEnabled(false);
     web.setHorizontalScrollBarEnabled(false);
     // holding a finger down belongs to the game; in a text field it stays the way to paste
-    web.setOnLongClickListener(v -> { Log.i(TAG, "HELD on " + web.getHitTestResult().getType()); return web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE; });
+    web.setOnLongClickListener(v -> web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
     web.setHapticFeedbackEnabled(false);
     web.setWebViewClient(new Pages());
     web.setWebChromeClient(new Asks());
@@ -233,9 +230,9 @@ public final class MainActivity extends Activity {
   }
   /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
   private void uncover() {
-    final WebView w = web; final int n = loads; if (w == null) return; final long t0 = SystemClock.uptimeMillis(); Log.i(TAG, "ASKED " + n + (there ? " game" : " page") + ", since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()));
+    final WebView w = web; final int n = loads; if (w == null) return;
     final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
-    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { Log.i(TAG, "DRAWN " + n + (there ? " game" : " page") + " after " + (SystemClock.uptimeMillis() - t0) + " ms, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); off.run(); } });
+    w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
     ui.postDelayed(off, 2000);
   }
   private void arrived() { there = true; fell = packaged = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
@@ -271,7 +268,6 @@ public final class MainActivity extends Activity {
 
   private final class Pages extends WebViewClient {
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest q) {
-      Log.i(TAG, "LEADS to " + q.getUrl() + ", by a finger " + q.hasGesture());
       if (!q.isForMainFrame() || inside(q.getUrl())) return false;
       if (q.hasGesture()) outside(q.getUrl());
       return true;
@@ -279,7 +275,7 @@ public final class MainActivity extends Activity {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
       return packaged && q.isForMainFrame() ? copy() : null;
     }
-    @Override public void onPageCommitVisible(WebView v, String url) { Log.i(TAG, "COMMIT, since the start " + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())); look(false); }
+    @Override public void onPageCommitVisible(WebView v, String url) { look(false); }
     @Override public void onPageFinished(WebView v, String url) { look(true); }
     @Override public void onReceivedError(WebView v, WebResourceRequest q, WebResourceError e) { if (q.isForMainFrame()) failed(e.getErrorCode() + " " + e.getDescription()); }
     @Override public void onReceivedHttpError(WebView v, WebResourceRequest q, WebResourceResponse r) { if (q.isForMainFrame()) failed("status " + r.getStatusCode()); }
@@ -367,8 +363,7 @@ public final class MainActivity extends Activity {
    * that steers, and Back follows. During a run that is no wish to stop: see back().
    */
   @Override public boolean dispatchTouchEvent(MotionEvent e) {
-    int a = e.getActionMasked(); if (a != MotionEvent.ACTION_MOVE) Log.i(TAG, "TOUCH " + a + " at " + Math.round(e.getX()) + "," + Math.round(e.getY()) + ", " + (SystemClock.uptimeMillis() - e.getEventTime()) + " ms old, down for " + (e.getEventTime() - e.getDownTime()));
-    if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
+    int a = e.getActionMasked(); if (a == MotionEvent.ACTION_DOWN) taken = false; else if (a == MotionEvent.ACTION_CANCEL) taken = true;
     return super.dispatchTouchEvent(e);
   }
 
