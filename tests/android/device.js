@@ -101,13 +101,18 @@ function bright() {
   const f = path.join(os.tmpdir(), 'bright.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
   return Math.round(+execFileSync('convert', [f, '-alpha', 'off', '-colorspace', 'Gray', '-format', '%[fx:maxima*100]', 'info:'], { encoding: 'utf8' }));
 }
+// over everything lies the question of the system what to do with another app that did not answer on this slow machine ("Pixel Launcher isn't responding"): closed, and said so. (Ours is not asked about, but ended)
+const over = () => {
+  const m = /mCurrentFocus=Window\{[^}\n]*Application Not Responding: ([\w.:]+)/.exec(quiet(() => sh('dumpsys window'))); if (!m || m[1].startsWith(APP)) return false;
+  const b = nodes().find((n) => /^(Close app|Wait)$/.test(n.text)); if (b) tap(...b.mid); console.log(`     (the system asked about ${m[1]}, which did not answer: ${b ? 'closed' : 'no button to be seen'})`); return true;
+};
 // A page can say "menu" while the screen is black: the live 2.3.1 did so on an Android 11 that was never updated, and the tests, which only asked the page,
 // did not notice. So: has the screen, at the place of a button of the page, the colour that this button has? (upright, one app on the screen)
 async function inView(page, sel, ms = 25000) {
   const high = +(/x(\d+)/.exec(sh('wm size').split('\n').filter((l) => /size/.test(l)).pop()) || [])[1]; let is = '', at = null;
   const ok = await until(async () => {
     at = await page.ev((sel) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(), d = devicePixelRatio; return [(b.left + 9) * d, (b.top + b.height / 2) * d, innerHeight * d, ...(getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number)]; }, sel); if (!at) return false;
-    const c = dot(at[0], at[1] + Math.max(0, high - at[2])); is = c.join(); return c.every((v, i) => Math.abs(v - at[3 + i]) <= 14);
+    const c = dot(at[0], at[1] + Math.max(0, high - at[2])); is = c.join(); const ok = c.every((v, i) => Math.abs(v - at[3 + i]) <= 14); if (!ok) over(); return ok;
   }, ms, 700);
   return ok ? '' : at ? `${sel} is not in view: the screen has ${is} where the page has ${at.slice(3).join()}; the brightest point of the screen: ${bright()} of 100` : `the page has no ${sel}`;
 }
@@ -116,12 +121,14 @@ async function inView(page, sel, ms = 25000) {
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
 let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
 let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { before = f; }; // (first: runs before every check)
+// where our own window stood still when the system ended it for not answering
+const stuck = () => quiet(() => sh('f=$(ls -t /data/anr/* | head -1); echo $f; grep -m1 -A 40 \'^"main" prio\' $f')).split('\n').slice(0, 42).join('\n     : ');
 async function check(name, fn) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
-  const t = Date.now(); let r; try { if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
+  const t = Date.now(); let r; try { if (over()) await sleep(1500); if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
   const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
-  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); }
+  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };

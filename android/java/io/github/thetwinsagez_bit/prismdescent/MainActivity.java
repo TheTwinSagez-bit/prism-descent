@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -130,7 +131,10 @@ public final class MainActivity extends Activity {
           | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
   }
-  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); if (untold) root.requestApplyInsets(); } }
+  @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) { whole(); root.requestApplyInsets(); } }
+  // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
+  @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
+  @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
   private final Runnable calm = this::whole;
   private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
@@ -214,14 +218,14 @@ public final class MainActivity extends Activity {
     final WebView w = web; if (w == null) return;
     w.evaluateJavascript("!!document.getElementById('" + (whole ? "app" : "load-txt") + "')", (v) -> { if (w != web || !"true".equals(v)) return; if (whole) arrived(); else uncover(); });
   }
-  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. (After five seconds in any case) */
+  /** The start picture goes when the page's own is drawn: before that the web view is an empty sheet, on Android 12 a grey one. Not later than after two seconds: a slow phone's page is busy for longer, and says how far it is. */
   private void uncover() {
     final WebView w = web; final int n = loads; if (w == null) return;
     final Runnable off = () -> { if (w == web && n == loads) cover.setVisibility(View.GONE); };
     w.postVisualStateCallback(n, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { off.run(); } });
-    ui.postDelayed(off, 5000);
+    ui.postDelayed(off, 2000);
   }
-  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); }
+  private void arrived() { there = true; fell = false; ui.removeCallbacks(slow); uncover(); root.requestApplyInsets(); }
 
   /** The site does not answer: the copy inside the app. If that does not arrive either, nothing helps. */
   private void fall(String why) {
