@@ -9374,8 +9374,8 @@ UI.Studio = Studio;
 // the app (App.inside) this file puts what the app lends to the page (window.PrismApp, android/README.md) in the place of what a
 // browser would do: the phone's share sheet, saving a file, the Back gesture, a screen that stays on.
 const App = {
-  // the file on offer. After a change in android/: raise BRIDGE and BYTES here (tests/deploy.js compares them with the file)
-  FILE: 'app/PrismDescent.apk', ID: 'io.github.thetwinsagez_bit.prismdescent', BRIDGE: 1, BYTES: 451314,
+  // the file on offer, and what it is (tests/deploy.js compares them with the file)
+  FILE: 'app/PrismDescent.apk', ID: 'io.github.thetwinsagez_bit.prismdescent', BRIDGE: 1, SIZE: '0.5 MB',
   // the number of the app's bridge, 0 in a browser
   inside: (() => { const m = /\bPrismDescentApp\/(\d+)/.exec(navigator.userAgent || ''); return m && window.PrismApp ? +m[1] : 0; })(),
 
@@ -9469,16 +9469,16 @@ const App = {
 };
 
 // the page with the steps
-SCREENS.android = () => {
+SCREENS.android = (o = {}) => {
   const ua = navigator.userAgent || '', D = Save.data, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t });
-  const size = (App.BYTES / 1e6).toFixed(1) + ' MB', kids = [];
+  const kids = [];
   kids.push(el('p', { text: App.inside ? 'There is a newer version of this app. The game in it is always the newest; the window around it gets better, too. Your progress stays.'
     : 'Prism Descent as an app on your phone: an icon of its own, the whole screen for the game, and it starts without a connection, too. New versions of the game arrive in it by themselves.' }));
-  if (Main.params.get('android') === 'missing' && !App.gone) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not on this phone yet. Install it first, then send your progress once more.' }));
+  if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not on this phone yet. Install it first, then send your progress once more.' }));
   // the browser inside another app (a link opened from a message) often cannot download anything
   if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl())) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
   else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
-  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: size + ' · Android 8 or newer' })),
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser warns about every app that does not come from the Play Store: choose ', say('Download anyway'), '.'),
@@ -9493,7 +9493,7 @@ SCREENS.android = () => {
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
     'The app asks for no permissions. It shows this game and nothing else.',
     'It does not come from the Play Store. Take it from this page only.',
-    'Some Samsung phones block apps from other places than a store: Settings › Security and privacy › Auto Blocker.'].map((t) => el('li', { text: t }))));
+    'On newer Samsung phones, Auto Blocker may stop the installation. Switch it off for that moment under Settings › Security and privacy › Auto Blocker, and on again afterwards.'].map((t) => el('li', { text: t }))));
   if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen”. It looks much the same and goes on with the progress of this browser.' }),
     UI.installEvt ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: (e) => { UI.installEvt.prompt(); UI.installEvt = null; e.currentTarget.remove(); } }, 'Install from the browser')) : null);
   return UI.wide('Android app', ...kids);
@@ -9638,7 +9638,7 @@ const Main = {
     }
     // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
     if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
-      UI.show('android'); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
+      UI.show('android', { missing: Main.params.get('android') === 'missing' }); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
     }
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;

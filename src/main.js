@@ -135,7 +135,7 @@ const Main = {
     }
     // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
     if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
-      UI.show('android'); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
+      UI.show('android', { missing: Main.params.get('android') === 'missing' }); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
     }
     App.receive();
     Main.last = performance.now(); Main.nextRender = null;

@@ -46,17 +46,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # a commit message with e.g. "(only: install 37.2)" or "(only: app)" picks some of the parts
+      - id: pick
+        env:
+          SAID: ${{ github.event.head_commit.message }}
+          WHAT: ${{ matrix.what }}
+          API: ${{ matrix.api }}
+        run: |
+          words=" $(printf %s "$SAID" | sed -n 's/.*(only: \([^)]*\)).*/\1/p' | head -1) "; go=yes
+          case "$words" in *" app "* | *" install "*) case "$words" in *" $WHAT "*) ;; *) go=no ;; esac ;; esac
+          if echo "$words" | grep -q '[0-9]'; then case "$words" in *" $API "*) ;; *) go=no ;; esac; fi
+          echo "asked for:$words→ $go"; echo "go=$go" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        if: steps.pick.outputs.go == 'yes'
       - uses: actions/setup-node@v4
+        if: steps.pick.outputs.go == 'yes'
         with:
           node-version: 22
       - uses: actions/download-artifact@v4
+        if: steps.pick.outputs.go == 'yes'
         with:
           name: app
           path: out
       - name: Start the emulator (Android ${{ matrix.api }}, ${{ matrix.kind }})
+        if: steps.pick.outputs.go == 'yes'
         run: bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }}
       - name: Try it (${{ matrix.what }})
+        if: steps.pick.outputs.go == 'yes'
         run: |
           command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
           node tests/android/${{ matrix.what }}.js out/test.apk

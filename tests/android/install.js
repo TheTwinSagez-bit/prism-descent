@@ -16,7 +16,7 @@ const say = (cond, text) => (cond ? '' : text); let page;
 
 (async () => {
   await new Promise((r) => server.listen(8080, r)); if (!LIVE) adb('reverse', 'tcp:8080', 'tcp:8080'); quiet(() => adb('uninstall', APP));
-  sh(`"echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"`); quiet(() => sh('am set-debug-app --persistent ' + CH)); quiet(() => sh(`pm grant ${CH} android.permission.POST_NOTIFICATIONS`));
+  sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); quiet(() => sh('am set-debug-app --persistent ' + CH)); quiet(() => sh(`pm grant ${CH} android.permission.POST_NOTIFICATIONS`));
   console.log(`Chrome ${(/versionName=(\S+)/.exec(sh('dumpsys package ' + CH)) || [])[1]}, Android API ${api()}, ${dev ? 'development' : 'user'} build`); sh('am force-stop ' + CH);
 
   await check('the card is the last thing on the menu', async () => {
