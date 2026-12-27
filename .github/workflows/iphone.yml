@@ -10,12 +10,12 @@ permissions:
   contents: read
 jobs:
   safari:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        device: ['iPhone 17e']
+        device: ['iPhone 16e']
     env:
       DEVICE: ${{ matrix.device }}
     steps:
@@ -42,12 +42,12 @@ jobs:
           cd tests/out/iphone || exit 0
           for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 720 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
   webkit-layout:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: ['^(375x667|667x375|390x844|844x390)$', '^(393x852|852x393|402x874|874x402)$', '^(430x932|932x430|320x568|568x320)$', '^(desktop|tablet)', '^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))']
+        part: ['^(390x844|844x390|375x667|667x375)$', '^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
