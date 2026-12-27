@@ -6,7 +6,7 @@ const assert = require('assert/strict');
 const path = require('path');
 
 (async () => {
-  let shell = 'Game shell'; const asked = [];
+  let shell = 'Game shell', plain = ''; const asked = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // /kept/: a host that lets browsers keep its files for ten minutes, as GitHub Pages does
@@ -16,13 +16,13 @@ const path = require('path');
       res.setHeader('Content-Type', 'text/html'); return res.end(`<title>${shell}</title>`);
     }
     if (url.searchParams.has('seed')) return; // stalled connection
-    if (url.searchParams.has('course')) { res.writeHead(503); return res.end(); }
+    if (url.searchParams.has('course')) { res.writeHead(+url.searchParams.get('course') || 503); return res.end(); }
     if (url.pathname === '/play/sw.js') {
       res.setHeader('Content-Type', 'application/javascript');
       return res.end(fs.readFileSync(path.join(__dirname, '../sw.js')));
     }
-    res.setHeader('Content-Type', 'text/html');
-    res.end('<title>Game shell</title>');
+    res.setHeader('Content-Type', 'text/html'); if (plain) res.setHeader('Cache-Control', plain);
+    res.end(`<title>${shell}</title>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
@@ -44,6 +44,11 @@ const path = require('path');
     }
     await open('?seed=slow');
     await open('index.html?course=test');
+    // the site says "not found", "not for you" or "too many requests" (2.4.0; before, the player saw that instead of the game)
+    for (const status of [403, 404, 429, 500]) await open('?course=' + status);
+    // a page that is not to be kept is not kept: the copy inside the Android app, which can be older than the one that is here (2.4.0)
+    shell = 'Old copy'; plain = 'no-store'; { const r = await page.goto(base, { timeout: 10000 }); assert(r.fromServiceWorker()); assert.equal(await page.title(), 'Old copy'); } await page.waitForTimeout(300);
+    shell = 'Game shell'; plain = ''; await open('?course=503');
     await page.context().setOffline(true);
     await open('?seed=offline');
     assert.equal(await page.evaluate(() => fetch('./missing.png').then(() => true, () => false)), false);
@@ -66,7 +71,7 @@ const path = require('path');
     });
     assert.deepEqual(stored, ['<title>New shell</title>', '<title>New shell</title>']);
     await other.context().setOffline(true); await other.goto(kept); assert.equal(await other.title(), 'New shell');
-    console.log('Slow host, 503, offline links, missing assets, cache keys and a new release\'s first copy passed');
+    console.log('Slow host, 403 to 503, a page not to be kept, offline links, missing assets, cache keys and a new release\'s first copy passed');
   } finally {
     if (browser) await browser.close();
     server.closeAllConnections();

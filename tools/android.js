@@ -57,19 +57,28 @@ function build(out) {
 function sign(from, to) {
   const key = process.env.ANDROID_KEY, pass = process.env.ANDROID_KEY_PASS; if (!key || !pass) throw new Error('ANDROID_KEY and ANDROID_KEY_PASS name the two files of the owner’s key');
   const own = process.env.ANDROID_HOME && path.join(process.env.ANDROID_HOME, 'build-tools', TOOLS, 'apksigner'), tool = own && fs.existsSync(own) ? own : 'apksigner';
+  fs.mkdirSync(path.dirname(path.resolve(to)), { recursive: true });
   run(tool, ['sign', '--ks', key, '--ks-type', 'PKCS12', '--ks-pass', 'file:' + pass, '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true', '--v4-signing-enabled', 'false', '--min-sdk-version', '26', '--out', to, from]);
   console.log(run(tool, ['verify', '--verbose', '--print-certs', '--min-sdk-version', '26', to]).split('\n').filter((l) => /^Verif|v2|v3|SHA-256/.test(l)).join('\n'));
 }
 
-// the certificate in the signature block (v2: the first signer's first certificate)
-function certificate(b) {
-  let e = b.length - 22; while (b.readUInt32LE(e) !== 0x06054b50) e--; const dir = b.readUInt32LE(e + 16);
+// the signature (Android's scheme v2, first signer): what it is about, the digests in there, the signatures, the public key, the certificate
+const piece = (b, p = 0) => b.subarray(p + 4, p + 4 + b.readUInt32LE(p)), pieces = (b) => { const out = []; for (let p = 0; p < b.length; p += 4 + b.readUInt32LE(p)) out.push(piece(b, p)); return out; };
+function signer(b) {
+  let end = b.length - 22; while (b.readUInt32LE(end) !== 0x06054b50) end--; const dir = b.readUInt32LE(end + 16);
   if (b.toString('latin1', dir - 16, dir) !== 'APK Sig Block 42') return null;
-  const size = Number(b.readBigUInt64LE(dir - 24)); let p = dir - size; const len = (q) => b.readUInt32LE(q);
-  while (p < dir - 24) { const n = Number(b.readBigUInt64LE(p)), id = b.readUInt32LE(p + 8);
-    if (id === 0x7109871a) { const data = p + 12 + 4 + 4 + 4, digests = data, certs = digests + 4 + len(digests) + 4, first = certs + 4; return b.subarray(first, first + len(certs)); } // (signers > signer > signed data > digests, certificates)
-    p += 8 + n; }
+  const start = dir - Number(b.readBigUInt64LE(dir - 24)) - 8;
+  for (let p = start + 8, n; p < dir - 24; p += 8 + n) { n = Number(b.readBigUInt64LE(p)); if (b.readUInt32LE(p + 8) !== 0x7109871a) continue;
+    const [data, sigs, key] = pieces(piece(piece(b, p + 12))), [digests, certs] = pieces(data); return { start, dir, end, data, digests: pieces(digests), sigs: pieces(sigs), key, cert: piece(certs) }; }
   return null;
+}
+// is the file as it was signed? The digests cover all of it in pieces of a megabyte, except for the signature itself
+function intact(b) {
+  const s = signer(b), S = s && s.sigs.find((x) => [0x103, 0x104].includes(x.readUInt32LE(0))); if (!S) return false;
+  const id = S.readUInt32LE(0), how = id === 0x103 ? 'sha256' : 'sha512', hash = (...x) => { const h = crypto.createHash(how); x.forEach((y) => h.update(y)); return h.digest(); }, head = (n, x) => { const h = Buffer.alloc(5); h[0] = n; h.writeUInt32LE(x, 1); return h; };
+  const end = Buffer.from(b.subarray(s.end)); end.writeUInt32LE(s.start, 16); const parts = [b.subarray(0, s.start), b.subarray(s.dir, s.end), end].flatMap((x) => Array.from({ length: Math.ceil(x.length / 1048576) }, (_, i) => x.subarray(i * 1048576, (i + 1) * 1048576)));
+  const all = hash(head(0x5a, parts.length), ...parts.map((x) => hash(head(0xa5, x.length), x))), said = s.digests.find((x) => x.readUInt32LE(0) === id);
+  return !!said && piece(said, 4).equals(all) && crypto.verify(how, s.data, { key: s.key, format: 'der', type: 'spki' }, piece(S, 4)) && new crypto.X509Certificate(s.cert).publicKey.export({ type: 'spki', format: 'der' }).equals(s.key);
 }
 // the manifest inside a finished file (Android's binary XML): [{ name, at: { attribute: value } }]
 function elements(b) {
@@ -84,8 +93,8 @@ function elements(b) {
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const PAGE = 'assets/index.html';
 function facts(file) {
-  const b = fs.readFileSync(file), c = certificate(b), list = unzip(b), m = elements(list.find((f) => f.name === 'AndroidManifest.xml').data), one = (n) => (m.find((e) => e.name === n) || { at: {} }).at, p = list.find((f) => f.name === PAGE);
-  return { bytes: b.length, sha256: sha(b), certificate: c && sha(c), package: one('manifest').package, versionCode: one('manifest').versionCode, versionName: one('manifest').versionName, minSdk: one('uses-sdk').minSdkVersion, targetSdk: one('uses-sdk').targetSdkVersion, debuggable: one('application').debuggable === true,
+  const b = fs.readFileSync(file), S = signer(b), list = unzip(b), m = elements(list.find((f) => f.name === 'AndroidManifest.xml').data), one = (n) => (m.find((e) => e.name === n) || { at: {} }).at, p = list.find((f) => f.name === PAGE), dex = list.find((f) => f.name === 'classes.dex'), app = dex && /PrismDescentApp\/(\d+)/.exec(dex.data.toString('latin1'));
+  return { bridge: app ? +app[1] : 0, bytes: b.length, sha256: sha(b), certificate: S && sha(S.cert), intact: intact(b), package: one('manifest').package, versionCode: one('manifest').versionCode, versionName: one('manifest').versionName, minSdk: one('uses-sdk').minSdkVersion, targetSdk: one('uses-sdk').targetSdkVersion, debuggable: one('application').debuggable === true,
     permissions: m.filter((e) => /^uses-permission/.test(e.name)).map((e) => e.at.name).sort(), page: p && (/const VERSION = '([^']+)'/.exec(p.data.toString()) || [])[1], files: Object.fromEntries(list.map((f) => [f.name, sha(f.data)])) };
 }
 function same(a, b) {
@@ -93,11 +102,11 @@ function same(a, b) {
   console.log(no.length ? 'different: ' + no.join(', ') : `the same ${all.length} files; the page inside is that of ${x.page} and of ${y.page}`); return !no.length;
 }
 
-module.exports = { unzip, zip, facts, certificate, elements, same };
+module.exports = { unzip, zip, facts, intact, elements, same };
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);
   try {
     if (cmd === 'build' && a) build(a); else if (cmd === 'sign' && b) sign(a, b); else if (cmd === 'same' && b) process.exit(same(a, b) ? 0 : 1); else if (cmd === 'facts' && a) console.log(JSON.stringify(facts(a), null, 1));
-    else { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(0, 7).map((l) => l.slice(3)).join('\n')); process.exit(2); }
+    else { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(0, 6).map((l) => l.slice(3)).join('\n')); process.exit(2); }
   } catch (e) { console.error(String(e.message || e)); process.exit(1); }
 }

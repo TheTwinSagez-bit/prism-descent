@@ -5,3 +5,8 @@ node_modules/
 _site/
 tests/out/
 _commercial/
+out/
+*.p12
+*.jks
+*.keystore
+password.txt

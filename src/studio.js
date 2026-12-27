@@ -1,6 +1,9 @@
 // studio.js — the customisation studio: every colour, gradients, rainbow cycling, locks, undo/redo,
 // favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
 'use strict';
+// A theme names each of its rainbow colours once, whatever a file or a link says: a list with half a million of them kept the page busy for
+// seconds at every start (2.4.0). Here and not in themes.js, which is part of what the server checks runs with
+{ const clean = Themes.sanitize; Themes.sanitize = (...a) => { const t = clean.apply(Themes, a); if (t.rainbow && Array.isArray(t.rainbow.keys)) t.rainbow.keys = [...new Set(t.rainbow.keys)]; return t; }; }
 const Studio = {
   draft: null, cat: 'player', tab: 'colors', target: null, undo: [], redo: [], lastPush: -1e9, base: null, from: null,
   hsv: [0, 0, 1], clip: null,
