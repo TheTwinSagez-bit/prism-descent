@@ -326,6 +326,8 @@ function audit(o) {
       ['howto', "UI.show('howto')"], ['credits', "UI.show('credits')"], ['tutorial', "UI.show('tutorial',{then:()=>UI.show('menu')})"], ['studio', "Save.data.theme.recent = ['#ff3366', '#33ddff', '#ffee55', '#22cc88', '#aa66ff', '#ff9933', '#ffffff', '#101820']; Save.data.theme.favorites = ['#ff3366', '#33ddff', '#ffee55', '#22cc88', '#aa66ff', '#ff9933']; UI.show('studio'); const t0 = Date.now(); return new Promise(function w(r) { if (document.querySelector('.palette button') || Date.now() - t0 > 5000) r(); else setTimeout(() => w(r), 20); }).then(() => { if (!document.querySelector('.palette button')) throw new Error('studio palette empty after 5 s: the 44 px swatch check would be vacuous (pass CA b)'); })"],
       ['error', "UI.show('error',{msg:'Test message'})"]];
     for (const [label, js, o] of screens) await check(label, new Function(js), o);
+    // as an iPhone's Safari shows it: with the hint about the Home Screen under the buttons (they touched, up to 2.3.0)
+    if (V.touch) await check('settings-data-iphone', () => { const f = UI.iosBrowser; UI.iosBrowser = () => true; UI.installEvt = { prompt() {} }; try { UI.show('settings', { tab: 'data' }); } finally { UI.iosBrowser = f; UI.installEvt = null; } if (!document.getElementById('ios-install')) throw new Error('no hint'); });
     // a menu with a last run (the Last run card) and open mode options
     await check('menu-lastrun', () => { Save.data.lastRun = { mode: 'classic', score: 123456, dist: 4321, time: 95 }; UI.show('menu'); }, { keys: true });
     await check('modes-open', () => { UI.show('modes'); document.querySelectorAll('#modes details').forEach((d) => { d.open = true; }); });

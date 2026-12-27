@@ -1398,7 +1398,7 @@ const Render = {
     Render._midStill = Render.camMode === 'photo' && dt === 0;
     Render.updateTrack(st.s - (Render.camMode === 'photo' ? Math.min(Render.BEHIND, Render.drawDist) : 10), st.s + Render.drawDist, view.trackT != null ? view.trackT : st.t); // after a run: the render clock (pass AP)
     // trail
-    Render._updTrail(st, bx, by, bz, rx, ry, rz, dt, alive && !view.hideBall);
+    Render._updTrail(st, bx, by, bz, rx, ry, rz, view.still ? 0 : dt, alive && !view.hideBall);
     const fxDt = view.fxDt != null ? view.fxDt : dt; // Customise / Settings over a paused run still play effect previews (pass Z)
     Render._updParticles(fxDt); Render._updRings(fxDt); Render._updFragments(fxDt);
     // sky / stars / skyline / motes follow the camera

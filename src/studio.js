@@ -87,6 +87,8 @@ const Studio = {
     if (now - Studio.lastPush > 700) { Studio.undo.push(snap || Studio.snapshot()); if (Studio.undo.length > 80) Studio.undo.shift(); Studio.redo.length = 0; }
     Studio.lastPush = now; Studio.updUndo();
   },
+  // (drawn: an iPhone has the characters for these arrows only as hair-thin little hooks)
+  arrow: (d) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   doUndo() { if (!Studio.undo.length) return; Studio.redo.push(Studio.snapshot()); Studio.restore(Studio.undo.pop()); Studio.lastPush = -1e9; Studio.updUndo(); },
   doRedo() { if (!Studio.redo.length) return; Studio.undo.push(Studio.snapshot()); Studio.restore(Studio.redo.pop()); Studio.lastPush = -1e9; Studio.updUndo(); },
   // the Undo / Redo buttons follow the stacks after every edit, picker or not (pass CL b-P3)
@@ -189,8 +191,8 @@ const Studio = {
         (Render.viewEl = el('div', { class: 'view' }, el('div', { class: 'hint row' }, camBtn))),
         el('div', { class: 'side panel' },
           el('div', { class: 'head' }, el('h2', { 'data-fit': 'word', text: 'Customisation' }),
-            el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', onclick: () => Studio.doUndo() }, '↶'),
-            el('button', { class: 'btn sm', id: 'st-redo', 'aria-label': 'Redo', onclick: () => Studio.doRedo() }, '↷'),
+            el('button', { class: 'btn sm', id: 'st-undo', 'aria-label': 'Undo', html: Studio.arrow('M9.5 4.5 5 9l4.5 4.5M5 9h9a5 5 0 0 1 0 10H9.5'), onclick: () => Studio.doUndo() }),
+            el('button', { class: 'btn sm', id: 'st-redo', 'aria-label': 'Redo', html: Studio.arrow('M14.5 4.5 19 9l-4.5 4.5M19 9h-9a5 5 0 0 0 0 10h4.5'), onclick: () => Studio.doRedo() }),
             el('button', { class: 'btn sm', onclick: () => UI.back() }, 'Done')),
           tabs, el('div', { class: 'body' }))));
     Studio.el = node; node.addEventListener('click', (e) => { Studio.hit = e.target.closest(UI.CONTROLS); }, true); // (what is pressed, see render)
