@@ -122,7 +122,8 @@ SCREENS.android = (o = {}) => {
       step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && D.progress.xp > 0) {
     const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
-    App.link().then((l) => { if (l) { send.href = l; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+    // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
+    App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
     kids.push(el('h3', { text: 'Take your progress along' }), el('p', { text: `The app has a progress of its own. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
   }
   kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[

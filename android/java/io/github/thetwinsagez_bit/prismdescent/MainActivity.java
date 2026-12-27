@@ -127,16 +127,27 @@ public final class MainActivity extends Activity {
     try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
   }
 
-  /** The page ends above the keyboard. Of the camera's cutout it is told by the web view itself, or it begins below it where the web view does not. */
+  /**
+   * The page ends above the keyboard, and beside the system's bars where they stay in view: two apps side by side, a window on a desktop.
+   * Of the camera's cutout it is told by the web view itself, or it begins below it where the web view does not.
+   */
   @SuppressWarnings("deprecation")
   private WindowInsets room(WindowInsets in) {
-    int keys, all = in.getSystemWindowInsetBottom(); Rect hole = new Rect();
-    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); hole.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
-    if (Build.VERSION.SDK_INT >= 30) keys = in.getInsets(WindowInsets.Type.ime()).bottom;
-    else keys = all > in.getStableInsetBottom() ? all : 0; // (as high as that, it is the bar with Back and Home, which is hidden)
-    root.setPadding(hole.left, hole.top, hole.right, Math.max(keys, hole.bottom));
-    if (keys == 0 || Build.VERSION.SDK_INT < 30) return keys == 0 ? in : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
-    return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.navigationBars(), Insets.NONE).build();
+    Rect r = new Rect(); boolean part = isInMultiWindowMode(); int keys;
+    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
+    if (Build.VERSION.SDK_INT >= 30) {
+      keys = in.getInsets(WindowInsets.Type.ime()).bottom;
+      if (part) { Insets b = in.getInsets(WindowInsets.Type.systemBars()); r.set(Math.max(r.left, b.left), Math.max(r.top, b.top), Math.max(r.right, b.right), Math.max(r.bottom, b.bottom)); }
+    } else {
+      // (how high the bar with Back and Home is, only the window itself still says. As high as that it is this bar, which is hidden)
+      int all = in.getSystemWindowInsetBottom(); WindowInsets w = root.getRootWindowInsets(); keys = w != null && all > w.getStableInsetBottom() ? all : 0;
+      if (part) r.set(Math.max(r.left, in.getSystemWindowInsetLeft()), Math.max(r.top, in.getSystemWindowInsetTop()), Math.max(r.right, in.getSystemWindowInsetRight()), Math.max(r.bottom, all));
+    }
+    root.setPadding(r.left, r.top, r.right, Math.max(keys, r.bottom));
+    if (keys == 0 && !part) return in;
+    // (what the page keeps clear of here already, the web view is not told a second time)
+    if (Build.VERSION.SDK_INT < 30) return part ? in.consumeSystemWindowInsets() : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
+    return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(part ? WindowInsets.Type.systemBars() : WindowInsets.Type.navigationBars(), Insets.NONE).build();
   }
 
   // ---------- the page ----------

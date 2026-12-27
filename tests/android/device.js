@@ -48,8 +48,12 @@ class Page {
   at(sel) { return this.ev((s) => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(), k = devicePixelRatio; return [Math.round((b.left + b.width / 2) * k), Math.round((b.top + b.height / 2) * k)]; }, sel); }
   async tap(sel) { const p = await this.at(sel); if (!p) throw new Error('nothing to tap: ' + sel); await sleep(150); tap(...(await this.at(sel))); await sleep(500); }
 }
-// an entry of the phone's own file list, until the app is in front again. (That of Android 11 does not always react to the quick tap of the tools: then a slower one)
-const choose = async (re, n) => { for (let i = 0; i < 5 && n; i++) { if (i % 2) swipe(...n.mid, n.mid[0] + 2, n.mid[1], 120 * i); else tap(...n.mid); if (await until(() => front().startsWith(APP), 4000)) return; console.log(`     (no answer to a touch at ${n.mid}, ${n.cls} in ${n.box})`); await sleep(1500); n = await find(re, 3000); } };
+// an entry of the phone's own file list, until the app is in front again. (To that of Android 11 the taps of the tools are no finger, and it leaves them
+// alone: then a touch on the emulator's own screen)
+const choose = async (re, n) => { for (let i = 0; i < 4 && n; i++) { if (i % 2) await finger(...n.mid); else tap(...n.mid); if (await until(() => front().startsWith(APP), 4000)) return; console.log(`     (no answer to a ${i % 2 ? 'finger' : 'tap'} at ${n.mid}, ${n.cls} in ${n.box})`); await sleep(1500); n = await find(re, 3000); } };
+const finger = async (x, y) => { adb('emu', 'event', 'mouse', String(x), String(y), '0', '1'); await sleep(90); adb('emu', 'event', 'mouse', String(x), String(y), '0', '0'); };
+// back to the app, whatever is in front of it
+const home = async (n = 4) => { while (n-- && !front().startsWith(APP)) { key('KEYCODE_BACK'); await sleep(1200); } };
 const tap = (x, y) => sh(`input tap ${x} ${y}`), swipe = (a, b, c, d, ms = 200) => sh(`input swipe ${a} ${b} ${c} ${d} ${ms}`), key = (k) => sh('input keyevent ' + k);
 
 // ---- what is on the screen outside of the page: the texts of the system's own windows ----
@@ -92,4 +96,4 @@ async function check(name, fn) {
   const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); }
 }
 const done = () => { console.log(`\nandroid: ${passed} passed, ${failed} failed`); for (const b of bad) console.log('FAILED ' + b); process.exit(failed ? 1 : 0); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, check, first, done };
