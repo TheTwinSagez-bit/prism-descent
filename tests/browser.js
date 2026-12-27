@@ -3101,7 +3101,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const m = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     const p = await m.newPage(); watch(p);
     await p.goto(url);
-    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 45000 });
     await p.screenshot({ path: path.join(OUT, '15-mobile-menu.png') });
     await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
     await p.waitForTimeout(300);
@@ -3175,7 +3175,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     ok(bk2.paused.join() === 'paused,true' && bk2.resumed && bk2.again.join() === 'paused,true,true' && bk2.results.join() === 'menu,menu,false,true', 'back on the pause screen, after Resume, and on the results screen: ' + JSON.stringify(bk2));
     // a reload mid-run: the run's history entry is marked as an ordinary one at start-up, without navigating (passes BR2, BT)
     const u1 = await p.evaluate(() => { Main.quitToMenu(); Main.startRun('classic', { instant: true }); return [!!(history.state && history.state.pdRun), history.length]; });
-    await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+    await p.reload(); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 45000 });
     await p.waitForTimeout(2500); // a back still on its way from before the reload has arrived by now (pass BT)
     const u2 = await p.evaluate(() => { const r = [!!(history.state && history.state.pdRun), Main.state, /index\.html/.test(location.href)];
       Main.startRun('classic', { instant: true }); r.push(!!(history.state && history.state.pdRun)); Main.quitToMenu(); return r; });
@@ -3198,7 +3198,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       const p = await m.newPage(); watch(p);
       try {
         await p.goto(url);
-        await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+        await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 45000 });
         const cdp = await m.newCDPSession(p);
         const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id: id || 0 })) });
         // a vertical swipe as a thumb makes one: six quick move events of the finger CDP holds down, dispatched in the
@@ -3397,7 +3397,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const p = await m.newPage(); watch(p);
     try {
       await p.goto(url);
-      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 45000 }); // (the finger of the last part must not land on the loading screen)
       const r = await p.evaluate(() => {
         const out = {}, acts = [], oa = Input.onAction, C = Save.data.settings.controls;
         Save.data.settings.tutorialDone = true; C.manualJump = true; C.fastFall = true; C.touchSens = 1; Main.autoPause = () => {};
@@ -3553,7 +3553,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // a canvas swap mid-drag (Automatic dropping anti-aliasing): the finger still ends cleanly
       const cdp = await m.newCDPSession(p);
       const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
-      await p.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); Main.run.invincible = true; }); // (another page of this browser may take the focus just now: that would pause the run)
+      await p.evaluate(() => { Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
       await touch('touchStart', [[195, 500]]); await touch('touchMove', [[235, 500]]);
       const sw = await p.evaluate(() => { const old = Render.canvas; Render._createRenderer(!Render.aa); Main.rebindCanvas(); return [Input.touchAim(), old !== Render.canvas, old.isConnected, Main.state]; });
       await touch('touchMove', [[155, 500]]); const mid = await p.evaluate(() => Input.touchAim());
@@ -3812,7 +3812,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     const p = await m.newPage(); watch(p);
     try {
       await p.goto(url);
-      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu', null, { timeout: 45000 });
+      await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 45000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.loop = () => {}; Main.autoPause = () => {}; window.step = (n) => { for (let i = 0; i < n; i++) { Main.paused = false; Main.update(1 / 60); } }; });
       const cdp = await p.context().newCDPSession(p);
       const pos = await p.evaluate(() => { Main.startRun('classic', { instant: true }); step(20); Physics._die(Main.run.st, Main.ev, 'crash'); Main.die(Main.run, 'crash', [0, 0, 0]); step(40);
@@ -4453,7 +4453,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.1.10 a tap on the text of a switch in the settings switches it, also where a finger has scrolled the menu or steered a run before', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await m.newPage(); watch(p);
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 45000 }); await p.evaluate(still);
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 45000 }); await p.evaluate(still);
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__up = 0; for (const x of ['pointerup', 'pointercancel']) window.addEventListener(x, () => window.__up++, true); window.__sw = () => [...document.querySelectorAll('#ui label.f')].filter((x) => x.querySelector('input.switch'))[1]; });
       const cdp = await m.newCDPSession(p), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
       // the tap on the label's text; the browser sends a second click to the switch itself
@@ -5021,7 +5021,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.2.0 photo mode over a paused run: a finger turns the camera around the sphere, two move it nearer or away; no HUD in the way; the picture reaches the system sheet or a download; the run is as it was', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, acceptDownloads: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.__toast = []; UI.toast = (x) => { __toast.push(String(x)); }; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.pause(); });
       await p.waitForFunction(() => Main.state === 'paused' && Main.pauseDrawn >= 2, null, { timeout: 30000 });
       const run = () => p.evaluate(() => JSON.stringify([Main.state, Main.run.st, Main.run.time, Main.run.bonus, Main.run.shards, Main.run.dist])), cam = () => p.evaluate(() => ({ ...Render.photo, pos: [...Render.camPos], mode: Render.camMode, scr: UI.current, hud: getComputedStyle(document.querySelector('.hud-score')).visibility, shots: Save.data.stats.screenshots || 0 }));
@@ -5071,7 +5071,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t("2.2.0 on a phone every picture goes to the phone's own sheet (Share results with its text), else it is shown to be held; a computer with a touchscreen downloads it", async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, acceptDownloads: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Object.assign(window, { __toast: [], __sh: [], __copied: [], __no: '' }); UI.toast = (x) => { __toast.push(String(x)); }; window.copyText = async (x) => { __copied.push(x); return true; };
         navigator.canShare = (d) => !!d.files; navigator.share = async (d) => { __sh.push([d.files[0].name, d.text || '']); if (__no) throw new DOMException('no', __no); }; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.pause(); });
       const press = async (name) => { await p.waitForTimeout(600); await p.locator('#ui .btn').filter({ hasText: new RegExp('^' + name + '$') }).tap(); }, now = () => p.evaluate(() => ({ sh: __sh, toast: __toast.filter((x) => /download|copied|copy|fail/i.test(x)), copied: __copied, shots: Save.data.stats.screenshots || 0, dialog: !!document.querySelector('.dialog'), scr: UI.current })), sent = (n) => p.waitForFunction((n) => __sh.length === n, n, { timeout: 20000 });
@@ -5152,7 +5152,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.2.0 photo mode as the review of it found it: a drag up over the sphere, the phone turned round, the sparks, a theme that changes its colours, the course behind, the buttons of the run', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; const r = Render._render; Render._render = () => {}; Main.startRun('classic', { instant: true, seed: 'X' }); Main.run.invincible = true; Main.autopilot = true; for (let i = 0; i < 720; i++) Main.update(1 / 60); Main.autopilot = false; Render._render = r;
         const q = Track.world(Main.run.st.s, Main.run.st.x, 0.5, [0, 0, 0]); Render.emit(60, ...q, '#ffffff', { life: 3 }); window.__sparks = () => Render.P.life.reduce((n, x) => n + (x > 0), 0); Main.pause(); });
       await p.waitForFunction(() => Main.state === 'paused' && Main.pauseDrawn >= 2 && !Render.dirty, null, { timeout: 30000 }); const s0 = await p.evaluate(() => __sparks()), cdp = await m.newCDPSession(p), touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -5172,7 +5172,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // a laptop with a touchscreen: its buttons to steer with belong to the run
     const c = await browser.newContext({ viewport: { width: 1100, height: 650 }, hasTouch: true }), q = await c.newPage(); await q.addInitScript(() => { const m = window.matchMedia.bind(window); window.matchMedia = (x) => { const r = m(x), v = /hover: none/.test(x) || x === '(pointer: coarse)' ? false : /pointer: fine/.test(x) ? true : null; return v == null ? r : { matches: v, media: x, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }; }; });
     try {
-      await q.goto(url); await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await q.goto(url); await q.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       const r = await q.evaluate(async () => { const wait = (n) => new Promise((f) => setTimeout(f, n)), n = () => [...document.querySelectorAll('#touchpad .tbtn')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility === 'visible'; }).length; Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.startRun('classic', { instant: true, seed: 'X' }); for (let i = 0; i < 60; i++) Main.update(1 / 60); const out = [UI.touchOnly(), n() > 1]; Main.pause(); UI.show('photo'); await wait(200); out.push(n()); UI.back(); Main.resume(); await wait(100); out.push(n() > 1); return out; });
       ok(r.join() === 'false,true,0,true', 'the buttons to steer with: ' + r);
     } finally { await c.close(); }
@@ -5211,7 +5211,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.2.0 a picture shown over the results: the back gesture closes it, and the results are still there; Download says that it did something', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true, acceptDownloads: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; window.copyText = async () => true; navigator.canShare = () => false; Main.canOffer = () => false; Main.startRun('classic', { instant: true, seed: 'X' }); for (let i = 0; i < 120; i++) Main.update(1 / 60); Main.endRun('crash'); });
       await p.waitForFunction(() => UI.current === 'results', null, { timeout: 20000 });
       for (const name of ['Share results', 'Screenshot']) {
@@ -5294,7 +5294,7 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
   await t('2.3.0 the replay screen: play and pause, speed, the slider, the camera under a finger, the picture; no ad and no other display in the way; Done, Esc and the back gesture lead to the results', async () => {
     const m = await browser.newContext({ viewport: { width: 390, height: 651 }, isMobile: true, hasTouch: true }), p = await m.newPage(), perr = []; p.on('pageerror', (e) => perr.push(e.message));
     try {
-      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && UI.current === 'menu', null, { timeout: 60000 });
+      await p.goto(url); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && UI.current === 'menu', null, { timeout: 60000 });
       await p.evaluate(() => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; UI.toast = () => {}; const r = Render._render; Render._render = () => {}; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); Main.autopilot = 'roof'; for (let i = 0; i < 1500 && Main.state === 'playing'; i++) Main.update(1 / 60); Main.autopilot = false; for (let i = 0; i < 3000 && Main.state !== 'over'; i++) Main.update(1 / 60); Render._render = r; });
       await p.waitForFunction(() => UI.current === 'results' && document.querySelector('#res-replay')); await p.waitForTimeout(700); await p.locator('#res-replay').scrollIntoViewIfNeeded(); const bt = await p.locator('#res-replay').boundingBox(), cx = bt.x + bt.width / 2, cy = bt.y + bt.height / 2;
       await p.touchscreen.tap(cx, cy); await p.waitForTimeout(120); await p.touchscreen.tap(cx, cy); /* (a double tap opens it once and does not hold it) */ await p.waitForFunction(() => UI.current === 'replay' && Replay.on.k > 5, null, { timeout: 30000 }); await p.waitForTimeout(600); ok(await p.evaluate(() => !Replay.on.still), 'a double tap on Watch replay holds it');
@@ -5986,9 +5986,9 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     // a link to the game: a run that waits in a pause is asked about; one that is over is not, nor a replay of it
     let loads = 0; p.on('load', () => loads++); const link = (how) => p.evaluate(([u, how]) => { run('classic'); if (how === 'over') { Main.endRun('crash'); UI.show('results', { run: Main.run, sum: Main.lastSummary }); } else Main.pause(); sessionStorage.setItem('app-in', u + '?seed=ABC'); setTimeout(PrismIncoming, 50); return Main.state; }, [at, how]);
     const was = [await link('paused')]; await p.waitForFunction(() => document.querySelector('.dialog'), null, { timeout: 5000 }); was.push(/Open the link/.test(await p.evaluate(() => document.querySelector('.dialog').textContent)), loads); await p.evaluate(() => { UI.closeModal(); Main.quitToMenu(); });
-    was.push(await link('over')); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && Main.pendingSeed === 'ABC', null, { timeout: 20000 }).catch(() => {}); was.push(loads);
+    was.push(await link('over')); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && Main.pendingSeed === 'ABC', null, { timeout: 20000 }).catch(() => {}); was.push(loads);
     was.push(await p.evaluate((u) => { Main.autoPause = () => {}; Render._render = () => {}; Save.data.settings.tutorialDone = true; Main.startRun('classic', { instant: true, seed: 'PHOTO' }); Main.autopilot = 'roof'; for (let i = 0; i < 600 && Main.state === 'playing'; i++) Main.update(1 / 60); Main.autopilot = false; for (let i = 0; i < 3000 && Main.state !== 'over'; i++) Main.update(1 / 60); Replay.open(Main.run, Main.lastSummary); sessionStorage.setItem('app-in', u + '?seed=ABD'); setTimeout(PrismIncoming, 50); return Main.state; }, at));
-    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && Main.pendingSeed === 'ABD', null, { timeout: 20000 }).catch(() => {}); was.push(loads); ok(was.join() === 'paused,true,0,over,1,replay,2', 'a link to the game: ' + was);
+    await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done') && Main.pendingSeed === 'ABD', null, { timeout: 20000 }).catch(() => {}); was.push(loads); ok(was.join() === 'paused,true,0,over,1,replay,2', 'a link to the game: ' + was);
   })));
 
   await t('2.4.0 a save made by hand: a theme that names a rainbow colour half a million times costs nothing, a record under an endless name does not stop Statistics', () => own(PHONE, '', async (p) => {
