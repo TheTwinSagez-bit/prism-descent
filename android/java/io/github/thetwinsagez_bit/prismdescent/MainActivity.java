@@ -18,6 +18,7 @@ import android.provider.MediaStore;
 import android.util.AtomicFile;
 import android.util.Base64;
 import android.util.Log;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup.LayoutParams;
@@ -80,7 +81,7 @@ public final class MainActivity extends Activity {
   private boolean there; // the game's page has arrived
   private boolean fell; // the copy inside the app has been asked for, and has not arrived yet
   private volatile boolean packaged; // the next page comes from the app itself
-  private boolean playing;
+  private boolean playing, untold;
   private volatile String incoming = "";
   private ValueCallback<Uri[]> chosen;
   private byte[] toKeep;
@@ -90,6 +91,7 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     // in the emulator the tests open the page of the build they check. A phone that is sold has a "user" system: always LIVE
     if (!"user".equals(Build.TYPE) && getIntent().getStringExtra("site") != null) site = getIntent().getStringExtra("site");
+    untold = untold();
     root = new FrameLayout(this);
     setContentView(root);
     Window w = getWindow();
@@ -105,10 +107,13 @@ public final class MainActivity extends Activity {
     open(take(getIntent()));
   }
 
-  /** The whole screen. A swipe from its edge shows the system's bars for a moment. */
+  /**
+   * The whole screen. A swipe from its edge shows the system's bars for a moment. Android 11 knows the newer way already, but goes by
+   * the older one when it decides how much of the edges belongs to a game (edges): asked the newer way, it leaves the player 200 dp.
+   */
   @SuppressWarnings("deprecation")
   private void whole() {
-    if (Build.VERSION.SDK_INT >= 30) {
+    if (Build.VERSION.SDK_INT >= 31) {
       WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
       c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
       c.hide(WindowInsets.Type.systemBars());
@@ -118,14 +123,19 @@ public final class MainActivity extends Activity {
     }
   }
   @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) whole(); }
+  /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
+  private static boolean untold() {
+    try { return Integer.parseInt(WebView.getCurrentWebViewPackage().versionName.split("\\.")[0]) < 91; } catch (RuntimeException e) { return false; }
+  }
 
-  /** The page ends above the keyboard. Everything else (the camera's cutout) it is told by the web view itself. */
+  /** The page ends above the keyboard. Of the camera's cutout it is told by the web view itself, or it begins below it where the web view does not. */
   @SuppressWarnings("deprecation")
   private WindowInsets room(WindowInsets in) {
-    int keys, all = in.getSystemWindowInsetBottom();
+    int keys, all = in.getSystemWindowInsetBottom(); Rect hole = new Rect();
+    if (untold && Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) { DisplayCutout c = in.getDisplayCutout(); hole.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom()); }
     if (Build.VERSION.SDK_INT >= 30) keys = in.getInsets(WindowInsets.Type.ime()).bottom;
     else keys = all > root.getHeight() / 6 ? all : 0; // (as high as that, it is not the bar with Back and Home)
-    root.setPadding(0, 0, 0, keys);
+    root.setPadding(hole.left, hole.top, hole.right, Math.max(keys, hole.bottom));
     if (keys == 0 || Build.VERSION.SDK_INT < 30) return keys == 0 ? in : in.replaceSystemWindowInsets(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), 0);
     return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).setInsets(WindowInsets.Type.navigationBars(), Insets.NONE).build();
   }

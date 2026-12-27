@@ -29,7 +29,7 @@ const App = {
   // what somebody has reached, in one line
   sum(D) {
     const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => !/^(practice|custom|zen|u-)/.test(k)).map(([, r]) => r.best || 0));
-    return UI.pieces('Level ' + Modes.level(D.progress.xp), 'best ' + fmtNum(best), fmtNum(D.wallet.shards) + (D.wallet.shards === 1 ? ' shard' : ' shards'));
+    return UI.pieces('Level ' + Modes.level(D.progress.xp), ...(best ? ['best ' + fmtNum(best)] : []), fmtNum(D.wallet.shards) + (D.wallet.shards === 1 ? ' shard' : ' shards'));
   },
 
   // ---- from the browser into the app: the progress as a link that only the app opens ----
@@ -95,7 +95,7 @@ const App = {
     if (/^https?:/.test(s)) { if (Main.state === 'menu' || await UI.confirm('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
     const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
     let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save') throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
-    if (await UI.confirm(`Take over the progress from your browser? ${App.sum(D)}. It replaces the progress in this app: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({})))) Main.takeSave(text, 'Your progress is in the app');
+    if (await UI.confirm(`Take over the progress from your browser? ${App.sum(D)}. It replaces the progress in this app: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({})))) { Main.takeSave(text); UI.show('menu'); UI.toast('Your progress from the browser is here.'); Sound.play('achieve'); }
   },
 };
 
@@ -104,7 +104,7 @@ SCREENS.android = (o = {}) => {
   const ua = navigator.userAgent || '', D = Save.data, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t });
   const kids = [];
   kids.push(el('p', { text: App.inside ? 'There is a newer version of this app. The game in it is always the newest; the window around it gets better, too. Your progress stays.'
-    : 'Prism Descent as an app on your phone: an icon of its own, the whole screen for the game, and it starts without a connection, too. New versions of the game arrive in it by themselves.' }));
+    : 'The game as an app on your phone: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
   if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not on this phone yet. Install it first, then send your progress once more.' }));
   // the browser inside another app (a link opened from a message) often cannot download anything
   if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl())) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
@@ -113,9 +113,10 @@ SCREENS.android = (o = {}) => {
     el('h3', { text: 'How to install it' }),
     el('ol', { class: 'steps' },
       step('Download', 'Tap ', say('Download the app'), '. Your browser warns that the file might be harmful: it says so of every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
-      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), ': PrismDescent.apk.'),
-      step('Allow', 'The first time, Android asks whether your browser may install apps. Tap ', say('Settings'), ', switch on ', say('Allow from this source'), ', and go back.'),
-      step('Install', 'Tap ', say('Install'), ', then ', say('Open'), '. Prism Descent is among your apps from now on.')));
+      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
+      step('Allow', 'Android asks whether your browser may install apps. Choose ', say('Only this time'), '. An older Android offers ', say('Settings'), ' instead: switch on ', say('Allow from this source'), ' there, and go back.'),
+      step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '.'),
+      step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));
   if (!App.inside && D.progress.xp > 0) {
     const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
     App.link().then((l) => { if (l) { send.href = l; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});

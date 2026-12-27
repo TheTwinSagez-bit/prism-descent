@@ -211,7 +211,7 @@ const Main = {
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
-    root.style.setProperty('--fs', S.access.textSize);
+    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3);
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);

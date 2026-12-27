@@ -367,7 +367,7 @@ const UI = {
     });
   },
   flash(color) {
-    const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
+    const f = el('div', { style: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
   // running as an installed / home-screen app (refinement E1)

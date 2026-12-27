@@ -35,6 +35,9 @@ function wholeColours(css) {
   return css.replace(/([^{}]*)\{([^{}]*color-mix\([^{}]*)\}/g, (rule, sel, body) => `${rule} ${NO_MIX} { ${sel.replace(/\/\*[\s\S]*?\*\//g, '').trim()} { ${body.replace(/\/\*[\s\S]*?\*\//g, '').split(';').filter((d) => d.includes('color-mix(')).map((d) => plain(d).trim()).join('; ')}; } }`);
 }
 
+// `inset` is younger than some browsers that can play (Chrome 87, Safari 14.1): there every screen was as narrow as its longest word. Its four sides, which all know
+const foursides = (css) => css.replace(/([\s{;])inset:\s*([^;}]+)/g, (m, before, v) => { const [t, r = t, b = t, l = r] = v.trim().match(/(?:[^\s()]|\([^()]*\))+/g); return `${before}top: ${t}; right: ${r}; bottom: ${b}; left: ${l}`; });
+
 function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
   const title = family ? 'Prism Descent – Offline version' : 'Prism Descent';
@@ -61,7 +64,7 @@ function edition(family = false) {
   const license = read('vendor/THREE-LICENSE');
   if (license.includes('*/')) throw Error('Invalid three.js licence comment');
   const shell = read('src/shell.html');
-  const css = wholeColours(read('src/style.css'));
+  const css = foursides(wholeColours(read('src/style.css')));
   const make = (standalone) => shell
     .split('{{VERSION}}').join(version)
     .replace('{{CSS}}', () => css)

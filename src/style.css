@@ -625,7 +625,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
 /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
    (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 35px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 22.2px + 20.3px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -671,7 +671,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 /* a small window, as other sites have for the game (and a phone held sideways): the title is whole and Play stays on the first screen. Where not
    everything fits above it, the version and the account come after the buttons; in the smallest windows Play comes first of all */
 @media (max-width: 499px) and (max-height: 500px) { .logo-row { row-gap: 2px; } .logo .word { font-size: min(27px, calc(27px * var(--fs))); } .logo svg { width: 42px; height: 42px; } }
-@media (max-width: 760px) and (max-height: 350px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button) */
+@media (min-width: 500px) and (max-height: 380px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button. Wider than 760 px, as Android phones are when held sideways, Play was below the edge up to 2.3.1) */
+@media (max-width: 499px) and (max-height: 640px) { .large-text #menu .menu-left > .logo-row { order: -2; } .large-text #menu .menu-left > .nav { order: -1; } .large-text #menu .ver-slot { margin-top: 6px; } } /* (a small phone with large letters) */
 @media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav { order: -3; } }
 
 .rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */

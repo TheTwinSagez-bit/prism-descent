@@ -60,8 +60,9 @@ function nodes() {
   }
   return [];
 }
-// (what belongs to the system or to the browser's own frame has an id of the kind package:id/name; what is on a page has not)
-const native = () => nodes().filter((n) => /:id\//.test(n.id));
+// what belongs to the system or to the browser's own frame, without what is on a page: that has no id of the kind package:id/name, and it is the browser's or the
+// app's. (Some of the system's own windows, Play Protect's among them, have no ids either)
+const native = () => nodes().filter((n) => /:id\//.test(n.id) || !/^com\.android\.chrome$|prismdescent$/.test(n.pkg));
 const texts = (list = nodes()) => list.filter((n) => n.text || n.desc).map((n) => (n.text || `(${n.desc})`).slice(0, 160));
 const find = (re, ms = 15000, list = nodes) => until(() => list().find((n) => re.test(n.text) || re.test(n.desc)), ms, 500);
 const press = async (re, ms, list = nodes) => { const n = await find(re, ms, list); if (!n) throw new Error(`"${re.source}" is not on the screen: ${texts().join(' | ').slice(0, 500)}`); tap(...n.mid); await sleep(900); return n; };

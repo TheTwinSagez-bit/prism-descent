@@ -39,8 +39,12 @@ jobs:
           - { api: '33', kind: google_apis, abi: x86_64, what: app }
           - { api: '31', kind: google_apis, abi: x86_64, what: app }
           - { api: '30', kind: google_apis, abi: x86_64, what: app }
+          - { api: '29', kind: google_apis, abi: x86_64, what: old }
+          - { api: '28', kind: google_apis, abi: x86_64, what: old }
+          - { api: '26', kind: google_apis, abi: x86_64, what: old }
           - { api: '37.2', kind: google_apis, abi: x86_64, what: install }
           - { api: '37.2', kind: google_apis_playstore, abi: x86_64, what: install }
+          - { api: '36', kind: google_apis_playstore, abi: x86_64, what: install }
           - { api: '35', kind: google_apis_playstore, abi: x86_64, what: install }
           - { api: '33', kind: google_apis_playstore, abi: x86_64, what: install }
     runs-on: ubuntu-latest
@@ -54,7 +58,7 @@ jobs:
           API: ${{ matrix.api }}
         run: |
           words=" $(printf %s "$SAID" | sed -n 's/.*(only: \([^)]*\)).*/\1/p' | head -1) "; go=yes
-          case "$words" in *" app "* | *" install "*) case "$words" in *" $WHAT "*) ;; *) go=no ;; esac ;; esac
+          case "$words" in *" app "* | *" install "* | *" old "*) case "$words" in *" $WHAT "*) ;; *) go=no ;; esac ;; esac
           if echo "$words" | grep -q '[0-9]'; then case "$words" in *" $API "*) ;; *) go=no ;; esac; fi
           echo "asked for:$words→ $go"; echo "go=$go" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
