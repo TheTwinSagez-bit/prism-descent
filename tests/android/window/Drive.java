@@ -75,7 +75,13 @@ public final class Drive {
     if (link != null) app.setIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
     app.onCreate(null); front();
   }
-  static void front() { app.onStart(); app.onResume(); app.onWindowFocusChanged(true); }
+  static void front() { app.onStart(); resume(); app.onWindowFocusChanged(true); }
+  /** As Android does it (ActivityThread.handleResumeActivity): what a view asks for at this moment is the window's own wish from now on. */
+  static void resume() { app.onResume(); if (asks((View) get("root"))) app.getWindow().own |= 128; }
+  static boolean asks(View v) { if (v.on) return true; if (v instanceof ViewGroup) for (View k : ((ViewGroup) v).kids) if (asks(k)) return true; return false; }
+  static boolean lit() { return asks((View) get("root")) || (app.getWindow().own & 128) != 0; }
+  /** A link that comes while the window is in front. The page asks for it and goes there, as App.receive in src/app.js does. */
+  static void link(String url) { app.onPause(); app.onNewIntent(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); resume(); arrives(page(), url, "live", 200); }
   static void away() { app.onWindowFocusChanged(false); app.onPause(); app.onStop(); }
   static void ends(boolean crash) { page().client.onRenderProcessGone(page(), new RenderProcessGoneDetail(crash)); }
   static Button again() { for (View v : new ArrayList<>(((ViewGroup) get("root")).kids)) if (v instanceof LinearLayout) for (View k : ((ViewGroup) v).kids) if (k instanceof Button) return (Button) k; return null; }
@@ -96,13 +102,15 @@ public final class Drive {
     }
     open(null, "refused"); AssetManager.lacks = true; wait(60_000); is("neither the site nor the copy inside: a word about it", view(), "could not be loaded"); answer = "the page"; press(); wait(3000); is("     and its button tries again", view(), "live /");
 
-    open(null, "the page"); wait(5000); is("in the menus one swipe goes back", bars(), 1); say("play", true); say("awake", true); wait(100); is("in a run, or in a replay, it does not, the edges are the game's, and the screen stays on", bars() + " " + page().excl + " " + ((View) get("root")).on, "2 1 true");
-    arrives(page(), LINK, "live", 0); wait(5000); is("     and after another page has come by a link, all is as in the menus", bars() + " " + page().excl + " " + ((View) get("root")).on, "1 0 false");
+    open(null, "the page"); wait(5000); is("in the menus one swipe goes back", bars(), 1); say("play", true); say("awake", true); wait(100); is("in a run, or in a replay, it does not, the edges are the game's, and the screen stays on", bars() + " " + page().excl + " " + lit(), "2 1 true");
+    link(LINK); wait(5000); is("     and after another page has come by a link, all is as in the menus", bars() + " " + page().excl + " " + lit(), "1 0 false");
+    say("play", true); say("awake", true); wait(100); away(); front(); wait(100); is("away and back in a replay: the screen stays on, the edges are the game's", bars() + " " + page().excl + " " + lit(), "2 1 true"); say("awake", false); wait(100); is("     and at its end the screen may go dark, the edges stay the game's", bars() + " " + page().excl + " " + lit(), "2 1 false");
+    say("awake", true); wait(100); resume(); ends(false); wait(5000); is("the page's process ends in a replay: the screen may go dark again", view() + " " + lit(), "live / false");
     say("play", true); wait(100); ends(false); wait(5000); is("the page's process ends in a run: the game comes again, and one swipe goes back", view() + " " + bars() + " " + page().excl, "live / 1 0");
 
     open(LINK, "the page"); wait(5000); for (int i = 1; i < 4; i++) { ends(false); wait(4000); is("the page's process ends for want of memory, " + i + " within a minute: again", view(), "live /"); }
     ends(false); wait(4000); is("     but not for ever", view(), "ended again and again"); press(); wait(4000); is("     and its button tries again", view(), "live /"); ends(false); wait(61_000); for (int i = 0; i < 5; i++) { ends(false); wait(61_000); } is("     now and then is not again and again", view(), "live /");
-    open(null, "the page"); wait(5000); ends(true); wait(4000); is("the page's process crashes: again, once", view(), "live /"); ends(true); wait(4000); is("     and not a second time within a minute", view(), "ended again and again");
+    open(null, "the page"); wait(5000); ends(true); wait(4000); is("the page's process crashes: again, once", view(), "live /"); say("awake", true); wait(100); ends(true); wait(4000); is("     and not a second time within a minute, and the screen may go dark over the word about it", view() + " " + lit(), "ended again and again false");
     open(null, "the page"); wait(5000); int n = loads.size(); away(); ends(false); wait(30_000); is("it ends while nobody looks: nothing is loaded then", loads.size(), n); front(); wait(4000); is("     and the game is there when the player comes back", view() + " " + loads.size(), "live / " + (n + 1));
     System.out.println("window: " + (all - bad) + " passed, " + bad + " failed"); System.exit(bad == 0 ? 0 : 1);
   }

@@ -136,6 +136,15 @@ public final class MainActivity extends Activity {
   // (now and then the system tells of bars and cutouts first, and of the half screen or the turn they belong to afterwards: so once more, see room)
   @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); root.requestApplyInsets(); }
   @Override public void onMultiWindowModeChanged(boolean on, Configuration c) { super.onMultiWindowModeChanged(on, c); root.requestApplyInsets(); }
+  /**
+   * The screen stays on though nobody touches it, or may go dark as ever. Asked by the window itself, not by a view in it (setKeepScreenOn): when a window comes to the
+   * front while one of its views asks for that, as with a link that arrives in a replay, Android takes it for the window's own wish, and that never ends (seen on 11 to 16).
+   * And Android 11 forgets with every such change how the bars are to behave.
+   */
+  private void lit(boolean on) {
+    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    whole();
+  }
   private final Runnable calm = this::whole;
   private void calm(int ms) { ui.removeCallbacks(calm); ui.postDelayed(calm, ms); }
   /** A web view as Android 11 came with (83) does not tell a page where the cutout is; that of Android 12 (91) does. */
@@ -248,7 +257,7 @@ public final class MainActivity extends Activity {
       return new WebResourceResponse("text/html", "utf-8", 200, "OK", h, page);
     } catch (IOException e) { return null; }
   }
-  private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; root.setKeepScreenOn(false); }
+  private void shut(WebView v) { root.removeAllViews(); v.destroy(); web = null; playing = false; lit(false); }
 
   /** Is this address the game itself? Everything else belongs to the browser. */
   private boolean inside(Uri u) {
@@ -373,7 +382,7 @@ public final class MainActivity extends Activity {
   // ---------- what the page can ask for (called on a thread of the web view, not on that of the window) ----------
   private final class Bridge {
     /** The game runs. (A page that was loaded anew knows nothing of the run or the replay before it: the edges, the bars and the screen are as in the menus again) */
-    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; calm(0); edges(); root.setKeepScreenOn(false); if (web != null) arrived(); }); }
+    @JavascriptInterface public void ready() { ui.post(() -> { playing = false; calm(0); edges(); lit(false); if (web != null) arrived(); }); }
 
     /** The system's sheet: a picture (base64), a text, or both, to an app that the player chooses. */
     @JavascriptInterface public boolean share(String name, String type, String data, String text) {
@@ -410,7 +419,7 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public void play(boolean on) { ui.post(() -> { playing = on; edges(); calm(on ? 0 : 2500); }); }
 
     /** The screen stays on though nobody touches it (a replay). */
-    @JavascriptInterface public void awake(boolean on) { ui.post(() -> root.setKeepScreenOn(on)); }
+    @JavascriptInterface public void awake(boolean on) { ui.post(() -> lit(on)); }
 
     /**
      * The web view writes its own storage some seconds late, and an app can end before. What is given here is there when this returns, however

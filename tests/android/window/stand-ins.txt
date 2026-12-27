@@ -101,7 +101,10 @@ package android.view;
 public class ViewGroup extends View { public java.util.ArrayList<View> kids=new java.util.ArrayList<>(); public ViewGroup(android.content.Context c){super(c);} public static class LayoutParams { public static final int MATCH_PARENT=-1,WRAP_CONTENT=-2; public LayoutParams(int a,int b){} } public void addView(View v){kids.add(v);} public void addView(View v,LayoutParams p){kids.add(v);} public void removeAllViews(){kids.clear();} public void removeView(View v){kids.remove(v);} }
 === android/view/Window.java
 package android.view;
-public class Window { public static class C implements WindowInsetsController { public int how=-1; public int hidden=0; public void setSystemBarsBehavior(int b){how=b;} public void hide(int t){hidden++;} } public C c=new C(); public WindowInsetsController getInsetsController(){return c;} public View getDecorView(){return new View(null);} public WindowManager.LayoutParams getAttributes(){return new WindowManager.LayoutParams();} public void setAttributes(WindowManager.LayoutParams p){} public void setDecorFitsSystemWindows(boolean b){} }
+public class Window { public static class C implements WindowInsetsController { public int how=-1; public int hidden=0; public void setSystemBarsBehavior(int b){how=b;} public void hide(int t){hidden++;} } public C c=new C(); public WindowInsetsController getInsetsController(){return c;} public View getDecorView(){return new View(null);} public void setDecorFitsSystemWindows(boolean b){}
+ // the window's own settings, and what Android has understood of them (ViewRootImpl.mClientWindowLayoutFlags). With every change of them Android 11 forgets how the bars are to behave
+ public WindowManager.LayoutParams p=new WindowManager.LayoutParams(); public int own=0; public WindowManager.LayoutParams getAttributes(){return p;} public void setAttributes(WindowManager.LayoutParams q){p=q;own=p.flags;c.how=0;}
+ public void addFlags(int f){p.flags|=f;setAttributes(p);} public void clearFlags(int f){p.flags&=~f;setAttributes(p);} }
 === android/view/WindowInsets.java
 package android.view;
 import android.graphics.*;
@@ -113,7 +116,7 @@ package android.view;
 public interface WindowInsetsController { int BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE=2, BEHAVIOR_DEFAULT=1; void setSystemBarsBehavior(int b); void hide(int t); }
 === android/view/WindowManager.java
 package android.view;
-public interface WindowManager { class LayoutParams { public int layoutInDisplayCutoutMode; public static final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS=3, LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES=1; } }
+public interface WindowManager { class LayoutParams { public static final int FLAG_KEEP_SCREEN_ON=128; public int flags; public int layoutInDisplayCutoutMode; public static final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS=3, LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES=1; } }
 === android/webkit/JavascriptInterface.java
 package android.webkit;
 import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface JavascriptInterface { }
