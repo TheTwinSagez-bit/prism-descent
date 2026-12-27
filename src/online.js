@@ -453,7 +453,7 @@ const Online = {
       // reported as saved (pass CB b-L4)
       Online._nameRev = (Online._nameRev || 0) + 1;
       const uid = Online.uid(), r = await Online.authed('PATCH', '/rest/v1/profiles?id=eq.' + encodeURIComponent(uid) + '&select=display_name', { display_name: name }, { prefer: 'return=representation' });
-      if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online._nameRev = (Online._nameRev || 0) + 1; Online.st.name = name; Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
+      if (r.status === 200 && Array.isArray(r.data) && r.data.length === 1 && Online.uid() === uid) { Online._nameRev = (Online._nameRev || 0) + 1; Online.st.name = name; Online.boards = {}; /* (read before: they have the old one, for up to 30 s) */ Online.save(); Online.emit(); return { ok: true, msg: 'Name saved.' }; }
       if (r.status === 200 || r.status === 204) return { ok: false, msg: 'The name was not saved: the account changed. Check Settings → Online.' };
       if (r.switched) return { ok: false, msg: 'Another account is signed in on this device now. Check Settings → Online.' };
       return { ok: false, msg: r.status === 409 ? 'That name is taken, or too close to another player\'s.' : r.status === 401 ? 'Signed out: sign in again.' : 'The online service refused the name.' };
