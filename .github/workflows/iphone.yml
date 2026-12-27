@@ -9,24 +9,25 @@ on:
 permissions:
   contents: read
 jobs:
+  which:
+    runs-on: ubuntu-latest
+    outputs:
+      what: ${{ steps.which.outputs.what }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: which
+        env:
+          TEXT: ${{ github.event.head_commit.message }}
+        run: node tests/iphone/jobs.js "$TEXT" >> "$GITHUB_OUTPUT"
   safari:
     name: ${{ matrix.what }}
+    needs: which
     runs-on: macos-26-intel
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - what: play
-            run: node tests/iphone/play.js
-          - what: sizes-upright
-            run: PART=sizes OLD=/tmp/old.html node tests/iphone/screens.js; PART=upright node tests/iphone/screens.js
-          - what: sideways
-            run: PART=sideways node tests/iphone/screens.js; FRAMES=1 ONLY='^844x390$' node -r ./tests/iphone/shim.js tests/layout.js
-          - what: layout-small
-            run: FRAMES=1 ONLY='^(320x568|568x320|375x667|667x375)$' node -r ./tests/iphone/shim.js tests/layout.js
-          - what: layout-rest
-            run: ONLY='^390x844$' node -r ./tests/iphone/shim.js tests/layout.js; FRAMES=1 ONLY='^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))' node -r ./tests/iphone/shim.js tests/layout.js
+        include: ${{ fromJSON(needs.which.outputs.what) }}
     env:
       DEVICE: iPhone 17e
       PICTURE_MS: 150000

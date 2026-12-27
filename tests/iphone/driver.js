@@ -60,7 +60,7 @@ async function start() {
       P.evaluate = (fn, arg, ms = 30000) => P.run(`let f = (${typeof fn === 'function' ? fn : String(fn)}\n); if (typeof f === 'function') f = f(${arg === undefined ? '' : JSON.stringify(arg)}); return await f;`, ms);
       P.until = async (fn, arg, ms = 30000) => { const t = Date.now(); for (;;) { const v = await P.evaluate(fn, arg, ms); if (v) return v; if (Date.now() - t > ms) throw new Error('waited in vain for ' + String(fn).slice(0, 160)); await sleep(60); } };
       P.open = async (rest = '') => { const was = P.loads, last = D.last; D.last = P; if (D.wd) await D.wd.go(P.url(rest)); else if (last && last.loads) { await last.run(`const u = ${JSON.stringify(P.url(rest))}; setTimeout(() => { top.location.href = u; }, 30);`); } else await D.openUrl(P.url(rest));
-        const t = Date.now(); while (P.loads === was) { if (Date.now() - t > 90000) throw new Error('the page was not opened: ' + P.url(rest)); await sleep(50); } };
+        let t = Date.now(), again = 0; while (P.loads === was) { if (Date.now() - t > 90000) { if (++again > 3 || D.wd || !D.openUrl) throw new Error('the page was not opened: ' + P.url(rest)); console.log('     (opened once more)'); await D.openUrl(P.url(rest)); t = Date.now(); } await sleep(50); } };
       return P; },
     async close() { if (D.wd) await D.wd.end(); srv.closeAllConnections(); srv.close(); } };
   return D;
@@ -72,7 +72,8 @@ function pick(want, ios) { const v = (s) => s.split('.').reduce((a, x) => a * 10
 async function simulator(D, dev) {
   const t = Date.now(); if (dev.state !== 'Booted') { try { sh('xcrun', ['simctl', 'boot', dev.udid]); } catch (e) { console.log('boot: ' + String(e.stderr || e.message).slice(0, 300)); } }
   sh('xcrun', ['simctl', 'bootstatus', dev.udid, '-b'], 600000); console.log(`${dev.name}, iOS ${dev.ios}: started in ${Math.round((Date.now() - t) / 1000)} s`);
-  D.sim = dev; D.openUrl = async (u) => { sh('xcrun', ['simctl', 'openurl', dev.udid, u]); };
+  D.sim = dev; // (a simulator that has just started is busy with itself for a while and refuses: Operation timed out)
+  D.openUrl = async (u) => { for (let i = 1; ; i++) try { sh('xcrun', ['simctl', 'openurl', dev.udid, u], 90000); return; } catch (e) { if (i > 9) throw e; console.log(`not opened yet (${i}): ` + String(e.stderr || e.message).split('\n').filter(Boolean).pop()); await sleep(8000); } };
   D.picture = async (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); try { sh('xcrun', ['simctl', 'io', dev.udid, 'screenshot', '--type=png', file], +process.env.PICTURE_MS || 60000); return true; } catch (e) { console.log('no picture: ' + String(e.stderr || e.message).slice(0, 200)); return false; } };
 }
 // ---- WebDriver: Safari's own, for real touches ----
