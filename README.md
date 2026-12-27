@@ -16,6 +16,7 @@ An original 3D endless downhill rolling game for the browser. Steer a glowing sp
 | Offline version | [Play with local saves](https://thetwinsagez-bit.github.io/prism-descent/guide/play/) · Recommended for children under 13. No accounts, public rankings or ad provider. |
 | Player guide | [Controls, combos, rooftop routes and theme design](https://thetwinsagez-bit.github.io/prism-descent/guide/) · [Help](https://thetwinsagez-bit.github.io/prism-descent/guide/support.html) · [Privacy](https://thetwinsagez-bit.github.io/prism-descent/guide/privacy.html) |
 | Standalone download | **https://thetwinsagez-bit.github.io/prism-descent/dist/PrismDescent.html** (or [`dist/PrismDescent.html`](dist/PrismDescent.html) in this repo) — save it and open it; everything (game, Three.js, styles) is inside that one file |
+| Android app | on an Android phone, **Get the app** at the end of the main menu, or [the page with the steps](https://thetwinsagez-bit.github.io/prism-descent/?android): the same game in a window of its own, always the newest version. How it is made: [android/README.md](android/README.md) |
 | Install | open the web version in Chrome → ⋮ menu → *Install Prism Descent* (works offline after the first visit) |
 | Local dev | open `index.html` directly from disk (`file://` works) |
 

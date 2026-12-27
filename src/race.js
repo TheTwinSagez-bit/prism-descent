@@ -1,4 +1,4 @@
-// Challenge a friend (2.4.0): a finished run as a link. A friend who opens it races the same course beside that run's ghost.
+// Challenge a friend (2.5.0): a finished run as a link. A friend who opens it races the same course beside that run's ghost.
 //
 // THE LINK. The course stays in the query (?seed=…&mode=…), as in every
 // seed link; the text made here goes behind the #, which a browser never sends to a server. It holds the score to beat, the
@@ -155,6 +155,7 @@ const Race = {
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
+    if (App.text(text)) return;
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },

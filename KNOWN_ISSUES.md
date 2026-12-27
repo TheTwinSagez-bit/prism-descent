@@ -16,7 +16,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - New accounts are limited to 10 an hour per caller address (an IPv6 caller by its /64), 30 attempts an hour per caller, and 200 an hour for the whole game (1.17.2). A large class behind one address may still have to wait. Someone with many addresses could fill the game-wide limit for an hour at a time; CAPTCHA (Cloudflare Turnstile, free) on account creation would let the limits be raised. Protecting account creation that way would need an owner account with the CAPTCHA provider and a small change to `create-account`; it is not set up.
 - Names that could pass for the game's staff or developer are reserved from 1.17.2. One account created before then already shows such a name; it is a real player's and is left as it is.
 
-## Challenge a friend (2.4.0, by design)
+## Challenge a friend (2.5.0, by design)
 
 - **A forged link can show any score.** The game and its format are public, and there is no server behind a challenge. Nothing from a link is booked, recorded or sent to a leaderboard; it is only shown to the one who opens it.
 - **The ghost of a long run ends early.** A link holds 940 characters. From about two and a half to three and a half minutes of a run on, its ghost ends before the run did ("The ghost ends here"); the score to beat is always the whole one. `Race.MAX` can be raised without a new format.
@@ -24,7 +24,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - **On an iPhone** a link opens in Safari, not in the game on the Home Screen. The two have separate records and sign-ins, so a challenge sent from there may go without a name.
 - **No Daily, Weekly, Custom, Practice or Zen challenges:** the first two are the same course for everybody and have boards of their own, the others have rules a link does not hold, or no score to compare.
 - **`race/` must stay online:** every link that has been sent leads to it, also after a rollback.
-- **A visitor whose connection takes more than 3.5 s** gets the copy that the browser has kept. If that is older than 2.4.0, it shows the course ("Shared seed") without the challenge once.
+- **A visitor whose connection takes more than 3.5 s** gets the copy that the browser has kept. If that is older than 2.5.0, it shows the course ("Shared seed") without the challenge once.
 
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
@@ -49,6 +49,16 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - An unranked Daily or Weekly run is compared with one device record across all days and weeks (as Classic is); the ranked ones keep a record per day or week.
 - With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
 - "Keep going?" and the results after a crash take no tap in their first half second (2.1.10), so a very quick answer there is not counted; the buttons look the same during that time.
+
+## The Android app (2.4.0, by design)
+- It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
+- **Installing it takes several questions,** and Play Protect calls it blocked at first: the app is not from the Play Store, and Google has not seen the developer. That stays so until the owner registers with Google, and from 2027 the way gets longer for apps of developers who are not registered (android/README.md). The page names every button, and offers the browser's own "Add to Home screen" as the way without a file.
+- The app and the browser on the same phone have separate storages. The progress is sent over once, by hand; it does not stay in step. With an account the verified runs and ranks are the same in both.
+- Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
+- Links to the game open in the browser, from Android 12 on also with the app installed, unless the player chooses otherwise in the phone's settings of the app.
+- An e-mail sign-in link cannot sign the app in (it opens in the browser). A username and a password do.
+- The copy of the page inside the app is as old as the app. It is used only at a very first start without a connection.
+- `PrismApp` can be seen from every frame of the page, so the app shows no ads and no frame of another site, also when an ad provider is connected some day.
 
 ## P0
 | # | Issue | Evidence | Status |
@@ -947,6 +957,8 @@ Before the release three more reviewers took the candidate apart: one checked al
 | Tests | 27 faults put in on purpose that no test noticed (R2-T1 to T9): eight tests added |
 
 **Tried in WebKit too**, the page engine of Safari and of every browser on an iPhone: the browser and the layout suite in WebKit as Playwright builds it for Linux (on GitHub's machines), and every screen in WebKitGTK 2.52.6 beside Chromium at seven sizes, with the place of each heading, text and control compared. Neither is Safari, nor a phone. One difference was real: held sideways the modes stood below Ranked / Unranked in Online leaderboards and Records instead of beside them (WebKit counts the negative margins of their row as width), 59 px lost. Repaired. And the first change of a colour had no undo step when the page was younger than 0.7 s. Left as WebKit has it: text fields are 41 px narrower. That WebKit cannot show the full screen, and fingers made by a script do not scroll there, so those checks are Chromium's only.
+
+**Tried in Safari itself**, in Apple's iPhone simulator (iPhone 17e, iOS 26.5, Mobile Safari 26.5, on GitHub's Intel Macs): 24 screens looked at with the phone upright and held sideways, a run up to its results, the picture of the results card and the sheet that shares it, and the layout checks of six phone sizes (432 passed, none failed). A simulator is not a phone. It draws without a graphics card, so it says nothing about speed, and the finger that WebDriver makes did not reach the game reliably, so steering is checked in Chromium only. What it showed is repaired: long lines of text that Safari enlarges by itself when the phone is held sideways (13 px became 21, 16 became 24), Undo and Redo as hair-thin hooks, a list 40 px high instead of 44, the hint about the Home Screen at the button above it, and with large text a tag at the title of the revive offer. An iPhone shows the game in Apple's Avenir Next, whose letters are narrower and whose lines are higher than those of the test machines; their measures are now in the tests (`tests/iphone/typeface.js`), and found one more place, a tag 3 px under a heading of the online boards with the largest text.
 
 Left as it is: Customisation opened from the results leads to the main menu, not back to them (R3-15); the browser's Back on a computer leaves the game, as it always did (R1-12: the change log said otherwise).
 

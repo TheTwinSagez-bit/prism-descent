@@ -5,9 +5,12 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
+/* An iPhone held sideways enlarges long lines of text by itself: 13 px became 21 ("Automatic starts at Medium…" in Settings), 16 became 24.
+   Only there: elsewhere the property would also switch off a text size chosen in the browser's own settings */
+@supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
-#app { position: fixed; inset: 0; overflow: hidden; }
+#app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; } /* (not inset: a browser too old for it is told so on the loading screen) */
 /* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
 #stage, #hud, #touchpad { touch-action: none; }
 #stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -17,7 +20,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 a { color: var(--accent); }
 
 /* ---------- loading ---------- */
-#loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
+#loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
 #loading.done { opacity: 0; pointer-events: none; }
 .load-logo { display: grid; justify-items: center; gap: 8px; font-weight: 800; font-size: 28px; letter-spacing: .02em; color: #f6f1ff; }
 .load-track { width: min(280px, 70vw); height: 6px; background: #ffffff22; border-radius: 3px; overflow: hidden; }
@@ -82,7 +85,7 @@ p { margin: 0 0 10px; }
 .btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.10) */
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; color: var(--text); }
-.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
+.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); } #st-undo, #st-redo { width: 40px; padding-left: 0; padding-right: 0; } /* (on a touchscreen 44 px: any wider, and the title beside them is cut off on a small phone) */
 .btn[disabled], .btn[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .btn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: var(--tile2, #0004); font-size: 20px; }
@@ -505,7 +508,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .wide .acct > .seg { display: flex; }
 /* a board's heading with its tag, beside it or under it as the width allows, and Refresh at the right */
 .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
+.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6px * var(--fs)) 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
 .board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; } .board-head > p { flex: 1 0 100%; margin: 0; }
 @media (max-height: 460px) and (min-width: 600px) { .board-head > p { flex: 0 1 auto; order: 1; } .board-head > .btn { order: 2; } } /* (a line saved: held sideways nobody of the board was in view) */
 .foot-row > p { flex: 1 1 260px; margin: 0; }
@@ -623,7 +626,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
 /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
    (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 35px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 22.2px + 20.3px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -669,7 +672,8 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 /* a small window, as other sites have for the game (and a phone held sideways): the title is whole and Play stays on the first screen. Where not
    everything fits above it, the version and the account come after the buttons; in the smallest windows Play comes first of all */
 @media (max-width: 499px) and (max-height: 500px) { .logo-row { row-gap: 2px; } .logo .word { font-size: min(27px, calc(27px * var(--fs))); } .logo svg { width: 42px; height: 42px; } }
-@media (max-width: 760px) and (max-height: 350px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button) */
+@media (min-width: 500px) and (max-height: 380px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button. Wider than 760 px, as Android phones are when held sideways, Play was below the edge up to 2.3.1) */
+@media (max-width: 499px) and (max-height: 640px) { .large-text #menu .menu-left > .logo-row { order: -2; } .large-text #menu .menu-left > .nav { order: -1; } .large-text #menu .ver-slot { margin-top: 6px; } } /* (a small phone with large letters) */
 @media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav { order: -3; } }
 
 .rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
@@ -707,3 +711,13 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
 @media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: 8px; } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
+
+/* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */
+.app-card .btn { justify-self: start; }
+.app-get { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
+.app-note { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); background: var(--tile, #0003); } .app-note .btn { margin-top: 8px; display: flex; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 8px; }
+ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
+ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
+a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: none; }
+@media (max-width: 560px) { .app-get .btn { flex: 1 0 100%; } }

@@ -66,6 +66,22 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     ok(!/https?:\/\/(?!www\.w3\.org)[a-z0-9.-]+\//i.test(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<meta property="og:image" content="https:\/\/thetwinsagez-bit\.github\.io\/prism-descent\/[a-z0-9./-]+">/, '').replace(/xmlns(:\w+)?="[^"]*"/g, '').match(/<head[\s\S]*?<\/head>/)[0]), 'external URL in <head>');
   });
 
+  // the Android app (2.4.0). That the file is what android/ builds to is compared where the Android SDK is (.github/workflows/android.yml)
+  await t('Android app: the file is signed with the owner\'s key, asks for nothing, and is what the page says of it', async () => {
+    const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), A = require('../tools/android').facts(path.join(SITE, 'app', 'PrismDescent.apk')), app = read('src/app.js'), man = read('android/AndroidManifest.xml'), java = read('android/java/io/github/thetwinsagez_bit/prismdescent/MainActivity.java'), of = (re, s) => (re.exec(s) || [])[1], j = JSON.stringify(Object.assign({}, A, { files: Object.keys(A.files).length }));
+    ok(/^[0-9a-f]{64}$/.test(A.certificate) && read('android/README.md').includes(A.certificate), 'signed with another key than the one in android/README.md: ' + j);
+    ok(A.package === of(/ID: '([^']+)'/, app) && A.package === of(/package="([^"]+)"/, man) && String(A.versionCode) === of(/versionCode="(\d+)"/, man) && A.versionName === of(/versionName="([^"]+)"/, man) && A.minSdk === 26 && !A.debuggable, 'another app or version than android/ describes: ' + j);
+    ok(A.permissions.join() === 'android.permission.INTERNET,android.permission.VIBRATE', 'it asks for ' + A.permissions); ok((A.bytes / 1e6).toFixed(1) + ' MB' === of(/SIZE: '([^']+)'/, app), 'its size: ' + j);
+    ok(of(/BRIDGE: (\d+)/, app) === of(/int BRIDGE = (\d+)/, java), 'the page offers another bridge than the app has'); ok(/^\d+\.\d+\.\d+$/.test(A.page || '') && A.files['classes.dex'], 'no page or no program in it: ' + j);
+  });
+  await t('Android app: offered on the game\'s own page alone, not in another site\'s frame nor in the offline version; the file is there under its address', async () => {
+    const c = await browser.newContext({ viewport: { width: 412, height: 784 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' }), p = await c.newPage(), seen = {};
+    await p.goto(SITE_URL); await p.waitForFunction(ready, null, { timeout: 20000 }); seen.game = await p.evaluate(async () => { const a = document.querySelector('.app-card .btn'); a.click(); const l = document.getElementById('app-load'), r = await fetch(l.href), b = new Uint8Array(await r.arrayBuffer()); return [App.offer(), r.status, String.fromCharCode(b[0], b[1]), b.length > 1e5]; });
+    await p.goto(HOST_URL + 'plain.html'); const f = await (await p.waitForSelector('#g')).contentFrame(); await f.waitForFunction(ready, null, { timeout: 20000 }); seen.frame = await f.evaluate(() => [App.offer(), !!document.querySelector('.app-card')]);
+    await p.goto(SITE_URL + 'guide/play/'); await p.waitForFunction(ready, null, { timeout: 20000, polling: 200 }); seen.family = await p.evaluate(() => [App.offer(), !!document.querySelector('.app-card'), /PrismDescent\.apk/.test(document.documentElement.innerHTML)]); await c.close();
+    ok(seen.game.join() === 'true,200,PK,true' && seen.frame.join() === 'false,false' && seen.family.join() === 'false,false,false', JSON.stringify(seen));
+  });
+
   let ctx, page;
   await t('HTTP: boots from the site URL, manifest + icons load, no errors', async () => {
     ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -299,7 +315,7 @@ const ready = "typeof Main !== 'undefined' && Main.booted && Main.state === 'men
     for (const u of ['dist/PrismDescent.html', 'guide/play/index.html']) ok(!/(og|twitter):/.test(fs.readFileSync(path.join(SITE, u), 'utf8').slice(0, 20000)), u);
   });
 
-  await t('2.4.0 race/, where a friend\'s challenge leads: a small page with a preview of its own that hands the whole link on to the game and leaves no entry behind, also where the game was opened before', async () => {
+  await t('2.5.0 race/, where a friend\'s challenge leads: a small page with a preview of its own that hands the whole link on to the game and leaves no entry behind, also where the game was opened before', async () => {
     const f = fs.readFileSync(path.join(SITE, 'race/index.html'), 'utf8'), g = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), tag = (html, n) => (new RegExp(`<meta (?:property|name)="${n}" content="([^"]*)">`).exec(html) || [])[1];
     ok(f.length < 4096 && tag(f, 'og:title') === 'Race my ghost' && /^Same course, same start\./.test(tag(f, 'og:description')) && tag(f, 'og:description').length < 100, f.slice(0, 900)); for (const n of ['og:site_name', 'og:type', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'twitter:card']) ok(tag(f, n) && tag(f, n) === tag(g, n), n + ' as on the game\'s page: ' + tag(f, n));
     ok(!/og:url|canonical|http-equiv/.test(f), 'no other address in it, no refresh'); ok(f.match(/https?:\/\/[^"]*/g).every((u) => u.startsWith('https://thetwinsagez-bit.github.io/prism-descent/')), 'only the site\'s own address');

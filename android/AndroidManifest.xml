@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prism Descent for Android: the game's own page in a window of its own (see android/README.md) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.thetwinsagez_bit.prismdescent"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+  <!-- (made for an older Android, the app would get ACCESS_LOCAL_NETWORK, "nearby devices", from Android 17 without asking for it) -->
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
+
+  <!-- the page and the online leaderboards; the vibration of the game. Android asks the player for neither -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+  <application
+      android:label="@string/app"
+      android:icon="@mipmap/icon"
+      android:theme="@style/Game"
+      android:appCategory="game"
+      android:allowBackup="true"
+      android:dataExtractionRules="@xml/backup"
+      android:fullBackupContent="@xml/backup_before_12"
+      android:hasFragileUserData="true"
+      android:enableOnBackInvokedCallback="true"
+      android:networkSecurityConfig="@xml/network">
+
+    <!-- nothing about the player goes to Google's statistics of its web view -->
+    <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
+    <activity
+        android:name=".MainActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize|stateHidden"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|density|fontScale|fontWeightAdjustment|layoutDirection|locale|colorMode|mcc|mnc|grammaticalGender">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- the page in the browser hands something over, e.g. the progress made there -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="prismdescent" />
+      </intent-filter>
+      <!-- links to the game. From Android 12 they open in the browser unless the player chooses the app for them -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" />
+        <data android:host="thetwinsagez-bit.github.io" />
+        <data android:path="/prism-descent/" />
+        <data android:path="/prism-descent/index.html" />
+        <data android:pathPrefix="/prism-descent/race/" />
+      </intent-filter>
+    </activity>
+
+    <!-- lends one picture at a time to the app that the player shares it with -->
+    <provider
+        android:name=".Lend"
+        android:authorities="io.github.thetwinsagez_bit.prismdescent.lend"
+        android:exported="false"
+        android:grantUriPermissions="true" />
+  </application>
+</manifest>

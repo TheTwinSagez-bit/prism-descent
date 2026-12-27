@@ -1,0 +1,115 @@
+# The Android app (android/): built from its source, and tried in Android's own emulator on GitHub's Linux machines
+name: Android
+on:
+  push:
+    branches: [main, 'wip/android**']
+    # the app shows the live page: every new version of the page is tried in it, too
+    paths: [index.html, 'android/**', 'app/**', tools/android.js, 'tests/android/**', .github/workflows/android.yml]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Parts, e.g. "install 37.2" or "app" (nothing: all)'
+        default: ''
+      live:
+        description: 'The published file and the live game instead of this checkout (for install)'
+        type: boolean
+        default: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build, and sign with a key made for this run
+        run: |
+          node tools/android.js build out/unsigned.apk
+          keytool -genkeypair -keystore out/test.p12 -storetype PKCS12 -storepass testtest -alias test -keyalg RSA -keysize 2048 -validity 1000 -dname CN=test 2> /dev/null
+          echo testtest > out/pass
+          ANDROID_KEY=out/test.p12 ANDROID_KEY_PASS=out/pass node tools/android.js sign out/unsigned.apk out/test.apk 2>&1 | grep -v "^WARNING"
+          node tools/android.js facts out/test.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/test.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 out/test.apk | tail -1
+          echo "FILE unsigned.apk"; base64 -w 2000 out/unsigned.apk; echo "END"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: out/test.apk
+  # is the file on offer what the source builds to?
+  published:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: out
+      - run: node tools/android.js same app/PrismDescent.apk out/test.apk
+  emulator:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: '37.2', kind: google_apis, abi: x86_64, what: app }
+          - { api: '36', kind: google_apis, abi: x86_64, what: app }
+          - { api: '34', kind: google_apis, abi: x86_64, what: app }
+          - { api: '33', kind: google_apis, abi: x86_64, what: app }
+          - { api: '31', kind: google_apis, abi: x86_64, what: app }
+          - { api: '30', kind: google_apis, abi: x86_64, what: app }
+          - { api: '30', kind: google_apis, abi: x86_64, what: old }
+          - { api: '29', kind: google_apis, abi: x86_64, what: old }
+          - { api: '28', kind: google_apis, abi: x86_64, what: old }
+          - { api: '26', kind: google_apis, abi: x86_64, what: old }
+          - { api: '37.2', kind: google_apis, abi: x86_64, what: install }
+          - { api: '30', kind: google_apis, abi: x86_64, what: install }
+          - { api: '37.2', kind: google_apis_playstore, abi: x86_64, what: install }
+          - { api: '36', kind: google_apis_playstore, abi: x86_64, what: install }
+          - { api: '35', kind: google_apis_playstore, abi: x86_64, what: install }
+          - { api: '33', kind: google_apis_playstore, abi: x86_64, what: install }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # a commit message with e.g. "(only: install 37.2)" or "(only: app)" picks some of the parts. A push to main tries the new page in two of them
+      - id: pick
+        env:
+          SAID: "${{ github.event_name == 'workflow_dispatch' && format('(only: {0})', inputs.only) || github.ref == 'refs/heads/main' && '(only: app 36 33)' || github.event.head_commit.message }}"
+          WHAT: ${{ matrix.what }}
+          API: ${{ matrix.api }}
+        run: |
+          words=" $(printf %s "$SAID" | sed -n 's/.*(only: \([^)]*\)).*/\1/p' | head -1) "; go=yes
+          case "$words" in *" app "* | *" install "* | *" old "*) case "$words" in *" $WHAT "*) ;; *) go=no ;; esac ;; esac
+          if echo "$words" | grep -q '[0-9]'; then case "$words" in *" $API "*) ;; *) go=no ;; esac; fi
+          echo "asked for:$words→ $go"; echo "go=$go" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.pick.outputs.go == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.go == 'yes'
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        if: steps.pick.outputs.go == 'yes'
+        with:
+          name: app
+          path: out
+      - name: Start the emulator (Android ${{ matrix.api }}, ${{ matrix.kind }})
+        if: steps.pick.outputs.go == 'yes'
+        run: bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }}
+      - name: Try it (${{ matrix.what }})
+        if: steps.pick.outputs.go == 'yes'
+        run: |
+          command -v convert > /dev/null || sudo apt-get install -y -q imagemagick > /dev/null
+          try() { ${{ inputs.live && 'node tests/android/install.js app/PrismDescent.apk https://thetwinsagez-bit.github.io/prism-descent/' || format('node tests/android/{0}.js out/test.apk', matrix.what) }}; }
+          # (now and then the emulator itself ends on these machines. Then, and only then, once more from the start)
+          try && exit 0; "$ANDROID_HOME/platform-tools/adb" devices | grep -q 'device$' && exit 1
+          echo "the emulator itself has ended: once more"; tail -5 /tmp/emulator.txt; sudo dmesg | tail -5; bash tests/android/emulator.sh ${{ matrix.api }} ${{ matrix.kind }} ${{ matrix.abi }} && try
+      - name: What the emulator said
+        if: failure()
+        run: tail -40 /tmp/emulator.txt; "$ANDROID_HOME/platform-tools/adb" devices; free -m; sudo dmesg | tail -15

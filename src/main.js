@@ -52,7 +52,7 @@ const Main = {
     if (Main.booted) return;
     Main.booted = true;
     PD_LOAD(100, 'boot');
-    Save.load();
+    App.start(); Save.load();
     const race = Race.take(); // a friend's challenge in the address (race.js), before Online.init reads it
     const S = Save.data.settings;
     Input.init(S.controls);
@@ -61,6 +61,7 @@ const Main = {
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
     UI.init(); UI.keepSliders();
     try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
+    App.ready();
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
@@ -101,12 +102,9 @@ const Main = {
       if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
-      else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
-      else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3); guarded again only while the run is still over (pass CQ a-P4)
-      else if (Main.state === 'over') Main.quitToMenu();
-      // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
-      else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) { UI.back(); if (UI.current !== 'menu') Main.guardBack(); }
+      // guarded again wherever the next back has somewhere to go: everywhere but on the menu (the results stay guarded: the next
+      // back goes to the menu, pass 2.1.2-A1; only while the run is still over, pass CQ a-P4)
+      if (Main.goBack() && !(Main.state === 'menu' && UI.current === 'menu')) Main.guardBack();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -139,6 +137,11 @@ const Main = {
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       if (!race) UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed'); // (of a challenge that could not be read, its own notice says it)
     }
+    // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
+    if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
+      UI.show('android', { missing: Main.params.get('android') === 'missing' }); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
+    }
+    App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
@@ -175,6 +178,12 @@ const Main = {
     if (scr === 'studio') Studio.open();
     const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
+  // a save from elsewhere takes the place of this one (Settings → Data; the progress that a browser hands over to the Android
+  // app). Throws with the reason when it cannot be read
+  takeSave(text) {
+    Save.importText(text); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */
+    Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
+  },
   registerSW() {
     // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
     try {
@@ -206,7 +215,7 @@ const Main = {
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
-    root.style.setProperty('--fs', S.access.textSize);
+    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3);
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
@@ -253,10 +262,24 @@ const Main = {
   },
 
   // ------------------------------------------------------------ runs
+  // the phone's Back, a button or a gesture: one step back from where the player is. False when there is nowhere to go back to
+  goBack() {
+    if (Main.playing()) Main.pause();
+    else if (Replay.on) UI.back();
+    else if (Main.state === 'revive') Main.declineRevive(); // No thanks (while an ad plays it stays) (pass 2.1-A5)
+    // during the crash animation the run is not over yet and goes on to its results; a screen opened from the pause menu goes back to it (passes BR1, CS a-F4)
+    else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); }
+    else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) UI.back(); // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3)
+    else if (Main.state === 'over') Main.quitToMenu();
+    // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
+    else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) UI.back();
+    else return false;
+    return true;
+  },
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
-  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
+  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed. (The Android app asks goBack itself)
   guardBack() {
-    try { if (Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
@@ -690,7 +713,7 @@ const Main = {
 
   // ------------------------------------------------------------ loop
   loop(now) {
-    requestAnimationFrame(Main.loop);
+    requestAnimationFrame(Main.loop); App.tick();
     let dt = (now - Main.last) / 1000;
     if (!(dt > 0)) return;
     const lim = Main.gfx && Main.gfx.fpsLimit;
@@ -1014,6 +1037,7 @@ const Replay = {
   // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
   awake() {
     const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
+    if (App.awake(on)) return;
     if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
     navigator.wakeLock.request('screen').then((l) => {
       if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
@@ -1026,7 +1050,7 @@ const Replay = {
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
-  leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake) App.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
   turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },

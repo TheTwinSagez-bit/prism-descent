@@ -1,4 +1,4 @@
-// Challenge a friend (2.4.0) in a browser: a run goes out as a link, a friend opens it from a chat, races the ghost, sends the own run
+// Challenge a friend (2.5.0) in a browser: a run goes out as a link, a friend opens it from a chat, races the ghost, sends the own run
 // back; and what may come between. The site is served over HTTP as on GitHub Pages; pages reach nothing but this machine. The link's own
 // format is tested without a browser in tests/race.js. Usage: node tests/challenge.js   (ONLY='<regex>': some of the tests; those from
 // "the race" to "the first player opens the reply" follow one another, and later ones use the reply)

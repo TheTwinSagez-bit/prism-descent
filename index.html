@@ -18,19 +18,21 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; overscroll-behavior: none; }
+/* An iPhone held sideways enlarges long lines of text by itself: 13 px became 21 ("Automatic starts at Medium…" in Settings), 16 became 24.
+   Only there: elsewhere the property would also switch off a text size chosen in the browser's own settings */
+@supports (-webkit-touch-callout: none) { html { -webkit-text-size-adjust: 100%; } }
 body { font: calc(16px * var(--fs)) / 1.45 var(--font); color: var(--text); -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
 input, textarea, select { -webkit-user-select: text; user-select: text; }
-#app { position: fixed; inset: 0; overflow: hidden; }
-/* no browser scroll / zoom gestures on the playfield (drag steering and swipes); menus keep their own scrolling */
+#app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; } /* (not top: a; right: browser; bottom: too; left: old; menus keep their own scrolling */
 #stage, #hud, #touchpad { touch-action: none; }
-#stage, #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#stage, #gl { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 
 /* ---------- loading ---------- */
-#loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
+#loading { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #2a1650, #0a0718 70%); z-index: 50; transition: opacity .4s; }
 #loading.done { opacity: 0; pointer-events: none; }
 .load-logo { display: grid; justify-items: center; gap: 8px; font-weight: 800; font-size: 28px; letter-spacing: .02em; color: #f6f1ff; }
 .load-track { width: min(280px, 70vw); height: 6px; background: #ffffff22; border-radius: 3px; overflow: hidden; }
@@ -38,20 +40,20 @@ a { color: var(--accent); }
 #load-txt { font-size: 13px; opacity: .7; }
 
 /* ---------- screens ---------- */
-#ui { position: absolute; inset: var(--ad-top, 0px) 0 var(--ad-bottom, 0px) 0; pointer-events: none; z-index: 10; }
+#ui { position: absolute; top: var(--ad-top, 0px); right: 0; bottom: var(--ad-bottom, 0px); left: 0; pointer-events: none; z-index: 10; }
 /* ad banners (2.1, ads.js): only with an ad provider, on menus / pause / results on phones; the screens move in by their height */
 .ad-slot { position: absolute; left: 0; right: 0; z-index: 11; display: flex; justify-content: center; align-items: center; overflow: hidden; background: rgba(0,0,0,.55); pointer-events: auto; }
 .ad-slot[hidden] { display: none; }
 #ad-top { top: env(safe-area-inset-top, 0px); }
 #ad-bottom { bottom: env(safe-area-inset-bottom, 0px); }
-.screen { position: absolute; inset: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
+.screen { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: auto; display: flex; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); animation: fadein .22s ease-out; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: manipulation; }
 .screen.center { align-items: center; justify-content: center; }
 /* tall panels: auto margins centre them but let them scroll from the top instead of clipping it */
 .screen.center > .panel { margin: auto; flex-shrink: 0; }
 .screen.dim { background: rgba(0, 0, 0, .45); }
 @keyframes fadein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .reduced .screen, .reduced .toast, .reduced .pop { animation: none !important; }
-.panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.panel { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: var(--r); padding: 22px; box-shadow: 0 20px 60px #0008; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); } @supports not (color: color-mix(in srgb, red, blue)) { .panel { background: var(--panel); border: 1px solid #88888899; } }
 .wide { width: min(1080px, 100%); margin: auto; max-height: 100%; display: flex; flex-direction: column; }
 .screen.center > .wide.top { margin-top: 0; }
 .wide > .body { overflow: auto; flex: 1; padding: 5px; margin: -5px -1px -5px -5px; scroll-padding: 8px; } /* (the edge leaves room for the focus ring of a button at the side, 2.1.8) */
@@ -84,8 +86,8 @@ p { margin: 0 0 10px; }
 @media (max-width: 360px) { .wide > .head { flex-wrap: wrap; } .wide > .head h2 { flex: 1 1 calc(140px * var(--fs)); max-width: max-content; } .wide > .head > :last-child { margin-left: auto; } }
 
 /* buttons */
-.btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; color: var(--on-btn, var(--text)); }
-.btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--b) 70%, var(--accent) 30%); }
+.btn { --b: var(--btn); display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--b) 85%, transparent); font-weight: 650; transition: transform .08s, background .15s, border-color .15s; text-align: center; color: var(--on-btn, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .btn { border: 1px solid var(--accent); background: var(--b); } }
+.btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--b) 70%, var(--accent) 30%); } @supports not (color: color-mix(in srgb, red, blue)) { .btn:hover { background: var(--b); } }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--accent); color: var(--on-accent, #0b0816); border-color: transparent; }
 .btn.primary:hover { filter: brightness(1.1); }
@@ -95,7 +97,7 @@ p { margin: 0 0 10px; }
 .btn.danger { --b: #5a1426; border-color: #ff5a7a99; color: #fff; } /* (its own dark red on every theme: the light themes' near-black text was 1.8:1 on it, 2.1.10) */
 :where(.hc .panel) .btn.danger { border-color: #ff5a7a; }
 .btn.ghost { background: transparent; color: var(--text); }
-.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); }
+.btn.sm { min-height: 36px; padding: 6px 12px; font-size: calc(14px * var(--fs)); } #st-undo, #st-redo { width: 40px; padding-left: 0; padding-right: 0; } /* (on a touchscreen 44 px: any wider, and the title beside them is cut off on a small phone) */
 .btn[disabled], .btn[aria-disabled=true] { opacity: .45; cursor: not-allowed; }
 .btn.on { background: var(--accent); color: var(--on-accent, #0b0816); }
 .x { width: 44px; height: 44px; border-radius: 10px; border: 1px solid #fff3; background: var(--tile2, #0004); font-size: 20px; }
@@ -127,7 +129,7 @@ p { margin: 0 0 10px; }
 .stat b { display: block; font-size: calc(20px * var(--fs)); line-height: 1.1; white-space: nowrap; overflow-wrap: normal; } /* (a best of 12,345 was broken over two lines on a 320 px phone, 123,456 up to 390 px; also in 2.1.6. One line, brought down to the tile by UI.fitLines: 2.1.7) */
 .stat span { display: block; font-size: calc(12px * var(--fs)); opacity: .7; }
 .lvl { display: grid; gap: 4px; }
-.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.10) */
+.bar { height: 8px; background: color-mix(in srgb, var(--text) 13%, transparent); border-radius: 4px; overflow: hidden; } @supports not (color: color-mix(in srgb, red, blue)) { .bar { background: #88888842; } } /* (a tint of the text colour, like the lines and tags below: half-transparent white cannot be seen on the light themes, 2.1.10) */
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 @media (max-height: 820px) and (min-width: 600px) { .nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(130px * var(--fs) + 30px)), 1fr)); } .nav .btn.play { grid-column: 1 / -1; } .nav .key { display: none; } .nav .btn.play .key { display: inline; } }
 /* (most computer windows are lower than the 1,140 px that one column of buttons needs: personal best and links lay below the edge, up to 2.3.0) */
@@ -147,7 +149,7 @@ p { margin: 0 0 10px; }
 .menu-right { display: flex; justify-content: flex-end; align-items: flex-end; align-self: end; position: sticky; bottom: max(16px, env(safe-area-inset-bottom)); } /* (at the lower edge of the window, not of a menu that is longer: Daily and Last run lay below it, up to 2.3.0) */
 .menu-cards { display: grid; gap: 10px; width: min(340px, 100%); }
 .menu-cards .card { padding: 14px 16px; display: grid; gap: 6px; }
-.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); }
+.menu-cards .card h4 { margin: 0; font-size: calc(13px * var(--fs)); text-transform: uppercase; letter-spacing: .08em; color: color-mix(in srgb, var(--accent) 45%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .menu-cards .card h4 { color: var(--text); } }
 .menu-cards .card .big { font-size: calc(26px * var(--fs)); font-weight: 800; font-variant-numeric: tabular-nums; }
 @media (max-height: 600px) and (min-width: 761px) { .menu-cards .tip { display: none; } }
 /* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
@@ -164,10 +166,10 @@ p { margin: 0 0 10px; }
 .card { background: var(--tile, #0003); border: 1px solid #ffffff1a; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 /* the menu's cards (Daily challenge, Last run, Tip) lie directly on the scene: they keep a panel's fill, without it their
    text was about 2:1 in the first theme (2.1.10). As light as .card itself, so high contrast keeps its black */
-.card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); }
-.card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.card:where(.panel) { background: color-mix(in srgb, var(--panel) calc(var(--ui-alpha) * 100%), transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .card:where(.panel) { background: var(--panel); } }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .card.sel { box-shadow: 0 0 0 2px var(--accent); } }
 .card h3 { margin: 0; }
-.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 11%, transparent); }
+.tag { display: inline-block; font-size: calc(12px * var(--fs)); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 11%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .tag { background: #88888838; } }
 .tag.acc { background: var(--accent); color: var(--on-accent, #0b0816); }
 
 /* tabs */
@@ -175,7 +177,7 @@ p { margin: 0 0 10px; }
 .tabs .btn { min-height: 38px; padding: 6px 14px; }
 
 /* form controls */
-.f { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); }
+.f { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .f { border-bottom: 1px solid #8888882e; } }
 label.f { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
 label.f .lab { font-weight: 600; }
 label.f .val { font-family: var(--mono); font-size: calc(13px * var(--fs)); opacity: .8; min-width: 3.5em; text-align: right; }
@@ -195,7 +197,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @media (max-width: 560px), (max-height: 500px) and (pointer: coarse) { .seg.tabstrip { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 4px; scrollbar-width: thin; } .seg.tabstrip .btn { flex: none; white-space: nowrap; } }
 
 /* HUD */
-#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px var(--shade, #000a); transform-origin: top center; }
+#hud { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 5; font-weight: 700; color: var(--score); text-shadow: 0 2px 6px var(--shade, #000a); transform-origin: top center; }
 .hud-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 max(16px, env(safe-area-inset-left)); }
 .hud-score { text-align: center; position: absolute; left: var(--scx, 50%); transform: translateX(-50%) scale(var(--hs)); transform-origin: top center; top: 0; }
 .hud-score .sc { font-size: calc(46px * var(--scfit, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -224,7 +226,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .combo:not(:empty) { padding-bottom: 6px; font-variant-numeric: tabular-nums; }
 /* a dark ground for both, as the wallet's: they lie on the course (UI.onDark); a shadow, so that no place or size changes */
 .speedo, .combo:not(:empty) { background: #0008; box-shadow: 0 0 0 7px #0008; border-radius: 4px; text-shadow: 0 1px 4px #000a; } .speedo { color: #fff; } .combo { color: var(--combo, var(--hud)); }
-.combo:not(:empty)::before, .combo:not(:empty)::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; border-radius: 2px; }
+.combo:not(:empty)::before, .combo:not(:empty)::after { content: ""; position: absolute; top: auto; right: 0; bottom: 0; left: 0; height: 4px; border-radius: 2px; }
 .combo:not(:empty)::before { background: #080d20bb; box-shadow: 0 0 0 1px #fff4; }
 .combo:not(:empty)::after { background: currentColor; transform-origin: left; transform: scaleX(var(--remaining, 1)); }
 .combo small { display: block; font-size: 13px; color: var(--score); opacity: .8; }
@@ -244,15 +246,15 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .hud-hidden #hud { display: none; }
 
 /* touch */
-#touchpad { position: absolute; inset: auto 0 0 0; height: 0; z-index: 6; }
+#touchpad { position: absolute; top: auto; right: 0; bottom: 0; left: 0; height: 0; z-index: 6; }
 /* thumb layout: steer buttons in the two bottom corners (same height); jump + fast fall stacked above the right thumb,
    so nothing sits on the road ahead of the sphere. With zone steering (no steer buttons) they move down into the corner. */
 #touchpad { --tb: max(22px, calc(env(safe-area-inset-bottom) + 14px)); --tr: max(18px, env(safe-area-inset-right)); --tl: max(18px, env(safe-area-inset-left)); }
 .tbtn { position: absolute; bottom: var(--tb); width: 86px; height: 86px; border-radius: 50%; border: 2px solid #fff5; background: #0005; color: #fff; font-size: 28px; touch-action: none; -webkit-user-select: none; user-select: none; }
 .tleft { left: var(--tl); }
 .tright { right: var(--tr); }
-.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); }
-.tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); }
+.tjump { right: var(--tr); bottom: calc(var(--tb) + 100px); width: 92px; height: 92px; font-size: 32px; margin-right: -3px; border-color: color-mix(in srgb, var(--hud) 70%, #fff); background: color-mix(in srgb, var(--hud) 22%, #0006); } @supports not (color: color-mix(in srgb, red, blue)) { .tjump { border-color: var(--hud); background: #0006; } }
+.tjump:active { background: color-mix(in srgb, var(--hud) 50%, #0006); } @supports not (color: color-mix(in srgb, red, blue)) { .tjump:active { background: var(--hud); } }
 .tdrop { right: calc(var(--tr) + 104px); bottom: calc(var(--tb) + 112px); width: 64px; height: 64px; font-size: 22px; }
 .tdrop:active { background: #fff3; }
 #touchpad.zones .tleft, #touchpad.zones .tright { display: none; }
@@ -268,7 +270,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 
 /* toasts */
 #toasts { position: absolute; top: max(var(--headbot, 0px), calc(var(--ad-top, 0px) + max(12px, env(safe-area-inset-top)))); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 8px; z-index: 40; pointer-events: none; max-width: min(360px, calc(100% - 24px)); }
-.toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; }
+.toast { background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 10px; padding: 10px 14px; animation: toast 4s ease forwards; display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 24px #0007; } @supports not (color: color-mix(in srgb, red, blue)) { .toast { background: var(--panel); border: 1px solid var(--accent); } }
 .toast b { display: block; }
 .toast > span { flex: none; } .toast > div { min-width: 0; } /* (at large text the badge kept its size in a box that shrank, and lay against the words) */
 #toasts .toast.gone { display: none; } /* UI.toastsClear */
@@ -301,7 +303,7 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 @keyframes pulse { to { transform: scale(1.06); } }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; margin: 14px 0; }
 /* the rank stands beside the score: after the name it dropped alone onto a second line ("· #2", 2.1.10) */
-.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv .sc { min-width: 0; padding: 0; background: none; } .my-scores .kv > .long > .sc { grid-column: 1 / -1; } /* (UI.fitLines: the score fits beside its rank; with large text a long one has the line to itself and the rank stands below. It was printed over the last digits) */ .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
+.my-scores .kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; align-content: start; } .my-scores .kv .sc { min-width: 0; padding: 0; background: none; } .my-scores .kv > .long > .sc { grid-column: 1 / -1; } /* (UI.fitLines: the score fits beside its rank; with large text a long one has the line to itself and the rank stands below. It was printed over the last digits) */ .my-scores .kv i { font-style: normal; font-weight: 700; font-size: calc(14px * var(--fs)); color: color-mix(in srgb, var(--accent) 60%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .my-scores .kv i { color: var(--accent); } } .my-scores .kv span { grid-column: 1 / -1; font-size: calc(12px * var(--fs)); }
 @media (max-width: 480px) { .kv { grid-template-columns: repeat(auto-fill, minmax(min(calc(76px + 34px * var(--fs)), 100%), 1fr)); } } /* (one below the other up to 375 px, up to 2.3.0) */
 .kv div { background: var(--tile, #0003); border-radius: 10px; padding: 8px 10px; }
 .kv b[data-fit="word"] { white-space: normal; line-height: 1.15; padding: .15em 0; } .kv b { display: block; font-size: calc(19px * var(--fs)); white-space: nowrap; } /* a value stays on one line with its unit, brought down to its tile by UI.fitLines */
@@ -316,11 +318,11 @@ textarea { width: 100%; min-height: 90px; font-family: var(--mono); font-size: c
 .ach-rw { text-align: right; }
 /* phones: the date or progress and the XP have a line of their own under the text. Beside it they left the name 25 to 120 px (2.1.7) */
 @media (max-width: 560px) { .ach { grid-template-columns: 44px minmax(0, 1fr); row-gap: 4px; } .ach-rw { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 10px; text-align: left; } }
-.ach.got { background: color-mix(in srgb, var(--accent) 14%, var(--tile, #0003)); }
+.ach.got { background: color-mix(in srgb, var(--accent) 14%, var(--tile, #0003)); } @supports not (color: color-mix(in srgb, red, blue)) { .ach.got { background: var(--tile, #0003); } }
 .ach-ic { color: var(--accent); }
-.ach-ic.locked { color: color-mix(in srgb, var(--text) 42%, transparent); filter: grayscale(1); }
+.ach-ic.locked { color: color-mix(in srgb, var(--text) 42%, transparent); filter: grayscale(1); } @supports not (color: color-mix(in srgb, red, blue)) { .ach-ic.locked { color: var(--text); } }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { th, td { border-bottom: 1px solid #88888833; } }
 th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .scroll { overflow-x: auto; }
 
@@ -389,7 +391,7 @@ th { font-size: calc(12px * var(--fs)); opacity: .7; font-weight: 600; }
 .dialog .keep { display: block; max-width: 100%; max-height: 50vh; margin: 0 auto 14px; border-radius: 10px; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; } /* (held with a finger: Save image) */
 .err { width: min(560px, 100%); }
 .err pre { white-space: pre-wrap; font-size: 12px; max-height: 160px; overflow: auto; background: #0006; padding: 8px; border-radius: 8px; }
-kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--text) 33%, transparent); border-bottom-width: 2px; border-radius: 5px; background: var(--tile2, #0004); }
+kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--text) 33%, transparent); border-bottom-width: 2px; border-radius: 5px; background: var(--tile2, #0004); } @supports not (color: color-mix(in srgb, red, blue)) { kbd { border: 1px solid #888888a8; } }
 .theater .screen.dim { background: transparent; }
 /* theater mode: no HUD during runs, except the pause button (touch players need it) */
 .theater #hud { visibility: hidden; }
@@ -399,7 +401,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* (Customisation over a paused run: on a phone the score and the wallet lay over the sphere in the small preview) */
 @media (max-width: 760px), (max-height: 500px) { .dress #hud { visibility: hidden; } }
 #photo, #replay { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-.photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
+.photo-view { position: absolute; top: 0; right: 0; bottom: 0; left: 0; touch-action: none; cursor: grab; } .photo-view:active { cursor: grabbing; } .photo-view:focus-visible { outline-offset: -4px; }
 .photo-hint { position: relative; margin: 0 0 10px; padding: 5px 12px; border-radius: 999px; background: #0009; color: #fff; font-size: calc(13px * var(--fs)); pointer-events: none; transition: opacity .4s; } .photo-hint.off { opacity: 0; }
 .photo-bar { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 /* a replay: the score of the run stays; its other displays make room for the controls */
@@ -468,13 +470,13 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 @container (max-width: 47em) { .rec-table .opt { display: none; } .rec-table .more { display: block; font-size: calc(12px * var(--fs)); opacity: .75; } .scroll > table.rec-table { min-width: 0; } }
 /* phones: a row is a line that wraps. Name (or place and score) with the details below, the best, the button; with large text or in the
    narrowest windows best and button stand on a second line, nothing leaves the screen (2.3.1) */
-@container (max-width: 26em) { .rec-table, .rec-table tbody { display: block; } .rec-table thead { display: none; } .rec-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+@container (max-width: 26em) { .rec-table, .rec-table tbody { display: block; } .rec-table thead { display: none; } .rec-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .rec-table tr { border-bottom: 1px solid #88888833; } }
   .rec-table td:not(.opt) { display: block; padding: 0; border: 0; } .rec-table td:first-child { flex: 0 0 calc(24px * var(--fs)); } .rec-table td:nth-child(2) { flex: 1 1 calc(112px * var(--fs)); min-width: 0; } .rec-table.modes td:first-child { flex: 1 1 calc(86px * var(--fs)); min-width: 0; } .rec-table.modes td:nth-child(2) { flex: none; } .rec-table td:last-child { flex: none; margin-left: auto; } }
 /* the online board on a phone: the score stays in view (pass BX b-2): long names are cut, distance and time hidden */
 .online-board .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 @media (max-width: 560px) { .online-board .opt { display: none; } .online-board .bname { max-width: 12ch; } } /* wider views show longer names (pass CB b-L9) */
-.streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; }
-.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); }
+.streak { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: calc(11px * var(--fs)); letter-spacing: .04em; text-transform: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); color: var(--text); vertical-align: 1px; } @supports not (color: color-mix(in srgb, red, blue)) { .streak { background: #88888870; border: 1px solid var(--accent); } }
+.streak.gold { background: #ffd34d33; border-color: #ffd34d; color: color-mix(in srgb, #ffd34d 25%, var(--text)); } @supports not (color: color-mix(in srgb, red, blue)) { .streak.gold { color: var(--text); } }
 #toasts.below-hud { top: max(calc(max(12px, env(safe-area-inset-top)) + 60px), var(--hudbot, 0px), var(--headbot, 0px)); } /* below the HUD's measured top bar (pass BQ7) */
 /* notifications inside a phone's results / pause panel (UI.show; passes BQ7, BR5) */
 .inline-toasts { display: grid; gap: 6px; margin: 10px 0; } .nav .inline-toasts { grid-column: 1 / -1; margin: 0; } .inline-toasts:empty { display: none; }
@@ -488,7 +490,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 /* results buttons keep their labels on one line and wrap as whole buttons instead (pass BN: "Restart from checkpoint" broke into three lines) */
 .res-main .btn { min-width: fit-content; max-width: 100%; text-wrap: balance; } /* one line unless even a whole row is too narrow (pass BO: text size 150 % at 320 px) */
 /* ---- online (1.17): the account line, the online boards, the two-column results */
-.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--tile, #0003); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; }
+.acct-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--tile, #0003); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin: 6px 0; } @supports not (color: color-mix(in srgb, red, blue)) { .acct-chip { border: 1px solid #8888887f; } }
 /* the button stays beside the text while both have room and goes under it before the text is squeezed; the guest's longer text
    needs more. (With one limit for both, 420 px, it stood in a column of single words on wider phones, worst on the results; 2.1.8) */
 .acct-chip .acct-who { display: grid; flex: 99999 1 min(calc(100% - 20px), calc(140px * var(--fs))); min-width: 0; line-height: 1.25; }
@@ -518,7 +520,7 @@ kbd { font-family: var(--mono); font-size: calc(12px * var(--fs)); padding: 2px 
 .wide .acct > .seg { display: flex; }
 /* a board's heading with its tag, beside it or under it as the width allows, and Refresh at the right */
 .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
+.board-head > .bh { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6px * var(--fs)) 12px; flex: 99999 1 min(100%, calc(130px * var(--fs))); min-width: 0; }
 .board-head h3 { margin: 0; } .board-head > .btn { flex: 1 0 auto; } .board-head > p { flex: 1 0 100%; margin: 0; }
 @media (max-height: 460px) and (min-width: 600px) { .board-head > p { flex: 0 1 auto; order: 1; } .board-head > .btn { order: 2; } } /* (a line saved: held sideways nobody of the board was in view) */
 .foot-row > p { flex: 1 1 260px; margin: 0; }
@@ -547,21 +549,21 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .tabstrip.more-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
 .tabstrip.more-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
 .tabstrip.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-.btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); }
-.online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); }
+.btn.feature, #menu-update { border-color: var(--accent); background: color-mix(in srgb, var(--btn) 70%, var(--accent) 30%); } @supports not (color: color-mix(in srgb, red, blue)) { .btn.feature, #menu-update { background: var(--btn); } }
+.online-tag { background: color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--accent); } @supports not (color: color-mix(in srgb, red, blue)) { .online-tag { background: #88888870; } }
 .acct-form { display: grid; gap: 10px; max-width: 420px; margin: 12px 0 4px; }
 /* one column: label.f's own two columns put the label in a sliver beside the input on phones, its text over the box (pass CS b-P2-1) */
 .acct-form label.f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .acct-form input { width: 100%; min-height: 44px; font-size: 16px; } /* 16 px: no zoom-in on iPhone */
 .acct-link { margin-top: 14px; } .acct-link summary { cursor: pointer; opacity: .8; } .acct-link .row { margin-top: 8px; }
-.online-msg.bad { color: color-mix(in srgb, #ff5a6a 45%, var(--text)); font-weight: 600; } /* (1.7:1 on the light themes, up to 2.3.0) */
+.online-msg.bad { color: color-mix(in srgb, #ff5a6a 45%, var(--text)); font-weight: 600; } @supports not (color: color-mix(in srgb, red, blue)) { .online-msg.bad { color: var(--text); } } /* (1.7:1 on the light themes, up to 2.3.0) */
 .acct-form .online-msg { margin: 0; } .acct-form .online-msg:empty { display: none; }
 .board-table { width: 100%; border-collapse: collapse; }
 .board-table td, .board-table th { padding: 5px 8px; text-align: left; }
 .board-table th, .board-table td:not(.bcell) { white-space: nowrap; } /* "12,345 m" stays on one line now that the name takes the spare room (pass CX b-P3-1) */
 .board-table td:nth-child(3), .board-table th:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
-.board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; }
-.board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; }
+.board-table tr.me td { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 750; } @supports not (color: color-mix(in srgb, red, blue)) { .board-table tr.me td { background: #8888887f; } }
+.board-table tr.run td { background: color-mix(in srgb, var(--accent) 12%, transparent); font-style: italic; } @supports not (color: color-mix(in srgb, red, blue)) { .board-table tr.run td { background: #8888883d; } }
 .board-table tr.gap td { opacity: .6; padding: 0 8px; text-align: center; }
 .board-table .bname { display: inline-block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .results.with-online { width: min(1040px, 100%); display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 22px; align-items: start; }
@@ -636,7 +638,7 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (min-width: 761px) and (max-width: 860px) and (min-height: 601px) { .rank-bar.float { flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px 10px; max-width: calc(100vw - 468px); } } /* (with larger text the wallet and the switch are wider than the room beside the menu: one above the other, up to 2.3.0 they hung over it) */
 /* the floating switch stays clear of the Daily card on short screens (pass 2.1-B2), by 8 px at every text size and under a notch
    (2.1.8: they touched at 150 % text): its height, its distance from the top edge and the menu's own edge */
-@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 35px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
+@media (min-width: 761px) and (max-height: 600px) { .menu-right { padding-top: calc(8px + max(44px, 22.2px + 20.3px * var(--fs)) + max(12px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-top, 0px))); } }
 .revive-panel:focus { outline: none; }
 /* the revive offer (2.1.4 look): score first, revives left as pips, a clearly locked button with a bar toward its price */
 .revive-panel { text-align: left; }
@@ -654,14 +656,14 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 .rv-pips i.on { background: var(--accent); opacity: 1; box-shadow: 0 0 8px var(--accent); }
 .rv-buy .rv-cost { color: inherit; font-weight: 850; white-space: nowrap; }
 .revive-panel .nav .btn[disabled] { opacity: .5; }
-.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed color-mix(in srgb, var(--text) 50%, transparent); }
-.revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); }
+.revive-panel .nav .btn.rv-buy[disabled] { opacity: 1; background: transparent; color: var(--text); border: 2px dashed color-mix(in srgb, var(--text) 50%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .revive-panel .nav .btn.rv-buy[disabled] { border: 2px dashed var(--text); } }
+.revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: color-mix(in srgb, var(--text) 60%, transparent); } @supports not (color: color-mix(in srgb, red, blue)) { .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: var(--text); } }
 .revive-panel .nav .btn.rv-buy[disabled] .rv-cost { color: var(--text); } /* the text colour, not gold: gold vanished on the light themes (pass 2.1.4-B5) */
 .hc .revive-panel .nav .btn.rv-buy[disabled] { border-color: #fff; } .hc .revive-panel .nav .btn.rv-buy[disabled] .rv-lbl { color: #fff; }
 .revive-panel .nav #revive-ad, .revive-panel .nav .rv-buy, .revive-panel .nav .rv-wallet { grid-column: 1 / -1; }
 .rv-wallet p { margin: 0 0 4px; opacity: .8; }
 .rv-wallet.short p { opacity: 1; }
-.rv-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; margin: 0 0 6px; }
+.rv-bar { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; margin: 0 0 6px; } @supports not (color: color-mix(in srgb, red, blue)) { .rv-bar { background: #88888852; } }
 .rv-bar i { display: block; height: 100%; min-width: 4px; border-radius: 999px; background: linear-gradient(90deg, #ffb84d, #ffd34d); }
 #revive-how { margin: 12px 0 0; }
 #revive-keys { margin: 6px 0 0; }
@@ -682,10 +684,11 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 /* a small window, as other sites have for the game (and a phone held sideways): the title is whole and Play stays on the first screen. Where not
    everything fits above it, the version and the account come after the buttons; in the smallest windows Play comes first of all */
 @media (max-width: 499px) and (max-height: 500px) { .logo-row { row-gap: 2px; } .logo .word { font-size: min(27px, calc(27px * var(--fs))); } .logo svg { width: 42px; height: 42px; } }
-@media (max-width: 760px) and (max-height: 350px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button) */
+@media (min-width: 500px) and (max-height: 380px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button. Wider than 760 px, as Android phones are when held sideways, Play was below the edge up to 2.3.1) */
+@media (max-width: 499px) and (max-height: 640px) { .large-text #menu .menu-left > .logo-row { order: -2; } .large-text #menu .menu-left > .nav { order: -1; } .large-text #menu .ver-slot { margin-top: 6px; } } /* (a small phone with large letters) */
 @media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav { order: -3; } }
 
-.rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
+.rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } @supports not (color: color-mix(in srgb, red, blue)) { .rank-note { color: var(--text); } } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
 /* Publisher navigation lives outside the run and respects high-contrast themes. */
 #menu .acct-chip { flex-wrap: wrap; }
 #menu .acct-chip .acct-who { flex-basis: min(100%, 110px); overflow-wrap: anywhere; }
@@ -720,12 +723,24 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 @media (max-width: 360px) { .race-panel h2 { font-size: min(calc(23px * var(--fs)), 8.4vw); } }
 @media (max-height: 560px) { .race-panel { gap: 10px; padding: 14px 20px; } .race-brand { margin-bottom: 8px; } .race-score { margin: 4px 0; } .race-help { padding: 8px 12px; gap: 5px; margin-bottom: 10px; } .race-nav .btn.big { min-height: 52px; } }
 @media (max-height: 500px) and (min-width: 560px) { .race-panel { width: min(720px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; padding: 22px; } }
+
+/* ---------- the Android app (2.4.0): its card at the end of the menu, and the page with the steps ---------- */
+.app-card .btn { justify-self: start; }
+.app-get { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
+.app-note { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--r); background: var(--tile, #0003); } @supports not (color: color-mix(in srgb, red, blue)) { .app-note { border: 1px solid var(--accent); } } .app-note .btn { margin-top: 8px; display: flex; }
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 8px; }
+ol.steps > li { counter-increment: step; position: relative; display: grid; gap: 2px; padding: 12px 14px 12px calc(28px * var(--fs) + 26px); border: 1px solid #ffffff1a; border-radius: var(--r); background: var(--tile, #0003); }
+ol.steps > li::before { content: counter(step); position: absolute; left: 13px; top: 12px; width: calc(28px * var(--fs)); height: calc(28px * var(--fs)); border-radius: 50%; display: grid; place-content: center; font-weight: 800; background: var(--accent); color: var(--on-accent, #0b0816); }
+a.btn { text-decoration: none; } a.btn[aria-disabled=true] { pointer-events: none; }
+@media (max-width: 560px) { .app-get .btn { flex: 1 0 100%; } }
 </style>
 <script>
 window.PD_STANDALONE = false;
 window.PD_FAMILY = false;
 window.PD_GUIDE = window.PD_FAMILY ? '../' : 'guide/';
-window.PD_LOAD = function (p, f) { var b = document.getElementById('load-bar'); if (b) b.style.width = p + '%'; var t = document.getElementById('load-txt'); if (t) t.textContent = 'Loading ' + p + '%'; };
+window.PD_READ = 0;
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; /* (Chrome up to 85, Safari up to 13) */
+window.PD_LOAD = function (p, f) { window.PD_READ++; var b = document.getElementById('load-bar'); if (b) b.style.width = p + '%'; var t = document.getElementById('load-txt'); if (t) t.textContent = 'Loading ' + p + '%'; };
 window.addEventListener('error', function (e) { window.PD_BOOT_ERR = (window.PD_BOOT_ERR || '') + (e.message || 'error') + '\n'; });
 </script>
 </head>
@@ -785,7 +800,7 @@ THE SOFTWARE.
 <script>/* util.js */
 // util.js — shared helpers. Classic script: everything here is global.
 'use strict';
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const GAME_NAME = 'Prism Descent';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1293,7 +1308,7 @@ const Themes = {
   },
 };
 
-;PD_LOAD(38,"themes.js");</script>
+;PD_LOAD(37,"themes.js");</script>
 <script>/* cosmetics.js */
 // cosmetics.js — sphere materials, patterns and trails. Purely visual: none of these
 // touch physics (the collision radius is PHYS.R in physics.js, never read from here).
@@ -1369,7 +1384,7 @@ const Cosmetics = {
   },
 };
 
-;PD_LOAD(42,"cosmetics.js");</script>
+;PD_LOAD(41,"cosmetics.js");</script>
 <script>/* save.js */
 // save.js — versioned, validated local save. Never throws; corrupt data falls back to defaults.
 'use strict';
@@ -1625,7 +1640,7 @@ const Save = {
   reset() { const keep = Save.data && Save.data.settings; Save.data = Save.validate(keep ? { v: SAVE_VERSION, settings: JSON.parse(JSON.stringify(keep)) } : {}); Save.write(); },
 };
 
-;PD_LOAD(46,"save.js");</script>
+;PD_LOAD(45,"save.js");</script>
 <script>/* audio.js */
 // audio.js — everything is synthesised with the Web Audio API (no audio files, nothing licensed).
 'use strict';
@@ -1813,7 +1828,7 @@ const Music = {
   _snare(t) { const ctx = Sound.ctx, s = ctx.createBufferSource(); s.buffer = Sound.noise; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; const g = ctx.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); s.connect(f); f.connect(g); g.connect(Sound.bus.music); s.start(t, Math.random()); s.stop(t + 0.2); },
 };
 
-;PD_LOAD(49,"audio.js");</script>
+;PD_LOAD(48,"audio.js");</script>
 <script>/* track.js */
 // track.js — endless, seeded, procedural track. Pure logic (no THREE), so tests can run it in Node.
 //
@@ -2973,7 +2988,7 @@ const GEN = {
 
 };
 
-;PD_LOAD(53,"track.js");</script>
+;PD_LOAD(52,"track.js");</script>
 <script>/* biomes.js */
 // biomes.js — scenery biomes along a run (pure logic; Render reads Biomes.at(s)).
 // Biomes: long runs travel through different places. A biome changes the *shape and motion* of the scenery
@@ -3049,7 +3064,7 @@ const Biomes = {
   name(i) { return BIOMES[i] ? BIOMES[i].name : ''; },
 };
 
-;PD_LOAD(57,"biomes.js");</script>
+;PD_LOAD(56,"biomes.js");</script>
 <script>/* physics.js */
 // physics.js — fixed-timestep sphere simulation in track space (pure logic, Node-testable).
 'use strict';
@@ -3434,7 +3449,7 @@ const Bot = {
   },
 };
 
-;PD_LOAD(61,"physics.js");</script>
+;PD_LOAD(59,"physics.js");</script>
 <script>/* render.js */
 // render.js — Three.js presentation: track, obstacles, sphere, trail, particles, sky, skyline, post.
 // Everything is instanced / pooled; per-frame work writes into preallocated buffers.
@@ -5157,7 +5172,7 @@ const Render = {
   },
 };
 
-;PD_LOAD(65,"render.js");</script>
+;PD_LOAD(63,"render.js");</script>
 <script>/* modes.js */
 // modes.js — game modes, run state and scoring (no DOM).
 'use strict';
@@ -5562,7 +5577,7 @@ const CourseCode = {
   key(C) { return 'c' + hashStr(CourseCode.encode(C, '')).toString(36); },
 };
 
-;PD_LOAD(69,"modes.js");</script>
+;PD_LOAD(67,"modes.js");</script>
 <script>/* progression.js */
 // progression.js — achievements, XP / levels, lifetime + session stats, records, local leaderboards.
 'use strict';
@@ -5852,9 +5867,9 @@ const WALLET_KEY = SAVE_KEY + '-wallet';
   };
 }
 
-;PD_LOAD(73,"progression.js");</script>
+;PD_LOAD(71,"progression.js");</script>
 <script>/* race.js */
-// Challenge a friend (2.4.0): a finished run as a link. A friend who opens it races the same course beside that run's ghost.
+// Challenge a friend (2.5.0): a finished run as a link. A friend who opens it races the same course beside that run's ghost.
 //
 // THE LINK. The course stays in the query (?seed=…&mode=…), as in every
 // seed link; the text made here goes behind the #, which a browser never sends to a server. It holds the score to beat, the
@@ -6011,6 +6026,7 @@ const Race = {
   // the system's sheet on a phone or tablet (it opens only in the tap itself), the clipboard elsewhere. The link stands in the text: given
   // beside it (`url`), "Copy" in the sheet of an iPhone takes the text alone, and Messages has cut the course off (reported by others)
   async send(b, text) {
+    if (App.text(text)) return;
     if (UI.touchOnly() && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && /^(Abort|InvalidState)Error$/.test(e.name)) return; } } // (closed by the player; a second tap, the sheet is open already)
     UI.said(b, (await copyText(text)) ? 'Link copied' : 'Copy failed');
   },
@@ -6160,7 +6176,7 @@ const Race = {
   },
 };
 
-;PD_LOAD(77,"race.js");</script>
+;PD_LOAD(74,"race.js");</script>
 <script>/* online.js */
 // Online leaderboard client (leaderboard phase 3; ONLINE_LEADERBOARD.md): the Daily Challenge board and, since 1.17, a
 // board for every other ranked mode (Classic, Hardcore, Time Trial per duration, Rooftop, No-Jump, Precision, Weekly). Entirely optional: playing never needs
@@ -7014,7 +7030,7 @@ const Online = {
   },
 };
 
-;PD_LOAD(81,"online.js");</script>
+;PD_LOAD(78,"online.js");</script>
 <script>/* ads.js */
 // ads.js — the game's side of advertising (2.1), with no ad network in it. Nothing is shown and nothing is loaded
 // unless an integration hands this file an ad provider with Ads.use(provider): a games portal's own SDK (CrazyGames,
@@ -7126,7 +7142,7 @@ const Ads = {
 };
 window.addEventListener('resize', () => { if (Ads.provider) Ads.update(); });
 
-;PD_LOAD(84,"ads.js");</script>
+;PD_LOAD(82,"ads.js");</script>
 <script>/* input.js */
 // input.js — keyboard (remappable), gamepad and touch, merged into one steering value + actions.
 'use strict';
@@ -7459,7 +7475,7 @@ const Haptics = {
   },
 };
 
-;PD_LOAD(88,"input.js");</script>
+;PD_LOAD(85,"input.js");</script>
 <script>/* ui.js */
 // ui.js — DOM menus, HUD, dialogs, toasts. Screens are built on demand from Save.data.
 'use strict';
@@ -7534,7 +7550,7 @@ const UI = {
       while (cs.display === 'contents' && box.parentElement) { box = box.parentElement; cs = getComputedStyle(box); } // (a wrapper without a box of its own: the results header off phones)
       const room = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       const rg = document.createRange(); rg.selectNodeContents(n);
-      for (let k = 0; k < 4 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
+      for (let k = 0; k < 8 && room > 0; k++) { // (measured again: a font set on whole pixels does not shrink in proportion)
         const w = rg.getBoundingClientRect().width; if (w <= room + 0.5) break;
         n.style.fontSize = Math.max(8, Math.floor(parseFloat(getComputedStyle(n).fontSize) * room / w * 10) / 10) + 'px';
       }
@@ -7552,7 +7568,7 @@ const UI = {
   fitWords(root) {
     let ns = [...(root || UI.root || document).querySelectorAll('[data-fit="word"]')]; const rg = document.createRange();
     for (const n of ns) if (n.style.fontSize) n.style.fontSize = '';
-    for (let k = 0; k < 4 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
+    for (let k = 0; k < 8 && ns.length; k++) { // (a font set on whole pixels does not shrink in proportion: those brought down are measured again)
       const px = ns.map((n) => {
         const room = n.getBoundingClientRect().width, tw = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let w = 0;
         while (tw.nextNode()) for (const m of tw.currentNode.data.matchAll(/\S+/g)) { rg.setStart(tw.currentNode, m.index); rg.setEnd(tw.currentNode, m.index + m[0].length); let x = 0; for (const r of rg.getClientRects()) x += r.width; w = Math.max(w, x); }
@@ -7831,12 +7847,12 @@ const UI = {
     });
   },
   flash(color) {
-    const f = el('div', { style: { position: 'absolute', inset: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
+    const f = el('div', { style: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, background: color, opacity: 0.5, pointerEvents: 'none', transition: 'opacity .5s', zIndex: 4 } });
     $('#app').append(f); requestAnimationFrame(() => { f.style.opacity = 0; }); setTimeout(() => f.remove(), 600);
   },
   // running as an installed / home-screen app (refinement E1)
   // (display-mode: fullscreen) also matches an ordinary tab in element fullscreen, so it counts only outside that (pass BY b-3)
-  standalone() { try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
+  standalone() { if (App.inside) return true; try { const q = (m) => !!window.matchMedia && matchMedia(m).matches; return navigator.standalone === true || q('(display-mode: standalone)') || (q('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)); } catch (e) { return false; } },
   // iPhone / iPad Safari in a browser tab: no install prompt exists there, only Share → Add to Home Screen
   // (iPadOS reports a Mac, so a touch Mac counts as an iPad)
   // where an emailed sign-in link cannot finish: it opens in the browser, whose storage this page does not share — the
@@ -7847,6 +7863,7 @@ const UI = {
     // a Mac Safari "Add to Dock" web app keeps its own storage too (pass CL b-P4)
     const macSafari = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR/.test(ua);
     if (macSafari && UI.standalone()) return 'Sign-in links open in Safari, and the Dock app keeps its own storage, so a link cannot sign this app in. Sign in from Safari to play on the online board there.';
+    if (App.inside) return 'Sign-in links open in your browser, and this app keeps its own storage, so a link cannot sign the app in. Sign in with a username and password instead.';
     let cross = false; try { cross = window.top !== window && !window.top.location.href; } catch (e) { cross = true; }
     if (cross) return 'Sign-in links open in a new browser tab, which this embedded page cannot share a sign-in with. Open the game on its own page to sign in.';
     return '';
@@ -7860,13 +7877,13 @@ const UI = {
       && top && !window.PD_STANDALONE && !UI.standalone() && /^https?:$/.test(location.protocol);
   },
   // iPhone Safari has no element fullscreen at all: its Fullscreen buttons are left out rather than shown and failing
-  canFullscreen() { const a = document.documentElement; return !!(a.requestFullscreen || a.webkitRequestFullscreen); },
+  canFullscreen() { const a = document.documentElement; return !App.inside && !!(/* the Android app has the whole screen already */ a.requestFullscreen || a.webkitRequestFullscreen); },
   // a touchscreen with no mouse or trackpad: keyboard labels and keyboard-only help are hidden (CSS .kbd-only)
   // a touchscreen with no mouse or trackpad: no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
   touchOnly() { if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches; return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)')); },
   fullscreen() {
-    try {
+    if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       else { const a = $('#app'); const fn = a.requestFullscreen || a.webkitRequestFullscreen; if (!fn) throw new Error('no fullscreen'); const r = fn.call(a); if (r && r.catch) r.catch(() => UI.toast('Fullscreen is not allowed here — open the game in its own tab.')); }
     } catch (e) { UI.toast('Fullscreen is not available in this browser frame.'); }
@@ -8299,7 +8316,7 @@ function menuCards() {
       dailyCard(),
       lr ? el('div', { class: 'card panel' }, el('h4', { text: 'Last run' }), el('div', { class: 'big', text: fmtNum(lr.score) }),
         el('span', { class: 'small muted', text: UI.pieces(UI.lastLabel(lr), fmtNum(lr.dist) + ' m', fmtTime(lr.time)) })) : null,
-      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })));
+      el('div', { class: 'card panel tip' }, el('h4', { text: 'Tip' }), el('span', { class: 'small', text: tip })), App.offer() ? App.card() : null);
   }
 
 // Lifetime statistics, grouped. Every tracked counter appears somewhere here.
@@ -8898,14 +8915,14 @@ const SCREENS = {
       const doImport = async (t) => {
         if (!t.trim()) { UI.toast('Paste your exported save into the box first.'); return; } // (it asked whether to replace everything first, up to 2.3.0)
         if (!(await UI.confirm('Importing replaces all current progress, settings and themes on this device. Continue?', 'Import'))) return;
-        try { Save.importText(t); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */ Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics(); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
+        try { Main.takeSave(t); UI.toast('Save data imported'); UI.show('settings', { tab: 'data' }); }
         catch (e) { UI.toast(e.message, 'Import failed'); Sound.play('error'); }
       };
       file.addEventListener('change', () => { const f = file.files[0]; if (f) f.text().then(doImport); file.value = ''; }); // (emptied, or choosing the same file again after Cancel did nothing, 2.1.10)
       body.append(
-        el('p', { text: Store.ok ? 'Progress is saved automatically in this browser.' : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
+        el('p', { text: Store.ok ? `Progress is saved automatically in this ${App.inside ? 'app' : 'browser'}.` : 'Browser storage is unavailable here, so progress lasts only until you close the page. Export your save to keep it.' }),
         el('div', { class: 'row' },
-          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
+          el('button', { class: 'btn', onclick: () => { const ok = downloadText(`prism-descent-save-${localDateKey()}.json`, Save.exportText()); if (!ok || !App.inside) UI.toast(ok ? 'Save downloaded' : 'Download blocked — use Copy instead'); } }, 'Download save'),
           el('button', { class: 'btn', onclick: async () => UI.toast((await copyText(Save.exportText())) ? 'Save data copied' : 'Copy failed') }, 'Copy save data')),
         el('h3', { text: 'Import save' }), txt,
         el('div', { class: 'row', style: { marginTop: '8px' } }, el('button', { class: 'btn', onclick: () => doImport(txt.value) }, 'Import pasted data'), el('button', { class: 'btn', onclick: () => file.click() }, 'Import file…'), file),
@@ -8915,9 +8932,10 @@ const SCREENS = {
           el('button', { class: 'btn', onclick: async () => { if (await UI.confirm('Restore every setting to its default? Progress, themes and your mode setups (Custom course, Practice, Zen speed, Time Trial length) are kept.', 'Restore settings', false)) { Save.data.settings = Save.defaultSettings(Save.data.settings); /* a loaded course is not lost (passes BA, BC) */ Main.resetAutoTier(); Save.touch(); Main.applySettings(); UI.show('settings', { tab: 'data' }); UI.toast('Settings restored'); } } }, 'Restore default settings')),
         el('h3', { text: 'Offline & install' }),
         el('div', { class: 'row' },
-          !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
+          App.offer() ? el('button', { class: 'btn', id: 'data-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Android app') : null,
+          App.inside ? null : !window.PD_STANDALONE && /^https?:$/.test(location.protocol) ? el('a', { class: 'btn', href: 'dist/PrismDescent.html', download: 'PrismDescent.html', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection. The game itself keeps working offline.', 'Offline'); } } }, 'Download standalone HTML') : window.PD_STANDALONE ? el('span', { class: 'small muted', text: 'You are running the standalone file — it works offline as is.' }) : '', // (pass CF b-F5)
           UI.installEvt ? el('button', { class: 'btn', onclick: () => { UI.installEvt.prompt(); UI.installEvt = null; } }, 'Install app') : null),
-        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: 'Running as an installed app: it opens full screen and plays offline.' })
+        UI.standalone() ? el('p', { class: 'small muted', id: 'install-state', text: App.inside ? 'This is the Android app. It starts without a connection, too, and new versions of the game arrive in it by themselves.' : 'Running as an installed app: it opens full screen and plays offline.' })
           : UI.iosBrowser() ? el('p', { class: 'small', id: 'ios-install', text: 'In Safari, play full screen from your Home Screen: tap Share, then “Add to Home Screen”. The Home Screen app keeps its own save, so to bring your progress along, use “Copy save data” above here and “Import pasted data” in the app.' }) : '', // never null: append() would print it (pass CC b-1)
         el('h3', { text: 'Developer tools' }),
         el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => { Main.toggleDebug(); UI.show('settings', { tab: 'data' }); } }, UI.dbgEl ? 'Hide developer panel' : 'Show developer panel'), el('span', { class: 'small muted', text: (UI.touchOnly() ? '' : 'Also toggled with the ` key. ') + 'Unavailable during ranked runs.' })));
@@ -9230,6 +9248,7 @@ function cameraPad(begin, tap) {
 // then). A computer downloads it, one with a touchscreen too: its sheet may have no place to save a file.
 // done(how): 'sent', 'shown' (when it is closed: a notice would lie over it), 'loaded' or 'blocked'; closed by the player: nothing
 UI.give = function (name, url, text, done) {
+  if (App.inside) return App.give(name, url, text, done);
   const at = UI.current, load = () => downloadDataURL(name, url);
   const none = () => { if (UI.touchOnly() && UI.current === at && !UI.modal) UI.picture(url, load, () => done('shown')); else done(load() ? 'loaded' : 'blocked'); };
   if (UI.touchOnly()) try {
@@ -9285,7 +9304,7 @@ function touchHint() {
   return ['Slide a finger anywhere to steer', C.manualJump !== false && !noJump ? 'Swipe up to jump' : '', C.fastFall !== false ? 'Swipe down in the air to fast-fall' : ''].filter(Boolean).join(' • ') + '.';
 }
 
-;PD_LOAD(92,"ui.js");</script>
+;PD_LOAD(89,"ui.js");</script>
 <script>/* studio.js */
 // studio.js — the customisation studio: every colour, gradients, rainbow cycling, locks, undo/redo,
 // favourites, recents, contrast warnings, theme saving/sharing, sphere materials/patterns and trails.
@@ -9745,7 +9764,149 @@ const Studio = {
 SCREENS.studio = () => Studio.build();
 UI.Studio = Studio;
 
-;PD_LOAD(96,"studio.js");</script>
+;PD_LOAD(93,"studio.js");</script>
+<script>/* app.js */
+'use strict';
+// ---------- the Android app (2.4.0) ----------
+// android/ holds a small app that shows this very page in a window of its own, so a new version of the game is in it as soon as
+// it is published. In a browser on Android the last card of the menu offers it, with the steps to install it (App.offer). Inside
+// the app (App.inside) this file puts what the app lends to the page (window.PrismApp, android/README.md) in the place of what a
+// browser would do: the phone's share sheet, saving a file, the Back gesture, a screen that stays on.
+const App = {
+  // the file on offer, and what it is (tests/deploy.js compares them with the file)
+  FILE: 'app/PrismDescent.apk', ID: 'io.github.thetwinsagez_bit.prismdescent', BRIDGE: 1, SIZE: '0.5 MB',
+  // the number of the app's bridge, 0 in a browser
+  inside: (() => { const m = /\bPrismDescentApp\/(\d+)/.exec(navigator.userAgent || ''); return m && window.PrismApp ? +m[1] : 0; })(),
+
+  // an Android phone or tablet with a touchscreen. A tablet's Chrome calls itself a Linux computer. (Not a headset, nor a Chromebook:
+  // that one runs Android apps, but does not install a file)
+  android() {
+    const ua = navigator.userAgent || ''; if (!(navigator.maxTouchPoints > 0) || /OculusBrowser|Quest|Pico|CrOS|Windows/.test(ua)) return false;
+    return /Android/.test(ua) || (/X11; Linux/.test(ua) && UI.touchOnly());
+  },
+  // on the game's own page only: not in the one-file copy, and not in another site's frame. Inside the app: when there is a newer one
+  offer() {
+    if (App.inside) return App.inside < App.BRIDGE;
+    let top = true; try { top = window.top === window; } catch (e) { top = false; }
+    return App.android() && top && !window.PD_STANDALONE && /^https?:$/.test(location.protocol);
+  },
+  card() {
+    return el('div', { class: 'card panel app-card' }, el('h4', { text: 'Android app' }), el('span', { class: 'small', text: App.inside ? 'There is a newer version of this app.' : 'The game as an app on your phone: whole screen, and it starts without a connection, too.' }),
+      el('button', { class: 'btn sm', id: 'menu-app', onclick: () => UI.show('android') }, App.inside ? 'Update the app' : 'Get the app'));
+  },
+  // what somebody has reached, in one line
+  sum(D) {
+    const best = Math.max(0, ...Object.entries(D.records).filter(([k]) => !/^(practice|custom|zen|u-)/.test(k)).map(([, r]) => r.best || 0));
+    return UI.pieces('Level ' + Modes.level(D.progress.xp), ...(best ? ['best ' + fmtNum(best)] : []), fmtNum(D.wallet.shards) + (D.wallet.shards === 1 ? ' shard' : ' shards'));
+  },
+
+  // ---- from the browser into the app: the progress as a link that only the app opens ----
+  async pack(text) {
+    const raw = new TextEncoder().encode(text);
+    try { return 'z' + b64uEncode(new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())); } catch (e) { return 'j' + b64uEncode(raw); }
+  },
+  async unpack(d) {
+    const raw = b64uDecode(d.slice(1)); if (d[0] === 'j') return new TextDecoder().decode(raw); if (d[0] !== 'z') throw new Error('unknown');
+    const from = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate')).getReader(), parts = []; let n = 0;
+    for (;;) { const { done, value } = await from.read(); if (done) break; n += value.length; if (n > 8e6) { from.cancel(); throw new Error('too large'); } parts.push(value); }
+    return new Blob(parts).text();
+  },
+  // Android passes on links up to a size: a save that is larger goes without the ghosts of the best runs. '' when that does not help
+  async link() {
+    const back = encodeURIComponent(pageUrl() + '?android=missing'), text = Save.exportText();
+    const make = async (t) => `intent://bring?d=${await App.pack(t)}#Intent;scheme=prismdescent;package=${App.ID};S.browser_fallback_url=${back};end`;
+    let l = await make(text); if (l.length > 180000) { const o = JSON.parse(text); o.save.ghosts = {}; l = await make(JSON.stringify(o)); }
+    return l.length > 180000 ? '' : l;
+  },
+
+  // ---- inside the app ----
+  // before the save is read
+  start() {
+    if (!App.inside) return;
+    App.restore(); const write = Save.write; Save.write = () => { const ok = write(); App.keep(); return ok; };
+    downloadText = (name, text, type = 'application/json') => App.save(name, type, btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('')));
+    downloadDataURL = (name, url) => App.save(name, 'image/png', url.slice(url.indexOf(',') + 1));
+    window.PrismBack = () => Main.goBack(); window.PrismIncoming = () => { App.receive(); };
+    Ads.use = () => {}; // no frame of another site in here, also when there are ads some day: it would see PrismApp, too
+  },
+  // A web view stores the page's data some seconds late, and an app can be swiped away before that. So the app keeps a copy of the
+  // save, at once, which is also part of the player's own Android backup: on a new phone the page's storage is empty, and the copy
+  // is there. Both count the writes, and the one that is further on is used
+  n: 0,
+  keep() { const raw = Store.mem[SAVE_KEY]; if (!raw) return; Store.set(SAVE_KEY + '-n', ++App.n); PrismApp.keep('save', App.n + ' ' + raw); },
+  restore() {
+    const k = PrismApp.kept('save'), i = k.indexOf(' '), n = +k.slice(0, i) || 0, have = +Store.get(SAVE_KEY + '-n', 0) || 0; App.n = Math.max(n, have);
+    if (n > have) try { const o = JSON.parse(k.slice(i + 1)); if (o && typeof o === 'object') { Store.set(SAVE_KEY, o); Store.set(SAVE_KEY + '-n', n); } } catch (e) { /* a copy that cannot be read: the page's own */ }
+  },
+  // the save has been read, and the window is there
+  ready() {
+    if (!App.inside) return;
+    const t = Math.round(PrismApp.textSize() * 20) / 20; if (Save.status === 'new' && t > 1) { Save.data.settings.access.textSize = Math.min(1.5, t); } // (the phone's own text size, once)
+    PrismApp.ready();
+  },
+  // a file for the player to keep. The app says where it is; true when it is there
+  save(name, type, data) {
+    const at = PrismApp.save(name, type, data);
+    if (at && at !== 'ask') UI.toast('Saved in ' + (at === 'Download' ? 'Downloads' : at.replace('/', ' › '))); // (before Android 10 the phone asks for a place itself)
+    return !!at;
+  },
+  // a picture (UI.give): with a text it goes to somebody, on its own it goes to the player's photos
+  give(name, url, text, done) {
+    const data = url.slice(url.indexOf(',') + 1); done((text ? PrismApp.share(name, 'image/png', data, text) : App.save(name, 'image/png', data)) ? 'sent' : 'blocked');
+  },
+  // a text, or a link, by the phone's own sheet: a web view has none for a page (navigator.share). False in a browser
+  text(t) { return !!App.inside && PrismApp.share('', '', '', t); },
+  // during a run the edges of the screen belong to the finger that steers, not to the phone's Back gesture
+  playing: false,
+  tick() { if (App.inside && App.playing !== Main.playing()) PrismApp.play(App.playing = !App.playing); },
+  // the screen stays on though nobody touches it. False in a browser, which has a way of its own
+  awake(on) { if (App.inside) PrismApp.awake(on); return !!App.inside; },
+  // what another app has handed over: the progress made in the browser, or a link to the game
+  async receive() {
+    if (!App.inside) return; if (Main.playing() || Main.state === 'dying' || Main.state === 'boot') { setTimeout(App.receive, 500); return; }
+    const s = PrismApp.incoming(); if (!s) return;
+    if (/^https?:/.test(s)) { if (Main.state === 'menu' || await UI.confirm('Open the link? The run that waits here ends.', 'Open it')) { Save.flush(); location.href = s; } return; }
+    const m = /^prismdescent:\/\/bring\/?\?d=([\w-]+)$/.exec(s); if (!m) return;
+    let text, D; try { text = await App.unpack(m[1]); const o = JSON.parse(text); if (o.format !== 'prism-descent-save') throw new Error('not a save'); D = Save.validate(o.save); } catch (e) { UI.toast('What the browser handed over could not be read. Please try once more.', 'Progress not taken over'); Sound.play('error'); return; }
+    if (await UI.confirm(`Take over the progress from your browser? ${App.sum(D)}. It replaces the progress in this app: ${App.sum(Save.data)}.`, 'Take it over', App.sum(Save.data) !== App.sum(Save.validate({})))) { Main.takeSave(text); UI.show('menu'); UI.toast('Your progress from the browser is here.'); Sound.play('achieve'); }
+  },
+};
+
+// the page with the steps
+SCREENS.android = (o = {}) => {
+  const ua = navigator.userAgent || '', D = Save.data, step = (title, ...text) => el('li', null, el('b', { text: title }), el('span', null, ...text)), say = (t) => el('b', { text: t });
+  const kids = [];
+  kids.push(el('p', { text: App.inside ? 'There is a newer version of this app. The game in it is always the newest; the window around it gets better, too. Your progress stays.'
+    : 'The game as an app on your phone: its own icon, the whole screen, and it starts without a connection, too. New versions arrive by themselves.' }));
+  if (o.missing) kids.push(el('p', { class: 'app-note', role: 'status', text: 'The app is not on this phone yet. Install it first, then send your progress once more.' }));
+  // the browser inside another app (a link opened from a message) often cannot download anything
+  if (!App.inside && /; wv\)|FBAN|FBAV|Instagram|Line\/|Snapchat|musical_ly|Bytedance|TikTok|Twitter|Pinterest|GSA\//.test(ua)) kids.push(el('p', { class: 'app-note' }, 'You are looking at this page inside another app, which may refuse the download. Open it in your browser first. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl())) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
+  else if (!App.inside && !App.android()) kids.push(el('p', { class: 'app-note' }, 'This is for Android phones and tablets: open this page there. ', el('button', { class: 'btn sm', onclick: async (e) => { UI.said(e.currentTarget, (await copyText(pageUrl() + '?android')) ? 'Link copied' : 'Copy failed'); } }, 'Copy link')));
+  kids.push(el('div', { class: 'app-get' }, el('a', { class: 'btn primary', id: 'app-load', href: App.FILE, download: 'PrismDescent.apk', onclick: (e) => { if (navigator.onLine === false) { e.preventDefault(); UI.toast('The download needs a connection.', 'Offline'); } } }, 'Download the app'), el('span', { class: 'small muted', text: App.SIZE + ' · Android 8 or newer' })),
+    el('h3', { text: 'How to install it' }),
+    el('ol', { class: 'steps' },
+      step('Download', 'Tap ', say('Download the app'), '. Your browser may warn of the file: it does so with every app that does not come from the Play Store. Choose ', say('Download anyway'), '.'),
+      step('Open', 'Tap ', say('Open'), ' in the message at the top when the file is there. Later you find it in the browser’s menu (⋮) under ', say('Downloads'), '.'),
+      step('Allow', 'Android asks whether your browser may install apps. Choose ', say('Only this time'), '. An older Android offers ', say('Settings'), ' instead: switch on ', say('Allow from this source'), ' there, and go back.'),
+      step('Install', 'Tap ', say('Install'), '. Google Play Protect may stop it, as it does with apps it has not seen before: tap ', say('More details'), ', then ', say('Install anyway'), '. If it offers to scan the app first, let it.'),
+      step('Play', 'Tap ', say('Open'), '. From now on, Prism Descent is among your apps.')));
+  if (!App.inside && D.progress.xp > 0) {
+    const send = el('a', { class: 'btn', id: 'app-bring', 'aria-disabled': 'true' }, 'Send my progress to the app');
+    // (its address, up to 180,000 characters, only for the tap: a screen reader is told every address on a page, and with one that long it was told nothing at all)
+    App.link().then((l) => { if (l) { send.href = '#'; send.onclick = () => { send.href = l; setTimeout(() => { send.href = '#'; }); }; send.removeAttribute('aria-disabled'); } else send.replaceWith(el('p', { class: 'small', text: 'It is too much for a link: use “Copy save data” under Settings → Data here, and “Import pasted data” there.' })); }, () => {});
+    kids.push(el('h3', { text: 'Take your progress along' }), el('p', { text: `The app has a progress of its own. When it is installed, send yours over: ${App.sum(D)}.` }), el('div', { class: 'row' }, send));
+  }
+  kids.push(el('h3', { text: 'Good to know' }), el('ul', null, ...[
+    'The app asks for no permissions. It shows this game and nothing else.',
+    'It keeps your progress on the phone, and in the phone’s own backup where that is switched on.',
+    'It does not come from the Play Store. Take it from this page only.',
+    'On newer Samsung phones, Auto Blocker may stop the installation. Switch it off for that moment under Settings › Security and privacy › Auto Blocker, and on again afterwards.'].map((t) => el('li', { text: t }))));
+  if (!App.inside && !UI.standalone()) kids.push(el('h3', { text: 'Without a file' }), el('p', { text: 'Your browser can put the game on the Home screen, too: tap its menu (⋮), then “Add to Home screen”. It looks much the same and goes on with the progress of this browser.' }),
+    UI.installEvt ? el('div', { class: 'row' }, el('button', { class: 'btn', onclick: (e) => { UI.installEvt.prompt(); UI.installEvt = null; e.currentTarget.remove(); } }, 'Install from the browser')) : null);
+  return UI.wide('Android app', ...kids);
+};
+
+;PD_LOAD(96,"app.js");</script>
 <script>/* main.js */
 // main.js — boot, state machine, fixed-timestep loop, run events → score / FX / audio.
 'use strict';
@@ -9801,7 +9962,7 @@ const Main = {
     if (Main.booted) return;
     Main.booted = true;
     PD_LOAD(100, 'boot');
-    Save.load();
+    App.start(); Save.load();
     const race = Race.take(); // a friend's challenge in the address (race.js), before Online.init reads it
     const S = Save.data.settings;
     Input.init(S.controls);
@@ -9810,6 +9971,7 @@ const Main = {
     const ok = typeof THREE !== 'undefined' && Render.init($('#stage'));
     UI.init(); UI.keepSliders();
     try { Online.init(); } catch (e) { Log.err(e, 'online init'); } // optional online leaderboard: off unless configured
+    App.ready();
     Main.applySettings();
     Main.setTheme(Main.findTheme(Save.data.theme.current), false);
     Main.applyCosmetics();
@@ -9850,12 +10012,9 @@ const Main = {
       if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
-      if (Main.playing()) { Main.pause(); Main.guardBack(); } else if (Replay.on) { UI.back(); Main.guardBack(); } else if (Main.state === 'revive') { Main.declineRevive(); Main.guardBack(); } // (the results stay guarded: the next back goes to the menu, pass 2.1.2-A1) // back on the revive offer is No thanks (while an ad plays it stays) (pass 2.1-A5)
-      else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); Main.guardBack(); } // a screen opened from the pause menu goes back to it (pass CS a-F4)
-      else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) { UI.back(); if (Main.state === 'over') Main.guardBack(); } // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3); guarded again only while the run is still over (pass CQ a-P4)
-      else if (Main.state === 'over') Main.quitToMenu();
-      // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
-      else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) { UI.back(); if (UI.current !== 'menu') Main.guardBack(); }
+      // guarded again wherever the next back has somewhere to go: everywhere but on the menu (the results stay guarded: the next
+      // back goes to the menu, pass 2.1.2-A1; only while the run is still over, pass CQ a-P4)
+      if (Main.goBack() && !(Main.state === 'menu' && UI.current === 'menu')) Main.guardBack();
     });
     window.addEventListener('unhandledrejection', (e) => Log.err(e.reason, 'promise'));
     window.addEventListener('error', (e) => Log.err(e.error || e.message, 'window'));
@@ -9888,6 +10047,11 @@ const Main = {
       try { const u = new URL(location.href); for (const k of ['seed', 'mode', 'tt']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
       if (!race) UI.toast(`Course seed ${seed} loaded${lm && UI.seedLinkable(lm) ? ' for ' + MODES[lm].name : ''} — press Play to race it.`, 'Shared seed'); // (of a challenge that could not be read, its own notice says it)
     }
+    // …/?android opens the page with the steps for the Android app: a link to pass on, and where the browser returns to without the app
+    if (Main.params.has('android') && !window.PD_FAMILY && !App.inside) {
+      UI.show('android', { missing: Main.params.get('android') === 'missing' }); try { const u = new URL(location.href); u.searchParams.delete('android'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch (e) { /* harmless */ }
+    }
+    App.receive();
     Main.last = performance.now(); Main.nextRender = null;
     requestAnimationFrame(Main.loop);
     Main.registerSW(); setTimeout(Newer.look, 4000); // (at once, too: on a slow connection the copy kept for offline play is shown)
@@ -9924,6 +10088,12 @@ const Main = {
     if (scr === 'studio') Studio.open();
     const alone = UI.aloneAt === UI.shownAt; UI.show(scr, UI.data); if (alone) UI.byItself(); // (the offer that has just come by itself is still protected from a stray tap)
   },
+  // a save from elsewhere takes the place of this one (Settings → Data; the progress that a browser hands over to the Android
+  // app). Throws with the reason when it cannot be read
+  takeSave(text) {
+    Save.importText(text); resetSession(); if (Main.run && Main.state !== 'menu') Main.quitToMenu(); /* the open run belonged to the old profile */
+    Main.resetAutoTier(); Main.applySettings(); Main.setTheme(Main.findTheme(Save.data.theme.current), false); Main.applyCosmetics();
+  },
   registerSW() {
     // optional: offline support must never stop the game from starting (sandboxed embeds forbid service workers)
     try {
@@ -9955,7 +10125,7 @@ const Main = {
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
-    root.style.setProperty('--fs', S.access.textSize);
+    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3);
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
@@ -10002,10 +10172,24 @@ const Main = {
   },
 
   // ------------------------------------------------------------ runs
+  // the phone's Back, a button or a gesture: one step back from where the player is. False when there is nowhere to go back to
+  goBack() {
+    if (Main.playing()) Main.pause();
+    else if (Replay.on) UI.back();
+    else if (Main.state === 'revive') Main.declineRevive(); // No thanks (while an ad plays it stays) (pass 2.1-A5)
+    // during the crash animation the run is not over yet and goes on to its results; a screen opened from the pause menu goes back to it (passes BR1, CS a-F4)
+    else if (Main.state === 'paused' || Main.state === 'dying') { if (Main.state === 'paused' && (UI.current !== 'pause' || UI.modal)) UI.back(); }
+    else if (Main.state === 'over' && (UI.current !== 'results' || UI.modal)) UI.back(); // the account screen opened from the results, or a picture shown over them, goes back to them (pass CP a-F1; review of 2.2.0, 3)
+    else if (Main.state === 'over') Main.quitToMenu();
+    // a screen opened from the main menu, or a question over it, goes back to the menu; it left the game (up to 2.3.0)
+    else if (Main.state === 'menu' && (UI.modal || (UI.current && UI.current !== 'menu' && UI.current !== 'nogl'))) UI.back();
+    else return false;
+    return true;
+  },
   // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
-  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed.
+  // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed. (The Android app asks goBack itself)
   guardBack() {
-    try { if (Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
@@ -10439,7 +10623,7 @@ const Main = {
 
   // ------------------------------------------------------------ loop
   loop(now) {
-    requestAnimationFrame(Main.loop);
+    requestAnimationFrame(Main.loop); App.tick();
     let dt = (now - Main.last) / 1000;
     if (!(dt > 0)) return;
     const lim = Main.gfx && Main.gfx.fpsLimit;
@@ -10763,6 +10947,7 @@ const Replay = {
   // allow it here: as before). Held, or at its end, it may: asked for once each time it plays
   awake() {
     const W = Replay.on, on = !!W && !W.still && !W.end && !document.hidden; if (!W || W.wake === on) return; W.wake = on;
+    if (App.awake(on)) return;
     if (!on) { if (W.lock) W.lock.release().catch(() => {}); W.lock = null; return; } if (!navigator.wakeLock) return;
     navigator.wakeLock.request('screen').then((l) => {
       if (Replay.on === W && W.wake && !W.lock) { W.lock = l; l.addEventListener('release', () => { if (W.lock === l) W.lock = null; }); } else return l.release();
@@ -10775,7 +10960,7 @@ const Replay = {
     Render.restoreCam(W.of.st); Render.touchCam = W.touchCam; Render.camK = W.camK;
     UI.hud(false); UI.show('results', { run: W.of, sum: W.sum });
   },
-  leave() { const W = Replay.on; Replay.on = null; if (W && W.lock) W.lock.release().catch(() => {}); },
+  leave() { const W = Replay.on; Replay.on = null; if (W && W.wake) App.awake(false); if (W && W.lock) W.lock.release().catch(() => {}); },
   // the camera: the player's (photo mode's), from where the picture is taken at that moment, and the one of the run again
   turn() { const W = Replay.on; if (W.cam) return; if (Main._snap) { Main._snap = false; Render.chase(W.run.st, 0, true); } /* (before its first picture) */ W.cam = true; W.chase = { pos: Render.camPos.slice(), look: Render.camLook.slice(), fadeA: Render.fadeA, snap: false }; Render.photoStart(W.run.st); },
   behind() { const W = Replay.on; W.cam = false; Replay.runCam(); W.chase = null; Main.pauseDrawn = 0; Render.dirty = true; },
@@ -10851,5 +11036,15 @@ window.addEventListener('DOMContentLoaded', () => { try { Main.boot(); } catch (
 if (document.readyState !== 'loading') setTimeout(() => { if (!Main.booted) { try { Main.boot(); } catch (e) { Log.err(e, 'boot'); } } }, 0);
 
 ;PD_LOAD(100,"main.js");</script>
+<script>
+/* A browser too old for the game cannot read all of its 20 parts, and it stood at "Loading …" for good (up to 2.3.1). This part is written for old ones, too */
+if (window.PD_READ < 20) {
+  window.PD_LOAD = function () {}; try { Main.booted = true; } catch (e) { /* (that part is one of the missing) */ }
+  (function (t) {
+    t.style.cssText = 'opacity:1;max-width:30em;padding:0 24px;font-size:16px;line-height:1.5;text-align:center';
+    t.textContent = 'This browser is too old for Prism Descent. Please update ' + (/Android/.test(navigator.userAgent) ? 'Chrome and "Android System WebView" in the Play Store' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? 'iOS in the Settings' : 'it') + ', then open the game again.';
+  })(document.getElementById('load-txt'));
+}
+</script>
 </body>
 </html>

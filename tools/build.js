@@ -8,7 +8,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const ORDER = [
   'util.js', 'themes.js', 'cosmetics.js', 'save.js', 'audio.js', 'track.js', 'biomes.js', 'physics.js',
-  'render.js', 'modes.js', 'progression.js', 'race.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'main.js',
+  'render.js', 'modes.js', 'progression.js', 'race.js', 'online.js', 'ads.js', 'input.js', 'ui.js', 'studio.js', 'app.js', 'main.js',
 ];
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCRIPT_END = '<' + '/script';
@@ -38,6 +38,24 @@ ${PREVIEW.replace(/(og:title" content=")[^"]*/, '$1Race my ghost').replace(/(og:
 </html>
 `;
 
+// Browsers from before 2023 cannot mix colours (an iPhone that stays on iOS 15, an Android web view that is not updated). They take such a rule
+// for none, and panels and buttons stood on the course without a ground (up to 2.3.1). So a second rule follows each of them, for these browsers
+// alone: with the colour that has the larger share, and a grey in the place of a thin tint.
+const NO_MIX = '@supports not (color: color-mix(in srgb, red, blue))';
+function wholeColours(css) {
+  const split = (s) => { const out = ['']; let deep = 0; for (const c of s) { if (c === '(') deep++; if (c === ')') deep--; if (c === ',' && !deep) out.push(''); else out[out.length - 1] += c; } return out.map((x) => x.trim()); };
+  const plain = (v) => { for (let i; (i = v.indexOf('color-mix(')) >= 0;) {
+    let e = i + 10, deep = 1; while (deep) { if (v[e] === '(') deep++; if (v[e] === ')') deep--; e++; }
+    const [, a, b] = split(v.slice(i + 10, e - 1)), m = /^(.*?)\s+(?:([\d.]+)%|calc\(.*\))$/.exec(a); if (!m) throw new Error('wholeColours: no share in ' + a);
+    const share = m[2] ? +m[2] : 100, second = b.replace(/\s+[\d.]+%$/, '');
+    v = v.slice(0, i) + (share >= (second === 'transparent' ? 40 : 50) ? m[1] : second !== 'transparent' ? second : '#888888' + Math.round(Math.min(100, share * 2) * 2.55).toString(16).padStart(2, '0')) + v.slice(e);
+  } return v; };
+  return css.replace(/([^{}]*)\{([^{}]*color-mix\([^{}]*)\}/g, (rule, sel, body) => `${rule} ${NO_MIX} { ${sel.replace(/\/\*[\s\S]*?\*\//g, '').trim()} { ${body.replace(/\/\*[\s\S]*?\*\//g, '').split(';').filter((d) => d.includes('color-mix(')).map((d) => plain(d).trim()).join('; ')}; } }`);
+}
+
+// `inset` is younger than some browsers that can play (Chrome 87, Safari 14.1): there every screen was as narrow as its longest word. Its four sides, which all know
+const foursides = (css) => css.replace(/([\s{;])inset:\s*([^;}]+)/g, (m, before, v) => { const [t, r = t, b = t, l = r] = v.trim().match(/(?:[^\s()]|\([^()]*\))+/g); return `${before}top: ${t}; right: ${r}; bottom: ${b}; left: ${l}`; });
+
 function edition(family = false) {
   const version = /const VERSION\s*=\s*'([^']+)'/.exec(read('src/util.js'))[1];
   const title = family ? 'Prism Descent – Offline version' : 'Prism Descent';
@@ -51,6 +69,7 @@ function edition(family = false) {
     if (family && f === 'online.js') code = 'const Online = { init() {}, enabled: () => false, submit() {} };';
     if (family && f === 'ads.js') code = 'const Ads = { update() {}, prepareReward() {}, enabled: () => false, canReward: () => false };';
     if (family && f === 'race.js') code = 'const Race = { take: () => null, can: () => false, last: () => null, other: () => false, done() {}, tidy() {}, wipe() {} };'; // (no challenges there)
+    if (family && f === 'app.js') code = 'const App = { inside: 0, offer: () => false, start() {}, ready() {}, tick() {}, awake: () => false, receive() {} };';
     if (family && f === 'save.js') {
       // Keep the original storage key so existing offline players retain progress after the rename.
       const namespaced = code.replace("const SAVE_KEY = 'prism-descent-save'", "const SAVE_KEY = 'prism-family-save'");
@@ -64,11 +83,11 @@ function edition(family = false) {
   const license = read('vendor/THREE-LICENSE');
   if (license.includes('*/')) throw Error('Invalid three.js licence comment');
   const shell = read('src/shell.html');
-  const css = read('src/style.css');
+  const css = foursides(wholeColours(read('src/style.css')));
   const make = (standalone) => shell
     .split('{{VERSION}}').join(version)
     .replace('{{CSS}}', () => css)
-    .replace('{{FAMILY}}', String(family))
+    .replace('{{FAMILY}}', String(family)).split('{{PARTS}}').join(ORDER.length + 1) // (three.js is one, too)
     .replace('{{TITLE}}', title)
     .replace('{{POLICY}}', family ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">` : '')
     .replace('{{STANDALONE}}', standalone ? 'true' : 'false')
