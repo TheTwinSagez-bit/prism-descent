@@ -5987,10 +5987,10 @@ const Race = {
   // the name that goes with it: the account's own one, never a default one ("player-0a1b2c3d")
   me() { const n = Online.enabled() && Online.signedIn() ? Race.name(Online.st.name) : ''; return Online.enabled() && Online.defaultForm(n) ? '' : n; },
   // the challenge in an address (with its text), or null when there is none. A messenger may write # as %23, break a long link with
-  // spaces, line breaks or hyphens of its own or add to it, and a link pasted twice stands twice in one address: the first one that
+  // spaces, line breaks or hyphens of its own, turn a hyphen into a dash or add to the link, and a link pasted twice stands twice in one address: the first one that
   // is whole counts, else the best
   find(address) {
-    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|0[AD]|E2%80%(?:8B|9[01])|C2%AD)|[\s\u200b\u00ad\u2010\u2011]/gi, ''); let best = null;
+    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi, s = String(address).slice(0, 9000).replace(/%(?:20|2D|0[AD]|C2%A[0D]|E2%80%(?:8[B-D]|9[0-5])|E2%81%A0|E2%88%92|EF%BB%BF|EF%BC%8D)|[\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212\uff0d]/gi, ''); let best = null;
     for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: Race.bare(m[1]) }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },
@@ -6004,8 +6004,8 @@ const Race = {
   wait: false, // it was opened with one of a newer version: the address keeps it until a run is started, for the page after the update or a reload
   // when the page starts, before anything else reads the address (Online.takeRedirect): the challenge in it, or null. It stays there as
   // long as it is open, so a reload, a tab the phone has thrown away and "Open in Safari" in a messenger's own browser all find it
-  // again. Only what does not belong to it is taken out (a sign-in behind it, for one). Of a broken one the query stays: its course
-  // can still be raced, like that of any seed link
+  // again. Only what does not belong to it is taken out (a sign-in behind it, for one). Of a broken one the query stays, if it is
+  // whole (every link has the mode behind the seed): its course can still be raced, like that of any seed link
   take() {
     const c = Race.find(location.href); Race.text = c ? c.text : ''; Race.wait = !!c && c.why === 'newer';
     window.addEventListener('hashchange', Race.other);
@@ -6014,7 +6014,7 @@ const Race = {
   },
   put(c) { // the address with this challenge in it, or (null) with none
     try {
-      const u = new URL(location.href), q = u.searchParams; if (!c || c.ok) for (const k of ['seed', 'mode', 'tt', 'race']) q.delete(k);
+      const u = new URL(location.href), q = u.searchParams; if (!c || c.ok || (c.why === 'broken' && !UI.seedLinkable(q.get('mode')))) for (const k of ['seed', 'mode', 'tt', 'race']) q.delete(k);
       if (c && c.ok) { q.set('seed', c.seed); q.set('mode', c.mode); if (c.tt) q.set('tt', c.tt); }
       u.hash = c && c.why !== 'broken' ? 'race=' + Race.dress(c.text) : ''; history.replaceState(history.state, '', u.pathname + u.search + u.hash); // (the state stays: a page reloaded in a run finds its mark there, Main.boot)
     } catch (e) { /* file:// or sandboxed frames may refuse; harmless */ }
@@ -10145,7 +10145,7 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = race && race.why !== 'broken' ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update)
+    const seed = race && (race.why !== 'broken' || !UI.seedLinkable(Main.params.get('mode'))) ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update; of one that was cut within the seed or the mode another course would be left)
     if (race && race.ok) Race.open(race, true); else UI.show('menu');
     UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
     if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Update in the menu, or open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' You can still play its course: press Play.' : ''), 'Challenge not loaded');

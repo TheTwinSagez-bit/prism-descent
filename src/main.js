@@ -116,7 +116,7 @@ const Main = {
     if (!ok) { UI.show('nogl'); return; }
     Main.state = 'menu';
     Main.startDemo();
-    const seed = race && race.why !== 'broken' ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update)
+    const seed = race && (race.why !== 'broken' || !UI.seedLinkable(Main.params.get('mode'))) ? '' : cleanSeed(Main.params.get('seed') || ''); // (a challenge brings its own course. One of a newer version waits in the address for the page after the update; of one that was cut within the seed or the mode another course would be left)
     if (race && race.ok) Race.open(race, true); else UI.show('menu');
     UI.debugPanel(!!Main.debug); // ?debug=1 shows the panel at once (pass AR)
     if (race && !race.ok) UI.toast(race.why === 'newer' ? 'It needs the newest version of the game. Update in the menu, or open the link again.' : 'The link is incomplete. Ask your friend to send it again.' + (seed ? ' You can still play its course: press Play.' : ''), 'Challenge not loaded');
