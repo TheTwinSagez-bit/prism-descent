@@ -81,32 +81,33 @@ const api = () => +sh('getprop ro.build.version.sdk').trim();
 
 // ---- pictures: into out/pics and, small, into the log (artifacts are not at hand everywhere) ----
 const OUT = path.join(process.cwd(), 'out', 'pics'); let nth = 0;
+const screen = (f) => { const get = () => execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }); let d; try { d = get(); } catch (e) { if (!/device offline/.test(e.message)) throw e; call(['wait-for-device'], 30000); d = get(); } fs.writeFileSync(f, d); return f; };
 function shot(name) {
   fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, `${String(++nth).padStart(2, '0')}-${name}.png`);
-  try { fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 })); } catch (e) { console.log('no picture ' + name); return; }
+  try { screen(f); } catch (e) { console.log('no picture ' + name); return; }
   if (!process.env.CI) return; const j = path.join(os.tmpdir(), 'shot.jpg');
   try { execFileSync('convert', [f, '-resize', '540x960>', '-quality', '72', j]); console.log(`PICTURE ${path.basename(f, '.png')}\n${fs.readFileSync(j).toString('base64').replace(/.{1,2000}/g, '$&\n')}END`); } catch (e) { console.log('picture ' + f); }
 }
 
 // how much of the uppermost strip of the screen is white, in percent: the phone's clock and signs are, the sky of the game is not
 function white() {
-  const f = path.join(os.tmpdir(), 'top.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  const f = screen(path.join(os.tmpdir(), 'top.png'));
   return +execFileSync('convert', [f, '-colorspace', 'Gray', '-gravity', 'North', '-crop', '100%x4%+0+0', '+repage', '-threshold', '80%', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
 }
 // the colour of one point of the screen: [red, green, blue]
 function dot(x, y) {
-  const f = path.join(os.tmpdir(), 'dot.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  const f = screen(path.join(os.tmpdir(), 'dot.png'));
   return [...execFileSync('convert', [f, '-crop', `1x1+${Math.round(x)}+${Math.round(y)}`, '+repage', '-depth', '8', 'rgb:-'])];
 }
 
 // is there anything on the screen at all? The brightest point of it, 0 to 100
 function bright() {
-  const f = path.join(os.tmpdir(), 'bright.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  const f = screen(path.join(os.tmpdir(), 'bright.png'));
   return Math.round(+execFileSync('convert', [f, '-alpha', 'off', '-colorspace', 'Gray', '-format', '%[fx:maxima*100]', 'info:'], { encoding: 'utf8' }));
 }
 // how much of the screen has this colour, in percent
 function share(rgb) {
-  const f = path.join(os.tmpdir(), 'share.png'); fs.writeFileSync(f, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 27, timeout: 60000 }));
+  const f = screen(path.join(os.tmpdir(), 'share.png'));
   return +execFileSync('convert', [f, '-alpha', 'off', '-fuzz', '6%', '-fill', '#ff00ff', '-opaque', `rgb(${rgb.join()})`, '-fuzz', '0', '-fill', 'black', '+opaque', '#ff00ff', '-channel', 'R', '-separate', '-format', '%[fx:mean*100]', 'info:'], { encoding: 'utf8' });
 }
 // over everything lies the question of the system what to do with another app that did not answer on this slow machine ("Pixel Launcher isn't responding"): closed, and said so. (Ours is not asked about, but ended)
@@ -127,8 +128,10 @@ async function inView(page, sel, ms = 25000) {
 
 // ---- checks ----
 // what the system wrote about the app since the last question: processes that ended, crashes, windows that came and went
-let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
+let since = ''; const system = () => { const out = quiet(() => adb('logcat', '-d', '-v', 'time', '-s', 'PrismDescent:*', 'AndroidRuntime:E', 'DEBUG:*', 'libc:F', 'ActivityManager:I', 'ActivityTaskManager:I', 'lowmemorykiller:*', 'chromium:E', 'WebViewFactory:*')).split('\n').filter((l) => /^\d/.test(l)), from = since ? out.findIndex((l) => l > since) : 0; if (out.length) since = out[out.length - 1]; return from < 0 ? [] : out.slice(from).filter((l) => /PrismDescent|prismdescent|webview|sandboxed|kill|died|ANR|FATAL|signal|chromium|START u0/i.test(l) && !/Displayed|START u0.*settings/.test(l)); };
 let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { before = f; }; // (first: runs before every check)
+// why our own process ended, the last times (from Android 11 on the system keeps that)
+const ends = (n = 3) => quiet(() => sh('dumpsys activity exit-info ' + APP)).split(/ApplicationExitInfo #\d+:/).slice(1, n + 1).map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 330));
 // where our own window stood still when the system ended it for not answering
 const stuck = () => quiet(() => sh('f=$(ls -t /data/anr/* | head -1); echo $f; grep -m1 -A 40 \'^"main" prio\' $f')).split('\n').slice(0, 42).join('\n     : ');
 async function check(name, fn) {
@@ -136,8 +139,8 @@ async function check(name, fn) {
   const t = Date.now(); let r; try { if (over()) await sleep(1500); if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
   const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
-  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.slice(-14)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
+  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.filter((x) => !/\tat |server_recovery_process/.test(x)).slice(-24)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent.*(died|crash)|FATAL|signal/.test(l))) for (const e of ends()) console.log('     ended: ' + e); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
-module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, share, inView, stuck, check, first, done };
+module.exports = { APP, adb, sh, quiet, sleep, until, Page, choose, finger, home, tap, swipe, key, nodes, native, texts, find, press, front, api, shot, white, dot, bright, share, inView, stuck, ends, check, first, done };

@@ -40,7 +40,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - Two accounts on one device: a crashed run that waits in a tab the browser has put to sleep is sent by another open tab after two minutes, for the player who was signed in at the crash. If somebody else then signs in and ends that run in the first tab, it is sent for them as well (2.1.10; seen only in random tests, 2 of 1,213 sessions with changing accounts).
 - A paid revive is not refunded if the run is then abandoned (Restart or Main menu from pause), as an abandoned run records nothing.
 - At 150 % text on small phones held upright (up to 375×667) the offer's "No thanks" and Restart buttons can be below the first screen (the screen scrolls; the first button is visible). Held sideways every button is on the first screen (2.1.7), except with an ad button on windows under about 270 px high: there Restart ends up to 35 px below it (2.1.6: up to 204 px).
-- At 115 % text in a window 320 px wide and under 475 px high (the browser of a 4-inch phone held upright), up to a third of Play is below the first screen. The menu scrolls. At every other size and text size that was measured Play is whole on it (2.4.0; up to 2.3.1 it was under the edge at 150 % text on 320×568 and half under it on 844×390).
+- Play is whole on the first screen of the menu at every text size in every window that was measured (2.4.0; from 280 × 560 px on. Up to 2.3.1 it was below the edge at 150 % text on 320×568, at 105 to 125 % in lower windows 320 px wide, and half below it on 844×390).
 - Floating notices cover the menu panel's right edge at 761–806 px wide for 4 s (one at a time since 2.3.1).
 - Revives are not offered in Zen (falls are caught), Practice (checkpoints) or Custom (its own course bests).
 - After a revive the ghost recording jumps back with the sphere to its last safe spot.
@@ -49,7 +49,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - An unranked Daily or Weekly run is compared with one device record across all days and weeks (as Classic is); the ranked ones keep a record per day or week.
 - With an ad network connected, a screen inside a banner-reduced area still adds its own safe-area padding, so phones with a notch lose a few extra pixels. Not visible now: no network is connected.
 - "Keep going?" and the results after a crash take no tap in their first half second (2.1.10), so a very quick answer there is not counted; the buttons look the same during that time.
-- Samsung phones whose browser is older than about 2024 call their touchscreen a mouse. The names of keys and the buttons for them are gone there since 2.4.0, but buttons and sliders have a computer's size (36 px high, not 44), and three sliders in Customise end at the edge of the screen. Everything can be used. (Also in 2.3.1; seen with Chromium set to give such answers, on no phone.)
+- Samsung phones whose browser is older than about 2024 call their touchscreen a mouse. The names of keys and the buttons for them are gone there since 2.4.0, but buttons and sliders have a computer's size (36 px high, not 44), and the sliders in Customise end at the edge of the screen. Everything can be used. (Also in 2.3.1; seen with Chromium set to give such answers, on no phone.)
 
 ## The Android app (2.4.0, by design)
 - It was tried in Android's emulators (8 to 17, with Chrome), on no phone.
@@ -59,6 +59,7 @@ Sources: the 1.2 audit, done as independent reviews of gameplay/physics, UI/save
 - A trackpad on an Android tablet does not count as a mouse where the browser passes it on as a finger (Android 13 and older, or browsers older than Chrome 135; read in Chromium's source, not tried): the tablet is played as with fingers, without the names of the keys. The keys themselves work.
 - Android 8 to 10 need a web view that was updated (Chrome 80 or newer); the page says so where it is older. The game itself was not seen there: the emulators of these versions have no newer one.
 - On Android 10 and 11 Back takes two swipes in the menus, the first one shows the phone's bars: the system does not know the way that newer ones offer.
+- Android 11 keeps the edges of the screen for its own Back gesture, except for the lower 200 dp (about a quarter of the height), also during a run and whichever way an app asks: a finger that comes in from the very edge above that loses the sphere until it is put down anew. The run goes on. Android 10 and those from 12 on leave the whole edge to the game.
 - With the web view that Android 11 came with (83), buttons and links in a row stand close together. An update of Android System WebView in the Play Store repairs that.
 - Two apps side by side were seen on Android 13, 16 and 17; in the emulators of the others the tests did not get there.
 - Links to the game open in the browser, from Android 12 on also with the app installed, unless the player chooses otherwise in the phone's settings of the app.

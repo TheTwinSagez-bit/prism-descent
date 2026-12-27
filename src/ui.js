@@ -405,14 +405,15 @@ const UI = {
   // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, class .fingers): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
   // On Android the browser's word about a mouse is worth nothing: Samsung's phones tell those older than Chrome 149 of one that they do not have (in old ones their
-  // touchscreen passes for one), and from 149 on a finger comes first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there. A tablet whose
-  // browser asks for pages as a computer does says at least that a finger comes first.
+  // touchscreen passes for one), and newer ones (133 already) name the finger first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there.
   mouse: false,
   touchOnly() {
-    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches, ua = navigator.userAgent, finger = q('(pointer: coarse)');
-    if (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua)) return !(UI.mouse && q('(any-pointer: fine)'));
-    return q('(hover: none) and (pointer: coarse)') || (finger && !q('(any-pointer: fine)'));
+    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches;
+    if (UI.android()) return !(UI.mouse && q('(any-pointer: fine)'));
+    return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)'));
   },
+  // a phone or tablet with Android and a touchscreen: it has a Back of its own, whatever else is in use. (A tablet whose browser asks for pages as a computer does says at least that a finger comes first)
+  android() { const ua = navigator.userAgent; return /Android/.test(ua) ? navigator.maxTouchPoints > 0 : /X11; Linux/.test(ua) && !!window.matchMedia && matchMedia('(pointer: coarse)').matches; },
   fullscreen() {
     if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);

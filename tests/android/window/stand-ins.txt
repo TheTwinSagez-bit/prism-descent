@@ -11,13 +11,13 @@ package android.content;
 public class ClipData { public static ClipData newRawUri(CharSequence l,android.net.Uri u){return new ClipData();} }
 === android/content/ContentResolver.java
 package android.content;
-public class ContentResolver { public java.io.OutputStream openOutputStream(android.net.Uri u) throws java.io.FileNotFoundException {return new java.io.ByteArrayOutputStream();} public android.net.Uri insert(android.net.Uri u,ContentValues c){return u;} public int delete(android.net.Uri u,String a,String[] b){return 0;} public int update(android.net.Uri u,ContentValues c,String a,String[] b){return 0;} }
+public class ContentResolver { public static String said=""; public java.io.OutputStream openOutputStream(android.net.Uri u) throws java.io.FileNotFoundException {return new java.io.ByteArrayOutputStream(){public void close(){said+=this+" into "+u;}};} public android.net.Uri insert(android.net.Uri u,ContentValues c){return u;} public int delete(android.net.Uri u,String a,String[] b){return 0;} public int update(android.net.Uri u,ContentValues c,String a,String[] b){return 0;} }
 === android/content/ContentValues.java
 package android.content;
 public class ContentValues { public void put(String k,String v){} public void put(String k,Integer v){} public void clear(){} }
 === android/content/Context.java
 package android.content;
-public class Context { public android.content.res.Resources getResources(){return new android.content.res.Resources();} public android.content.res.AssetManager getAssets(){return new android.content.res.AssetManager();} public java.io.File getFilesDir(){return new java.io.File("files");} public ContentResolver getContentResolver(){return new ContentResolver();} public int getColor(int i){return 1;} public android.view.Display getDisplay(){return new android.view.Display();} public void startActivity(Intent i){ out.add(String.valueOf(i.getData())); } public static java.util.List<String> out=new java.util.ArrayList<>(); }
+public class Context { public android.content.res.Resources getResources(){return new android.content.res.Resources();} public android.content.res.AssetManager getAssets(){return new android.content.res.AssetManager();} public java.io.File getFilesDir(){return new java.io.File("files");} public java.io.File getCacheDir(){java.io.File f=new java.io.File("cache").getAbsoluteFile();f.mkdirs();return f;} public ContentResolver getContentResolver(){return new ContentResolver();} public int getColor(int i){return 1;} public android.view.Display getDisplay(){return new android.view.Display();} public void startActivity(Intent i){ out.add(String.valueOf(i.getData())); } public static java.util.List<String> out=new java.util.ArrayList<>(); }
 === android/content/Intent.java
 package android.content;
 public class Intent { public static final String ACTION_VIEW="v",ACTION_SEND="s",ACTION_GET_CONTENT="g",ACTION_CREATE_DOCUMENT="c",CATEGORY_OPENABLE="o",CATEGORY_BROWSABLE="b",EXTRA_TEXT="t",EXTRA_STREAM="st",EXTRA_TITLE="ti"; public static final int FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY=0x100000, FLAG_GRANT_READ_URI_PERMISSION=1;
@@ -71,7 +71,7 @@ package android.provider;
 public class MediaStore { public static class MediaColumns { public static final String DISPLAY_NAME="a",MIME_TYPE="b",RELATIVE_PATH="c",IS_PENDING="d"; } public static class Images { public static class Media { public static android.net.Uri EXTERNAL_CONTENT_URI=android.net.Uri.parse("content://i"); } } public static class Downloads { public static android.net.Uri EXTERNAL_CONTENT_URI=android.net.Uri.parse("content://d"); } }
 === android/util/Base64.java
 package android.util;
-public class Base64 { public static final int DEFAULT=0; public static byte[] decode(String s,int f){return new byte[0];} }
+public class Base64 { public static final int DEFAULT=0; public static byte[] decode(String s,int f){return java.util.Base64.getDecoder().decode(s);} }
 === android/util/DisplayMetrics.java
 package android.util;
 public class DisplayMetrics { public float density=2; }
@@ -93,7 +93,7 @@ public class MotionEvent { public static final int ACTION_DOWN=0,ACTION_CANCEL=3
 === android/view/View.java
 package android.view;
 public class View { public static final int VISIBLE=0,GONE=8,OVER_SCROLL_NEVER=2,SYSTEM_UI_FLAG_LAYOUT_STABLE=1,SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN=2,SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION=4,SYSTEM_UI_FLAG_FULLSCREEN=8,SYSTEM_UI_FLAG_HIDE_NAVIGATION=16,SYSTEM_UI_FLAG_IMMERSIVE_STICKY=32;
- public int vis=VISIBLE; public boolean on; public OnClickListener click; public int excl=0; public View(android.content.Context c){} public void setVisibility(int v){vis=v;} public void setBackgroundResource(int r){} public void setBackgroundColor(int c){} public void setPadding(int a,int b,int c,int d){} public void setKeepScreenOn(boolean b){on=b;} public void setSystemUiVisibility(int v){} public void requestApplyInsets(){} public WindowInsets getRootWindowInsets(){return null;} public int getWidth(){return 1080;} public int getHeight(){return 2400;} public void setSystemGestureExclusionRects(java.util.List<android.graphics.Rect> l){excl=l.size();}
+ public int vis=VISIBLE; public boolean on; public OnClickListener click; public int excl=0; public View(android.content.Context c){} public void setVisibility(int v){vis=v;} public void setBackgroundResource(int r){} public void setBackgroundColor(int c){} public void setPadding(int a,int b,int c,int d){} public void setKeepScreenOn(boolean b){on=b;} public int old; public void setSystemUiVisibility(int v){old=v;} public int insets; public void requestApplyInsets(){insets++;} public WindowInsets getRootWindowInsets(){return null;} public int getWidth(){return 1080;} public int getHeight(){return 2400;} public void setSystemGestureExclusionRects(java.util.List<android.graphics.Rect> l){excl=l.size();}
  public interface OnApplyWindowInsetsListener { WindowInsets onApplyWindowInsets(View v,WindowInsets i); } public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener l){} public interface OnClickListener { void onClick(View v); } public void setOnClickListener(OnClickListener l){click=l;} public interface OnLongClickListener { boolean onLongClick(View v); } public void setOnLongClickListener(OnLongClickListener l){} public void setHapticFeedbackEnabled(boolean b){} public void setOverScrollMode(int m){} public void setVerticalScrollBarEnabled(boolean b){} public void setHorizontalScrollBarEnabled(boolean b){}
  public interface OnLayoutChangeListener { void onLayoutChange(View v,int a,int b,int c,int d,int e,int f,int g,int h); } public void addOnLayoutChangeListener(OnLayoutChangeListener l){} }
 === android/view/ViewGroup.java
@@ -101,7 +101,10 @@ package android.view;
 public class ViewGroup extends View { public java.util.ArrayList<View> kids=new java.util.ArrayList<>(); public ViewGroup(android.content.Context c){super(c);} public static class LayoutParams { public static final int MATCH_PARENT=-1,WRAP_CONTENT=-2; public LayoutParams(int a,int b){} } public void addView(View v){kids.add(v);} public void addView(View v,LayoutParams p){kids.add(v);} public void removeAllViews(){kids.clear();} public void removeView(View v){kids.remove(v);} }
 === android/view/Window.java
 package android.view;
-public class Window { public static class C implements WindowInsetsController { public int how=-1; public int hidden=0; public void setSystemBarsBehavior(int b){how=b;} public void hide(int t){hidden++;} } public C c=new C(); public WindowInsetsController getInsetsController(){return c;} public View getDecorView(){return new View(null);} public WindowManager.LayoutParams getAttributes(){return new WindowManager.LayoutParams();} public void setAttributes(WindowManager.LayoutParams p){} public void setDecorFitsSystemWindows(boolean b){} }
+public class Window { public static class C implements WindowInsetsController { public int how=-1; public int hidden=0; public void setSystemBarsBehavior(int b){how=b;} public void hide(int t){hidden++;} } public C c=new C(); public WindowInsetsController getInsetsController(){return c;} public View decor=new View(null); public View getDecorView(){return decor;} public void setDecorFitsSystemWindows(boolean b){}
+ // the window's own settings, and what Android has understood of them (ViewRootImpl.mClientWindowLayoutFlags). With every change of them Android 11 forgets how the bars are to behave
+ public WindowManager.LayoutParams p=new WindowManager.LayoutParams(); public int own=0; public WindowManager.LayoutParams getAttributes(){return p;} public void setAttributes(WindowManager.LayoutParams q){p=q;own=p.flags;c.how=0;}
+ public void addFlags(int f){p.flags|=f;setAttributes(p);} public void clearFlags(int f){p.flags&=~f;setAttributes(p);} }
 === android/view/WindowInsets.java
 package android.view;
 import android.graphics.*;
@@ -113,7 +116,7 @@ package android.view;
 public interface WindowInsetsController { int BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE=2, BEHAVIOR_DEFAULT=1; void setSystemBarsBehavior(int b); void hide(int t); }
 === android/view/WindowManager.java
 package android.view;
-public interface WindowManager { class LayoutParams { public int layoutInDisplayCutoutMode; public static final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS=3, LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES=1; } }
+public interface WindowManager { class LayoutParams { public static final int FLAG_KEEP_SCREEN_ON=128; public int flags; public int layoutInDisplayCutoutMode; public static final int LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS=3, LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES=1; } }
 === android/webkit/JavascriptInterface.java
 package android.webkit;
 import java.lang.annotation.*; @Retention(RetentionPolicy.RUNTIME) public @interface JavascriptInterface { }
@@ -128,7 +131,7 @@ package android.webkit;
 public class ServiceWorkerController { static ServiceWorkerController c=new ServiceWorkerController(); public static ServiceWorkerClient client; public static ServiceWorkerController getInstance(){return c;} public void setServiceWorkerClient(ServiceWorkerClient x){client=x;} }
 === android/webkit/SslErrorHandler.java
 package android.webkit;
-public class SslErrorHandler { public void cancel(){} }
+public class SslErrorHandler { public static String said=""; public void cancel(){said+="cancel";} public void proceed(){said+="proceed";} }
 === android/webkit/ValueCallback.java
 package android.webkit;
 public interface ValueCallback<T> { void onReceiveValue(T t); }
@@ -172,7 +175,7 @@ package android.widget;
 public class TextView extends android.view.View { public int text; public TextView(android.content.Context c){super(c);} public void setText(int t){text=t;} public void setTextSize(float s){} public void setTextColor(int c){} public void setGravity(int g){} }
 === android/widget/Toast.java
 package android.widget;
-public class Toast { public static final int LENGTH_LONG=1; public static Toast makeText(android.content.Context c,int t,int l){return new Toast();} public void show(){} }
+public class Toast { public static final int LENGTH_LONG=1; public static int said; public static Toast makeText(android.content.Context c,int t,int l){said=t;return new Toast();} public void show(){} }
 === android/window/OnBackInvokedCallback.java
 package android.window;
 public interface OnBackInvokedCallback { void onBackInvoked(); }

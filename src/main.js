@@ -216,7 +216,7 @@ const Main = {
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
-    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3);
+    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3); root.classList.toggle('more-text', S.access.textSize > 1);
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
@@ -277,10 +277,10 @@ const Main = {
     else return false;
     return true;
   },
-  // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
+  // touch-only devices, and Android with a mouse in use as well (2.4.0), top-level page only: one extra history entry while a run may be under way, so a back gesture
   // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed. (The Android app asks goBack itself)
   guardBack() {
-    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !(UI.touchOnly() || UI.android()) || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)

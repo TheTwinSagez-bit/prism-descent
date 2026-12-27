@@ -684,9 +684,10 @@ details + details, .palette { margin-top: 8px; } .side .row + .f { margin-top: 1
 /* a small window, as other sites have for the game (and a phone held sideways): the title is whole and Play stays on the first screen. Where not
    everything fits above it, the version and the account come after the buttons; in the smallest windows Play comes first of all */
 @media (max-width: 499px) and (max-height: 500px) { .logo-row { row-gap: 2px; } .logo .word { font-size: min(27px, calc(27px * var(--fs))); } .logo svg { width: 42px; height: 42px; } }
-@media (min-width: 500px) and (max-height: 420px), (max-width: 499px) and (max-height: 396px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button. Wider than 760 px, as Android phones are when held sideways, Play was below the edge up to 2.3.1; 420 px: so it was by a few pixels in the game on the Home Screen, with letters of 105 % and more) */
+@media (min-width: 500px) and (max-height: 420px), (max-width: 499px) and (max-height: 396px), (max-width: 349px) and (max-height: 440px) { #menu .menu-left > .logo-row { order: -2; } #menu .menu-left > .nav { order: -1; } #menu .ver-slot { margin-top: 6px; } } /* (6 px: the update offer has 44 px for a finger there, clear of the last button. Wider than 760 px, as Android phones are when held sideways, Play was below the edge up to 2.3.1; 420 px: so it was by a few pixels in the game on the Home Screen, with letters of 105 % and more) */
 @media (max-width: 499px) and (max-height: 640px) { .large-text #menu .menu-left > .logo-row { order: -2; } .large-text #menu .menu-left > .nav { order: -1; } .large-text #menu .ver-slot { margin-top: 6px; } } /* (a small phone with large letters) */
-@media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav, .large-text #menu .menu-left > .nav { order: -3; } }
+@media (max-width: 349px) and (max-height: 540px), (max-width: 319px) and (max-height: 800px) { .more-text #menu .menu-left > .logo-row { order: -2; } .more-text #menu .menu-left > .nav { order: -1; } .more-text #menu .ver-slot { margin-top: 6px; } } /* (the smallest phones, from 105 % on: Play was up to 55 px below the edge) */
+@media (max-width: 499px) and (max-height: 244px), (max-height: 184px) { #menu .menu-left > .nav, .large-text #menu .menu-left > .nav, .more-text #menu .menu-left > .nav { order: -3; } }
 
 .rank-note { display: block; color: color-mix(in srgb, #ffd34d 35%, var(--text)); margin-top: 2px; } @supports not (color: color-mix(in srgb, red, blue)) { .rank-note { color: var(--text); } } /* (plain gold was 1.2:1 on the light themes, up to 2.3.0) */
 /* Publisher navigation lives outside the run and respects high-contrast themes. */
@@ -7886,14 +7887,15 @@ const UI = {
   // a touchscreen with no mouse or trackpad (keyboard labels and keyboard-only help are hidden there, class .fingers): no hover with a coarse pointer, or (pass BP6: some phones report hover) a coarse
   // primary pointer and no fine pointer at all. A tablet with a trackpad has a fine pointer and keeps the computer options.
   // On Android the browser's word about a mouse is worth nothing: Samsung's phones tell those older than Chrome 149 of one that they do not have (in old ones their
-  // touchscreen passes for one), and from 149 on a finger comes first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there. A tablet whose
-  // browser asks for pages as a computer does says at least that a finger comes first.
+  // touchscreen passes for one), and newer ones (133 already) name the finger first even where a mouse is in use. There a mouse counts once it has moved (2.4.0), and as long as it is there.
   mouse: false,
   touchOnly() {
-    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches, ua = navigator.userAgent, finger = q('(pointer: coarse)');
-    if (/Android/.test(ua) ? navigator.maxTouchPoints > 0 : finger && /X11; Linux/.test(ua)) return !(UI.mouse && q('(any-pointer: fine)'));
-    return q('(hover: none) and (pointer: coarse)') || (finger && !q('(any-pointer: fine)'));
+    if (!window.matchMedia) return false; const q = (m) => matchMedia(m).matches;
+    if (UI.android()) return !(UI.mouse && q('(any-pointer: fine)'));
+    return q('(hover: none) and (pointer: coarse)') || (q('(pointer: coarse)') && !q('(any-pointer: fine)'));
   },
+  // a phone or tablet with Android and a touchscreen: it has a Back of its own, whatever else is in use. (A tablet whose browser asks for pages as a computer does says at least that a finger comes first)
+  android() { const ua = navigator.userAgent; return /Android/.test(ua) ? navigator.maxTouchPoints > 0 : /X11; Linux/.test(ua) && !!window.matchMedia && matchMedia('(pointer: coarse)').matches; },
   fullscreen() {
     if (App.inside) return; try {
       if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -10163,7 +10165,7 @@ const Main = {
     Main.gfx = g;
     Render.applyGfx(g);
     Sound.apply(S.audio);
-    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3);
+    root.style.setProperty('--fs', S.access.textSize); root.classList.toggle('large-text', S.access.textSize >= 1.3); root.classList.toggle('more-text', S.access.textSize > 1);
     root.style.setProperty('--hs', S.access.hudScale);
     root.classList.toggle('hc', S.access.highContrast);
     root.classList.toggle('reduced', S.gfx.reducedMotion);
@@ -10224,10 +10226,10 @@ const Main = {
     else return false;
     return true;
   },
-  // touch-only devices, top-level page only: one extra history entry while a run may be under way, so a back gesture
+  // touch-only devices, and Android with a mouse in use as well (2.4.0), top-level page only: one extra history entry while a run may be under way, so a back gesture
   // lands on this page (popstate pauses the run) rather than leaving it. The URL is not changed. (The Android app asks goBack itself)
   guardBack() {
-    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !UI.touchOnly() || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
+    try { if (App.inside || Main.skipping()) return; /* a release is on its way: its popstate guards a run again */ if (window.top !== window || !(UI.touchOnly() || UI.android()) || (history.state && history.state.pdRun)) return; history.pushState(Object.assign({}, history.state, { pdRun: 1 }), ''); } catch (e) { /* history unavailable (sandboxed frame): nothing to guard */ }
   },
   // the run's history entry is taken back when the run is left for the menu, so the next back leaves the page at once (pass BQ2)
   // (once: while that back is still on its way, history.state has not changed yet, and a second back would leave the page)
