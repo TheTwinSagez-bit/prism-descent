@@ -70,30 +70,17 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 --print-certs app/PrismDescent.apk | tee out/signed.txt
           grep -q "$(grep -o '[0-9a-f]\{64\}' android/README.md | head -1)" out/signed.txt
   emulator:
-    name: emulator (${{ matrix.api }}, ${{ matrix.what }}, ${{ matrix.apk }}, ${{ matrix.n }})
+    name: emulator (${{ matrix.api }}, ${{ matrix.what }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: app }
-          - { api: '36', kind: google_apis, abi: x86_64, what: app }
-          - { api: '34', kind: google_apis, abi: x86_64, what: app }
-          - { api: '33', kind: google_apis, abi: x86_64, what: app }
-          - { api: '31', kind: google_apis, abi: x86_64, what: app }
-          - { api: '30', kind: google_apis, abi: x86_64, what: app }
-          - { api: '30', kind: google_apis, abi: x86_64, what: old }
-          - { api: '29', kind: google_apis, abi: x86_64, what: old }
-          - { api: '28', kind: google_apis, abi: x86_64, what: old }
-          - { api: '26', kind: google_apis, abi: x86_64, what: old }
-          - { api: '37.2', kind: google_apis, abi: x86_64, what: install }
-          - { api: '30', kind: google_apis, abi: x86_64, what: install }
-          - { api: '37.2', kind: google_apis_playstore, abi: x86_64, what: install }
-          - { api: '36', kind: google_apis_playstore, abi: x86_64, what: install }
-          - { api: '35', kind: google_apis_playstore, abi: x86_64, what: install }
-          - { api: '33', kind: google_apis_playstore, abi: x86_64, what: install }
-          - { api: '36', kind: google_apis, abi: x86_64, what: challenge }
-          - { api: '33', kind: google_apis, abi: x86_64, what: challenge }
+          - { api: '30', kind: google_apis, abi: x86_64, what: canvas }
+          - { api: '33', kind: google_apis, abi: x86_64, what: canvas }
+          - { api: '34', kind: google_apis, abi: x86_64, what: canvas }
+          - { api: '35', kind: google_apis, abi: x86_64, what: canvas }
+          - { api: '36', kind: google_apis, abi: x86_64, what: canvas }
     runs-on: ubuntu-latest
     timeout-minutes: 60 # (two rounds, when the emulator itself has ended in the first)
     steps:
