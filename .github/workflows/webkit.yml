@@ -19,7 +19,8 @@ jobs:
           - { v: 1.12.3-focal, npm: 1.12.3, ios: '14_4' }
           - { v: 1.16.3-focal, npm: 1.16.3, ios: '15_0' }
           - { v: 1.22.2-focal, npm: 1.22.2, ios: '15_4' }
-          - { v: 1.27.1-focal, npm: 1.27.1, ios: '16_0' }
+          - { v: 1.25.2-focal, npm: 1.25.2, ios: '16_0' }
+          - { v: 1.27.1-jammy, npm: 1.27.1, ios: '16_0' }
           - { v: 1.32.3-focal, npm: 1.32.3, ios: '16_4' }
           - { v: 1.40.1-jammy, npm: 1.40.1, ios: '17_4' }
     env:
@@ -33,6 +34,12 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
           IOS: ${{ matrix.ios }}
         run: node tests/iphone/old.js /tmp/old-pictures
+      - name: A series of pictures
+        if: always()
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+        run: node tests/iphone/series.js /tmp/old-pictures/series index.html old240.html
       - name: Pictures for the log
         if: always()
-        run: cd /tmp/old-pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
+        run: cd /tmp/old-pictures || exit 0; for f in *.jpg series/*.jpg; do echo "PICTURE $(echo ${f%.jpg} | tr / -)"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
