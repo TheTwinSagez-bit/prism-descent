@@ -1,0 +1,13 @@
+// The ghost line of the display in this engine: does it end in an ellipsis? Sizes and a picture. node tests/iphone/gap.js <folder> <index.html>
+'use strict';
+const PW = require('playwright'), path = require('path'), fs = require('fs'), OUT = process.argv[2], E = process.env.ENGINE || 'firefox'; fs.mkdirSync(OUT, { recursive: true });
+(async () => {
+  const b = await PW[E].launch(E === 'firefox' ? { headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true } } : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); console.log(E + ' ' + b.version());
+  for (const [w, h, t] of [[844, 390, true], [1280, 720, false], [390, 651, true]]) for (const mode of ['timetrial', 'daily']) {
+    const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: t, deviceScaleFactor: 2 }), p = await c.newPage(); await p.goto('file://' + path.resolve(process.argv[3])); await p.waitForFunction(() => typeof Main !== 'undefined' && Main.state === 'menu' && document.getElementById('loading').classList.contains('done'), null, { timeout: 60000 });
+    const r = await p.evaluate((mode) => { Save.data.settings.tutorialDone = true; Main.autoPause = () => {}; Main.canOffer = () => false; const G = { n: 400, s: Array.from({ length: 400 }, (_, i) => i * 1.7), x: new Array(400).fill(0), h: new Array(400).fill(0) }; Main.startRun(mode, { instant: true, seed: 'BLUEFOX7' }); Main.run.invincible = true; Main.autopilot = true; for (let i = 0; i < 60 * 5; i++) Main.update(1 / 60); Main.run.ghost = Main.run.ghost || {}; const gp = [Main.run.st.s - 21, 0, 0]; Main.ghostPos = () => gp; gp[0] = Main.run.st.s - 21; Main.update(1 / 60); gp[0] = Main.run.st.s - 21; Render.ghost = gp; UI.updateHud(Main.run, 60); UI.updateHud(Main.run, 60); Main.loop = () => {};
+      return [...document.querySelectorAll('#hud *')].filter((e) => /ahead of|behind/.test(e.textContent) && e.offsetWidth).map((e) => { const s = getComputedStyle(e), g = document.createRange(); g.selectNodeContents(e); return { cls: e.className, text: e.textContent.slice(0, 60), scroll: e.scrollWidth, client: e.clientWidth, box: +e.getBoundingClientRect().width.toFixed(3), words: +g.getBoundingClientRect().width.toFixed(3), o: s.overflowX, t: s.textOverflow }; }); }, mode);
+    console.log(w + 'x' + h + ' ' + mode); for (const x of r) console.log('   ' + JSON.stringify(x)); await p.screenshot({ path: path.join(OUT, `gap-${w}x${h}-${mode}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: Math.min(w, 700), height: 190 } }); await c.close();
+  }
+  await b.close();
+})().catch((e) => { console.error('stopped: ' + (e && e.stack || e)); process.exit(1); });

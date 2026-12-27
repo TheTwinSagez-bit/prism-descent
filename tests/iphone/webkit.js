@@ -1,5 +1,6 @@
 // Runs a suite written for Chromium in Playwright's WebKit:  node -r ./tests/iphone/webkit.js tests/layout.js
-// What WebKit cannot emulate is put into the text of the page and of the checks: a phone's safe areas (env() becomes a value
+// or in its Firefox (ENGINE=firefox; it draws nothing in 3D without a screen: xvfb-run -a node -r …)
+// What they cannot emulate is put into the text of the page and of the checks: a phone's safe areas (env() becomes a value
 // the check sets) and, for pages with touch, a phone's answers to (pointer: coarse) and the like. ENGINE=chromium tries it out.
 'use strict';
 const Module = require('module'), fs = require('fs'), os = require('os'), path = require('path');
@@ -23,14 +24,14 @@ const FINGERS = ({ type, pts }) => {
 };
 function wrap(P) {
   const launch = async (type) => {
-    const fx = type.name() === 'firefox', b = await type.launch(fx ? { headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true } } : {}), nc = b.newContext.bind(b); let first = true;
+    const fx = type.name() === 'firefox', b = await type.launch(fx ? { headless: !process.env.DISPLAY, firefoxUserPrefs: { 'webgl.force-enabled': true } } : {}), nc = b.newContext.bind(b); let first = true;
     b.newContext = async (o = {}) => {
       if (fx) { o = { ...o }; delete o.isMobile; } // (Firefox emulates no phone: only its window and its touch)
       const c = await nc(o), np = c.newPage.bind(c), touch = !!o.hasTouch; if (first) { first = false; console.log(`in ${type.name()} ${b.version()} on ${process.platform}`); }
       c.newPage = async () => {
         const p = await np(), on = p.on.bind(p), go = p.goto.bind(p), ev = p.evaluate.bind(p), wf = p.waitForFunction.bind(p);
         p.goto = (url, x) => { const m = /^file:\/\/([^?#]*\.html)(.*)$/.exec(url); if (!m) return go(url, x); const f = decodeURI(m[1]), k = path.join(TMP, touch ? 't' : 'm', path.basename(f)); fs.mkdirSync(path.dirname(k), { recursive: true }); if (!fs.existsSync(k)) fs.writeFileSync(k, swap(fs.readFileSync(f, 'utf8'), touch)); return go('file://' + k + m[2], x); };
-        p.on = (k, fn) => on(k, k === 'console' ? (m) => { if (!/Not allowed to load local resource|too many active WebGL contexts|context already lost/.test(m.text())) fn(m); } : fn); // (the manifest beside a page opened from a file; the renderers that tests build one after the other)
+        p.on = (k, fn) => on(k, k === 'console' ? (m) => { if (!/Not allowed to load local resource|too many active WebGL contexts|context already lost|WebGL context was lost/.test(m.text())) fn(m); } : fn); // (the manifest beside a page opened from a file; the renderers that tests build one after the other)
         await p.addInitScript(() => { if (!navigator.vibrate) navigator.vibrate = () => true; // (WebKit has no vibration: the tests listen in on it)
           // Playwright's WebKit has touch events without constructors: plain ones, for the tests that make their own fingers
           try { new Touch({ identifier: 0, target: document }); } catch (e) { window.Touch = function (o) { Object.assign(this, { clientX: 0, clientY: 0 }, o); }; window.TouchEvent = class extends Event { constructor(k, l = {}) { super(k, l); for (const n of ['touches', 'targetTouches', 'changedTouches']) Object.defineProperty(this, n, { value: l[n] || [] }); } }; } });

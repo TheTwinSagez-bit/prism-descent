@@ -1,13 +1,62 @@
-# Test branch only: Firefox, new and old
-name: WebKit
+# The game in the two other page engines, as Playwright builds them for Linux: WebKit (Safari's, and that of every browser on an
+# iPhone) and Firefox. The browser and layout suites in the newest of each, and tests/engines.js in older ones: what a phone or
+# a computer has that gets no more updates. Not Safari itself, and not a phone. (xvfb-run: Firefox draws nothing in 3D without a screen)
+name: WebKit and Firefox
 on:
   push:
     branches: ['wip/webkit**']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  old:
-    name: firefox (${{ matrix.v }})
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+        shard: [heavy1, heavy2, rest1, rest2, rest3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Browser tests (${{ matrix.engine }}, ${{ matrix.shard }})
+        env:
+          ENGINE: ${{ matrix.engine }}
+          SHARD: ${{ matrix.shard }}
+          # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders),
+          # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and these engines
+          # say that they have no touchscreen, so they are offered no Android app; phones that tell of a mouse and laptops that are folded are
+          # emulated with Chromium's own tools
+          SKIP: 'touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3'
+          # (Firefox: no sound card, and its clock for sound stands still; taps cannot be given a time of their own)
+          MORE: '${{ matrix.engine == ''firefox'' && ''|audio: mute key|2\.1\.10 a slow device'' || '''' }}'
+        run: ONLY="^(?!$SKIP$MORE)" ${{ matrix.engine == 'firefox' && 'xvfb-run -a -s "-screen 0 1600x1200x24"' || '' }} node -r ./tests/iphone/webkit.js tests/browser.js
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps ${{ matrix.engine }}
+      # (the page for Android phones is for Chrome; these engines say that they have no touchscreen, and the page then has a note more. They
+      # have no Fullscreen button either, which update-offer looks for. WIDE: this Linux has no typeface as phones have, and in Firefox
+      # "Restart from checkpoint" is a little too long for one line on the narrowest phone, which pause-fits asks for)
+      - env:
+          ENGINE: ${{ matrix.engine }}
+          MORE: ${{ matrix.engine == 'firefox' && '|pause-fits' || '' }}
+        run: WIDE=1 ONLY="^(?!android-|update-offer$MORE)" ${{ matrix.engine == 'firefox' && 'xvfb-run -a -s "-screen 0 1600x1200x24"' || '' }} node -r ./tests/iphone/webkit.js tests/layout.js
+  older:
+    name: ${{ matrix.engine }} ${{ matrix.is }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -16,56 +65,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: 1.12.3-focal, npm: 1.12.3 }
-          - { v: 1.22.2-focal, npm: 1.22.2 }
-          - { v: 1.32.3-focal, npm: 1.32.3 }
-          - { v: 1.40.1-jammy, npm: 1.40.1 }
-          - { v: 1.45.3-jammy, npm: 1.45.3 }
+          - { engine: webkit, is: '14.2', v: 1.12.3-focal, ios: '14_4' }
+          - { engine: webkit, is: '15.4', v: 1.22.2-focal, ios: '15_4' }
+          - { engine: webkit, is: '16.0', v: 1.25.2-focal, ios: '16_0' }
+          - { engine: webkit, is: '16.4', v: 1.32.3-focal, ios: '16_4' }
+          - { engine: webkit, is: '17.4', v: 1.40.1-jammy, ios: '17_4' }
+          - { engine: firefox, is: '89', v: 1.12.3-focal }
+          - { engine: firefox, is: '99', v: 1.22.2-focal }
+          - { engine: firefox, is: '111', v: 1.32.3-focal }
+          - { engine: firefox, is: '127', v: 1.45.3-jammy }
     env:
       HOME: /root
-      ENGINE: firefox
+      ENGINE: ${{ matrix.engine }}
+      IOS: ${{ matrix.ios }}
+      NODE_PATH: /tmp/pw/node_modules
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     steps:
       - uses: actions/checkout@v4
-      - run: node --version; ls /ms-playwright; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright@${{ matrix.npm }} 2>&1 | tail -2
-      - name: The game in this Firefox
-        env:
-          NODE_PATH: /tmp/pw/node_modules
-          PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-        run: xvfb-run -a -s '-screen 0 1600x1200x24' node tests/iphone/old.js /tmp/old-pictures
+      - name: The Playwright that belongs to these browsers
+        run: V=${{ matrix.v }}; mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save "playwright@${V%-*}" 2>&1 | tail -2
+      - name: The game in it
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node tests/engines.js /tmp/pictures
+      - name: Throw-away, the old 2.3.1 in it
+        if: always()
+        run: xvfb-run -a -s '-screen 0 1600x1200x24' node tests/engines.js /tmp/pictures231 old231.html || true
       - name: Pictures for the log
         if: always()
-        run: cd /tmp/old-pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
-  browser:
-    name: firefox-browser (${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [heavy1, heavy2, rest1, rest2, rest3]
-    env:
-      ENGINE: firefox
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps firefox
-      - name: Browser tests (Firefox, ${{ matrix.shard }})
-        env:
-          SHARD: ${{ matrix.shard }}
-          ONLY: '^(?!touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3)'
-        run: xvfb-run -a -s '-screen 0 1600x1200x24' node -r ./tests/iphone/webkit.js tests/browser.js
-  layout:
-    name: firefox-layout
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      ENGINE: firefox
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps firefox
-      - run: WIDE=1 ONLY='^(?!android-|update-offer)' xvfb-run -a -s '-screen 0 1600x1200x24' node -r ./tests/iphone/webkit.js tests/layout.js
+        run: cd /tmp/pictures || exit 0; for f in *.jpg; do echo "PICTURE ${f%.jpg}"; base64 "$f" | tr -d '\n' | fold -w 4000; echo; echo "END"; done
