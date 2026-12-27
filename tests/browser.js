@@ -3553,12 +3553,13 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       // a canvas swap mid-drag (Automatic dropping anti-aliasing): the finger still ends cleanly
       const cdp = await m.newCDPSession(p);
       const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
-      await p.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); Main.run.invincible = true; }); // (another page of this browser may take the focus just now: that would pause the run)
-      await touch('touchStart', [[195, 500]]); await touch('touchMove', [[235, 500]]);
+      await p.evaluate(() => { window.__ev = []; const t0 = performance.now(), say = (x) => __ev.push(Math.round(performance.now() - t0) + ' ' + x); window.__say = say; for (const t of ['blur', 'focus', 'popstate', 'hashchange', 'orientationchange', 'resize', 'pagehide']) window.addEventListener(t, () => say('window ' + t + ' ' + Main.state), true); document.addEventListener('visibilitychange', () => say('visibility ' + document.visibilityState)); const ct = Input.clearTouch; Input.clearTouch = function () { say('clearTouch ' + (new Error().stack || '').split('\n').slice(1, 5).map((l) => l.trim().slice(0, 70)).join(' < ')); return ct.apply(this, arguments); }; for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) document.addEventListener(t, (e) => say(t + ' on ' + (e.target.id || e.target.className || e.target.tagName) + ' ' + Main.state + ' pts ' + Input.touch.pts.size), true); say('before: ' + Main.state + ' ' + UI.current + ' focus ' + document.hasFocus()); });
+      await p.evaluate(() => { Main.autoPause = () => {}; Main.startRun('classic', { instant: true }); Main.run.invincible = true; });
+      await touch('touchStart', [[195, 500]]); await p.evaluate(() => { const e = document.elementFromPoint(195, 500), f = window.__fingers && [...__fingers.values()][0]; __say('after touchStart: aim ' + Input.touchAim() + ' ' + Main.state + ' pts ' + Input.touch.pts.size + ' at ' + (e && (e.id || e.className || e.tagName)) + ' target ' + (f && (f.el.id || f.el.className || f.el.tagName)) + ' focus ' + document.hasFocus()); }); await touch('touchMove', [[235, 500]]); await p.evaluate(() => __say('after touchMove: aim ' + Input.touchAim()));
       const sw = await p.evaluate(() => { const old = Render.canvas; Render._createRenderer(!Render.aa); Main.rebindCanvas(); return [Input.touchAim(), old !== Render.canvas, old.isConnected, Main.state]; });
       await touch('touchMove', [[155, 500]]); const mid = await p.evaluate(() => Input.touchAim());
       await touch('touchEnd', []); const end = await p.evaluate(() => [Input.touchAim(), Input.touch.pts.size]);
-      await p.evaluate(() => Main.quitToMenu());
+      console.log('LOG ' + (await p.evaluate(() => __ev)).join('\nLOG ')); await p.evaluate(() => Main.quitToMenu());
       ok(sw[0] === 235 && sw[1] && !sw[2] && mid === 155 && end[0] === null && end[1] === 0, 'a canvas swap mid-drag keeps the finger working and releases it on lift: ' + JSON.stringify([sw, mid, end]));
     } finally { await m.close(); }
   });

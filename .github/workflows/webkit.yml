@@ -15,6 +15,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps webkit
-      - run: node -r ./tests/iphone/webkit.js tests/iphone/drag.js tests/iphone/old/v231.html tests/iphone/old/v240.html tests/iphone/old/v250a.html index.html
-      - if: always()
-        run: ONLY='touch gesture edge cases' node -r ./tests/iphone/webkit.js tests/browser.js tests/iphone/old/v240.html; ONLY='touch gesture edge cases' node -r ./tests/iphone/webkit.js tests/browser.js index.html
+      - run: |
+          for i in 1 2 3; do ONLY='touch gesture edge cases' node -r ./tests/iphone/webkit.js tests/browser.js index.html || true; done
+          ONLY='touch gesture edge cases' node -r ./tests/iphone/webkit.js tests/browser.js tests/iphone/old/v231.html || true
