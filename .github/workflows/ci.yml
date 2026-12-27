@@ -89,3 +89,18 @@ jobs:
           npm install --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
           FONT='"DejaVu Sans"' node tests/layout.js
+  # and once more in a typeface that takes up the room of the iPhone's own, which no test machine has: lines broke and texts
+  # touched on the phone where every check above had passed (tests/iphone/typeface.js, 2.3.1)
+  layout-phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Layout tests in letters as wide and high as the iPhone's
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          node -r ./tests/iphone/typeface.js tests/layout.js
