@@ -1,6 +1,6 @@
-# The game in Apple's page engine, on GitHub's Mac machines (free for a public repository): Mobile Safari in the iPhone
-# simulator, with real touches, and the layout suite in Playwright's WebKit with the Mac's own typefaces, which are the
-# iPhone's too (Avenir Next stands first in the game's list). A simulator is not a phone: nothing here says how fast a phone is.
+# The game in Mobile Safari, in Apple's iPhone simulator, on GitHub's standard Intel Macs (free for a public repository):
+# pictures of every screen upright and held sideways, the layout suite in Safari itself (its other sizes in a frame), what
+# Safari does to the size of letters, and real touches. A simulator is not a phone: nothing here says how fast a phone is.
 name: iPhone simulator
 on:
   push:
@@ -10,14 +10,26 @@ permissions:
   contents: read
 jobs:
   safari:
+    name: ${{ matrix.what }}
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        device: ['iPhone 17e']
+        include:
+          - what: play
+            run: node tests/iphone/play.js
+          - what: sizes-upright
+            run: PART=sizes OLD=/tmp/old.html node tests/iphone/screens.js; PART=upright node tests/iphone/screens.js
+          - what: sideways
+            run: PART=sideways node tests/iphone/screens.js; FRAMES=1 ONLY='^844x390$' node -r ./tests/iphone/shim.js tests/layout.js
+          - what: layout-small
+            run: FRAMES=1 ONLY='^(320x568|568x320|375x667|667x375)$' node -r ./tests/iphone/shim.js tests/layout.js
+          - what: layout-rest
+            run: ONLY='^390x844$' node -r ./tests/iphone/shim.js tests/layout.js; FRAMES=1 ONLY='^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))' node -r ./tests/iphone/shim.js tests/layout.js
     env:
-      DEVICE: ${{ matrix.device }}
+      DEVICE: iPhone 17e
+      PICTURE_MS: 150000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,36 +37,19 @@ jobs:
           node-version: 22
       - name: What is there
         run: sw_vers; xcodebuild -version; xcrun simctl list devices available | grep -E "iOS|iPhone" | head -40; sudo safaridriver --enable && echo "safaridriver on"
-      - name: Play in the simulator
-        run: node tests/iphone/play.js
-      - name: The layout checks in the simulator's Safari
-        if: always()
-        run: ONLY='^390x844$' node -r ./tests/iphone/shim.js tests/layout.js
+      - name: The build before (2.3.0), to compare with
+        run: git fetch -q --depth 1 origin 3a862deb0382333c869843d88baae51c5b5afd75 && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
+      - name: ${{ matrix.what }}
+        run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-${{ matrix.device }}
+          name: iphone-${{ matrix.what }}
           path: tests/out/iphone
           retention-days: 7
+          if-no-files-found: ignore
       - name: Small pictures for the log
         if: always()
         run: |
           cd tests/out/iphone || exit 0
-          for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 720 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
-  webkit-layout:
-    runs-on: macos-26-intel
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ['^(390x844|844x390|375x667|667x375)$', '^(?!(desktop|tablet|(375|667|390|844|393|852|402|874|430|932|320|568)x))']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-save playwright@1.63.0 && npx playwright install webkit
-      - name: Layout suite in WebKit with the Mac's typefaces
-        env:
-          ONLY: ${{ matrix.part }}
-        run: node -r ./tests/iphone/webkit.js tests/layout.js
+          for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 900 "$f" --out "/tmp/${f%.png}.jpg" > /dev/null 2>&1 || continue; echo "PICTURE ${f%.png}"; base64 -i "/tmp/${f%.png}.jpg" | fold -w 4000; echo "END"; done
