@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.3.1] — UNRELEASED — Every screen gone through again
+## [2.3.1] — 2026-12-27 — Every screen gone through again
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10). Two independent audits of 2.3.0, one of every screen and one of playing, found 44 things (no P0 or P1, three P2); two more reviewers tried to refute them and confirmed them all. Three others then went through the finished version: what they found is put right as well. What came of it is below; finding by finding it is in KNOWN_ISSUES.md.
 

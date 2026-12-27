@@ -81,3 +81,7 @@ Release commit `91bd594`. Complete run on a fresh clone green: 191 browser tests
 ## 2.3.0 (2026-12-25)
 
 Release commit `3a862de`. Fresh clone at the release commit: every suite passed, among them 199 browser tests in five shards and 1,107 layout checks in each of two typefaces; CI on the same commit: nine of nine jobs. Public check 13 of 13 and live check 56 of 56 with throwaway accounts, both deleted (signing in with them is refused); the page is byte for byte the tested build (sha256 `eb3276eb558748f1…`); the update button of 2.2.0 brings it. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Phones are emulated; no physical device was tested.
+
+## 2.3.1 (2026-12-27)
+
+Release commit `6893d06`. Fresh clone at the release commit: every suite passed, among them 235 browser tests in five shards and 1,129 layout checks in each of three typefaces (in two parts: the first run reached a time limit of 30 minutes, and what it still lacked ran afterwards); CI on the same commit: ten of ten jobs. Public check 13 of 13 and live check 56 of 56 with throwaway accounts, both deleted (signing in with them is refused); the page is byte for byte the tested build (sha256 `3f790df64e05ac04…`); the update button of 2.3.0 brings it. No game logic changed. Open P0 / P1 / P2 defects: 0 / 0 / 0. Pop-ups over the sphere, measured over whole runs: 15.3 % of the time at 844 × 390 before, 0.9 % now; 2.1 % at 390 × 651 before, 0.2 % now. Phones are emulated; no physical device was tested.
