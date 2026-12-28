@@ -10,6 +10,7 @@ No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 - **Daily challenge in the menu:** the badge of a streak stands beside the number, in one piece. With larger text it broke in two, and on a phone held sideways it pushed Play daily below the edge of the screen; so did the note on Unranked. On phones that note stands below the button now, and the button stays where it is when the switch above it is tapped.
 - **A long notice on a computer** ("Challenge not loaded …") stands for about six seconds. It faded after four, like a short one, and when the page has just been opened the first two of them pass behind the loading screen.
 - **The shadow of your sphere** is as dark beside it as before 2.5.1, where the sphere's own light lay over it.
+- **Two fingers in a menu zoom the page,** and a run, a replay or photo mode that was started then stayed zoomed in, with no way back, since every finger belongs to the game there. They begin at the page's own size now. That was so in every version up to now.
 - **A challenge link with a word processor's line break in it** keeps its ghost.
 - **A link that was cut right behind the word race** says so ("Challenge not loaded …") also on a device that has 2.5.0's offline copy: that one opens a link once more in its own way, and the friend saw only "Shared seed".
 - If the browser's own storage never answers, the page that is kept for offline play no longer holds the next visit up. (No browser is known to do this; it was provoked in a review.)
