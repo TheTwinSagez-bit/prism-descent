@@ -350,10 +350,10 @@ const until = async (p, fn, arg, what, ms = 30000) => { for (const end = Date.no
     await new Promise((f) => srv.listen(0, '127.0.0.1', f)); const HOME = `http://127.0.0.1:${srv.address().port}/`, a = await browser.newContext(), b = await browser.newContext();
     try {
       first = 'caches.keys = () => new Promise(() => {});\n'; const p = await a.newPage(); await p.goto(HOME); await p.waitForFunction(ready, null, { timeout: 30000 }); await until(p, async () => { const g = await navigator.serviceWorker.getRegistration(); return !!g && !g.installing && !g.waiting && !!g.active; }, null, 'the worker was not installed');
-      await p.goto(HOME, { timeout: 15000 }); await p.waitForFunction(ready, null, { timeout: 15000 });
+      await p.goto(HOME, { timeout: 15000 }); await p.waitForFunction(ready, null, { timeout: 15000 }); await a.close(); // (its menu went on being drawn, without a graphics card: the next page took eleven seconds beside it in Chromium 131, and once more than fifteen)
       first = 'let dead = false; const open0 = caches.open.bind(caches); caches.open = (n) => (dead ? new Promise(() => {}) : open0(n)); self.addEventListener("message", () => { dead = true; });\n'; const q = await b.newPage(); await q.goto(HOME); await q.waitForFunction(ready, null, { timeout: 30000 }); await q.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise((f) => (navigator.serviceWorker.controller ? f() : navigator.serviceWorker.addEventListener('controllerchange', f))))); await q.evaluate(() => navigator.serviceWorker.controller.postMessage('now'));
       broken = true; await q.goto(HOME, { timeout: 15000 }); ok(await q.title() === 'Come back later', 'the site’s own answer: ' + await q.title()); broken = false; await q.goto(HOME, { timeout: 15000 }); await q.waitForFunction(ready, null, { timeout: 15000 });
-    } finally { await a.close(); await b.close(); srv.closeAllConnections(); srv.close(); }
+    } finally { await a.close().catch(() => {}); await b.close(); srv.closeAllConnections(); srv.close(); }
   });
 
   // A friend's challenge from a newer version waits in the address: the page gets that version by itself, once
