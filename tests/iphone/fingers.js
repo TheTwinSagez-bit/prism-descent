@@ -10,6 +10,8 @@ const say = (k, name, v) => console.log(`${k} ${name}${v === undefined ? '' : ':
 const end = () => { console.log(`iphone fingers: ${good} ok${later ? ` (${later} of them at the second try)` : ''}, ${bad} failed (${dev ? `${dev.name}, iOS ${dev.ios}` : 'no simulator'}, simulator)`); process.exit(bad ? 1 : 0); };
 // (GitHub throws the whole log away when a job runs into its own limit: this ends before that)
 setTimeout(() => { bad++; say('FAIL', 'the time is up', `${Math.round((Date.now() - t00) / 60000)} minutes`); end(); }, 60000 * (process.env.MINUTES || 48)).unref();
+// (and how busy the machine is, now and then: some did not live to the end)
+setInterval(() => { try { console.log('     (the machine: ' + require('child_process').execFileSync('sysctl', ['-n', 'vm.loadavg', 'vm.swapusage'], { timeout: 5000, stdio: 'pipe' }).toString().trim().replace(/\s+/g, ' ') + ')'); } catch (e) { /* not a Mac */ } }, 180000).unref();
 // (these machines have no graphics card and are slow by fits and starts: a check that fails is made once more, and the log says so)
 const step = async (name, fn, always) => {
   if (only && !always && !only.test(name)) return; const t = Date.now();

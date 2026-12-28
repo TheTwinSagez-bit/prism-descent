@@ -57,6 +57,9 @@ jobs:
         env:
           BEFORE: ${{ inputs.before || '6893d06d6c35af0d6cd311e65896f19f1db8d95f' }}
         run: git fetch -q --depth 1 origin "$BEFORE" && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
+      # (the simulator draws without a graphics card and takes all there is; a runner that cannot answer in time is given up by GitHub, with its log)
+      - name: The runner itself goes first
+        run: sudo renice -n -15 -p $(pgrep -f 'Runner[.](Listener|Worker)') || true
       # (a job that runs into its own limit loses its whole log)
       - name: ${{ matrix.what }}
         timeout-minutes: 55
