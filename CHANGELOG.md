@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow semver; the in-game version is `VERSION` in `src/util.js`.
 
-## [2.5.2] — UNRELEASED — The Daily card, and small repairs
+## [2.5.2] — 2026-12-28 — The Daily card, and small repairs
 
 No game logic, no scoring, no server change (`SIM_REV` stays that of 2.1.10).
 

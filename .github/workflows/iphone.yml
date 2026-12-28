@@ -59,13 +59,13 @@ jobs:
         run: git fetch -q --depth 1 origin "$BEFORE" && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
       # (a job that runs into its own limit loses its whole log)
       - name: ${{ matrix.what }}
-        timeout-minutes: 45
+        timeout-minutes: 55
         run: ${{ matrix.run }}
       # (left running, the simulator and the game in it made everything after this twenty times slower, until the job was cut off with its log)
       - name: End the simulator
         if: always()
         timeout-minutes: 4
-        run: pkill -9 xcodebuild; killall -9 Simulator; xcrun simctl shutdown all; true
+        run: pkill -9 xcodebuild || true; killall -9 Simulator || true; xcrun simctl shutdown all || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
