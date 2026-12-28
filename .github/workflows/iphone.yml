@@ -57,7 +57,9 @@ jobs:
         env:
           BEFORE: ${{ inputs.before || '6893d06d6c35af0d6cd311e65896f19f1db8d95f' }}
         run: git fetch -q --depth 1 origin "$BEFORE" && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
+      # (a job that runs into its own limit loses its whole log)
       - name: ${{ matrix.what }}
+        timeout-minutes: 45
         run: ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: always()

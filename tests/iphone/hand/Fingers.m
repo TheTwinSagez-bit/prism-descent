@@ -28,6 +28,11 @@ static NSString *can(Class c) {
   free(m); return [NSString stringWithFormat:@"%@ can only: %@", c, [names componentsJoinedByString:@" "]];
 }
 
+NSString *PDAble(void) {
+  id device = [(id)NSClassFromString(@"XCUIDevice") respondsToSelector:@selector(sharedDevice)] ? [(id)NSClassFromString(@"XCUIDevice") sharedDevice] : nil, drawer = [device respondsToSelector:@selector(eventSynthesizer)] ? [device eventSynthesizer] : nil;
+  return [@[can(NSClassFromString(@"XCPointerEventPath")), can(NSClassFromString(@"XCSynthesizedEventRecord")), can([drawer class]), can([device class])] componentsJoinedByString:@"\n"];
+}
+
 NSString *PDFingers(NSArray<NSArray<NSArray<NSNumber *> *> *> *fingers, NSInteger orientation) {
   Class P = NSClassFromString(@"XCPointerEventPath"), R = NSClassFromString(@"XCSynthesizedEventRecord"), D = NSClassFromString(@"XCUIDevice");
   if (!P || !R || !D) return [NSString stringWithFormat:@"XCTest has no classes of these names: %@ %@ %@", P, R, D];
@@ -46,7 +51,7 @@ NSString *PDFingers(NSArray<NSArray<NSArray<NSNumber *> *> *> *fingers, NSIntege
   if ([drawer respondsToSelector:@selector(synthesizeEvent:completion:)]) {
     __block BOOL over = NO; __block NSString *why = nil;
     [drawer synthesizeEvent:record completion:^(BOOL ok, NSError *error) { if (!ok || error) why = error ? [error description] : @"refused"; over = YES; }];
-    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:end + 90];
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:end + 40];
     while (!over && [limit timeIntervalSinceNow] > 0) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     return over ? why : @"no answer";
   }
