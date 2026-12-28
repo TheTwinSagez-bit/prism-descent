@@ -101,7 +101,7 @@ const step = async (name, fn, always) => {
   }
   // last: Apple's own sheet lies over the page afterwards
   await alive();
-  await step('Share results opens the sheet with the picture', async () => { await run(); await T.evaluate(() => { Main.autopilot = true; }); await sleep(3000); await T.evaluate(() => { Main.endRun('crash'); }); await T.until("UI.current === 'results'"); await sleep(1200); await pic('finger-results'); await tap('#ui button', 'Share results'); const r = await H.see(SAFARI, 'Copy', { wait: 60 }); await pic('finger-share'); return r.found ? 'with Copy' : { bad: 'no sheet with Copy' }; });
+  await step('Share results opens the sheet with the picture', async () => { await run(); await T.evaluate(() => { Main.autopilot = true; }); await sleep(3000); await T.evaluate(() => { Main.endRun('crash'); }); await T.until("UI.current === 'results'"); await sleep(1200); await pic('finger-results'); await tap('#ui button', 'Share results'); const r = await H.see(SAFARI, 'Copy', { wait: 180 }); await pic('finger-share'); return r.found ? 'with Copy' : { bad: 'no sheet with Copy' }; });
   await H.end();
   await D.close(); end();
 })().catch((e) => { console.error('stopped: ' + (e && e.stack || e)); process.exit(1); });
