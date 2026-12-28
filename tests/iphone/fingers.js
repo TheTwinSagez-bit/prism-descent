@@ -6,12 +6,15 @@
 'use strict';
 const path = require('path'), { start, devices, pick, simulator, sleep, ROOT } = require('./driver'), { hand, SAFARI } = require('./hand');
 const OUT = path.join(ROOT, 'tests', 'out', 'iphone'), only = process.env.ONLY && new RegExp(process.env.ONLY), t00 = Date.now(); require('fs').mkdirSync(OUT, { recursive: true }); let good = 0, bad = 0, later = 0, seen = 0, dev = null, diary = null, alive = null;
-const say = (k, name, v) => console.log(`${k} ${name}${v === undefined ? '' : ': ' + (typeof v === 'string' ? v : JSON.stringify(v))}`);
-const end = () => { console.log(`iphone fingers: ${good} ok${later ? ` (${later} of them at the second try)` : ''}, ${bad} failed (${dev ? `${dev.name}, iOS ${dev.ios}` : 'no simulator'}, simulator)`); process.exit(bad ? 1 : 0); };
+// (a machine that hangs takes its whole log along with it: every result is told to the commit as well, at once, where the job may do that:
+// gh api repos/<owner>/<name>/commits/<commit>/statuses)
+let told = 0; const tell = (k, name, v) => { if (!process.env.TELL) return; const text = v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v), X = require('child_process').spawn('gh', ['api', '-X', 'POST', `repos/${process.env.GITHUB_REPOSITORY}/statuses/${process.env.GITHUB_SHA}`, '-f', 'state=' + ({ 'ok  ': 'success', FAIL: 'failure' }[k] || 'pending'), '-f', 'context=' + `${process.env.TELL} ${process.env.GITHUB_RUN_ID || ''} ${String(++told).padStart(2, '0')} ${name}`.slice(0, 200), '-f', 'description=' + (text.replace(/\s+/g, ' ').slice(0, 138) || '-')], { stdio: 'ignore', detached: true }); X.on('error', () => {}); X.unref(); };
+const say = (k, name, v) => { console.log(`${k} ${name}${v === undefined ? '' : ': ' + (typeof v === 'string' ? v : JSON.stringify(v))}`); tell(k, name, v); };
+const end = () => { const s = `${good} ok${later ? ` (${later} of them at the second try)` : ''}, ${bad} failed (${dev ? `${dev.name}, iOS ${dev.ios}` : 'no simulator'}, simulator)`; console.log('iphone fingers: ' + s); tell(bad ? 'FAIL' : 'ok  ', 'the end', s); process.exit(bad ? 1 : 0); };
 // (GitHub throws the whole log away when a job runs into its own limit: this ends before that)
 setTimeout(() => { bad++; say('FAIL', 'the time is up', `${Math.round((Date.now() - t00) / 60000)} minutes`); end(); }, 60000 * (process.env.MINUTES || 48)).unref();
 // (and how busy the machine is, now and then: some did not live to the end)
-setInterval(() => { try { console.log('     (the machine: ' + require('child_process').execFileSync('sysctl', ['-n', 'vm.loadavg', 'vm.swapusage'], { timeout: 5000, stdio: 'pipe' }).toString().trim().replace(/\s+/g, ' ') + ')'); } catch (e) { /* not a Mac */ } }, 180000).unref();
+setInterval(() => { try { say('    ', '(the machine', require('child_process').execFileSync('sysctl', ['-n', 'vm.loadavg', 'vm.swapusage'], { timeout: 5000, stdio: 'pipe' }).toString().trim().replace(/\s+/g, ' ') + ')'); } catch (e) { /* not a Mac */ } }, 180000).unref();
 // (these machines have no graphics card and are slow by fits and starts: a check that fails is made once more, and the log says so)
 const step = async (name, fn, always) => {
   if (only && !always && !only.test(name)) return; const t = Date.now();

@@ -38,7 +38,10 @@ jobs:
     needs: which
     # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
     runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15)') && 'macos-15' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
-    timeout-minutes: 80
+    timeout-minutes: 105
+    permissions:
+      contents: read
+      statuses: write
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +49,8 @@ jobs:
     env:
       DEVICE: iPhone 17e
       PICTURE_MS: 150000
+      TELL: ${{ matrix.what }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,7 +67,7 @@ jobs:
         run: sudo renice -n -15 -p $(pgrep -f 'Runner[.](Listener|Worker)') || true
       # (a job that runs into its own limit loses its whole log)
       - name: ${{ matrix.what }}
-        timeout-minutes: 55
+        timeout-minutes: 80
         run: ${{ matrix.run }}
       # (left running, the simulator and the game in it made everything after this twenty times slower, until the job was cut off with its log)
       - name: End the simulator

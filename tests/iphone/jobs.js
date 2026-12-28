@@ -5,6 +5,8 @@ const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'play', run: 'node tests/iphone/play.js' },
   ...[['steer', 'a tap on Play|the sphere goes|a finger put down|one swipe up|three swipes|a swipe down|two thumbs|a finger that slides|steering ends'], ['pause', 'a finger held still|a tap on the pause|Resume counts|Safari’s way back|Restart after|photo mode|back to the pause'],
     ['menus', 'a screen scrolls|a slider|a text field|sections show|after the field|a menu zoomed'], ['turned', 'turned |sideways: |Share results']].map(([n, l]) => ({ what: 'fingers-' + n, run: `MINUTES=35 ONLY='^(${l}|no error)' node tests/iphone/fingers.js` })), // (one machine for all of it was lost with its log, twice)
+  // (the three parts that are open, on one machine: so few of them are free at times. What it finds is told at once, see `tell` in fingers.js)
+  { what: 'fingers-rest', asked: true, run: `MINUTES=72 ONLY='^(a tap on Play|the sphere goes|a finger put down|one swipe up|three swipes|a swipe down|two thumbs|a finger that slides|steering ends|a finger held still|a tap on the pause|Resume counts|Safari’s way back|Restart after|photo mode|back to the pause|turned |sideways: |Share results|no error)' node tests/iphone/fingers.js` },
   { what: 'clip', asked: true, run: 'node tests/iphone/clip.js' },
   { what: 'challenge', run: 'node tests/iphone/challenge.js' },
   { what: 'challenge-live', asked: true, run: 'LIVE=https://thetwinsagez-bit.github.io/prism-descent/ node tests/iphone/challenge.js' }, // (the links lead to the published game: only when asked for)
