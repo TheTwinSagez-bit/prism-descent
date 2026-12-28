@@ -27,11 +27,11 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
           SHARD: ${{ matrix.shard }}
-          # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders),
+          # fingers made by script cannot scroll a page (the last part of the three "touch gestures," tests, a part of one on photo mode, the one on sliders) nor zoom it,
           # the sign-in link of the mock server leads to the page's own address, not to the copy that is tested here, and these engines
           # say that they have no touchscreen, so they are offered no Android app; phones that tell of a mouse and laptops that are folded are
           # emulated with Chromium's own tools
-          SKIP: 'touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3'
+          SKIP: 'touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.5\.2 a menu zoomed|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3'
           # (Firefox: no sound card, and its clock for sound stands still; taps cannot be given a time of their own)
           MORE: '${{ matrix.engine == ''firefox'' && ''|audio: mute key|2\.1\.10 a slow device'' || '''' }}'
           # (one test with many runs takes 75 to 135 s in WebKit on these machines, and once took longer than the usual 150)

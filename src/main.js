@@ -101,8 +101,9 @@ const Main = {
     // a back gesture during a run (Android gesture navigation, an iOS edge swipe) pauses the run instead of leaving (pass BP2)
     // on the pause screen it keeps the guard (the run stays paused; pass BQ1); on the results screen it goes to the menu, as
     // the app's own back (pass BQ2); the entry left by a run is taken back when the run is left for the menu
+    window.visualViewport?.addEventListener('resize', () => { if (UI.fingersAway() || (Main.run && performance.now() - Main._popT < 700)) UI.unzoom(); });
     window.addEventListener('popstate', () => {
-      if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
+      Main._popT = performance.now(); if (Race.other()) return; Race.tidy(); // (a new link in this tab; or the entry the browser went back to still has the challenge in its address)
       if (Main.skipping()) { Main._bkSkip = 0; if (Main.playing() || Main.state === 'paused' || (Main.state === 'menu' && UI.current && UI.current !== 'menu')) Main.guardBack(); return; }
       // during the crash animation the run is not over yet: it stays guarded and goes on to its results (pass BR1)
       // guarded again wherever the next back has somewhere to go: everywhere but on the menu (the results stay guarded: the next
