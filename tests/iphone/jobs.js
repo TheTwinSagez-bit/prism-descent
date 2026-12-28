@@ -3,7 +3,8 @@
 'use strict';
 const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'play', run: 'node tests/iphone/play.js' },
-  { what: 'fingers', run: 'node tests/iphone/fingers.js' },
+  ...[['steer', 'a tap on Play|the sphere goes|a finger put down|one swipe up|three swipes|a swipe down|two thumbs|a finger that slides|steering ends'], ['pause', 'a finger held still|a tap on the pause|Resume counts|a swipe from the edge|Restart after|photo mode|back to the pause'],
+    ['menus', 'a screen scrolls|a slider|a text field|sections show|after the field|a menu zoomed'], ['turned', 'turned |sideways: |Share results']].map(([n, l]) => ({ what: 'fingers-' + n, run: `MINUTES=35 ONLY='^(${l}|no error)' node tests/iphone/fingers.js` })), // (one machine for all of it was lost with its log, twice)
   { what: 'challenge', run: 'node tests/iphone/challenge.js' },
   { what: 'challenge-live', asked: true, run: 'LIVE=https://thetwinsagez-bit.github.io/prism-descent/ node tests/iphone/challenge.js' }, // (the links lead to the published game: only when asked for)
   { what: 'detect', asked: true, run: 'node tests/iphone/detect.js' }, // (does Apple's detector take the whole address for a link)

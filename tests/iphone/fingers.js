@@ -2,6 +2,7 @@
 // pause, the 3-2-1, Safari's swipe back from the edge, photo mode, a zoomed menu, scrolling, sliders, text fields, the phone turned,
 // and the sheet that shares the results.
 //   DEVICE="iPhone 17e" [ONLY=<words of the checks wanted>] node tests/iphone/fingers.js
+// (all of it takes such a machine about an hour: on GitHub it is four parts, see jobs.js)
 'use strict';
 const path = require('path'), { start, devices, pick, simulator, sleep, ROOT } = require('./driver'), { hand, SAFARI } = require('./hand');
 const OUT = path.join(ROOT, 'tests', 'out', 'iphone'), only = process.env.ONLY && new RegExp(process.env.ONLY), t00 = Date.now(); require('fs').mkdirSync(OUT, { recursive: true }); let good = 0, bad = 0, later = 0, seen = 0, dev = null, diary = null, alive = null;
@@ -29,12 +30,13 @@ const step = async (name, fn, always) => {
   const T = D.page([], true), at = (sel, text = '') => T.evaluate(([s, t]) => { const e = [...document.querySelectorAll(s)].find((x) => x.getClientRects().length && x.textContent.trim().startsWith(t)); if (!e) return null; e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const r = e.getBoundingClientRect(), v = visualViewport; return [(r.left + r.width / 2 - v.offsetLeft) * v.scale, (r.top + r.height / 2 - v.offsetTop) * v.scale]; }, [sel, text]);
   const tap = async (sel, text) => { const p = typeof sel === 'string' ? await at(sel, text) : sel; if (!p) throw new Error(`nothing to tap: ${sel} ${text || ''}`); await H.touch([[p, 70]]); };
   const state = () => T.evaluate(() => [Main.state, UI.current, UI.modal ? 'dialog' : ''], undefined, 15000), here = () => T.evaluate(() => [scrollX, scrollY, Math.round(visualViewport.scale * 100) / 100, Math.round(visualViewport.offsetTop), String(getSelection()).length].join(' '));
-  // the page as the fingers need it: drawn as simply as it can be (this machine has no graphics card), behind the menus twice a second
-  // (Safari waits for the page's answer before it scrolls or zooms), a diary of what the sphere did and of the fingers
+  // the page as the fingers need it: drawn as simply as it can be, a run seven times a second, behind the menus twice (this machine has
+  // no graphics card: drawing all the time, it once was so busy that GitHub lost it; and Safari waits for the page's answer before it
+  // scrolls or zooms), a diary of what the sphere did and of the fingers
   const READY = async () => { await T.until(ready, undefined, 240000); await T.evaluate(() => { const S = Save.data.settings; S.tutorialDone = true; Main.autoPause = () => {}; Main.offerRevive = () => false; Object.assign(S.gfx, GFX_PRESETS.low, { preset: 'low' }); Main.applySettings();
     window.__tr = []; window.__ev = []; const u = Main.update; Main.update = (dt) => { const r = u(dt), R = Main.run; if (R && Main.state === 'playing') { const a = Input.touchAim(); __tr.push([performance.now(), R.st.x, a == null ? null : Render.touchTarget(R.st, a, Input.cfg.invert)]); if (__tr.length > 4000) __tr.splice(0, 2000); } return r; };
     for (const k of ['touchstart', 'touchend', 'touchcancel']) addEventListener(k, (e) => { __ev.push([k.slice(5), Math.round(performance.now()), e.touches.length]); }, { capture: true, passive: true }); for (const k of ['gesturestart', 'gestureend']) addEventListener(k, (e) => { __ev.push([k, Math.round(performance.now()), Math.round(e.scale * 100) / 100]); }, { capture: true, passive: true });
-    const f = Render.frame; let last = 0; Render.frame = function (...a) { if (Main.state === 'menu') { const t = performance.now(); if (t - last < 500) return; last = t; } return f.apply(this, a); }; }); await sleep(800); };
+    const f = Render.frame, gap = { menu: 500, countdown: 140, playing: 140 }; let last = 0; Render.frame = function (...a) { const g = gap[Main.state], t = performance.now(); if (g && t - last < g) return; last = t; return f.apply(this, a); }; }); await sleep(800); };
   diary = async () => { const v = await T.evaluate(() => __ev.slice(-16).map((e) => e.join(' ')).join(', '), undefined, 8000).catch(() => ''); if (v) console.log('     (what the page saw of the fingers: ' + v + ')'); };
   const open = async () => { D.last = null; /* (by its address, which brings Safari to the front) */ await T.open(); await READY(); };
   alive = async () => { if (await T.evaluate(() => 1, undefined, 15000).catch(() => 0)) return; console.log('     (the page is gone: opened again)'); await open(); };
