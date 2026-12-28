@@ -37,6 +37,8 @@ final class Hand: XCTestCase {
       guard let f = c["fingers"] as? [[[NSNumber]]], !f.isEmpty, !f.contains(where: { $0.isEmpty }) else { return ["error": "no fingers"] }
       return ["error": PDFingers(f, c["turned"] as? Int ?? 1) ?? ""]
     case "able": return ["able": PDAble()]
+    case "picture": do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: box + "/picture.png")); return [:] } catch { return ["error": "\(error)"] }
+    case "pinch": app.webViews.firstMatch.pinch(withScale: CGFloat(c["scale"] as? Double ?? 2), velocity: CGFloat(c["velocity"] as? Double ?? 1)); return [:] // two fingers as XCTest itself draws them
     case "turn": XCUIDevice.shared.orientation = c["to"] as? String == "left" ? .landscapeLeft : .portrait; return [:]
     case "at": app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: c["x"] as? Double ?? 0, dy: c["y"] as? Double ?? 0)).tap(); return [:]
     default: break

@@ -27,7 +27,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   const P = D.page([], true), pic = async (n) => { await sleep(1500); const f = `c${String(++seen).padStart(2, '0')}-${n}`; if (await D.picture(path.join(OUT, f + '.png'))) return f; };
   // (the first time the Mac gets to see the simulator's clipboard late: empty after 1.5 s, and whole in Messages two minutes later)
   const clip = async () => { let t = ''; for (let i = 0; i < 30 && !t; i++) { t = sh('xcrun', ['simctl', 'pbpaste', dev.udid]).replace(/\n$/, ''); if (!t) await sleep(1000); } return t; }; let H = null, sent = '', link = '';
-  await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); }); if (!H) { await D.close(); process.exit(1); }
+  await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); D.eye = H.picture; }); if (!H) { await D.close(); process.exit(1); }
   const sheet = () => see(SAFARI, 'Copy', { wait: 90 });
   const tap = async (app, text, o = {}) => { const r = await H.ask(Object.assign({ app, do: 'tap', text }, o)); if (!r.found) { await H.tree(app, ' (no "' + text + '")'); throw new Error('nothing to tap: ' + text); } return r; };
   const see = (app, text, o = {}) => H.ask(Object.assign({ app, do: 'see', text }, o));
