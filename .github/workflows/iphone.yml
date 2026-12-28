@@ -39,9 +39,8 @@ jobs:
     # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
     runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15)') && 'macos-15' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
     timeout-minutes: 105
-    # (a request that no Mac takes within a quarter of an hour must not count as a failed run: GitHub mails the owner about each of those.
-    # What the checks found is in the job's own colour, in its log and at the commit)
-    continue-on-error: true
+    # (a request that no Mac takes within a quarter of an hour counts as a failed run, in the owner's name, and `continue-on-error` changes
+    # nothing about it, tried 2026-12-28: so ask once, and cancel the run after 13 minutes, which leaves it "cancelled")
     permissions:
       contents: read
       statuses: write
