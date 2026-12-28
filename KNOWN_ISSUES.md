@@ -44,6 +44,13 @@ Four independent reviewers with a sceptic each: thirteen findings, one refuted, 
 Two reviewers with a sceptic each, twice. What was left in 2.5.1 is repaired in 2.5.2 (CHANGELOG). Left as it is:
 - **With the browser's storage out of order and no connection** the page does not open, and the browser goes on loading: there is nothing it could show instead.
 
+### From the reviews of 2.5.2 before its release (2026-12-28)
+Two reviewers with a sceptic each, twice: once for the whole version, once for the zoom repair alone. Everything found was P4, and what was new in 2.5.2 is repaired in it. Left as it is, all of it so before 2.5.2 too:
+- **A computer with a touchscreen:** a run that was started from a menu zoomed with two fingers stays zoomed there, because a computer's browser does not follow what a page says about its own size. Pause, put two fingers together, go on. (Tried in Chromium with a computer's window and fingers. A phone's browser that asks for the desktop version of a page probably does the same; not tried.)
+- **The game in a frame of another page, on a phone:** when the page around it is zoomed, the game cannot see or change that.
+- **A zoomed menu does not move under one finger** in today's Chromium: the menu, How to play and the pause stand still, only what scrolls in them scrolls. Two fingers together bring everything back into view. (`overscroll-behavior: contain` on `.screen` and on the boxes in it; what a change of it does to pulling a page down on a real phone cannot be seen here. PRODUCT_BACKLOG.)
+- **After a run the menu can be zoomed again** as it was left: the browser keeps that with its history.
+
 ## Revives, wallet and ads (2.1.0, by design)
 - The shard wallet lives in the local save and can be edited or imported. It never changes what the server accepts: one revive on a ranked board, three on an unranked one.
 - Ranked boards now hold runs with up to one revive; runs sent before 2.1 had none. Unranked boards are separate.
