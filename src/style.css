@@ -146,6 +146,7 @@ p { margin: 0 0 10px; }
 /* a phone held sideways with larger text: the cards get tighter as it grows (as they are at 100 %), and a badge that needs a line of its own
    takes that of "Same course for everyone today": Play daily was below the edge of the window */
 @media (max-height: 560px) and (min-width: 761px) { .menu-cards .card { padding: min(14px, calc(26px - 12px * var(--fs))) 16px; gap: min(6px, calc(12px - 6px * var(--fs))); } .menu-cards .card .big { line-height: min(1.45, calc(1.95 - 0.5 * var(--fs))); } .large-text .days > .same { display: none; } }
+@media (max-height: 315px) and (min-width: 761px) { .more-text .menu-cards .same { display: none; } .large-text .menu-cards { --fs: 1.25; } .large-text .menu-cards .card { padding-block: 8px; } } /* (Chrome on an Android phone held sideways leaves about 300 px: the text in the cards grows to 125 % there) */
 /* phones in portrait: one centred column, the Daily / Last run / Tip cards below the menu in the normal flow */
 @media (max-width: 760px) {
   .menu-wrap { grid-template-columns: minmax(0, 460px); justify-content: center; align-content: center; align-items: start; gap: 12px; }
