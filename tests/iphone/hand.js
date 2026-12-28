@@ -29,7 +29,7 @@ async function hand(dev, left = 2) {
   console.log(`     the hand is there after ${Math.round((Date.now() - t) / 1000)} s`);
   const ask = async (c, ms = 150000 + 1000 * (c.wait || 10)) => { const i = ++n, t1 = Date.now(), f = `${BOX}/${i}.out`; fs.writeFileSync(`${BOX}/${i}.new`, JSON.stringify(c)); fs.renameSync(`${BOX}/${i}.new`, `${BOX}/${i}.cmd`); while (!fs.existsSync(f)) { if (over !== null) { console.log(said.split('\n').slice(-40).join('\n')); throw new Error('the hand is gone: ' + over); } if (Date.now() - t1 > ms) throw new Error('the hand gave no answer: ' + JSON.stringify(c).slice(0, 300)); await sleep(50); } return JSON.parse(fs.readFileSync(f, 'utf8')); };
   const tree = async (app, what = '') => { const r = await ask({ app, do: 'tree' }), L = String(r.tree || '').split('\n').filter((l) => /label: '|identifier: '|value: /.test(l)).map((l) => l.replace(/0x[0-9a-f]+, /g, '').trim().slice(0, 230)); console.log(`     what ${app} shows${what}:\n` + L.slice(0, 160).map((l) => '       ' + l).join('\n')); };
-  const screen = (x, y) => [x, y], H = { ask, tree, page: screen, turned: 1, lost: 0,
+  const screen = (x, y) => [x, y], H = { ask, tree, screen, page: screen, turned: 1, lost: 0,
     see: (app, text, o = {}) => ask(Object.assign({ app, do: 'see', text }, o)),
     // fingers on the page, in its own points (where the page begins on the screen: place())
     touch: async (fingers, page = H.page) => { let r; try { r = await ask({ app: SAFARI, do: 'touch', fingers: fingers.map((f) => path_(f, page)), turned: H.turned }); } catch (e) { r = { error: e.message }; } if (!r.error) { H.lost = 0; return; }
