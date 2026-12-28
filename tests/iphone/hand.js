@@ -39,8 +39,11 @@ async function hand(dev, left = 2) {
       const A = [120, 230], B = [230, 310]; await H.touch([[A, 60]], [0, 0]); await sleep(400); await H.touch([[B, 60]], [0, 0]); await sleep(400); const s = await P.evaluate(() => { document.getElementById('glass').remove(); return __seen; });
       if (s.length !== 2 || Math.abs(s[1][0] - s[0][0] - (B[0] - A[0])) > 1.5 || Math.abs(s[1][1] - s[0][1] - (B[1] - A[1])) > 1.5) return { bad: { tapped: [A, B], seen: s } };
       H.page = [A[0] - s[0][0], A[1] - s[0][1]]; return `the page begins at ${H.page.map((v) => Math.round(v * 10) / 10).join(', ')}; a finger is a ${s[0][2]}`; },
-    // a new Safari shows a tip of its own, "View Bookmarks, Share Menu, and Open Tabs": it takes the first tap, wherever that lands
-    tip: async (wait = 10) => { const r = await H.see(SAFARI, 'View Bookmarks', { by: 'has', wait }); if (!r.found) return 'there is none'; const c = await H.see(SAFARI, 'Close', { kind: 'button', wait: 2 }); await ask(c.found ? { app: SAFARI, do: 'tap', text: 'Close', kind: 'button' } : { app: SAFARI, do: 'at', x: 195, y: 700 }); await sleep(1500); return !(await H.see(SAFARI, 'View Bookmarks', { by: 'has', wait: 1 })).found; },
+    // a picture of the screen (simctl's own did not come while this test was running on a slow Mac, and cost two and a half minutes each)
+    picture: async (file) => { const r = await ask({ do: 'picture' }, 60000).catch((e) => ({ error: e.message })); if (r.error) { console.log('no picture: ' + r.error.slice(0, 200)); return false; } fs.mkdirSync(path.dirname(file), { recursive: true }); fs.copyFileSync(BOX + '/picture.png', file); return true; },
+    // a new Safari shows a tip of its own, "View Bookmarks, Share Menu, and Open Tabs": it takes the first tap, wherever that lands. (Closed
+    // with a finger: XCTest's own tap waits a minute for a page to come to rest that never does)
+    tip: async (wait = 10) => { const r = await H.see(SAFARI, 'View Bookmarks', { by: 'has', wait }); if (!r.found) return 'there is none'; const c = await H.see(SAFARI, 'Close', { kind: 'button', wait: 2 }), f = c.frame; await H.touch([[f && f[2] > 0 ? [f[0] + f[2] / 2, f[1] + f[3] / 2] : [195, 700], 70]], [0, 0]); await sleep(1500); return !(await H.see(SAFARI, 'View Bookmarks', { by: 'has', wait: 1 })).found; },
     async end() { fs.writeFileSync(`${BOX}/${++n}.cmd`, '{"do":"end"}'); for (let i = 0; i < 100 && over === null; i++) await sleep(200); if (over === null) X.kill(); } };
   return H;
 }

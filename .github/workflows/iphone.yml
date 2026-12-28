@@ -38,7 +38,7 @@ jobs:
     needs: which
     # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
     runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15)') && 'macos-15' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
-    timeout-minutes: 50
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +57,7 @@ jobs:
         env:
           BEFORE: ${{ inputs.before || '6893d06d6c35af0d6cd311e65896f19f1db8d95f' }}
         run: git fetch -q --depth 1 origin "$BEFORE" && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
-      # (a job that runs into its own limit loses its whole log)
+      # (a job that runs into its own limit loses its whole log, and on a slow Mac what comes after this step takes ten minutes)
       - name: ${{ matrix.what }}
         timeout-minutes: 45
         run: ${{ matrix.run }}
