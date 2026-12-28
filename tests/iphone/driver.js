@@ -1,7 +1,7 @@
 // The game in Mobile Safari of Apple's iPhone simulator (on a Mac with Xcode; GitHub's Mac runners have it), or, for trying
 // this code out, in any browser that OPEN starts. The page is served from here with a small agent in front of the game: it
 // fetches pieces of script from this server, runs them in the page and sends back what they return. So a test can look into
-// the page without anything installed on the phone. Real touches go through Safari's own WebDriver (safaridriver).
+// the page without anything installed on the phone. Fingers come from outside it (tests/iphone/hand.js).
 // It is a simulator: Apple's real Safari and page engine, but not a real phone.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync, spawn } = require('child_process');
@@ -51,7 +51,7 @@ async function start() {
   });
   await new Promise((f) => srv.listen(+process.env.PORT || 8200, '127.0.0.1', f));
   const base = `http://localhost:${srv.address().port}`; let cmd = 0;
-  const D = { base, hits, sim: null, wd: null, tab: false,
+  const D = { base, hits, sim: null, tab: false,
     page(init = [], fresh = true, frame = null) { const P = { id: ++n, init, fresh, frame, loads: 0, queue: [], waiting: new Set(), seen: 0 }; pages.set(P.id, P);
       P.url = (rest = '') => (P.frame ? `${base}/f/${P.id}/?rest=${encodeURIComponent(rest)}` : `${base}/p/${P.id}/index.html${rest}`);
       P.size = async (w, h) => { if (!P.frame) return; P.frame = [w, h]; if (P.loads) await P.run(`frameElement.style.width = '${w}px'; frameElement.style.height = '${h}px'; await new Promise((f) => setTimeout(f, 60));`); };
@@ -60,10 +60,10 @@ async function start() {
         c.yes = (v) => { clearTimeout(t); yes(v); }; c.no = (e) => { clearTimeout(t); no(e); }; P.queue.push(c); for (const w of [...P.waiting]) if (w.give()) { clearTimeout(w.timer); P.waiting.delete(w); } });
       P.evaluate = (fn, arg, ms = 30000) => P.run(`let f = (${typeof fn === 'function' ? fn : String(fn)}\n); if (typeof f === 'function') f = f(${arg === undefined ? '' : JSON.stringify(arg)}); return await f;`, ms);
       P.until = async (fn, arg, ms = 30000) => { const t = Date.now(); for (;;) { const v = await P.evaluate(fn, arg, ms); if (v) return v; if (Date.now() - t > ms) throw new Error('waited in vain for ' + String(fn).slice(0, 160)); await sleep(60); } };
-      P.open = async (rest = '') => { const was = P.loads, last = D.last; D.last = P; if (D.wd) await D.wd.go(P.url(rest)); else if (last && last.loads) { await last.run(`const u = ${JSON.stringify(P.url(rest))}; setTimeout(() => { top.location.href = u; }, 30);`); } else await D.openUrl(P.url(rest));
-        let t = Date.now(), again = 0; while (P.loads === was) { if (Date.now() - t > 90000) { if (++again > 3 || D.wd || !D.openUrl) throw new Error('the page was not opened: ' + P.url(rest)); console.log('     (opened once more)'); await D.openUrl(P.url(rest)); t = Date.now(); } await sleep(50); } };
+      P.open = async (rest = '') => { const was = P.loads, last = D.last; D.last = P; if (last && last.loads) { await last.run(`const u = ${JSON.stringify(P.url(rest))}; setTimeout(() => { top.location.href = u; }, 30);`); } else await D.openUrl(P.url(rest));
+        let t = Date.now(), again = 0; while (P.loads === was) { if (Date.now() - t > 90000) { if (++again > 3 || !D.openUrl) throw new Error('the page was not opened: ' + P.url(rest)); console.log('     (opened once more)'); await D.openUrl(P.url(rest)); t = Date.now(); } await sleep(50); } };
       return P; },
-    async close() { if (D.wd) await D.wd.end(); srv.closeAllConnections(); srv.close(); } };
+    async close() { srv.closeAllConnections(); srv.close(); } };
   return D;
 }
 
@@ -80,26 +80,8 @@ async function simulator(D, dev) {
   D.turned = async (P) => { const how = () => P.evaluate(() => [innerWidth, innerHeight]); let v = await how(); const ways = [['tell application "Simulator" to activate', 'tell application "System Events" to key code 123 using {command down}'], ['tell application "Simulator" to activate', 'tell application "System Events" to tell process "Simulator" to click menu item "Rotate Left" of menu 1 of menu bar item "Device" of menu bar 1']];
     for (const w of ways) { if (v[0] > v[1]) break; for (const line of w) { try { sh('osascript', ['-e', line], 60000); } catch (e) { console.log('turning: ' + String(e.stderr || e.message).trim().slice(-200)); } await sleep(1500); } await sleep(5000); v = await how(); }
     const safe = await P.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(p); const s = getComputedStyle(p), r = [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].join(' '); p.remove(); return r; }); console.log((v[0] > v[1] ? 'held sideways: ' : 'NOT TURNED: ') + v.join(' × ') + ', safe areas ' + safe); return v[0] > v[1]; };
-  D.quit = () => { try { sh('xcrun', ['simctl', 'terminate', dev.udid, 'com.apple.mobilesafari'], 60000); } catch (e) { console.log('Safari not closed: ' + String(e.stderr || e.message).trim().slice(-160)); } };
   D.sim = dev; // (a simulator that has just started is busy with itself for a while and refuses: Operation timed out)
   D.openUrl = async (u) => { for (let i = 1; ; i++) try { sh('xcrun', ['simctl', 'openurl', dev.udid, u], 90000); return; } catch (e) { if (i > 9) throw e; console.log(`not opened yet (${i}): ` + String(e.stderr || e.message).split('\n').filter(Boolean).pop()); await sleep(8000); } };
   D.picture = async (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); try { sh('xcrun', ['simctl', 'io', dev.udid, 'screenshot', '--type=png', file], +process.env.PICTURE_MS || 60000); return true; } catch (e) { console.log('no picture: ' + String(e.stderr || e.message).slice(0, 200)); return false; } };
 }
-// ---- WebDriver: Safari's own, for real touches ----
-async function webdriver(D, caps, port = 4567, prog = ['safaridriver', ['-p', '4567']]) {
-  const P = spawn(prog[0], prog[1], { stdio: ['ignore', 'pipe', 'pipe'] }); let said = ''; P.stdout.on('data', (d) => { said += d; }); P.stderr.on('data', (d) => { said += d; });
-  const call = async (method, p, body, ms = 60000) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(`http://localhost:${port}${p}`, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' }, signal: c.signal }), o = await r.json(); if (o.value && o.value.error) throw new Error(o.value.error + ': ' + String(o.value.message).slice(0, 400)); return o.value; } finally { clearTimeout(t); } };
-  const t0 = Date.now(); let up = false; while (!up && Date.now() - t0 < 180000) { try { await call('GET', '/status', null, 5000); up = true; } catch (e) { if (P.exitCode !== null) break; await sleep(500); } } console.log(`safaridriver ${up ? 'answers' : 'does not answer'} after ${Math.round((Date.now() - t0) / 1000)} s${P.exitCode !== null ? ', ended with ' + P.exitCode : ''}${said ? ': ' + said.slice(0, 300) : ''}`);
-  // Safari's driver waits half a minute for Safari and gives up, too short on a slow machine: it is asked again, the third time with Safari closed
-  let s; for (let i = 1; !s; i++) try { s = await call('POST', '/session', { capabilities: { alwaysMatch: caps } }, 300000); } catch (e) {
-    if (i > 6 || P.exitCode !== null) { P.kill(); throw new Error(e.message + (said ? ' | driver: ' + said.slice(0, 600) : '')); }
-    console.log(`no session yet (${i}): ${e.message.slice(0, 200)}`); if (i === 3 && D.quit) D.quit(); await sleep(+process.env.WD_REST || 6000); }
-  const at = '/session/' + s.sessionId;
-  D.wd = { caps: s.capabilities, call: (m, p, b, ms) => call(m, at + p, b, ms), go: (u) => call('POST', at + '/url', { url: u }, 90000).catch((e) => { console.log('opening: ' + e.message); }), back: () => call('POST', at + '/back', {}),
-    // fingers: [[ [x, y], [x, y, ms], … ], …], each a list of places with the time to get there; ms alone (a number) waits
-    touch: (fingers) => call('POST', at + '/actions', { actions: fingers.map((F, i) => ({ type: 'pointer', id: 'finger' + i, parameters: { pointerType: 'touch' }, actions: F.flatMap((s2, k) => (typeof s2 === 'number' ? [{ type: 'pause', duration: s2 }] : k === 0 ? [{ type: 'pointerMove', duration: 0, x: Math.round(s2[0]), y: Math.round(s2[1]) }, { type: 'pointerDown', button: 0 }] : [{ type: 'pointerMove', duration: s2[2] || 0, x: Math.round(s2[0]), y: Math.round(s2[1]) }])).concat([{ type: 'pointerUp', button: 0 }]) })) }),
-    release: () => call('DELETE', at + '/actions').catch(() => {}), shot: async (f) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(await call('GET', at + '/screenshot'), 'base64')); },
-    end: async () => { await call('DELETE', at, null, 20000).catch(() => {}); P.kill(); } };
-  return D.wd;
-}
-module.exports = { start, devices, pick, simulator, webdriver, sh, sleep, ROOT };
+module.exports = { start, devices, pick, simulator, sh, sleep, ROOT };
