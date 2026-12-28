@@ -116,7 +116,6 @@ const UI = {
     for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c); $('#app').classList.toggle('dress', name === 'studio');
     { const T = document.getElementById('toasts'); if (T) { T.classList.toggle('below-rank', name === 'menu'); T.classList.toggle('low', name === 'results'); } } // clear of the Ranked / Unranked switch; on the results at the bottom, where they do not cover the online rank (up to 2.3.0)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
-    if (UI.fingersAway()) UI.unzoom();
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
     let node;
     try { node = build(data || {}); } catch (e) { Log.err(e, 'screen ' + name); node = SCREENS.error({ msg: `The ${name} screen failed to open: ${e.message}` }); }
@@ -187,7 +186,7 @@ const UI = {
   },
   // the screen or dialog has changed: from now on the player can see it (not from the start of building it, which takes most
   // of a second on a slow device)
-  shown() { UI.shownAt = performance.now(); UI.trail.push({ at: UI.shownAt, scr: UI.current, modal: UI.modal }); if (UI.trail.length > 12) UI.trail.shift(); },
+  shown() { if (UI.fingersAway()) UI.unzoom(); UI.shownAt = performance.now(); UI.trail.push({ at: UI.shownAt, scr: UI.current, modal: UI.modal }); if (UI.trail.length > 12) UI.trail.shift(); },
   // calls fill() when key() changes (day / ISO week) and tick() every second, while node is on the page
   onDayChange(node, fill, key, tick) {
     let k = key();
@@ -542,7 +541,8 @@ const UI = {
   // in, with no way back (up to 2.5.1). No browser has a call for it. Safari: a page that stands at the smallest scale it may have goes along
   // when that is lowered; Chromium: the page begins anew when its first scale changes. (By widths: with Safari's own page zoom the scale is never 1)
   // (and a browser brings the zoom back with an entry of its history: Back in a run, or a run started right behind the menu, main.js)
-  fingersAway: () => !UI.current || /^(countdown|photo|replay)$/.test(UI.current),
+  // (a dialog over photo mode or a replay, the picture to keep, is there to be looked at: zoomed as one likes)
+  fingersAway: () => !UI.modal && (!UI.current || /^(countdown|photo|replay)$/.test(UI.current)),
   unzoom() {
     const m = document.querySelector('meta[name=viewport]'), v = window.visualViewport, z = v ? document.documentElement.clientWidth / v.width : 1;
     if (!m || !(z > 1.01) || UI._zoomT) return;

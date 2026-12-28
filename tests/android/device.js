@@ -138,13 +138,17 @@ let passed = 0, failed = 0, before = null; const bad = [], first = (f) => { befo
 const ends = (n = 3) => quiet(() => sh('dumpsys activity exit-info ' + APP)).split(/ApplicationExitInfo #\d+:/).slice(1, n + 1).map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 330));
 // where our own window stood still when the system ended it for not answering
 const stuck = () => quiet(() => sh('f=$(ls -t /data/anr/* | head -1); echo $f; grep -m1 -A 40 \'^"main" prio\' $f')).split('\n').slice(0, 42).join('\n     : ');
-async function check(name, fn) {
+// Google's own services end in an emulator now and then (they bring themselves up to date after its first start), and Android then ends every app that uses
+// their fonts, ours too. It says so in its log, and only then is a check done once more (seen once: Android 13, 2026-12-28, at the very first start)
+const taken = (log) => log.find((l) => /Killing \d+:io\.github\.thetwinsagez_bit\.prismdescent\b.*depends on provider com\.google\.android\.gms/.test(l));
+async function check(name, fn, again) {
   if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
   const t = Date.now(); let r; try { if (over()) await sleep(1500); if (before) await before(); r = await fn(); } catch (e) { r = 'stopped: ' + String(e.message).slice(0, 700); }
   const probs = r === true || r == null ? [] : [].concat(r).filter(Boolean); if (probs.length && await gone()) await new Promise(() => process.stdout.write(`STOPPED at "${name}" (${passed} passed, ${failed} failed before it): the emulator itself has ended\n`, () => process.exit(1)));
+  const log = system(), why = !again && probs.length && taken(log); if (why) { console.log(`     (${name}: Google's own services ended, and Android took the app with them. Once more)\n     | ${why.slice(0, 260)}`); return check(name, fn, true); }
   if (probs.length) { failed++; bad.push(name); } else passed++;
   console.log(`${probs.length ? 'FAIL' : 'ok  '} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); for (const p of probs) console.log('     ' + p);
-  const log = system(); if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.filter((x) => !/\tat |server_recovery_process/.test(x)).slice(-24)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent.*(died|crash)|FATAL|signal/.test(l))) for (const e of ends()) console.log('     ended: ' + e); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
+  if (probs.length) { shot('failed-' + name.replace(/\W+/g, '-').slice(0, 40)); console.log('     in front: ' + front()); for (const l of log.filter((x) => !/\tat |server_recovery_process/.test(x)).slice(-24)) console.log('     | ' + l.slice(0, 260)); if (log.some((l) => /prismdescent.*(died|crash)|FATAL|signal/.test(l))) for (const e of ends()) console.log('     ended: ' + e); if (log.some((l) => /prismdescent/.test(l) && /ANR|timed out|not responding/.test(l))) console.log('     : ' + stuck()); }
 }
 // (the end only when all of it has been written: into a pipe, what is long takes a moment, and an exit cut it off)
 const done = () => { process.stdout.write([`\nandroid: ${passed} passed, ${failed} failed`, ...bad.map((b) => 'FAILED ' + b), ''].join('\n'), () => process.exit(failed ? 1 : 0)); };
