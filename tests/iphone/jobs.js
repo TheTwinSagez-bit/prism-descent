@@ -4,6 +4,7 @@
 const SAFARI = 'node -r ./tests/iphone/shim.js tests/layout.js', JOBS = [
   { what: 'play', run: 'node tests/iphone/play.js' },
   { what: 'fingers', run: 'node tests/iphone/fingers.js' },
+  { what: 'clip', asked: true, run: 'node tests/iphone/clip.js' },
   { what: 'challenge', run: 'node tests/iphone/challenge.js' },
   { what: 'challenge-live', asked: true, run: 'LIVE=https://thetwinsagez-bit.github.io/prism-descent/ node tests/iphone/challenge.js' }, // (the links lead to the published game: only when asked for)
   { what: 'detect', asked: true, run: 'node tests/iphone/detect.js' }, // (does Apple's detector take the whole address for a link)
