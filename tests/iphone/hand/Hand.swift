@@ -1,8 +1,8 @@
 import XCTest
 
-// A finger outside the page, for tests/iphone/challenge.js: it carries out small command files (a simulator's programs can read
-// the Mac's own folders) in any app of the simulator, Apple's share sheet and Messages for example. What to do and what must come
-// out is written there, in one place; nothing here knows the game.
+// A finger outside the page, for tests/iphone/hand.js: it carries out small command files (a simulator's programs can read the Mac's
+// own folders) in any app of the simulator, Apple's share sheet and Messages for example. What to do and what must come out is
+// written there, in one place; nothing here knows the game.
 //   /tmp/pd-hand/<n>.cmd  { "app": "com.apple.MobileSMS", "do": "tap", "kind": "button", "text": "Send" }   ->   <n>.out
 final class Hand: XCTestCase {
   let box = "/tmp/pd-hand"
@@ -33,6 +33,13 @@ final class Hand: XCTestCase {
     case "end app": app.terminate(); return ["state": Int(app.state.rawValue)]
     case "state": _ = app.wait(for: .runningForeground, timeout: wait); return ["state": Int(app.state.rawValue)]
     case "tree": return ["tree": app.state == .runningForeground ? app.debugDescription : "label: 'not in front, state \(app.state.rawValue)'"]
+    case "touch": // whole fingers, several at once: [[x, y, second], …] each, in points of the screen (Fingers.m)
+      guard let f = c["fingers"] as? [[[NSNumber]]], !f.isEmpty, !f.contains(where: { $0.isEmpty }) else { return ["error": "no fingers"] }
+      return ["error": PDFingers(f, c["turned"] as? Int ?? 1) ?? ""]
+    case "able": return ["able": PDAble()]
+    case "picture": do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: box + "/picture.png")); return [:] } catch { return ["error": "\(error)"] }
+    case "pinch": app.webViews.firstMatch.pinch(withScale: CGFloat(c["scale"] as? Double ?? 2), velocity: CGFloat(c["velocity"] as? Double ?? 1)); return [:] // two fingers as XCTest itself draws them
+    case "turn": XCUIDevice.shared.orientation = c["to"] as? String == "left" ? .landscapeLeft : .portrait; return [:]
     case "at": app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: c["x"] as? Double ?? 0, dy: c["y"] as? Double ?? 0)).tap(); return [:]
     default: break
     }

@@ -1,6 +1,7 @@
 # The game in Mobile Safari, in Apple's iPhone simulator, on GitHub's standard Intel Macs (free for a public repository):
 # pictures of every screen upright and held sideways, the layout suite in Safari itself (its other sizes in a frame), what
-# Safari does to the size of letters, real touches, and a challenge through Apple's own share sheet and Messages.
+# Safari does to the size of letters, fingers that Safari takes for real ones (a small Xcode test draws them), and a challenge
+# through Apple's own share sheet and Messages.
 # A simulator is not a phone: nothing here says how fast a phone is.
 name: iPhone simulator
 on:
@@ -37,7 +38,7 @@ jobs:
     needs: which
     # (now and then no Intel Mac is free for a quarter of an hour, and GitHub gives the job up: then another of its standard machines)
     runs-on: "${{ inputs.mac || contains(github.event.head_commit.message, '(on: macos-26)') && 'macos-26' || contains(github.event.head_commit.message, '(on: macos-15)') && 'macos-15' || contains(github.event.head_commit.message, '(on: macos-15-intel)') && 'macos-15-intel' || 'macos-26-intel' }}"
-    timeout-minutes: 50
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -51,13 +52,23 @@ jobs:
         with:
           node-version: 22
       - name: What is there
-        run: sw_vers; xcodebuild -version; xcrun simctl list devices available | grep -E "iOS|iPhone" | head -40; sudo safaridriver --enable && echo "safaridriver on"
+        run: sw_vers; xcodebuild -version; xcrun simctl list devices available | grep -E "iOS|iPhone" | head -40
       - name: The version before, to compare with
         env:
           BEFORE: ${{ inputs.before || '6893d06d6c35af0d6cd311e65896f19f1db8d95f' }}
         run: git fetch -q --depth 1 origin "$BEFORE" && git show FETCH_HEAD:index.html > /tmp/old.html && ls -l /tmp/old.html
+      # (the simulator draws without a graphics card and takes all there is; a runner that cannot answer in time is given up by GitHub, with its log)
+      - name: The runner itself goes first
+        run: sudo renice -n -15 -p $(pgrep -f 'Runner[.](Listener|Worker)') || true
+      # (a job that runs into its own limit loses its whole log)
       - name: ${{ matrix.what }}
+        timeout-minutes: 55
         run: ${{ matrix.run }}
+      # (left running, the simulator and the game in it made everything after this twenty times slower, until the job was cut off with its log)
+      - name: End the simulator
+        if: always()
+        timeout-minutes: 4
+        run: pkill -9 xcodebuild || true; killall -9 Simulator || true; xcrun simctl shutdown all || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -5,24 +5,11 @@
 //   LIVE=https://…/prism-descent/ node …         the links lead to the published game (its card has the picture then)
 // It is Apple's simulator, not a phone, and no message leaves it.
 'use strict';
-const path = require('path'), fs = require('fs'), { spawn } = require('child_process'), { start, pick, simulator, sleep, ROOT, sh } = require('./driver');
-const OUT = path.join(ROOT, 'tests', 'out', 'iphone'), BOX = '/tmp/pd-hand', LIVE = process.env.LIVE || '', SAFARI = 'com.apple.mobilesafari', MESSAGES = 'com.apple.MobileSMS'; fs.mkdirSync(OUT, { recursive: true });
+const path = require('path'), fs = require('fs'), { start, pick, simulator, sleep, ROOT, sh } = require('./driver'), { hand, SAFARI } = require('./hand');
+const OUT = path.join(ROOT, 'tests', 'out', 'iphone'), LIVE = process.env.LIVE || '', MESSAGES = 'com.apple.MobileSMS'; fs.mkdirSync(OUT, { recursive: true });
 let good = 0, bad = 0, left = 0, seen = 0; const say = (k, name, v) => console.log(`${k} ${name}${v === undefined ? '' : ': ' + (typeof v === 'string' ? v : JSON.stringify(v))}`);
 const step = async (name, fn) => { const t = Date.now(); try { const v = await fn(); if (v === false || (v && v.bad)) { bad++; say('FAIL', name, v && v.bad); } else if (v && v.not) { left++; say('--  ', name, 'cannot be tried here: ' + v.not); } else { good++; say('ok  ', name, v === undefined || v === true ? `${Math.round((Date.now() - t) / 100) / 10} s` : v); } return v; } catch (e) { bad++; say('FAIL', name, String(e.message).slice(0, 700)); return null; } };
 const same = (got, want) => { if (got === want) return `${want.length} characters, all the same`; let i = 0; while (i < got.length && got[i] === want[i]) i++; return { bad: `${got.length} instead of ${want.length} characters, the first other one at ${i}: "${got.slice(Math.max(0, i - 20), i + 40)}" instead of "${want.slice(Math.max(0, i - 20), i + 40)}"` }; };
-
-// Xcode's test in the simulator, and the way to ask it for something. (On a slow Mac Apple's runner gives up now and then before the test
-// begins, "Timed out while loading Accessibility": then once more. It is built by then and comes sooner)
-async function hand(dev, left = 2) {
-  fs.rmSync(BOX, { recursive: true, force: true }); fs.mkdirSync(BOX, { recursive: true }); let said = '', over = null, n = 0;
-  const X = spawn('xcodebuild', ['test', '-project', path.join(__dirname, 'hand', 'Hand.xcodeproj'), '-scheme', 'Hand', '-destination', 'id=' + dev.udid, '-derivedDataPath', '/tmp/pd-hand-build', '-parallel-testing-enabled', 'NO', 'CODE_SIGNING_ALLOWED=NO'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  for (const s of [X.stdout, X.stderr]) s.on('data', (d) => { said = (said + d).slice(-20000); }); X.on('exit', (c) => { over = c === null ? 'ended' : c; });
-  const t = Date.now(); while (!fs.existsSync(BOX + '/ready')) { if (over !== null || Date.now() - t > 900000) { const why = (said.match(/Failed to initialize for UI testing[^{\n]*|Testing failed:[^{]{0,200}/) || [''])[0]; if (left && over !== null && /initialize for UI testing/.test(why)) { console.log(`     after ${Math.round((Date.now() - t) / 1000)} s: ${why}. Once more`); return hand(dev, left - 1); } console.log(said.split('\n').slice(-60).map((l) => l.slice(0, 400)).join('\n')); throw new Error('the hand did not come: ' + over + ' ' + why); } await sleep(500); }
-  console.log(`     the hand is there after ${Math.round((Date.now() - t) / 1000)} s`);
-  const ask = async (c, ms = 300000 + 1000 * (c.wait || 10)) => { const i = ++n, t1 = Date.now(), f = `${BOX}/${i}.out`; fs.writeFileSync(`${BOX}/${i}.new`, JSON.stringify(c)); fs.renameSync(`${BOX}/${i}.new`, `${BOX}/${i}.cmd`); while (!fs.existsSync(f)) { if (over !== null) { console.log(said.split('\n').slice(-40).join('\n')); throw new Error('the hand is gone: ' + over); } if (Date.now() - t1 > ms) throw new Error('the hand gave no answer: ' + JSON.stringify(c)); await sleep(50); } return JSON.parse(fs.readFileSync(f, 'utf8')); };
-  const tree = async (app, what = '') => { const r = await ask({ app, do: 'tree' }), L = String(r.tree || '').split('\n').filter((l) => /label: '|identifier: '|value: /.test(l)).map((l) => l.replace(/0x[0-9a-f]+, /g, '').trim().slice(0, 230)); console.log(`     what ${app} shows${what}:\n` + L.slice(0, 160).map((l) => '       ' + l).join('\n')); };
-  return { ask, tree, async end() { fs.writeFileSync(`${BOX}/${++n}.cmd`, '{"do":"end"}'); for (let i = 0; i < 100 && over === null; i++) await sleep(200); if (over === null) X.kill(); } };
-}
 
 // ---- in the page
 const READY = "typeof Main !== 'undefined' && Main.booted && Main.state === 'menu' && UI.current && document.getElementById('loading').classList.contains('done')";
@@ -40,7 +27,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   const P = D.page([], true), pic = async (n) => { await sleep(1500); const f = `c${String(++seen).padStart(2, '0')}-${n}`; if (await D.picture(path.join(OUT, f + '.png'))) return f; };
   // (the first time the Mac gets to see the simulator's clipboard late: empty after 1.5 s, and whole in Messages two minutes later)
   const clip = async () => { let t = ''; for (let i = 0; i < 30 && !t; i++) { t = sh('xcrun', ['simctl', 'pbpaste', dev.udid]).replace(/\n$/, ''); if (!t) await sleep(1000); } return t; }; let H = null, sent = '', link = '';
-  await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); }); if (!H) { await D.close(); process.exit(1); }
+  await step('the hand (a small Xcode test) is built and in the simulator', async () => { H = await hand(dev); D.eye = H.picture; }); if (!H) { await D.close(); process.exit(1); }
   const sheet = () => see(SAFARI, 'Copy', { wait: 90 });
   const tap = async (app, text, o = {}) => { const r = await H.ask(Object.assign({ app, do: 'tap', text }, o)); if (!r.found) { await H.tree(app, ' (no "' + text + '")'); throw new Error('nothing to tap: ' + text); } return r; };
   const see = (app, text, o = {}) => H.ask(Object.assign({ app, do: 'see', text }, o));
@@ -50,8 +37,7 @@ const RIDE = ({ start, to, end }) => { if (start) { Main.startRun('classic', { i
   // ---- the first player
   await step('the game in Safari, a run and its results', async () => { await P.open(); await P.until(READY, undefined, 300000); const size = await P.evaluate(QUIET, 'Admin', 60000); if (LIVE) await P.evaluate((l) => { const at = Race.at; Race.at = (c) => at(c).replace(/^http:\/\/localhost:\d+\/p\/\d+\//, l); }, LIVE);
     const r = await P.evaluate(RIDE, { start: 'BLUEFOX7', to: 170, end: true }, 240000); await P.until("UI.current === 'results'"); sent = await P.evaluate(() => Race.invite(Main.run)); link = sent.split('\n')[1]; await pic('results'); return link.length > 850 ? { window: size, score: r.score, link: link.length + ' characters' } : { bad: 'a short link: ' + link.length }; });
-  // (a new Safari shows a tip of its own, "View Bookmarks, Share Menu, and Open Tabs": it takes the first tap, wherever that lands)
-  await step('Safari’s own tip is closed', async () => { const r = await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 10 }); if (!r.found) return 'there is none'; const c = await see(SAFARI, 'Close', { kind: 'button', wait: 2 }); if (c.found) await tap(SAFARI, 'Close', { kind: 'button' }); else await H.ask({ app: SAFARI, do: 'at', x: 195, y: 700 }); await sleep(1500); return !(await see(SAFARI, 'View Bookmarks', { by: 'has', wait: 1 })).found; });
+  await step('Safari’s own tip is closed', () => H.tip());
   let inSheet = false; // (one tap: if it opened nothing, that would be a fault)
   await step('Challenge a friend opens Apple’s share sheet', async () => { await tap(SAFARI, 'Challenge a friend', { kind: 'button' }); const t = Date.now(), r = await sheet(); await pic('share-sheet'); if (!r.found) { await H.tree(SAFARI, ' instead of the sheet'); return { bad: 'no sheet with Copy' }; } inSheet = (await see(SAFARI, 'Messages', { wait: 2 })).found; return `${Math.round((Date.now() - t) / 1000)} s after the tap${inSheet ? '' : ' (without Messages in this simulator)'}`; });
   await step('Copy in the sheet: text and link are whole', async () => { await tap(SAFARI, 'Copy'); await sleep(1500); const r = same(await clip(), sent); if (r.bad) await pic('after-copy'); return r; });
