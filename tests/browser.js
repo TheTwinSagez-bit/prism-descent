@@ -6097,8 +6097,14 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
     await go('resumed', () => { Main.pause(); }, () => Main.resume());
     await go('photo', () => { Main.pause(); }, () => UI.show('photo'));
     await go('replay', () => { UI.show('pause'); Main.resume(); Main.state = 'playing'; Main.run.invincible = true; for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('crash'); }, () => Replay.open(Main.run, Main.lastSummary));
+    // the browser's history brings the zoom of the menu back with the menu's entry: Back in a run, and a run started while the entry is still on its way
+    const back = () => new Promise((f) => { addEventListener('popstate', () => setTimeout(f, 60), { once: true }); history.back(); });
+    await p.evaluate(() => { UI.back(); Main.quitToMenu(); }); await p.waitForFunction(() => !Main.skipping()); await p.evaluate(() => { UI.show('menu'); }); await p.waitForTimeout(300); const left = await scale();
+    await go('Back in a run', () => { UI.show('menu'); }, () => { Main.startRun('classic', { instant: true, seed: 'AUDIT' }); }); await p.evaluate(back); let b = 0; for (let i = 0; i < 40 && b !== 1; i++) { await p.waitForTimeout(50); b = await scale(); } await p.waitForTimeout(900); const paused = [await scale(), await p.evaluate(() => Main.state + ' ' + UI.current)];
+    await p.evaluate(() => { Main.quitToMenu(); Main.startRun('classic', { instant: true, seed: 'AUDIT' }); }); await p.waitForTimeout(1200); const quick = [await scale(), await p.evaluate(() => Main.state + ' ' + Main.skipping())];
+    ok(paused.join() === '1,paused pause' && quick.join() === '1,playing false', 'after Back in a run, and in a run started right behind the menu: ' + JSON.stringify({ paused, quick, left }));
     const meta = 'width=device-width, initial-scale=1, viewport-fit=cover', all = Object.values(got);
-    ok(all.length === 4 && all.every(([a, b, c, w]) => a > 1.3 && b === 1 && c === 1 && w === meta), 'scale zoomed, soon after and later: ' + JSON.stringify(got)); }));
+    ok(all.length === 5 && all.every(([a, b, c, w]) => a > 1.3 && b === 1 && c === 1 && w === meta), 'scale zoomed, soon after and later: ' + JSON.stringify(got)); }));
 
   // the score in large digits had the accent colour in every theme: 1.7:1 to 2.9:1 on the panels of seven of the ten light ones, up to 2.4.0
   await t('2.5.0 every theme: the large score of the results, of the revive offer and of a challenge can be read; in high contrast it is as it was', () => own(PHONE, '', async (p) => {
