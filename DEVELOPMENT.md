@@ -32,11 +32,13 @@
 
 **Phone (iOS Safari and/or Android Chrome)**
 - [ ] Live URL in portrait and landscape: menu readable, Play reachable.
-- [ ] Hold the left/right halves of the screen to steer; on-screen buttons work; no page scrolling or zooming while playing.
+- [ ] Put a finger down and slide it: the sphere goes to where the finger is, at once, and stays under it. No page scrolling or zooming while playing; there are no buttons on the course but Pause.
+- [ ] Swipe up: one jump for one swipe, and the same finger goes on steering. Swipe down in the air: a fast fall. A slanting swipe does neither. With two thumbs one steers, the other jumps.
+- [ ] Zoom the menu with two fingers and start a run: it begins at the page's own size, and so do a resumed run, a replay and photo mode (2.5.2).
 - [ ] Fullscreen button (Android; iPhone Safari doesn't allow page fullscreen, iPad does). Adding to the Home Screen gives a full-screen app on iPhone.
 - [ ] Sound starts after the first tap; the mute switch / M button and the volume sliders work.
 - [ ] Rotating the phone mid-run keeps the game working.
-- [ ] The ▲ jump button: one jump per tap, comfortable to reach with the thumb while steering, never scrolls or zooms the page.
+- [ ] A computer with a touchscreen: *Settings → Controls → On-screen buttons* (Automatic, Always, Never); ▲ makes one jump per tap and never scrolls or zooms the page.
 
 **Challenge a friend (2.5.0), in the messengers people use** (Messages, WhatsApp, Instagram, Discord, mail)
 - [ ] After a Classic run: *Challenge a friend*, send it to yourself. The message has one line of text and the link, and the link is blue to its very end, also after a run of more than two minutes (that of 2.5.0 ended behind `#race` in Messages).
