@@ -116,6 +116,7 @@ const UI = {
     for (const c of ['photo', 'replay']) $('#app').classList.toggle(c, name === c); $('#app').classList.toggle('dress', name === 'studio');
     { const T = document.getElementById('toasts'); if (T) { T.classList.toggle('below-rank', name === 'menu'); T.classList.toggle('low', name === 'results'); } } // clear of the Ranked / Unranked switch; on the results at the bottom, where they do not cover the online rank (up to 2.3.0)
     if (Main.state === 'menu' || (!Main.run && name !== 'nogl')) Render.camMode = name === 'menu' || name === 'studio' ? 'showcase' : 'follow';
+    if (!name || name === 'countdown' || name === 'photo' || name === 'replay') UI.unzoom();
     const build = SCREENS[name]; if (!build) { UI.shown(); return; }
     let node;
     try { node = build(data || {}); } catch (e) { Log.err(e, 'screen ' + name); node = SCREENS.error({ msg: `The ${name} screen failed to open: ${e.message}` }); }
@@ -537,6 +538,15 @@ const UI = {
   },
   // pop-ups belong to one run: a quick quit-and-replay must not show the last run's "Go!" over the countdown (pass BV9)
   clearPops() { if (UI._hud && UI._hud.pops) { UI._hud.pops.replaceChildren(); UI._hud.pops.style.top = ''; } },
+  // Two fingers zoom a menu. In a run, a replay and photo mode every finger belongs to the game, and the page stayed as it was, zoomed
+  // in, with no way back (up to 2.5.1). No browser has a call for it. Safari: a page that stands at the smallest scale it may have goes along
+  // when that is lowered; Chromium: the page begins anew when its first scale changes. (By widths: with Safari's own page zoom the scale is never 1)
+  unzoom() {
+    const m = document.querySelector('meta[name=viewport]'), v = window.visualViewport, z = v ? document.documentElement.clientWidth / v.width : 1;
+    if (!m || !(z > 1.01) || UI._zoomT) return;
+    const own = m.content; m.content = `${own}, minimum-scale=${z}, maximum-scale=${z}`; m.content = own.replace('initial-scale=1', 'initial-scale=1.0002');
+    UI._zoomT = setTimeout(() => { UI._zoomT = 0; m.content = own; }, 100);
+  },
   hud(on) {
     UI.hudEl.hidden = !on;
     if (!on) UI.clearPops();

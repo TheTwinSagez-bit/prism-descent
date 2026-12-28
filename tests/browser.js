@@ -6088,6 +6088,18 @@ const IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|Automa
       for (const id of ['prism', 'cotton-candy', 'monochrome']) for (const material of ['solid', 'glass']) { Main.setTheme(PRESET_BY_ID[id], false); Render.applyCosmetics(Object.assign({}, COSMETIC_DEFAULT, { material })); Render.frame(st, { dt: 0, time: 100, still: true, trackT: st.t }); const a = shot(now), was = shot([0, 0, 1]); out.push([id, material, differ(a, was), differ(shot([3, 3.5, 1]), was)]); } return out; });
     ok(r.length === 6 && r.every((x) => x[2] === 0), 'pixels that differ from the picture of 2.5.0: ' + JSON.stringify(r)); ok(r.every((x) => x[3] > 100), 'the picture of 2.5.1 differs: ' + JSON.stringify(r)); }));
 
+  // two fingers zoom the page in a menu. In a run every finger steers, and the page stayed zoomed in, up to 2.5.1
+  await t('2.5.2 a menu zoomed in with two fingers: a run, a resumed run, photo mode and a replay begin at the page’s own size', () => own(PHONE, '', async (p, m) => {
+    const cdp = await m.newCDPSession(p), scale = () => p.evaluate(() => Math.round(visualViewport.scale * 1000) / 1000), got = {};
+    const apart = async () => { const pts = (d) => [{ x: 195 - d, y: 330, id: 0 }, { x: 195 + d, y: 320, id: 1 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(30) }); for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(30 + 5 * i) }); await p.waitForTimeout(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(250); };
+    const go = async (what, before, then) => { await p.evaluate(before); await p.waitForTimeout(150); await apart(); const a = await scale(); await p.evaluate(then); let b = 0; for (let i = 0; i < 40 && b !== 1; i++) { await p.waitForTimeout(50); b = await scale(); } await p.waitForTimeout(200); got[what] = [a, b, await scale(), await p.evaluate(() => document.querySelector('meta[name=viewport]').content)]; };
+    await go('run', () => UI.show('menu'), () => { Main.startRun('classic', { seed: 'AUDIT' }); });
+    await go('resumed', () => { Main.pause(); }, () => Main.resume());
+    await go('photo', () => { Main.pause(); }, () => UI.show('photo'));
+    await go('replay', () => { UI.show('pause'); Main.resume(); Main.state = 'playing'; Main.run.invincible = true; for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('crash'); }, () => Replay.open(Main.run, Main.lastSummary));
+    const meta = 'width=device-width, initial-scale=1, viewport-fit=cover', all = Object.values(got);
+    ok(all.length === 4 && all.every(([a, b, c, w]) => a > 1.3 && b === 1 && c === 1 && w === meta), 'scale zoomed, soon after and later: ' + JSON.stringify(got)); }));
+
   // the score in large digits had the accent colour in every theme: 1.7:1 to 2.9:1 on the panels of seven of the ten light ones, up to 2.4.0
   await t('2.5.0 every theme: the large score of the results, of the revive offer and of a challenge can be read; in high contrast it is as it was', () => own(PHONE, '', async (p) => {
     const ids = await p.evaluate(() => { Main.autoPause = () => {}; Main.canOffer = () => false; UI.toast = () => {}; Save.data.settings.tutorialDone = true; Object.assign(Save.data.settings.gfx, GFX_PRESETS.low, { preset: 'low' }); Main.applySettings(); Main.startRun('classic', { instant: true, seed: 'BIG' }); for (let i = 0; i < 90; i++) Main.update(1 / 60); Main.endRun('crash');

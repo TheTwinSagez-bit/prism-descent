@@ -34,6 +34,8 @@ jobs:
           SKIP: 'touch gestures, |2\.2\.0 photo mode as the review|2\.3\.1 scrolling with a finger|2\.4\.0 (the Android app is offered|the progress goes from the browser|a phone that tells of a mouse|a laptop )|leaderboard phase 3'
           # (Firefox: no sound card, and its clock for sound stands still; taps cannot be given a time of their own)
           MORE: '${{ matrix.engine == ''firefox'' && ''|audio: mute key|2\.1\.10 a slow device'' || '''' }}'
+          # (one test with many runs takes 75 to 135 s in WebKit on these machines, and once took longer than the usual 150)
+          TEST_TIMEOUT: 400000
         run: ONLY="^(?!$SKIP$MORE)" ${{ matrix.engine == 'firefox' && 'xvfb-run -a -s "-screen 0 1600x1200x24"' || '' }} node -r ./tests/iphone/webkit.js tests/browser.js
   layout:
     runs-on: ubuntu-latest
