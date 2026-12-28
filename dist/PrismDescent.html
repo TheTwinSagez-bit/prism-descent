@@ -5993,7 +5993,10 @@ const Race = {
   // the plain ones is left out; in the address bar it is written out, as %E2%80%93), and a link pasted twice stands twice in one address: the first one that
   // is whole counts, else the best
   find(address) {
-    const re = /(?:[#?&]|%23|%26)race(?:=|%3D|$)([0-9A-Za-z-]*)/gi, /* ($: cut right behind the word. race/ adds the = by now, but the offline copy of 2.5.0 opens a link once without it) */ s = String(address).slice(0, 9000).replace(/%(?:[01][0-9A-F]|20|2D|7F|[C-F][0-9A-F](?:%[89AB][0-9A-F])+)|[^\x21-\x7e]/gi, ''); let best = null;
+    const re = /(?:[#?&]|%23|%26)race(?:=|%3D)([0-9A-Za-z-]*)/gi; let s = String(address).slice(0, 9000).replace(/%(?:[01][0-9A-F]|20|2D|7F|[C-F][0-9A-F](?:%[89AB][0-9A-F])+)|[^\x21-\x7e]/gi, ''), best = null;
+    // cut right behind the word: race/ adds the = by now, but the offline copy of 2.5.0 opens a link once without it. (Only behind a course:
+    // of such a link 2.5.0 left #race by itself in the address bar, and nobody opens a challenge with that)
+    if (/(?:[#?&]|%23|%26)race$/i.test(s) && /[?&]seed=/i.test(s)) s += '=';
     for (let i = 0, m; i < 4 && (m = re.exec(s)); i++) { const c = Object.assign({ text: Race.bare(m[1]) }, Race.decode(m[1])); if (c.ok && !c.lost) return c; if (!best || (c.ok && !best.ok)) best = c; }
     return best;
   },

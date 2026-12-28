@@ -19,7 +19,7 @@ const srv = http.createServer((q, r) => {
 let pass = 0, fail = 0; const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null, IGNORE = /GPU stall due to ReadPixels|GL Driver Message|swiftshader|software WebGL|ERR_FAILED/i;
 const ok = (v, m) => { if (!v) throw new Error(m || 'assertion failed'); };
 async function t(name, fn) {
-  if (ONLY && !ONLY.test(name)) return; const t0 = Date.now(); let timer; const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), 120000); });
+  if (ONLY && !ONLY.test(name)) return; const t0 = Date.now(); let timer; const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timed out')), 240000); }); // (one page after the other: on a slow machine with one core some take a minute and a half)
   try { await Promise.race([fn(), to]); pass++; console.log(`ok   ${name} (${Date.now() - t0} ms)`); } catch (e) { fail++; console.log(`FAIL ${name}: ${e.message.split('\n').slice(0, 6).join(' | ').slice(0, 900)}`); } finally { clearTimeout(timer); }
 }
 
